@@ -35,7 +35,6 @@ final class AppModule {
         let hostingController = UIHostingController(rootView: JournalView())
         hostingController.view.backgroundColor = AppColors.uiBackground
         let nav = JournalNavigationController(rootViewController: hostingController)
-        nav.setNavigationBarHidden(true, animated: false)
         nav.view.backgroundColor = AppColors.uiBackground
         return nav
     }()
@@ -146,7 +145,7 @@ final class AppModule {
         .navigationViewStyle(.stack)
 
         let controller = UIHostingController(rootView: settingsRoot)
-        let isRegular = host.traitCollection.horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+        let isRegular = host.traitCollection.horizontalSizeClass == .regular
         controller.modalPresentationStyle = isRegular ? .formSheet : .pageSheet
         if isRegular {
             controller.preferredContentSize = CGSize(width: 580, height: 680)

@@ -456,11 +456,7 @@ final class ReadingSessionSummaryViewController: UIViewController {
     init(summary: ReadingSessionSummary) {
         self.summary = summary
         super.init(nibName: nil, bundle: nil)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            modalPresentationStyle = .formSheet
-        } else {
-            modalPresentationStyle = .pageSheet
-        }
+        modalPresentationStyle = .pageSheet
         isModalInPresentation = false
         preferredContentSize = CGSize(
             width: ReadingSessionSummaryLayoutPolicy.maximumContentWidth,
@@ -895,7 +891,7 @@ enum ReadingSessionSummaryPresenter {
                 }
             }
 
-            let isRegular = host.traitCollection.horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+            let isRegular = host.traitCollection.horizontalSizeClass == .regular
             if isRegular {
                 summaryViewController.modalPresentationStyle = .formSheet
                 // On iPad and regular-width displays, formSheet respects preferredContentSize and centers nicely.
@@ -931,7 +927,7 @@ enum ReadingSessionSummaryPresenter {
         let viewController = UIHostingController(
             rootView: ReadingSessionInsightSheet(book: book)
         )
-        let isRegular = host.traitCollection.horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+        let isRegular = host.traitCollection.horizontalSizeClass == .regular
         if isRegular {
             viewController.modalPresentationStyle = .formSheet
             viewController.preferredContentSize = CGSize(width: 560, height: 640)
@@ -1083,6 +1079,9 @@ class ReaderViewController<N: Navigator>: UIViewController,
         super.viewDidLoad()
 
         navigationItem.rightBarButtonItems = makeNavigationBarButtons()
+        if #available(iOS 27.1, *) {
+            navigationItem.verticalBarCompressionBehavior = .prefersBarItems
+        }
         bookmarks.all(for: bookId)
             .receive(on: DispatchQueue.main)
             .sink(receiveCompletion: { _ in }, receiveValue: { [weak self] list in
@@ -1394,59 +1393,79 @@ class ReaderViewController<N: Navigator>: UIViewController,
 
         if !usesBottomControlBar || PagePilotReaderHost.isMac {
             // Table of Contents
+            let outlineTitle = NSLocalizedString("sc_outline", comment: "")
             let outlineButton = UIBarButtonItem(
                 image: UIImage(systemName: "list.bullet"),
                 style: .plain,
                 target: self,
                 action: #selector(presentOutline)
             )
-            outlineButton.accessibilityLabel = NSLocalizedString("sc_outline", comment: "")
+            outlineButton.title = outlineTitle
+            outlineButton.accessibilityLabel = outlineTitle
+            if #available(iOS 27.0, *) {
+                outlineButton.visibilityPriority = .high
+            }
             buttons.append(outlineButton)
 
             // User preferences
+            let prefsTitle = NSLocalizedString("sc_reader_preferences", comment: "")
             let prefsButton = UIBarButtonItem(
                 image: UIImage(systemName: "textformat.size"),
                 style: .plain,
                 target: self,
                 action: #selector(presentUserPreferences)
             )
-            prefsButton.accessibilityLabel = NSLocalizedString("sc_reader_preferences", comment: "")
+            prefsButton.title = prefsTitle
+            prefsButton.accessibilityLabel = prefsTitle
             buttons.append(prefsButton)
         }
 
         // DRM management
         if publication.isProtected {
+            let drmTitle = NSLocalizedString("drm_view_title", comment: "")
             let drmButton = UIBarButtonItem(
                 image: UIImage(systemName: "lock.doc"),
                 style: .plain,
                 target: self,
                 action: #selector(presentDRMManagement)
             )
+            drmButton.title = drmTitle
+            drmButton.accessibilityLabel = drmTitle
             buttons.append(drmButton)
         }
 
         // Bookmarks (filled state when current location is bookmarked)
         let isBookmarked = matchingCurrentBookmark() != nil
+        let bookmarkTitle = NSLocalizedString("sc_bookmark", comment: "")
         let bookmarkButton = UIBarButtonItem(
             image: UIImage(systemName: isBookmarked ? "bookmark.fill" : "bookmark"),
             style: .plain,
             target: self,
             action: #selector(bookmarkCurrentPosition)
         )
+        bookmarkButton.title = bookmarkTitle
         bookmarkButton.tintColor = isBookmarked ? AppColors.uiAccentBlue : nil
-        bookmarkButton.accessibilityLabel = NSLocalizedString("sc_bookmark", comment: "")
+        bookmarkButton.accessibilityLabel = bookmarkTitle
+        if #available(iOS 27.0, *) {
+            bookmarkButton.visibilityPriority = .high
+        }
         bookmarkBarButtonItem = bookmarkButton
         buttons.append(bookmarkButton)
 
         // Search
         if publication.isSearchable {
+            let searchTitle = NSLocalizedString("sc_search_book", comment: "")
             let searchButton = UIBarButtonItem(
                 image: UIImage(systemName: "magnifyingglass"),
                 style: .plain,
                 target: self,
                 action: #selector(showSearchUI)
             )
-            searchButton.accessibilityLabel = NSLocalizedString("sc_search_book", comment: "")
+            searchButton.title = searchTitle
+            searchButton.accessibilityLabel = searchTitle
+            if #available(iOS 27.0, *) {
+                searchButton.visibilityPriority = .high
+            }
             buttons.append(searchButton)
         }
 
@@ -1634,7 +1653,7 @@ class ReaderViewController<N: Navigator>: UIViewController,
             self?.searchViewController?.dismiss(animated: true)
         }
         let vc = UIHostingController(rootView: searchView)
-        vc.modalPresentationStyle = UIDevice.current.userInterfaceIdiom == .pad ? .formSheet : .pageSheet
+        vc.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         if let sheet = vc.sheetPresentationController {
             sheet.detents = [.large()]
             sheet.prefersGrabberVisible = true

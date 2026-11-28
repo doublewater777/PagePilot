@@ -57,7 +57,7 @@ struct ReadingStatsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.top, 10)
-                .padding(.bottom, (horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad) ? 28 : 96)
+                .padding(.bottom, horizontalSizeClass == .regular ? 28 : 96)
             }
         }
         .background(AppColors.background.ignoresSafeArea())

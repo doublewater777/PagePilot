@@ -231,7 +231,7 @@ struct OnboardingView: View {
 
     private var watchIntroScreen: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 44)
+            Spacer(minLength: 16)
 
             TabView(selection: $tourPage) {
                 tourPage1.tag(0)
@@ -241,7 +241,7 @@ struct OnboardingView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
 
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 HStack(spacing: 8) {
                     ForEach(0..<4) { idx in
                         Capsule()
@@ -288,7 +288,7 @@ struct OnboardingView: View {
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 36)
+            .padding(.bottom, 20)
         }
         .overlay {
             if isWorking {
@@ -301,163 +301,171 @@ struct OnboardingView: View {
     }
 
     private var tourPage1: some View {
-        VStack(spacing: 22) {
-            Spacer(minLength: 20)
+        scrollingScreen {
+            VStack(spacing: 20) {
+                Spacer(minLength: 12)
 
-            OnboardingMotionHeroCard(reduceMotion: reduceMotion)
-                .accessibilityHidden(true)
+                OnboardingMotionHeroCard(reduceMotion: reduceMotion)
+                    .accessibilityHidden(true)
 
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    PilotOwlMascotView(mood: .idle, size: 38, animated: true, showSoftGlow: false)
-                    Text("onboarding_tour_page1_title")
-                        .font(.system(size: 24, weight: .bold))
-                        .multilineTextAlignment(.center)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        PilotOwlMascotView(mood: .idle, size: 38, animated: true, showSoftGlow: false)
+                        Text("onboarding_tour_page1_title")
+                            .font(.system(size: 24, weight: .bold))
+                            .multilineTextAlignment(.center)
+                    }
+
+                    Text("onboarding_tour_page1_tagline")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.accentTeal)
                 }
 
-                Text("onboarding_tour_page1_tagline")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.accentTeal)
-            }
-
-            Text("onboarding_tour_page1_desc")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(4)
-                .padding(.horizontal, 12)
-
-            HStack(spacing: 8) {
-                tourPill(icon: "digitalcrown.horizontal.press.fill", text: "onboarding_tour_page1_chip1")
-                tourPill(icon: "hand.tap.fill", text: "onboarding_tour_page1_chip2")
-                tourPill(icon: "waveform", text: "onboarding_tour_page1_chip3")
-            }
-
-            Spacer(minLength: 20)
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private var tourPage2: some View {
-        VStack(spacing: 22) {
-            Spacer(minLength: 20)
-
-            ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                AppColors.accentBlue.opacity(0.10),
-                                AppColors.accentTeal.opacity(0.08),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                PilotOwlMascotView(mood: .reading, size: 164, animated: true, showSoftGlow: true)
-            }
-            .aspectRatio(4.0 / 3.0, contentMode: .fit)
-            .frame(maxWidth: 340)
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color.primary.opacity(0.06), lineWidth: 0.75)
-            )
-            .accessibilityHidden(true)
-
-            VStack(spacing: 8) {
-                Text("onboarding_tour_page2_title")
-                    .font(.system(size: 24, weight: .bold))
-                    .multilineTextAlignment(.center)
-
-                Text("onboarding_tour_page2_tagline")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.accentTeal)
-            }
-
-            Text("onboarding_tour_page2_desc")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(4)
-                .padding(.horizontal, 12)
-
-            HStack(spacing: 8) {
-                tourPill(icon: "doc.text.fill", text: "onboarding_tour_page2_chip1")
-                tourPill(icon: "wifi", text: "onboarding_tour_page2_chip2")
-                tourPill(icon: "ipad.and.iphone", text: "onboarding_tour_page2_chip3")
-            }
-
-            Spacer(minLength: 20)
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private var tourPage3: some View {
-        VStack(spacing: 22) {
-            Spacer(minLength: 20)
-
-            OnboardingEditorialImageCard(assetName: "PaywallHeroArt", aspectRatio: 16.0 / 9.0)
-                .accessibilityHidden(true)
-
-            VStack(spacing: 8) {
-                Text("onboarding_tour_page3_title")
-                    .font(.system(size: 24, weight: .bold))
-                    .multilineTextAlignment(.center)
-
-                Text("onboarding_tour_page3_tagline")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.accentTeal)
-            }
-
-            Text("onboarding_tour_page3_desc")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(4)
-                .padding(.horizontal, 12)
-
-            HStack(spacing: 8) {
-                tourPill(icon: "arrow.triangle.2.circlepath", text: "onboarding_tour_page3_chip1")
-                tourPill(icon: "ipad.and.iphone", text: "onboarding_tour_page3_chip2")
-                tourPill(icon: "lock.shield.fill", text: "onboarding_tour_page3_chip3")
-            }
-
-            Spacer(minLength: 20)
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private var tourPage4: some View {
-        VStack(spacing: 22) {
-            Spacer(minLength: 20)
-
-            OnboardingMotionHeroCard(reduceMotion: reduceMotion)
-                .accessibilityHidden(true)
-
-            VStack(spacing: 8) {
-                Text("onboarding_activation_title")
-                    .font(.system(size: 24, weight: .bold))
-                    .multilineTextAlignment(.center)
-
-                Text("onboarding_activation_subtitle")
+                Text("onboarding_tour_page1_desc")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .lineSpacing(3)
+                    .lineSpacing(4)
                     .padding(.horizontal, 12)
-            }
 
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 8)
-            }
+                HStack(spacing: 8) {
+                    tourPill(icon: "digitalcrown.horizontal.press.fill", text: "onboarding_tour_page1_chip1")
+                    tourPill(icon: "hand.tap.fill", text: "onboarding_tour_page1_chip2")
+                    tourPill(icon: "waveform", text: "onboarding_tour_page1_chip3")
+                }
 
-            Spacer(minLength: 20)
+                Spacer(minLength: 12)
+            }
+            .padding(.horizontal, 20)
         }
-        .padding(.horizontal, 20)
+    }
+
+    private var tourPage2: some View {
+        scrollingScreen {
+            VStack(spacing: 20) {
+                Spacer(minLength: 12)
+
+                ZStack {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    AppColors.accentBlue.opacity(0.10),
+                                    AppColors.accentTeal.opacity(0.08),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    PilotOwlMascotView(mood: .reading, size: 152, animated: true, showSoftGlow: true)
+                }
+                .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                .frame(maxWidth: 320, maxHeight: 220)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(Color.primary.opacity(0.06), lineWidth: 0.75)
+                )
+                .accessibilityHidden(true)
+
+                VStack(spacing: 8) {
+                    Text("onboarding_tour_page2_title")
+                        .font(.system(size: 24, weight: .bold))
+                        .multilineTextAlignment(.center)
+
+                    Text("onboarding_tour_page2_tagline")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.accentTeal)
+                }
+
+                Text("onboarding_tour_page2_desc")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .padding(.horizontal, 12)
+
+                HStack(spacing: 8) {
+                    tourPill(icon: "doc.text.fill", text: "onboarding_tour_page2_chip1")
+                    tourPill(icon: "wifi", text: "onboarding_tour_page2_chip2")
+                    tourPill(icon: "ipad.and.iphone", text: "onboarding_tour_page2_chip3")
+                }
+
+                Spacer(minLength: 12)
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private var tourPage3: some View {
+        scrollingScreen {
+            VStack(spacing: 20) {
+                Spacer(minLength: 12)
+
+                OnboardingEditorialImageCard(assetName: "PaywallHeroArt", aspectRatio: 16.0 / 9.0)
+                    .accessibilityHidden(true)
+
+                VStack(spacing: 8) {
+                    Text("onboarding_tour_page3_title")
+                        .font(.system(size: 24, weight: .bold))
+                        .multilineTextAlignment(.center)
+
+                    Text("onboarding_tour_page3_tagline")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.accentTeal)
+                }
+
+                Text("onboarding_tour_page3_desc")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .padding(.horizontal, 12)
+
+                HStack(spacing: 8) {
+                    tourPill(icon: "arrow.triangle.2.circlepath", text: "onboarding_tour_page3_chip1")
+                    tourPill(icon: "ipad.and.iphone", text: "onboarding_tour_page3_chip2")
+                    tourPill(icon: "lock.shield.fill", text: "onboarding_tour_page3_chip3")
+                }
+
+                Spacer(minLength: 12)
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private var tourPage4: some View {
+        scrollingScreen {
+            VStack(spacing: 20) {
+                Spacer(minLength: 12)
+
+                OnboardingMotionHeroCard(reduceMotion: reduceMotion)
+                    .accessibilityHidden(true)
+
+                VStack(spacing: 8) {
+                    Text("onboarding_activation_title")
+                        .font(.system(size: 24, weight: .bold))
+                        .multilineTextAlignment(.center)
+
+                    Text("onboarding_activation_subtitle")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3)
+                        .padding(.horizontal, 12)
+                }
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 8)
+                }
+
+                Spacer(minLength: 12)
+            }
+            .padding(.horizontal, 20)
+        }
     }
 
     private func tourPill(icon: String, text: LocalizedStringKey) -> some View {

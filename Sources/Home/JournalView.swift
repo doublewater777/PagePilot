@@ -23,6 +23,11 @@ final class JournalNavigationController: UINavigationController {
         ) { [weak self] _ in
             self?.enforceHiddenNavigationBar()
         }
+        if #available(iOS 27.1, *) {
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
+                self.enforceHiddenNavigationBar()
+            }
+        }
         enforceHiddenNavigationBar()
     }
 
@@ -49,8 +54,15 @@ final class JournalNavigationController: UINavigationController {
 
     private func enforceHiddenNavigationBar() {
         guard topViewController === viewControllers.first else { return }
-        guard !isNavigationBarHidden else { return }
-        setNavigationBarHidden(true, animated: false)
+        let wantsVerticalBar: Bool = {
+            if #available(iOS 27.1, *) {
+                return traitCollection.verticalBarEdge != .unspecified
+            }
+            return false
+        }()
+        let shouldHide = !wantsVerticalBar
+        guard isNavigationBarHidden != shouldHide else { return }
+        setNavigationBarHidden(shouldHide, animated: false)
     }
 }
 
@@ -59,6 +71,7 @@ final class JournalNavigationController: UINavigationController {
 struct JournalView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var intelligenceEngine = ReadingIntelligenceEngine.shared
 
@@ -119,43 +132,102 @@ struct JournalView: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let containerWidth = proxy.size.width
-            let isWideLayout = containerWidth >= 760
-            let horizontalPadding: CGFloat = isWideLayout ? 32 : 18
+        VerticalBarAwareReader { hasVerticalBar in
+            GeometryReader { proxy in
+                let containerWidth = proxy.size.width
+                let isWideLayout = containerWidth >= 760
+                let horizontalPadding: CGFloat = isWideLayout ? 28 : 18
+                let bottomClearance: CGFloat = (horizontalSizeClass == .regular || hasVerticalBar) ? 24 : 96
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    journalHeader
+                if #available(iOS 27.1, *),
+                   DuoLayoutPolicy.usesSplitPanes(
+                       horizontalSizeClass: horizontalSizeClass,
+                       verticalSizeClass: verticalSizeClass,
+                       viewportSize: proxy.size,
+                       minTotalWidth: DuoLayoutPolicy.journalSplitMinTotalWidth
+                   ) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        journalHeader(showsInlineSettings: !hasVerticalBar)
+                            .padding(.horizontal, horizontalPadding)
+                            .padding(.top, 10)
 
-                    if isWideLayout {
-                        HStack(alignment: .top, spacing: 22) {
-                            VStack(alignment: .leading, spacing: 14) {
-                                rhythmSummaryCards
-                                fourWeekHeatmapCard
+                        ArrangementView {
+                            ScrollView(.vertical, showsIndicators: false) {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    rhythmSummaryCards
+                                    fourWeekHeatmapCard
+                                }
+                                .id(statsRefreshID)
+                                .padding(.leading, horizontalPadding)
+                                .padding(.trailing, 12)
+                                .padding(.bottom, bottomClearance)
                             }
-                            .id(statsRefreshID)
-                            .frame(width: min(370, max(310, containerWidth * 0.38)))
-
-                            quoteBoxSection
-                                .frame(maxWidth: .infinity)
+                            .splitArrangementLayoutSize(
+                                minWidth: DuoLayoutPolicy.journalPrimaryMinWidth,
+                                idealWidth: DuoLayoutPolicy.journalPrimaryIdealWidth,
+                                maxWidth: DuoLayoutPolicy.journalPrimaryMaxWidth
+                            )
+                        } secondary: {
+                            ScrollView(.vertical, showsIndicators: false) {
+                                quoteBoxSection
+                                    .padding(.leading, 12)
+                                    .padding(.trailing, horizontalPadding)
+                                    .padding(.bottom, bottomClearance)
+                            }
+                            .splitArrangementLayoutSize(minWidth: DuoLayoutPolicy.journalSecondaryMinWidth)
                         }
-                    } else {
-                        VStack(alignment: .leading, spacing: 14) {
-                            rhythmSummaryCards
-                            fourWeekHeatmapCard
-                        }
-                        .id(statsRefreshID)
-
-                        quoteBoxSection
+                        .arrangementViewStyle(.split.axes(.horizontal))
                     }
+                    .frame(maxWidth: 1120)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            journalHeader(showsInlineSettings: !hasVerticalBar)
 
-                    Spacer(minLength: (horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad) ? 32 : 96)
+                            if isWideLayout {
+                                HStack(alignment: .top, spacing: 22) {
+                                    VStack(alignment: .leading, spacing: 14) {
+                                        rhythmSummaryCards
+                                        fourWeekHeatmapCard
+                                    }
+                                    .id(statsRefreshID)
+                                    .frame(width: min(370, max(310, containerWidth * 0.38)))
+
+                                    quoteBoxSection
+                                        .frame(maxWidth: .infinity)
+                                }
+                            } else {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    rhythmSummaryCards
+                                    fourWeekHeatmapCard
+                                }
+                                .id(statsRefreshID)
+
+                                quoteBoxSection
+                            }
+
+                            Spacer(minLength: bottomClearance)
+                        }
+                        .frame(maxWidth: isWideLayout ? 1040 : DuoLayoutPolicy.readableContentMaxWidth)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.top, 10)
+                    }
                 }
-                .frame(maxWidth: isWideLayout ? 1040 : 620)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, horizontalPadding)
-                .padding(.top, 10)
+            }
+            .toolbar {
+                if hasVerticalBar {
+                    if #available(iOS 27.0, *) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(NSLocalizedString("settings_title", comment: ""), systemImage: "gearshape") {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                showSettingsSheet = true
+                            }
+                        }
+                        .visibilityPriority(.high)
+                    }
+                }
             }
         }
         .background(AppColors.background.ignoresSafeArea())
@@ -234,7 +306,7 @@ struct JournalView: View {
 
     // MARK: - Header
 
-    private var journalHeader: some View {
+    private func journalHeader(showsInlineSettings: Bool) -> some View {
         let todaySeconds = statsStore.todayReadingSeconds()
         let goalMinutes = ReadingPreferences.dailyGoalMinutes
         let streakDays = statsStore.snapshot(for: .summary).currentStreakDays
@@ -261,22 +333,24 @@ struct JournalView: View {
 
             Spacer(minLength: 8)
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showSettingsSheet = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppColors.primaryText)
-                    .frame(width: 34, height: 34)
-                    .background(AppColors.cardBackground, in: Circle())
-                    .overlay(
-                        Circle()
-                            .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
-                    )
+            if showsInlineSettings {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showSettingsSheet = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                        .frame(width: 34, height: 34)
+                        .background(AppColors.cardBackground, in: Circle())
+                        .overlay(
+                            Circle()
+                                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
+                        )
+                }
+                .buttonStyle(PremiumButtonStyle())
+                .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
             }
-            .buttonStyle(PremiumButtonStyle())
-            .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
         }
     }
 
@@ -306,6 +380,7 @@ struct JournalView: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(AppColors.secondaryText)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
@@ -331,6 +406,7 @@ struct JournalView: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(AppColors.secondaryText)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)

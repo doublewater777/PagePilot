@@ -59,46 +59,50 @@ struct QuotePostcardView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 18) {
                     // Curated style picker (Warm Paper / Midnight / Dawn)
-                    HStack(spacing: 8) {
-                        ForEach(QuotePostcardTheme.allCases) { theme in
-                            let isSelected = selectedTheme == theme
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                                    selectedTheme = theme
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(QuotePostcardTheme.allCases) { theme in
+                                let isSelected = selectedTheme == theme
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                        selectedTheme = theme
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(theme.swatchFill)
+                                            .frame(width: 14, height: 14)
+                                            .overlay(
+                                                Circle()
+                                                    .stroke(Color.primary.opacity(0.16), lineWidth: 0.6)
+                                            )
+                                        Text(theme.title)
+                                            .font(.system(size: 13, weight: isSelected ? .bold : .medium))
+                                            .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.secondaryText)
+                                    }
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        isSelected
+                                            ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.1)
+                                            : AppColors.cardBackground,
+                                        in: Capsule()
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(
+                                                isSelected ? AppColors.accentBlue : Color.primary.opacity(0.06),
+                                                lineWidth: isSelected ? 1.4 : 0.75
+                                            )
+                                    )
                                 }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(theme.swatchFill)
-                                        .frame(width: 14, height: 14)
-                                        .overlay(
-                                            Circle()
-                                                .stroke(Color.primary.opacity(0.16), lineWidth: 0.6)
-                                        )
-                                    Text(theme.title)
-                                        .font(.system(size: 13, weight: isSelected ? .bold : .medium))
-                                        .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.secondaryText)
-                                }
-                                .padding(.horizontal, 13)
-                                .padding(.vertical, 8)
-                                .background(
-                                    isSelected
-                                        ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.1)
-                                        : AppColors.cardBackground,
-                                    in: Capsule()
-                                )
-                                .overlay(
-                                    Capsule()
-                                        .stroke(
-                                            isSelected ? AppColors.accentBlue : Color.primary.opacity(0.06),
-                                            lineWidth: isSelected ? 1.4 : 0.75
-                                        )
-                                )
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 16)
                     }
+                    .frame(maxWidth: .infinity)
 
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -133,14 +137,15 @@ struct QuotePostcardView: View {
 
                     // Editorial Postcard Canvas
                     postcardCanvas
-                        .frame(width: 316)
-                        .frame(minHeight: 380)
+                        .frame(maxWidth: 316)
+                        .frame(minHeight: 360)
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .stroke(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.06), lineWidth: 0.75)
                         )
                         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.44 : 0.14), radius: 22, x: 0, y: 12)
+                        .padding(.horizontal, 20)
 
                     // Save & System Share row
                     HStack(spacing: 10) {
@@ -191,7 +196,7 @@ struct QuotePostcardView: View {
             .navigationTitle(NSLocalizedString("quote_postcard_title", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .cancellationAction) {
                     SheetCloseButton { dismiss() }
                 }
             }

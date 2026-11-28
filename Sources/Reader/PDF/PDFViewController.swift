@@ -58,7 +58,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
                 }
             )
             let vc = UIHostingController(rootView: userPrefs)
-            let isPad = traitCollection.horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+            let isPad = traitCollection.horizontalSizeClass == .regular
             if isPad, let anchor = bottomControlBarAnchorView {
                 vc.modalPresentationStyle = .popover
                 vc.preferredContentSize = CGSize(width: 390, height: 480)

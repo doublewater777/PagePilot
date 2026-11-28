@@ -658,7 +658,7 @@ class LibraryViewController: UIViewController, Loggable {
         super.viewWillLayoutSubviews()
 
         let idiom = { () -> UIUserInterfaceIdiom in
-            if traitCollection.horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad {
+            if traitCollection.horizontalSizeClass == .regular {
                 return .pad
             }
             return .phone

@@ -27,9 +27,7 @@ final class ReviewPromptManager {
             TimeInterval(ReadingStatsStore.shared.snapshot(for: .summary).totalSeconds)
         },
         sceneProvider: @escaping @MainActor () -> UIWindowScene? = {
-            UIApplication.shared.connectedScenes.first(
-                where: { $0.activationState == .foregroundActive }
-            ) as? UIWindowScene
+            DuoLayoutPolicy.activeWindowScene()
         },
         reviewRequester: @escaping @MainActor (UIWindowScene) -> Void = {
             SKStoreReviewController.requestReview(in: $0)

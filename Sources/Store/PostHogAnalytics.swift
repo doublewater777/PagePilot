@@ -310,15 +310,30 @@ public final class PostHogAnalytics {
 
         props["$device_model"] = UIDevice.current.model
 
-        let screen = UIScreen.main
-        props["$screen_width"] = screen.bounds.width
-        props["$screen_height"] = screen.bounds.height
+        let screenBounds: CGRect = {
+            if Thread.isMainThread {
+                return MainActor.assumeIsolated {
+                    DuoLayoutPolicy.activeDisplayScreen()?.bounds ?? .zero
+                }
+            }
+            var captured = CGRect.zero
+            DispatchQueue.main.sync {
+                captured = MainActor.assumeIsolated {
+                    DuoLayoutPolicy.activeDisplayScreen()?.bounds ?? .zero
+                }
+            }
+            return captured
+        }()
+        props["$screen_width"] = screenBounds.width
+        props["$screen_height"] = screenBounds.height
 
-        // Detect iPhone Duo features
+        // Detect iPhone Duo displays (outer 466x678 and inner 669x951 in either orientation).
         let deviceName = UIDevice.current.name
+        let w = screenBounds.width
+        let h = screenBounds.height
         let isDuo = deviceName.localizedCaseInsensitiveContains("Duo") ||
-                    (screen.bounds.width == 669 && screen.bounds.height == 951) ||
-                    (screen.bounds.width == 951 && screen.bounds.height == 669)
+                    (w == 669 && h == 951) || (w == 951 && h == 669) ||
+                    (w == 466 && h == 678) || (w == 678 && h == 466)
         props["is_duo"] = isDuo
 
         return props

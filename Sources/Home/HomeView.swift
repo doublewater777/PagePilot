@@ -463,9 +463,11 @@ struct HomeView: View {
     @ObservedObject private var watchService = WatchPageTurnService.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var progressAnimated = false
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
+    @State private var sizeWithoutKeyboard: CGSize = .zero
 
     // Micro reading sheet
     @State private var selectedMicroReadingMinutes = 5
@@ -482,65 +484,161 @@ struct HomeView: View {
     @State private var showSettingsSheet = false
 
     var body: some View {
-        GeometryReader { proxy in
-            let containerWidth = proxy.size.width
-            let isWideLayout = containerWidth >= 760
-            let horizontalPadding: CGFloat = isWideLayout ? 32 : 18
-            let maxContentWidth: CGFloat = isWideLayout ? 1040 : 640
-            let effectiveGridWidth = min(containerWidth, maxContentWidth) - horizontalPadding * 2
-            let columnCount = Self.gridColumnCount(for: effectiveGridWidth)
+        VerticalBarAwareReader { hasVerticalBar in
+            GeometryReader { proxy in
+                let effectiveSize = layoutSizeWithoutKeyboard(proxy.size)
+                let containerWidth = effectiveSize.width
+                let isWideLayout = containerWidth >= 760
+                let horizontalPadding: CGFloat = isWideLayout ? 28 : 18
+                let maxContentWidth: CGFloat = isWideLayout ? 1040 : DuoLayoutPolicy.readableContentMaxWidth
+                let effectiveGridWidth = min(containerWidth, maxContentWidth) - horizontalPadding * 2
+                let columnCount = Self.gridColumnCount(for: effectiveGridWidth, hasHinge: proxy.hasDisplayHinge)
+                let bottomClearance: CGFloat = isEditingShelf
+                    ? 108
+                    : ((horizontalSizeClass == .regular || hasVerticalBar) ? 24 : 96)
 
-            ZStack(alignment: .bottom) {
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 20) {
-                        deskHeader
-                            .id(viewModel.statsRefreshID)
+                ZStack(alignment: .bottom) {
+                    if #available(iOS 27.1, *),
+                       viewModel.hasLoadedBooks,
+                       !viewModel.isEmpty,
+                       DuoLayoutPolicy.usesSplitPanes(
+                           horizontalSizeClass: horizontalSizeClass,
+                           verticalSizeClass: verticalSizeClass,
+                           viewportSize: effectiveSize,
+                           minTotalWidth: DuoLayoutPolicy.deskSplitMinTotalWidth
+                       ) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            deskHeader(showsInlineActions: !hasVerticalBar)
+                                .id(viewModel.statsRefreshID)
+                                .padding(.horizontal, horizontalPadding)
+                                .padding(.top, 10)
 
-                        if viewModel.hasLoadedBooks && viewModel.isEmpty {
-                            emptyStateView
-                                .frame(maxWidth: 520)
-                                .frame(maxWidth: .infinity)
-                        } else if viewModel.hasLoadedBooks {
-                            DeskMascotCompanionBar(
-                                todaySeconds: viewModel.todayReadingSeconds,
-                                dailyGoalMinutes: viewModel.dailyReadingGoalMinutes,
-                                streakDays: viewModel.currentStreakDays,
-                                hasBooks: true,
-                                onOpenJournal: {
-                                    delegate?.homeDidRequestJournal()
-                                }
-                            )
+                            ArrangementView {
+                                ScrollView(.vertical, showsIndicators: false) {
+                                    VStack(alignment: .leading, spacing: 16) {
+                                        DeskMascotCompanionBar(
+                                            todaySeconds: viewModel.todayReadingSeconds,
+                                            dailyGoalMinutes: viewModel.dailyReadingGoalMinutes,
+                                            streakDays: viewModel.currentStreakDays,
+                                            hasBooks: true,
+                                            onOpenJournal: {
+                                                delegate?.homeDidRequestJournal()
+                                            }
+                                        )
 
-                            if isWideLayout {
-                                HStack(alignment: .top, spacing: 20) {
-                                    if let heroBook = viewModel.lastReadBook {
-                                        heroDeskCard(for: heroBook)
-                                            .frame(maxWidth: .infinity)
+                                        if let heroBook = viewModel.lastReadBook {
+                                            heroDeskCard(for: heroBook)
+                                        }
+
+                                        compactRhythmCard
+                                            .id(viewModel.statsRefreshID)
                                     }
-                                    compactRhythmCard
-                                        .id(viewModel.statsRefreshID)
-                                        .frame(width: min(350, max(296, containerWidth * 0.34)))
+                                    .padding(.leading, horizontalPadding)
+                                    .padding(.trailing, 12)
+                                    .padding(.bottom, bottomClearance)
                                 }
-                            } else if let heroBook = viewModel.lastReadBook {
-                                heroDeskCard(for: heroBook)
+                                .splitArrangementLayoutSize(
+                                    minWidth: DuoLayoutPolicy.deskPrimaryMinWidth,
+                                    idealWidth: DuoLayoutPolicy.deskPrimaryIdealWidth,
+                                    maxWidth: DuoLayoutPolicy.deskPrimaryMaxWidth
+                                )
+                            } secondary: {
+                                GeometryReader { shelfProxy in
+                                    let shelfAvailableWidth = max(0, shelfProxy.size.width - 12 - horizontalPadding)
+                                    let shelfColumns = Self.gridColumnCount(
+                                        for: shelfAvailableWidth,
+                                        hasHinge: false
+                                    )
+                                    ScrollView(.vertical, showsIndicators: false) {
+                                        unifiedBookshelfSection(columnCount: shelfColumns)
+                                            .padding(.leading, 12)
+                                            .padding(.trailing, horizontalPadding)
+                                            .padding(.bottom, bottomClearance)
+                                    }
+                                }
+                                .splitArrangementLayoutSize(minWidth: DuoLayoutPolicy.deskSecondaryMinWidth)
+                            }
+                            .arrangementViewStyle(.split.axes(.horizontal))
+                        }
+                        .frame(maxWidth: 1160)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView(.vertical, showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 20) {
+                                deskHeader(showsInlineActions: !hasVerticalBar)
+                                    .id(viewModel.statsRefreshID)
+
+                                if viewModel.hasLoadedBooks && viewModel.isEmpty {
+                                    emptyStateView
+                                        .frame(maxWidth: 520)
+                                        .frame(maxWidth: .infinity)
+                                } else if viewModel.hasLoadedBooks {
+                                    DeskMascotCompanionBar(
+                                        todaySeconds: viewModel.todayReadingSeconds,
+                                        dailyGoalMinutes: viewModel.dailyReadingGoalMinutes,
+                                        streakDays: viewModel.currentStreakDays,
+                                        hasBooks: true,
+                                        onOpenJournal: {
+                                            delegate?.homeDidRequestJournal()
+                                        }
+                                    )
+
+                                    if isWideLayout {
+                                        HStack(alignment: .top, spacing: 20) {
+                                            if let heroBook = viewModel.lastReadBook {
+                                                heroDeskCard(for: heroBook)
+                                                    .frame(maxWidth: .infinity)
+                                            }
+                                            compactRhythmCard
+                                                .id(viewModel.statsRefreshID)
+                                                .frame(width: min(350, max(296, containerWidth * 0.34)))
+                                        }
+                                    } else if let heroBook = viewModel.lastReadBook {
+                                        heroDeskCard(for: heroBook)
+                                    }
+
+                                    unifiedBookshelfSection(columnCount: columnCount)
+                                }
+
+                                Spacer(minLength: bottomClearance)
+                            }
+                            .frame(maxWidth: maxContentWidth)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, horizontalPadding)
+                            .padding(.top, 10)
+                        }
+                    }
+
+                    if isEditingShelf {
+                        editingDeleteBar
+                            .padding(.horizontal, horizontalPadding)
+                            .padding(.bottom, 16)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+            }
+            .background {
+                Color.clear
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { sizeWithoutKeyboard = $0 }
+                    .ignoresSafeArea(.keyboard)
+            }
+            .toolbar {
+                if hasVerticalBar {
+                    if #available(iOS 27.0, *) {
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            Menu {
+                                importBooksMenuContent
+                            } label: {
+                                Label(NSLocalizedString("library_import_local", comment: ""), systemImage: "plus")
                             }
 
-                            unifiedBookshelfSection(columnCount: columnCount)
+                            Button(NSLocalizedString("settings_title", comment: ""), systemImage: "gearshape") {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                showSettingsSheet = true
+                            }
                         }
-
-                        Spacer(minLength: isEditingShelf ? 108 : ((horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad) ? 32 : 96))
+                        .visibilityPriority(.high)
                     }
-                    .frame(maxWidth: maxContentWidth)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, horizontalPadding)
-                    .padding(.top, 10)
-                }
-
-                if isEditingShelf {
-                    editingDeleteBar
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.bottom, 16)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
@@ -613,22 +711,45 @@ struct HomeView: View {
         }
     }
 
-    private static func gridColumnCount(for availableWidth: CGFloat) -> Int {
-        switch availableWidth {
-        case ..<440:
-            return 3
-        case 440..<680:
-            return 4
-        case 680..<920:
-            return 5
-        default:
-            return 6
+    private func layoutSizeWithoutKeyboard(_ size: CGSize) -> CGSize {
+        guard sizeWithoutKeyboard.width == size.width,
+              sizeWithoutKeyboard.height > size.height else {
+            return size
+        }
+        return CGSize(width: size.width, height: sizeWithoutKeyboard.height)
+    }
+
+    private static func gridColumnCount(for availableWidth: CGFloat, hasHinge: Bool = false) -> Int {
+        DuoLayoutPolicy.bookshelfColumnCount(for: availableWidth, hasHinge: hasHinge)
+    }
+
+    @ViewBuilder
+    private var importBooksMenuContent: some View {
+        Button {
+            delegate?.homeDidRequestImportLocalFiles()
+        } label: {
+            Label(NSLocalizedString("library_import_local", comment: ""), systemImage: "folder")
+        }
+        Button {
+            delegate?.homeDidRequestWiFiTransfer()
+        } label: {
+            Label(NSLocalizedString("library_wifi_transfer", comment: ""), systemImage: "wifi")
+        }
+        Button {
+            delegate?.homeDidRequestDeviceTransfer(books: viewModel.allBooks)
+        } label: {
+            Label(NSLocalizedString("library_device_transfer", comment: ""), systemImage: "ipad.and.iphone")
+        }
+        Button {
+            delegate?.homeDidRequestOPDSFeeds()
+        } label: {
+            Label(NSLocalizedString("opds_add_feed", comment: ""), systemImage: "books.vertical")
         }
     }
 
     // MARK: - Editorial Desk Header
 
-    private var deskHeader: some View {
+    private func deskHeader(showsInlineActions: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(NSLocalizedString("desk_title", comment: ""))
@@ -689,56 +810,39 @@ struct HomeView: View {
                     .buttonStyle(PremiumButtonStyle())
                 }
 
-                Menu {
-                    Button {
-                        delegate?.homeDidRequestImportLocalFiles()
+                if showsInlineActions {
+                    Menu {
+                        importBooksMenuContent
                     } label: {
-                        Label(NSLocalizedString("library_import_local", comment: ""), systemImage: "folder")
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(AppColors.primaryText)
+                            .frame(width: 34, height: 34)
+                            .background(AppColors.cardBackground, in: Circle())
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
+                            )
                     }
-                    Button {
-                        delegate?.homeDidRequestWiFiTransfer()
-                    } label: {
-                        Label(NSLocalizedString("library_wifi_transfer", comment: ""), systemImage: "wifi")
-                    }
-                    Button {
-                        delegate?.homeDidRequestDeviceTransfer(books: viewModel.allBooks)
-                    } label: {
-                        Label(NSLocalizedString("library_device_transfer", comment: ""), systemImage: "ipad.and.iphone")
-                    }
-                    Button {
-                        delegate?.homeDidRequestOPDSFeeds()
-                    } label: {
-                        Label(NSLocalizedString("opds_add_feed", comment: ""), systemImage: "books.vertical")
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AppColors.primaryText)
-                        .frame(width: 34, height: 34)
-                        .background(AppColors.cardBackground, in: Circle())
-                        .overlay(
-                            Circle()
-                                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
-                        )
-                }
-                .accessibilityLabel(NSLocalizedString("library_import_local", comment: ""))
+                    .accessibilityLabel(NSLocalizedString("library_import_local", comment: ""))
 
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    showSettingsSheet = true
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AppColors.primaryText)
-                        .frame(width: 34, height: 34)
-                        .background(AppColors.cardBackground, in: Circle())
-                        .overlay(
-                            Circle()
-                                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
-                        )
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showSettingsSheet = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(AppColors.primaryText)
+                            .frame(width: 34, height: 34)
+                            .background(AppColors.cardBackground, in: Circle())
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
+                            )
+                    }
+                    .buttonStyle(PremiumButtonStyle())
+                    .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
                 }
-                .buttonStyle(PremiumButtonStyle())
-                .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

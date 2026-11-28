@@ -6,22 +6,30 @@
 
 import SwiftUI
 
-/// Circular × control for dismissing sheets (no text label).
+/// Circular × control for dismissing sheets, adapting to native symbol+title
+/// presentation when hosted inside an iPhone Duo vertical toolbar.
 struct SheetCloseButton: View {
     var accessibilityLabel: String = NSLocalizedString("close_button", comment: "")
+    var usesInlineOverlayStyle: Bool = false
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 30, height: 30)
-                .background(Color(.secondarySystemFill))
-                .clipShape(Circle())
+        VerticalBarAwareReader { hasVerticalBar in
+            if hasVerticalBar && !usesInlineOverlayStyle {
+                Button(accessibilityLabel, systemImage: "xmark", action: action)
+            } else {
+                Button(action: action) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 30)
+                        .background(Color(.secondarySystemFill))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityLabel)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel)
     }
 }
 

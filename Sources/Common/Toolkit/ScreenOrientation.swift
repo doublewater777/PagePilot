@@ -12,15 +12,13 @@ enum ScreenOrientation: String {
     case portrait
 
     static var current: ScreenOrientation {
-        let orientation = UIDevice.current.orientation
-        if orientation.isLandscape {
-            return .landscape
-        } else if orientation.isPortrait {
-            return .portrait
-        }
+        // Prefer the active foreground window's container aspect ratio over
+        // `UIDevice.current.orientation`, which is unreliable on iPhone Duo
+        // and iPad Split View multitasking.
         if let windowScene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }),
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
            let window = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first {
             return window.bounds.width > window.bounds.height ? .landscape : .portrait
         }

@@ -134,6 +134,13 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private var ttsControlsViewController: UIHostingController<TTSControls>?
     private var bottomBarModel = ReaderBottomBarModel()
     private var bottomBarHost: UIHostingController<ReaderBottomControlBar>?
+    private var positionLabelCenterXConstraint: NSLayoutConstraint?
+    private var bottomBarCenterXConstraint: NSLayoutConstraint?
+    private var bottomBarWidthConstraint: NSLayoutConstraint?
+    private var ttsControlsCenterXConstraint: NSLayoutConstraint?
+    private var ttsControlsMaxWidthConstraint: NSLayoutConstraint?
+    private var watchFeedbackPillCenterXConstraint: NSLayoutConstraint?
+    private var lastAppliedFloatingPlacement: DuoLayoutPolicy.FloatingControlPlacement?
     private var activeReaderThemeAppearance: ReaderThemeAppearance?
     private var positionCount: Int?
     private var positions: [Locator] = []
@@ -305,19 +312,25 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         }
 
         addChild(navigator)
-        #if !targetEnvironment(macCatalyst)
-        navigator.view.frame = view.bounds
-        navigator.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        #endif
         view.addSubview(navigator.view)
         navigator.didMove(toParent: self)
-        #if targetEnvironment(macCatalyst)
         navigator.view.translatesAutoresizingMaskIntoConstraints = false
+        #if targetEnvironment(macCatalyst)
         NSLayoutConstraint.activate([
             navigator.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             navigator.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             navigator.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             navigator.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32),
+        ])
+        #else
+        // Respect horizontal safe areas (e.g. iPhone Duo's 84pt trailing/leading vertical bar
+        // and iPhone landscape notch) while preserving full-bleed top/bottom reading canvas
+        // and paper background behind Liquid Glass bars.
+        NSLayoutConstraint.activate([
+            navigator.view.topAnchor.constraint(equalTo: view.topAnchor),
+            navigator.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            navigator.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            navigator.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         #endif
 
@@ -328,8 +341,10 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         positionLabel.isAccessibilityElement = false
 
         view.addSubview(positionLabel)
+        let positionCenterX = positionLabel.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: view.bounds.midX)
+        positionLabelCenterXConstraint = positionCenterX
         NSLayoutConstraint.activate([
-            positionLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            positionCenterX,
             positionLabel.bottomAnchor.constraint(
                 equalTo: view.safeAreaLayoutGuide.bottomAnchor,
                 constant: -QuickPositionJumpPolicy.positionIndicatorBottomSpacing
@@ -386,13 +401,19 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                     self.addChild(controls)
                     controls.view.translatesAutoresizingMaskIntoConstraints = false
                     self.view.addSubview(controls.view)
+                    let ttsCenterX = controls.view.centerXAnchor.constraint(equalTo: self.view.leadingAnchor, constant: self.view.bounds.midX)
+                    let ttsMaxWidth = controls.view.widthAnchor.constraint(lessThanOrEqualToConstant: 460)
+                    self.ttsControlsCenterXConstraint = ttsCenterX
+                    self.ttsControlsMaxWidthConstraint = ttsMaxWidth
                     NSLayoutConstraint.activate([
-                        controls.view.centerXAnchor.constraint(equalTo: self.view.centerXAnchor),
+                        ttsCenterX,
+                        ttsMaxWidth,
                         controls.view.leadingAnchor.constraint(greaterThanOrEqualTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
                         controls.view.trailingAnchor.constraint(lessThanOrEqualTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
                         controls.view.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
                     ])
                     controls.didMove(toParent: self)
+                    self.updateFloatingControlPlacements(force: true)
 
                     ttsViewModel.$state
                         .receive(on: DispatchQueue.main)
@@ -487,9 +508,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hostingController.view)
         NSLayoutConstraint.activate([
-            hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            hostingController.view.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
+            hostingController.view.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            hostingController.view.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            hostingController.view.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
             hostingController.view.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -68),
         ])
@@ -530,10 +551,10 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hostingController.view)
         NSLayoutConstraint.activate([
-            hostingController.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            hostingController.view.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             hostingController.view.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
-            hostingController.view.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
-            hostingController.view.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+            hostingController.view.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            hostingController.view.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
             hostingController.view.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 24),
             hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
         ])
@@ -1106,13 +1127,17 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         pill.contentView.addSubview(stack)
         view.addSubview(pill)
 
+        let placement = currentFloatingControlPlacement()
+        let pillCenterX = pill.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: placement.centerX)
+        watchFeedbackPillCenterXConstraint = pillCenterX
+
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: pill.contentView.leadingAnchor, constant: 12),
             stack.trailingAnchor.constraint(equalTo: pill.contentView.trailingAnchor, constant: -14),
             stack.topAnchor.constraint(equalTo: pill.contentView.topAnchor, constant: 7),
             stack.bottomAnchor.constraint(equalTo: pill.contentView.bottomAnchor, constant: -7),
 
-            pill.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            pillCenterX,
             pill.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
         ])
         watchFeedbackPill = pill
@@ -1131,6 +1156,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                 pill.removeFromSuperview()
                 if self?.watchFeedbackPill === pill {
                     self?.watchFeedbackPill = nil
+                    self?.watchFeedbackPillCenterXConstraint = nil
                 }
             }
         }
@@ -1141,7 +1167,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     func presentQuotePostcard(_ payload: QuotePostcardPayload) {
         let postcardView = QuotePostcardView(payload: payload)
         let hosting = UIHostingController(rootView: postcardView)
-        let isRegular = traitCollection.horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+        let isRegular = traitCollection.horizontalSizeClass == .regular
         hosting.modalPresentationStyle = isRegular ? .formSheet : .pageSheet
         if isRegular {
             hosting.preferredContentSize = CGSize(width: 480, height: 660)
@@ -1159,7 +1185,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         guard ReadingIntelligenceEngine.shared.isFeatureAvailable else { return }
         let sheetView = ReadingIntelligenceSheet(task: task, contextLoader: contextLoader)
         let hosting = UIHostingController(rootView: sheetView)
-        let isRegular = traitCollection.horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+        let isRegular = traitCollection.horizontalSizeClass == .regular
         hosting.modalPresentationStyle = isRegular ? .formSheet : .pageSheet
         if isRegular {
             hosting.preferredContentSize = CGSize(width: 520, height: 620)
@@ -1245,17 +1271,21 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                     image: UIImage(systemName: activePreset?.iconName ?? "sun.max"),
                     menu: UIMenu(title: NSLocalizedString("reader_prefs_theme_section", comment: ""), children: presetActions)
                 )
-                presetButton.accessibilityLabel = NSLocalizedString("reader_prefs_theme_section", comment: "")
+                let presetTitle = NSLocalizedString("reader_prefs_theme_section", comment: "")
+                presetButton.title = presetTitle
+                presetButton.accessibilityLabel = presetTitle
                 buttons.append(presetButton)
             }
 
+            let handsFreeTitle = NSLocalizedString("reader_bar_handsfree", comment: "")
             let handsFreeButton = UIBarButtonItem(
                 image: UIImage(systemName: handsFreeState.isEnabled ? "lock.fill" : "moon.stars"),
                 style: .plain,
                 target: self,
                 action: #selector(toggleHandsFreeFromToolbar)
             )
-            handsFreeButton.accessibilityLabel = NSLocalizedString("reader_bar_handsfree", comment: "")
+            handsFreeButton.title = handsFreeTitle
+            handsFreeButton.accessibilityLabel = handsFreeTitle
             buttons.append(handsFreeButton)
 
             if ReadingIntelligenceEngine.shared.isFeatureAvailable && !publication.isProtected {
@@ -1276,22 +1306,26 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                         },
                     ]
                 )
+                let aiTitle = NSLocalizedString("ai_badge_apple_intelligence", comment: "")
                 let aiButton = UIBarButtonItem(
                     image: UIImage(systemName: "sparkles"),
                     menu: aiMenu
                 )
-                aiButton.accessibilityLabel = NSLocalizedString("ai_badge_apple_intelligence", comment: "")
+                aiButton.title = aiTitle
+                aiButton.accessibilityLabel = aiTitle
                 buttons.append(aiButton)
             }
 
             if let ttsViewModel = ttsViewModel {
+                let ttsTitle = NSLocalizedString("reader_bar_listen", comment: "")
                 let ttsButton = UIBarButtonItem(
                     image: UIImage(systemName: "headphones"),
                     style: .plain,
                     target: ttsViewModel,
                     action: #selector(TTSViewModel.start)
                 )
-                ttsButton.accessibilityLabel = NSLocalizedString("reader_bar_listen", comment: "")
+                ttsButton.title = ttsTitle
+                ttsButton.accessibilityLabel = ttsTitle
                 buttons.append(ttsButton)
             }
         }
@@ -1405,17 +1439,63 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         addChild(host)
         view.addSubview(host.view)
 
-        let widthFill = host.view.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor, constant: -28)
-        widthFill.priority = .defaultHigh
+        let placement = currentFloatingControlPlacement()
+        let centerX = host.view.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: placement.centerX)
+        let width = host.view.widthAnchor.constraint(equalToConstant: placement.maxWidth)
+        width.priority = .defaultHigh
+        bottomBarCenterXConstraint = centerX
+        bottomBarWidthConstraint = width
 
         NSLayoutConstraint.activate([
-            host.view.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            centerX,
+            width,
             host.view.widthAnchor.constraint(lessThanOrEqualToConstant: 500),
-            widthFill,
             host.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
         ])
         host.didMove(toParent: self)
         bottomBarHost = host
+        updateFloatingControlPlacements(force: true)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        updateFloatingControlPlacements()
+    }
+
+    private func currentFloatingControlPlacement() -> DuoLayoutPolicy.FloatingControlPlacement {
+        let safeBounds = view.bounds.inset(by: view.safeAreaInsets)
+        guard safeBounds.width > 0 else {
+            return DuoLayoutPolicy.FloatingControlPlacement(
+                centerX: max(180, view.bounds.midX),
+                maxWidth: 360,
+                avoidsVerticalDivision: false
+            )
+        }
+        let activeDivision: CGRect?
+        if #available(iOS 27.1, *) {
+            activeDivision = view.reservedRegions(kind: .division).first?.frame
+        } else {
+            activeDivision = nil
+        }
+        return DuoLayoutPolicy.floatingControlPlacement(
+            safeBounds: safeBounds,
+            activeDivision: activeDivision,
+            preferredMaxWidth: 500,
+            horizontalMargin: 14
+        )
+    }
+
+    private func updateFloatingControlPlacements(force: Bool = false) {
+        let placement = currentFloatingControlPlacement()
+        guard force || placement != lastAppliedFloatingPlacement else { return }
+        lastAppliedFloatingPlacement = placement
+
+        positionLabelCenterXConstraint?.constant = placement.centerX
+        bottomBarCenterXConstraint?.constant = placement.centerX
+        bottomBarWidthConstraint?.constant = placement.maxWidth
+        ttsControlsCenterXConstraint?.constant = placement.centerX
+        ttsControlsMaxWidthConstraint?.constant = min(460, placement.maxWidth)
+        watchFeedbackPillCenterXConstraint?.constant = placement.centerX
     }
 
     private func updateBottomControlBarVisibility(animated: Bool) {
@@ -1843,7 +1923,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             }
         )
         let hosting = UIHostingController(rootView: editor)
-        hosting.modalPresentationStyle = UIDevice.current.userInterfaceIdiom == .pad ? .formSheet : .pageSheet
+        hosting.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         if let sheet = hosting.sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true

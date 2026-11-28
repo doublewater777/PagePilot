@@ -167,26 +167,20 @@ struct UserPreferences<
         userPreferences(editor: model.editor, commit: model.commit)
     }
 
+    @MainActor
     private static func currentScreenBrightness() -> Double {
         #if targetEnvironment(macCatalyst)
         return 1.0
         #else
-        let activeScreen = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })?
-            .screen
-        return Double((activeScreen ?? UIScreen.main).brightness)
+        return Double(DuoLayoutPolicy.activeDisplayScreen()?.brightness ?? 0.5)
         #endif
     }
 
+    @MainActor
     private static func applyScreenBrightness(_ value: Double) {
         #if !targetEnvironment(macCatalyst)
         let clamped = CGFloat(min(max(value, 0.02), 1.0))
-        let activeScreen = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })?
-            .screen
-        (activeScreen ?? UIScreen.main).brightness = clamped
+        DuoLayoutPolicy.activeDisplayScreen()?.brightness = clamped
         #endif
     }
 

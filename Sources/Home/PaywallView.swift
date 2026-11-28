@@ -62,7 +62,7 @@ struct PaywallView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var isPad: Bool {
-        horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+        horizontalSizeClass == .regular
     }
 
     private var heroContent: (icon: String, title: String, subtitle: String) {
@@ -110,7 +110,8 @@ struct PaywallView: View {
             .scrollContentBackground(.hidden)
 
             SheetCloseButton(
-                accessibilityLabel: NSLocalizedString("paywall_close", comment: "")
+                accessibilityLabel: NSLocalizedString("paywall_close", comment: ""),
+                usesInlineOverlayStyle: true
             ) {
                 dismiss()
             }

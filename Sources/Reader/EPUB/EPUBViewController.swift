@@ -154,7 +154,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
                     }
                 )
                 let vc = UIHostingController(rootView: userPrefs)
-                let isPad = traitCollection.horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad
+                let isPad = traitCollection.horizontalSizeClass == .regular
                 if isPad, let anchor = bottomControlBarAnchorView {
                     vc.modalPresentationStyle = .popover
                     vc.preferredContentSize = CGSize(width: 390, height: 540)
@@ -384,15 +384,19 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
         let vc = UIViewController()
         vc.view = wk
         vc.navigationItem.title = title
-        vc.navigationItem.rightBarButtonItem = UIBarButtonItem(
+        let closeItem = UIBarButtonItem(
             image: UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)),
             primaryAction: UIAction { _ in
                 vc.dismiss(animated: true, completion: nil)
             }
         )
+        let closeTitle = NSLocalizedString("close_button", comment: "")
+        closeItem.title = closeTitle
+        closeItem.accessibilityLabel = closeTitle
+        vc.navigationItem.rightBarButtonItem = closeItem
 
         let nav = UINavigationController(rootViewController: vc)
-        nav.modalPresentationStyle = UIDevice.current.userInterfaceIdiom == .pad ? .formSheet : .pageSheet
+        nav.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         if let sheet = nav.sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true

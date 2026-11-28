@@ -172,7 +172,7 @@ struct MyNotesView: View {
     }
 
     private var notesBottomClearance: CGFloat {
-        (horizontalSizeClass == .regular || UIDevice.current.userInterfaceIdiom == .pad) ? 24 : 96
+        horizontalSizeClass == .regular ? 24 : 96
     }
 
     private func deleteNote(_ note: TimelineNote) async {

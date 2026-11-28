@@ -174,7 +174,7 @@ extension ReaderModule: ReaderFormatModuleDelegate {
         let outlineLocatorPublisher = outlineAdapter.1
 
         let navigation = UINavigationController(rootViewController: outlineAdapter.0)
-        navigation.modalPresentationStyle = UIDevice.current.userInterfaceIdiom == .pad ? .formSheet : .pageSheet
+        navigation.modalPresentationStyle = viewController.traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         if let sheet = navigation.sheetPresentationController {
             sheet.detents = [.large()]
             sheet.prefersGrabberVisible = true

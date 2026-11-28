@@ -66,6 +66,11 @@ private final class HomeNavigationController: UINavigationController {
         ) { [weak self] _ in
             self?.enforceHiddenNavigationBar()
         }
+        if #available(iOS 27.1, *) {
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
+                self.enforceHiddenNavigationBar()
+            }
+        }
         enforceHiddenNavigationBar()
     }
 
@@ -91,12 +96,19 @@ private final class HomeNavigationController: UINavigationController {
     }
 
     private func enforceHiddenNavigationBar() {
-        // Desk owns the hidden-navigation-bar policy only while its root view
-        // controller is visible. Pushed screens such as Reader manage their own
-        // navigation bar visibility.
+        // Desk hides the horizontal bar so its editorial serif header leads cleanly,
+        // while revealing the transparent bar whenever iPhone Duo provides a vertical
+        // side bar so Import (+) and Settings move natively onto the side edge.
         guard topViewController === viewControllers.first else { return }
-        guard !isNavigationBarHidden else { return }
-        setNavigationBarHidden(true, animated: false)
+        let wantsVerticalBar: Bool = {
+            if #available(iOS 27.1, *) {
+                return traitCollection.verticalBarEdge != .unspecified
+            }
+            return false
+        }()
+        let shouldHide = !wantsVerticalBar
+        guard isNavigationBarHidden != shouldHide else { return }
+        setNavigationBarHidden(shouldHide, animated: false)
     }
 }
 
@@ -119,7 +131,6 @@ final class HomeModule: HomeModuleAPI {
         let hostingController = UIHostingController(rootView: homeView)
         hostingController.view.backgroundColor = AppColors.uiBackground
         let navigationController = HomeNavigationController(rootViewController: hostingController)
-        navigationController.setNavigationBarHidden(true, animated: false)
         navigationController.view.backgroundColor = hostingController.view.backgroundColor
         return navigationController
     }()

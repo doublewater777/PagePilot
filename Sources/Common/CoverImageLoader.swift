@@ -159,8 +159,7 @@ enum GeneratedBookCover {
         let safeSize = CGSize(width: max(60, size.width), height: max(90, size.height))
         let palette = palette(for: title)
 
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
+        let format = UIGraphicsImageRendererFormat.preferred()
         let renderer = UIGraphicsImageRenderer(size: safeSize, format: format)
 
         return renderer.image { context in
