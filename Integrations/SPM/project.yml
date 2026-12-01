@@ -98,12 +98,19 @@ targets:
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Mac/PagePilot.entitlements
         "CODE_SIGN_IDENTITY[sdk=macosx*]": Apple Development
+        INFOPLIST_KEY_CFBundleDisplayName: PagePilot
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.reference
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: PagePilot uses the local network to transfer books and connect to your iPad or Mac reader for Apple Watch page controls.
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        INFOPLIST_KEY_UIRequiredDeviceCapabilities: arm64
+        INFOPLIST_KEY_UIRequiresFullScreen: NO
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         MARKETING_VERSION: 2.0.2
-        CURRENT_PROJECT_VERSION: 66
+        CURRENT_PROJECT_VERSION: 67
       configs:
         Debug:
           "CODE_SIGN_STYLE[sdk=macosx*]": Manual
@@ -130,7 +137,7 @@ targets:
         DEVELOPMENT_TEAM: ${RD_DEVELOPMENT_TEAM}
         CODE_SIGN_STYLE: Manual
         MARKETING_VERSION: 2.0.2
-      CURRENT_PROJECT_VERSION: 66
+      CURRENT_PROJECT_VERSION: 67
       configs:
         Debug:
           CODE_SIGN_IDENTITY: Apple Development
@@ -152,7 +159,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.panyang.PagePilot.ReadingLiveActivity
         DEVELOPMENT_TEAM: ${RD_DEVELOPMENT_TEAM}
         MARKETING_VERSION: 2.0.2
-        CURRENT_PROJECT_VERSION: 66
+        CURRENT_PROJECT_VERSION: 67
         SKIP_INSTALL: YES
       configs:
         Release:
