@@ -1324,3 +1324,18 @@
 "mascot_tap_night_2" = "Noch ein paar ruhige Seiten und dann gute Nacht.";
 "mascot_tap_night_3" = "Nach Mitternacht klingen gute Geschichten noch ruhiger.";
 "quote_postcard_mascot_seal" = "Eulen-Siegel";
+
+/* Phone Control Mode */
+"phone_control_title" = "iPhone-Fernbedienung";
+"phone_control_settings_subtitle" = "iPad & Mac direkt per iPhone umblättern";
+"phone_control_open_remote" = "Vollbild-Fernbedienung öffnen";
+"phone_control_choose_device" = "iPad oder Mac wählen";
+"phone_control_dim_screen" = "Bildschirm dimmen";
+"phone_control_no_device_title" = "Kein Gerät ausgewählt";
+"phone_control_no_device_subtitle" = "Tippe oben, um ein iPad oder einen Mac in der Nähe zu wählen.";
+"phone_control_connecting" = "Verbindung zum Reader wird hergestellt…";
+"phone_control_ready_title" = "Verbunden · Bereit zum Umblättern";
+"phone_control_open_book_hint" = "Öffne ein Buch auf deinem iPad oder Mac, um umzublättern.";
+"phone_control_connection_failed" = "Gerät nicht erreichbar. Halte PagePilot in der Nähe geöffnet.";
+"phone_control_pro_banner" = "Mit PagePilot Pro steuerst du iPad & Mac direkt vom iPhone";
+"phone_control_tap_or_swipe_hint" = "Tippen oder wischen zum Umblättern";

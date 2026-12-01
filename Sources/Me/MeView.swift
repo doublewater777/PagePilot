@@ -22,6 +22,7 @@ struct MeView: View {
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var showPaywall = false
     @State private var paywallContext: PaywallContext = .general
+    @State private var showPhoneControl = false
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
     @ObservedObject private var intelligenceEngine = ReadingIntelligenceEngine.shared
@@ -79,6 +80,9 @@ struct MeView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView(context: paywallContext)
         }
+        .fullScreenCover(isPresented: $showPhoneControl) {
+            PhoneControlView()
+        }
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-ShowPaywall") && !Self.hasAutoShownPaywall {
                 Self.hasAutoShownPaywall = true
@@ -135,6 +139,23 @@ struct MeView: View {
                         trailingTint: AppColors.accentTeal
                     )
                 }
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showPhoneControl = true
+                } label: {
+                    MeRow(
+                        icon: "ipad.and.iphone",
+                        iconColor: AppColors.accentTeal,
+                        title: NSLocalizedString("phone_control_title", comment: ""),
+                        subtitle: NSLocalizedString("phone_control_settings_subtitle", comment: ""),
+                        trailingText: proPurchase.hasProAccess
+                            ? PagePilotNearbySelectionStore.selectedTarget()?.name
+                            : "Pro",
+                        trailingTint: proPurchase.hasProAccess ? AppColors.accentTeal : AppColors.accentBlue
+                    )
+                }
+                .foregroundStyle(.primary)
 
                 NavigationLink {
                     LazyView(VolumeKeySettingsView())

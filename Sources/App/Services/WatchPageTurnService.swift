@@ -44,6 +44,30 @@ enum WatchReaderAvailabilityPolicy {
     }
 }
 
+/// Typed status/turn snapshot returned by a nearby iPad or Mac reader to iPhone Phone Control mode.
+struct PhoneControlSnapshot: Equatable {
+    let ok: Bool
+    let readerReady: Bool
+    let bookTitle: String
+    let bookProgress: Double
+    let didTurnPage: Bool?
+    let errorCode: String?
+
+    init(payload: [String: Any]) {
+        self.ok = payload["ok"] as? Bool ?? false
+        self.readerReady = payload["readerReady"] as? Bool ?? false
+        self.bookTitle = (payload["bookTitle"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawProgress = payload["bookProgress"] as? Double ?? 0.0
+        self.bookProgress = min(max(rawProgress, 0.0), 1.0)
+        self.didTurnPage = payload["didTurnPage"] as? Bool
+        self.errorCode = payload["errorCode"] as? String
+    }
+
+    static func error(_ code: String) -> PhoneControlSnapshot {
+        PhoneControlSnapshot(payload: ["ok": false, "errorCode": code])
+    }
+}
+
 /// Handles Watch session and page turn commands from Apple Watch
 final class WatchPageTurnService: NSObject, ObservableObject {
     static let shared = WatchPageTurnService()
@@ -319,17 +343,33 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     /// Turns a page on the selected iPad straight from iPhone, without a Watch.
     /// Completes with whether the iPad's open Reader handled the command.
     func turnSelectedIPadPage(_ command: PageCommand, completion: @escaping (Bool) -> Void) {
+        sendPhoneControlCommand(command) { snapshot in
+            completion(snapshot.ok)
+        }
+    }
+
+    /// Queries live reader status (book title, progress, readiness) from the selected iPad / Mac.
+    func fetchSelectedIPadStatus(completion: @escaping (PhoneControlSnapshot) -> Void) {
         guard UIDevice.current.userInterfaceIdiom == .phone else {
-            completion(false)
+            completion(.error(WatchPageTurnErrorCode.iPadNotFound))
             return
         }
-        // Reaching the end of the book is not a failure; only an undelivered
-        // command or a closed Reader is.
+        relayToSelectedIPad(.status, source: .iPhone) { payload in
+            completion(PhoneControlSnapshot(payload: payload))
+        }
+    }
+
+    /// Turns a page on the selected iPad / Mac from Phone Control mode and returns the refreshed snapshot.
+    func sendPhoneControlCommand(_ command: PageCommand, completion: @escaping (PhoneControlSnapshot) -> Void) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            completion(.error(WatchPageTurnErrorCode.iPadNotFound))
+            return
+        }
         relayToSelectedIPad(.command, action: command, source: .iPhone) { [weak self] payload in
             MainActor.assumeIsolated {
                 self?.recordActivity(command, commandID: nil, source: .iPhone, destination: .iPad, payload: payload)
             }
-            completion(payload["ok"] as? Bool == true)
+            completion(PhoneControlSnapshot(payload: payload))
         }
     }
 

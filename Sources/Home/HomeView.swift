@@ -482,6 +482,7 @@ struct HomeView: View {
     @State private var booksPendingDeletion: [Book] = []
     @State private var showDeleteAlert = false
     @State private var showSettingsSheet = false
+    @State private var showPhoneControl = false
 
     var body: some View {
         VerticalBarAwareReader { hasVerticalBar in
@@ -621,6 +622,9 @@ struct HomeView: View {
                 Color.clear
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { sizeWithoutKeyboard = $0 }
                     .ignoresSafeArea(.keyboard)
+            }
+            .fullScreenCover(isPresented: $showPhoneControl) {
+                PhoneControlView()
             }
             .toolbar {
                 if hasVerticalBar {
@@ -785,6 +789,24 @@ struct HomeView: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 8) {
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showPhoneControl = true
+                    } label: {
+                        Image(systemName: "ipad.and.iphone")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(AppColors.accentTeal)
+                            .frame(width: 34, height: 34)
+                            .background(
+                                AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.11),
+                                in: Circle()
+                            )
+                    }
+                    .buttonStyle(PremiumButtonStyle())
+                    .accessibilityLabel(NSLocalizedString("phone_control_title", comment: ""))
+                }
+
                 if isWatchConnected {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()

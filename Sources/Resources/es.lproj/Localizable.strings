@@ -1324,3 +1324,18 @@
 "mascot_tap_night_2" = "Unas páginas suaves y a descansar. Buenas noches.";
 "mascot_tap_night_3" = "Las mejores historias se sienten más serenas de noche.";
 "quote_postcard_mascot_seal" = "Sello del búho";
+
+/* Phone Control Mode */
+"phone_control_title" = "Control desde iPhone";
+"phone_control_settings_subtitle" = "Usa tu iPhone como mando para iPad y Mac";
+"phone_control_open_remote" = "Abrir mando a pantalla completa";
+"phone_control_choose_device" = "Elegir iPad o Mac";
+"phone_control_dim_screen" = "Atenuar pantalla";
+"phone_control_no_device_title" = "Ningún dispositivo seleccionado";
+"phone_control_no_device_subtitle" = "Toca arriba para elegir un iPad o Mac cercano con PagePilot.";
+"phone_control_connecting" = "Conectando con el lector…";
+"phone_control_ready_title" = "Conectado · Listo para pasar páginas";
+"phone_control_open_book_hint" = "Abre un libro en tu iPad o Mac para empezar a pasar páginas.";
+"phone_control_connection_failed" = "No se pudo conectar. Mantén PagePilot abierto cerca.";
+"phone_control_pro_banner" = "Desbloquea PagePilot Pro para controlar iPad y Mac desde tu iPhone";
+"phone_control_tap_or_swipe_hint" = "Toca o desliza para pasar página";

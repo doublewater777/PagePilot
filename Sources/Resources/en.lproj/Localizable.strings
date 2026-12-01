@@ -1324,3 +1324,18 @@
 "mascot_tap_night_2" = "Soft pages, zero rush — sweet dreams after this chapter.";
 "mascot_tap_night_3" = "The best stories sound quieter after midnight.";
 "quote_postcard_mascot_seal" = "Pilot Owl Stamp";
+
+/* Phone Control Mode */
+"phone_control_title" = "Phone Control";
+"phone_control_settings_subtitle" = "Use iPhone as a bedside remote for iPad & Mac";
+"phone_control_open_remote" = "Open Phone Control Remote";
+"phone_control_choose_device" = "Choose iPad or Mac";
+"phone_control_dim_screen" = "Dim Screen";
+"phone_control_no_device_title" = "No device selected";
+"phone_control_no_device_subtitle" = "Tap above to choose a nearby iPad or Mac running PagePilot.";
+"phone_control_connecting" = "Connecting to reader…";
+"phone_control_ready_title" = "Connected · Ready to turn pages";
+"phone_control_open_book_hint" = "Open a book on your iPad or Mac to start turning pages.";
+"phone_control_connection_failed" = "Could not reach the reader. Keep PagePilot open nearby.";
+"phone_control_pro_banner" = "Unlock PagePilot Pro to control iPad & Mac from your iPhone";
+"phone_control_tap_or_swipe_hint" = "Tap or swipe to turn pages";

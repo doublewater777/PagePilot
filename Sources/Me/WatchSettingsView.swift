@@ -14,6 +14,7 @@ struct WatchSettingsView: View {
     @State private var selectedReaderIcon = "laptopcomputer.and.ipad"
     @State private var isTurningPage = false
     @State private var showPaywall = false
+    @State private var showPhoneControl = false
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
 
@@ -45,6 +46,9 @@ struct WatchSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaywall) {
             PaywallView(context: .iPadWatchRelay, analyticsSource: "watch_settings_upgrade")
+        }
+        .fullScreenCover(isPresented: $showPhoneControl) {
+            PhoneControlView()
         }
         .onAppear {
             watchService.activate()
@@ -132,6 +136,24 @@ struct WatchSettingsView: View {
                         Text(selectedIPadName)
                             .foregroundStyle(.secondary)
                     }
+                }
+            }
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                showPhoneControl = true
+            } label: {
+                HStack {
+                    Label(LocalizedStringKey("phone_control_open_remote"), systemImage: "ipad.and.iphone")
+                    Spacer()
+                    if !proPurchase.hasProAccess {
+                        Text("Pro")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppColors.accentBlue)
+                    }
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -398,7 +420,7 @@ struct WatchPageTurnRecentSection: View {
     }
 }
 
-private struct NearbyIPadSelectionView: View {
+struct NearbyIPadSelectionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var targets: [PagePilotNearbyTarget] = []
     @State private var isScanning = false

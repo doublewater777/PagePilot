@@ -1324,3 +1324,18 @@
 "mascot_tap_night_2" = "慢读几页就安心休息吧，晚安。";
 "mascot_tap_night_3" = "夜深人静的时候，文字总是格外清晰。";
 "quote_postcard_mascot_seal" = "领航员印章";
+
+/* Phone Control Mode */
+"phone_control_title" = "手机遥控模式";
+"phone_control_settings_subtitle" = "用 iPhone 直接遥控翻页 iPad 与 Mac";
+"phone_control_open_remote" = "打开全屏手机遥控器";
+"phone_control_choose_device" = "选择附近 iPad 或 Mac";
+"phone_control_dim_screen" = "调暗屏幕";
+"phone_control_no_device_title" = "未选择遥控设备";
+"phone_control_no_device_subtitle" = "轻点上方按钮，选择附近打开了 PagePilot 的 iPad 或 Mac。";
+"phone_control_connecting" = "正在连接阅读设备…";
+"phone_control_ready_title" = "已连接 · 可随时翻页";
+"phone_control_open_book_hint" = "请在 iPad 或 Mac 上打开一本书即可开始翻页。";
+"phone_control_connection_failed" = "暂时无法连接到设备，请保持对方 PagePilot 在前台打开。";
+"phone_control_pro_banner" = "升级 PagePilot Pro，即可用 iPhone 隔空遥控 iPad 与 Mac";
+"phone_control_tap_or_swipe_hint" = "轻点或左右滑动均可翻页";
