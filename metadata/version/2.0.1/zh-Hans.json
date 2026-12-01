@@ -4,5 +4,5 @@
   "marketingUrl": "https://pagepilot.doublewaterapps.com/",
   "promotionalText": "PagePilot 2.0 焕新上线，限时特惠开启：即日起至 12 月 31 日，Pro 终身买断享 5 折半价！全新书房与印记双空间、Apple Watch 隔空翻页与暖纸书摘明信片。",
   "supportUrl": "https://pagepilot.doublewaterapps.com/",
-  "whatsNew": "修复了在 iPhone 和 iPad 打开阅读器后 Apple Watch 隔空翻页偶发无法响应的问题，现在开书即可稳定翻页。\n\n本次更新\n• 修复 Apple Watch 翻页注册时机：解决从书架打开书籍或切换前后台后手表翻页提示阅读器未就绪的问题，并同步恢复手表阅读会话与实时活动状态。\n• 优化未连接 iPad 时的翻页记录：仅在已选择附近 iPad 时记录远程翻页提示，避免在 iPhone 端翻页时出现多余提醒。\n• 进一步优化自适应布局与多形态屏幕阅读体验。"
+  "whatsNew": "修复了在 iPhone 和 iPad 打开阅读器后 Apple Watch 隔空翻页偶发无法响应的问题，并进一步优化了手表端按钮布局与翻页体验。\n\n本次更新\n• 修复 Apple Watch 翻页注册时机：解决从书架打开书籍或切换前后台后手表翻页提示阅读器未就绪的问题，并同步恢复手表阅读会话与实时活动状态。\n• Apple Watch 翻页按钮位置固定：优化手表端界面布局，上一页与下一页按钮始终保持稳定不跳动，盲按更顺手；同时移除重复的翻页通知打扰。\n• 优化未连接 iPad 时的翻页记录：仅在已选择附近 iPad 时记录远程翻页提示，避免在 iPhone 端翻页时出现多余提醒。\n• 进一步优化自适应布局与多形态屏幕阅读体验。"
 }
