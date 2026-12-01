@@ -1,0 +1,38 @@
+{
+  "name": "video-studio",
+  "version": "1.0.0",
+  "description": "My Remotion video",
+  "repository": {},
+  "license": "UNLICENSED",
+  "engines": {
+    "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+  },
+  "private": true,
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "@remotion/media": "^4.0.548",
+    "@remotion/transitions": "^4.0.548",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@remotion/eslint-config-flat": "4.0.548",
+    "@types/react": "19.3.0",
+    "@types/web": "0.0.166",
+    "eslint": "9.39.5",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "dev": "remotion studio",
+    "build": "remotion bundle",
+    "upgrade": "remotion upgrade",
+    "lint": "eslint src && tsc",
+    "render:zh": "remotion render SearchVideo-zh-Hans ../screenshots/export/search-video-2.0.1/zh-Hans/SEARCH_VIDEO.mp4 --codec=h264 --pixel-format=yuv420p --crf=18 --audio-codec=aac --audio-bitrate=128k",
+    "render:en": "remotion render SearchVideo-en-US ../screenshots/export/search-video-2.0.1/en-US/SEARCH_VIDEO.mp4 --codec=h264 --pixel-format=yuv420p --crf=18 --audio-codec=aac --audio-bitrate=128k"
+  },
+  "allowScripts": {
+    "esbuild": false
+  }
+}

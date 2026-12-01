@@ -1,0 +1,807 @@
+{
+ "zh-Hans": {
+  "lang": "zh-Hans",
+  "slides": {
+   "01_handsfree_watch": {
+    "badge": "PAGEPILOT 2.0 · 解放双手",
+    "title": "抬手翻页，枕边免触",
+    "subtitle": "Apple Watch 轻点与旋钮隔空翻页，防误触锁屏更安心"
+   },
+   "02_desk_micro_reading": {
+    "badge": "全新书房 · 5 分钟微阅读",
+    "title": "书房归位，随时微读",
+    "subtitle": "此刻书桌与精装书架一屏融合，零散片刻也能续读"
+   },
+   "03_paper_presets": {
+    "badge": "4 组护眼纸感预设",
+    "title": "四套纸感，昼夜皆宜",
+    "subtitle": "晨纸、羊皮、墨水、深夜浮层直切，实时估算剩余时长"
+   },
+   "04_journal_postcard": {
+    "badge": "印记 · 单句书摘明信片",
+    "title": "阅读印记，金句成卡",
+    "subtitle": "近 4 周热力日历记录节律，书摘一键生成高清暖纸明信片"
+   },
+   "05_ecosystem_sync": {
+    "badge": "全平台协同 · 极简传书",
+    "title": "多端同步，直入正文",
+    "subtitle": "iPhone、iPad 与 Mac 原生适配，支持直入续读与 Wi-Fi 传书"
+   }
+  },
+  "ui": {
+   "desk_tab": "书房",
+   "journal_tab": "印记",
+   "today_progress": "今日已读 24 / 30 分钟",
+   "watch_pill": "Watch",
+   "hero_kicker": "此刻书桌",
+   "continue_btn": "翻开续读",
+   "micro_btn": "5 分钟微读",
+   "journal_hint": "查看阅读日历与书摘 ›",
+   "bookshelf": "精装书架",
+   "filters": [
+    "全部",
+    "在读",
+    "未读",
+    "已读"
+   ],
+   "books": [
+    {
+     "title": "晨雾与纸页",
+     "author": "林砚舟",
+     "progress": "42%",
+     "pct": 42,
+     "chapter": "第四章 · 静水微光"
+    },
+    {
+     "title": "海风笔记本",
+     "author": "陈听澜",
+     "progress": "68%",
+     "pct": 68,
+     "chapter": "第七章 · 盐雾回廊"
+    },
+    {
+     "title": "器物手记",
+     "author": "沈清禾",
+     "progress": "24%",
+     "pct": 24,
+     "chapter": "第二章 · 素瓷与木纹"
+    },
+    {
+     "title": "星夜观察录",
+     "author": "顾星辞",
+     "progress": "85%",
+     "pct": 85,
+     "chapter": "第十章 · 冬季星图"
+    },
+    {
+     "title": "南岸花园信札",
+     "author": "周白露",
+     "progress": "12%",
+     "pct": 12,
+     "chapter": "第一章 · 橄榄树影"
+    }
+   ],
+   "watch_turned": "手表已翻页",
+   "handsfree_unlock": "防误触中 · 点此解锁",
+   "remaining_time": "约剩 12 分钟 · 42%",
+   "presets": [
+    "晨纸",
+    "羊皮",
+    "墨水",
+    "深夜"
+   ],
+   "dock_actions": [
+    "目录",
+    "外观",
+    "朗读",
+    "解放双手",
+    "书签"
+   ],
+   "reader_heading": "第四章　静水微光",
+   "reader_p1": "清晨六点半，港口尚未完全苏醒。薄雾顺着石砌防波堤缓缓漫过水面，将远处的灯塔轮廓晕染成一笔极淡的靛青。我把热茶搁在窗边木案上，翻开昨天折起的那一页。",
+   "reader_p2": "它只是安静地摊开在光线里，像一张吸饱了清晨空气的棉纸，让思绪在行距与留白之间缓慢落脚。",
+   "reader_p3": "当你不再频繁抬手去碰屏幕，文字便重新恢复了纸书的分量——只剩呼吸、翻页声与窗外渐亮的天色。",
+   "reader_highlight": "真正耐读的书从不急着催促读者。",
+   "journal_subtitle": "阅读节律与书摘卡片盒",
+   "kpi_today_val": "24 分钟",
+   "kpi_today_lbl": "今日阅读 · 目标 30 分钟",
+   "kpi_streak_val": "14 天",
+   "kpi_streak_lbl": "连续阅读 · 18 条书摘",
+   "heatmap_title": "近 4 周阅读日历",
+   "full_stats": "完整统计 ›",
+   "less": "少",
+   "more": "多",
+   "quote_box": "书摘卡片盒",
+   "quote_hint": "点卡片回原文 · 点明信片分享",
+   "postcard_btn": "明信片",
+   "postcard_kicker": "EXCERPT · PAGEPILOT",
+   "postcard_quote": "真正耐读的书从不急着催促读者，它只在光线与留白之间，让思绪慢慢落脚。",
+   "postcard_book": "《晨雾与纸页》",
+   "postcard_author": "林砚舟 · 第四章",
+   "postcard_themes": [
+    "暖纸",
+    "墨夜",
+    "晨光"
+   ],
+   "quotes_list": [
+    {
+     "text": "真正耐读的书从不急着催促读者，它只在光线与留白之间，让思绪慢慢落脚。",
+     "book": "晨雾与纸页 · 第四章"
+    },
+    {
+     "text": "把日常器物摆在顺手的地方，清晨的五分钟也能成为一整天的锚点。",
+     "book": "器物手记 · 第二章"
+    },
+    {
+     "text": "潮水退去后，灯塔下的礁石仍留着星光折射的微温。",
+     "book": "星夜观察录 · 第十章"
+    }
+   ],
+   "settings_title": "设置",
+   "settings_section_read": "阅读偏好",
+   "settings_launch": "启动直入上次阅读页",
+   "settings_launch_sub": "打开 App 自动回到上次停下的那一行",
+   "settings_watch": "Apple Watch 翻页",
+   "settings_watch_val": "已连接",
+   "settings_icloud": "iCloud 云同步",
+   "settings_icloud_val": "已同步",
+   "settings_wifi": "Wi-Fi 传书",
+   "settings_wifi_val": "局域网秒传",
+   "settings_opds": "OPDS 书库",
+   "settings_opds_val": "2 个书源",
+   "settings_tts": "语音朗读 TTS",
+   "settings_tts_val": "系统全语种",
+   "formats_label": "全格式原生阅读",
+   "watch_callout_title": "手表遥控翻页",
+   "watch_callout_sub": "轻点 · 双指互点 · 旋转表冠",
+   "mac_sidebar_section": "阅读空间",
+   "mac_formats_section": "快捷导入",
+   "mac_import_local": "导入本地书籍",
+   "mac_sync_badge": "iCloud 进度已同步 · 42%"
+  }
+ },
+ "en-US": {
+  "lang": "en",
+  "slides": {
+   "01_handsfree_watch": {
+    "badge": "PAGEPILOT 2.0 · HANDS-FREE",
+    "title": "Turn Pages Hands-Free",
+    "subtitle": "Flip with Apple Watch or Digital Crown, protected by Bedside Lock"
+   },
+   "02_desk_micro_reading": {
+    "badge": "UNIFIED DESK · 5M MICRO READ",
+    "title": "Your Calm Reading Desk",
+    "subtitle": "Active book, 5-minute sessions & hardcover shelf in one quiet view"
+   },
+   "03_paper_presets": {
+    "badge": "FOUR TACTILE PAPER PRESETS",
+    "title": "Paper Craft, Day & Night",
+    "subtitle": "Switch Paper, Sepia, E-Ink & Midnight right in the floating dock"
+   },
+   "04_journal_postcard": {
+    "badge": "JOURNAL & QUOTE POSTCARDS",
+    "title": "Rhythm & Quote Postcards",
+    "subtitle": "4-week reading heatmap & quote box with framable editorial cards"
+   },
+   "05_ecosystem_sync": {
+    "badge": "IPHONE · IPAD · MAC",
+    "title": "In Sync Across Every Screen",
+    "subtitle": "Resume straight to your last page with iCloud, Wi-Fi Transfer & OPDS"
+   }
+  },
+  "ui": {
+   "desk_tab": "Desk",
+   "journal_tab": "Journal",
+   "today_progress": "Read 24 / 30 min today",
+   "watch_pill": "Watch",
+   "hero_kicker": "CURRENTLY READING",
+   "continue_btn": "Continue Reading",
+   "micro_btn": "5m Micro Read",
+   "journal_hint": "View rhythm & quote box ›",
+   "bookshelf": "Bookshelf",
+   "filters": [
+    "All",
+    "Reading",
+    "Unread",
+    "Finished"
+   ],
+   "books": [
+    {
+     "title": "Morning Mist & Paper",
+     "author": "Claire Vance",
+     "progress": "42%",
+     "pct": 42,
+     "chapter": "Chapter 4 · Quiet Harbor"
+    },
+    {
+     "title": "Harbor Breeze Notebook",
+     "author": "Milo Mercer",
+     "progress": "68%",
+     "pct": 68,
+     "chapter": "Chapter 7 · Salt Terrace"
+    },
+    {
+     "title": "Notes on Everyday Craft",
+     "author": "Hana Sato",
+     "progress": "24%",
+     "pct": 24,
+     "chapter": "Chapter 2 · Clay & Cedar"
+    },
+    {
+     "title": "Nocturne Field Notes",
+     "author": "Arthur Vale",
+     "progress": "85%",
+     "pct": 85,
+     "chapter": "Chapter 10 · Winter Sky"
+    },
+    {
+     "title": "Letters from South Bay",
+     "author": "Elena Solis",
+     "progress": "12%",
+     "pct": 12,
+     "chapter": "Chapter 1 · Olive Shade"
+    }
+   ],
+   "watch_turned": "Page turned via Watch",
+   "handsfree_unlock": "Touch locked · Tap to unlock",
+   "remaining_time": "~12 min left · 42%",
+   "presets": [
+    "Paper",
+    "Sepia",
+    "E-Ink",
+    "Midnight"
+   ],
+   "dock_actions": [
+    "Contents",
+    "Style",
+    "Listen",
+    "Hands-Free",
+    "Bookmark"
+   ],
+   "reader_heading": "Chapter 4 · Quiet Harbor",
+   "reader_p1": "At half past six the harbor had barely begun to stir. A ribbon of pale fog drifted past the stone breakwater, softening the lighthouse into a faint indigo brushstroke against the dawn.",
+   "reader_p2": "It rests open in quiet light like cotton paper, giving each thought room to settle between the margins.",
+   "reader_p3": "When your hands stay still and the chrome disappears, digital pages recover the calm cadence of print—just breath, light, and the next line.",
+   "reader_highlight": "A generous book never hurries its reader.",
+   "journal_subtitle": "Reading rhythm & quote box",
+   "kpi_today_val": "24 min",
+   "kpi_today_lbl": "Today · Goal 30 min",
+   "kpi_streak_val": "14 days",
+   "kpi_streak_lbl": "Day streak · 18 quotes",
+   "heatmap_title": "Last 4 Weeks",
+   "full_stats": "Full Stats ›",
+   "less": "Less",
+   "more": "More",
+   "quote_box": "Quote Box",
+   "quote_hint": "Tap to open · Sparkles for postcard",
+   "postcard_btn": "Postcard",
+   "postcard_kicker": "EXCERPT · PAGEPILOT",
+   "postcard_quote": "A generous book never hurries its reader; it waits quietly between light and margin until the mind settles.",
+   "postcard_book": "Morning Mist & Paper",
+   "postcard_author": "Claire Vance · Chapter 4",
+   "postcard_themes": [
+    "Paper",
+    "Midnight",
+    "Dawn"
+   ],
+   "quotes_list": [
+    {
+     "text": "A generous book never hurries its reader; it waits quietly between light and margin.",
+     "book": "Morning Mist & Paper · Ch. 4"
+    },
+    {
+     "text": "Keep a single quiet ritual at dawn, and five minutes becomes an anchor for the day.",
+     "book": "Notes on Everyday Craft · Ch. 2"
+    },
+    {
+     "text": "Long after tide recedes, the dark stones still hold the faint warmth of starlight.",
+     "book": "Nocturne Field Notes · Ch. 10"
+    }
+   ],
+   "settings_title": "Settings",
+   "settings_section_read": "READING FLOW",
+   "settings_launch": "Resume Book on Launch",
+   "settings_launch_sub": "Open straight to your last-read page",
+   "settings_watch": "Apple Watch Control",
+   "settings_watch_val": "Connected",
+   "settings_icloud": "iCloud Sync",
+   "settings_icloud_val": "Up to date",
+   "settings_wifi": "Wi-Fi Transfer",
+   "settings_wifi_val": "Browser drop",
+   "settings_opds": "OPDS Catalogs",
+   "settings_opds_val": "2 catalogs",
+   "settings_tts": "Read Aloud (TTS)",
+   "settings_tts_val": "System voices",
+   "formats_label": "EVERY FORMAT READY",
+   "watch_callout_title": "Apple Watch Remote",
+   "watch_callout_sub": "Tap · Double Tap · Digital Crown",
+   "mac_sidebar_section": "SPACES",
+   "mac_formats_section": "LIBRARY",
+   "mac_import_local": "Import Books",
+   "mac_sync_badge": "iCloud synced · 42%"
+  }
+ },
+ "es-ES": {
+  "lang": "es",
+  "slides": {
+   "01_handsfree_watch": {
+    "badge": "PAGEPILOT 2.0 · MANOS LIBRES",
+    "title": "Pasa páginas sin tocar",
+    "subtitle": "Controla con tu Apple Watch y lee tranquilo con bloqueo nocturno"
+   },
+   "02_desk_micro_reading": {
+    "badge": "ESTUDIO UNIFICADO · 5 MIN EXPRÉS",
+    "title": "Tu estudio de lectura",
+    "subtitle": "Lectura actual, sesiones de 5 minutos y estantería en una vista"
+   },
+   "03_paper_presets": {
+    "badge": "4 ESTILOS DE PAPEL CURADOS",
+    "title": "Papel sereno, día y noche",
+    "subtitle": "Cambia entre Papel, Sepia, Tinta E y Noche al instante"
+   },
+   "04_journal_postcard": {
+    "badge": "DIARIO Y POSTALES DE CITA",
+    "title": "Tu ritmo y tus citas",
+    "subtitle": "Calendario de 4 semanas y postales editoriales para tus frases"
+   },
+   "05_ecosystem_sync": {
+    "badge": "IPHONE · IPAD · MAC",
+    "title": "Sincronizado en todo Apple",
+    "subtitle": "Reanuda al abrir con iCloud, envío por Wi-Fi y todos tus formatos"
+   }
+  },
+  "ui": {
+   "desk_tab": "Estudio",
+   "journal_tab": "Diario",
+   "today_progress": "Hoy 24 / 30 min",
+   "watch_pill": "Watch",
+   "hero_kicker": "LEYENDO AHORA",
+   "continue_btn": "Continuar leyendo",
+   "micro_btn": "5 min exprés",
+   "journal_hint": "Ver ritmo y citas ›",
+   "bookshelf": "Estantería",
+   "filters": [
+    "Todo",
+    "Leyendo",
+    "Sin leer",
+    "Leídos"
+   ],
+   "books": [
+    {
+     "title": "Niebla y papel",
+     "author": "Clara Miró",
+     "progress": "42%",
+     "pct": 42,
+     "chapter": "Capítulo 4 · Puerto calmo"
+    },
+    {
+     "title": "Cuaderno de brisa",
+     "author": "Mateo Soler",
+     "progress": "68%",
+     "pct": 68,
+     "chapter": "Capítulo 7 · Terraza sur"
+    },
+    {
+     "title": "Oficios del alba",
+     "author": "Hana Sato",
+     "progress": "24%",
+     "pct": 24,
+     "chapter": "Capítulo 2 · Barro y cedro"
+    },
+    {
+     "title": "Notas de medianoche",
+     "author": "Arturo Vega",
+     "progress": "85%",
+     "pct": 85,
+     "chapter": "Capítulo 10 · Cielo austral"
+    },
+    {
+     "title": "Cartas del olivar",
+     "author": "Elena Solís",
+     "progress": "12%",
+     "pct": 12,
+     "chapter": "Capítulo 1 · Luz de cal"
+    }
+   ],
+   "watch_turned": "Pasado desde Apple Watch",
+   "handsfree_unlock": "Bloqueado · Toca para salir",
+   "remaining_time": "~12 min restantes · 42%",
+   "presets": [
+    "Papel",
+    "Sepia",
+    "Tinta E",
+    "Noche"
+   ],
+   "dock_actions": [
+    "Índice",
+    "Aspecto",
+    "Escuchar",
+    "Manos libres",
+    "Marcador"
+   ],
+   "reader_heading": "Capítulo 4 · Puerto calmo",
+   "reader_p1": "A las seis y media el puerto apenas comenzaba a despertar. Una neblina suave rozaba el espigón de piedra y convertía el faro en un trazo índigo sobre el amanecer.",
+   "reader_p2": "Permanece abierto bajo la luz tibia como papel de algodón, dejando espacio para que cada idea descanse.",
+   "reader_p3": "Cuando dejas de tocar la pantalla y los controles desaparecen, cada página recupera la calma serena del papel impreso.",
+   "reader_highlight": "Un buen libro nunca apresura a quien lo lee.",
+   "journal_subtitle": "Ritmo de lectura y caja de citas",
+   "kpi_today_val": "24 min",
+   "kpi_today_lbl": "Hoy · Meta 30 min",
+   "kpi_streak_val": "14 días",
+   "kpi_streak_lbl": "Racha · 18 citas",
+   "heatmap_title": "Últimas 4 semanas",
+   "full_stats": "Estadísticas ›",
+   "less": "Menos",
+   "more": "Más",
+   "quote_box": "Caja de citas",
+   "quote_hint": "Toca para volver al libro",
+   "postcard_btn": "Postal",
+   "postcard_kicker": "CITA · PAGEPILOT",
+   "postcard_quote": "Un buen libro nunca apresura; espera con calma entre la luz y los márgenes hasta serenar la mente.",
+   "postcard_book": "Niebla y papel",
+   "postcard_author": "Clara Miró · Capítulo 4",
+   "postcard_themes": [
+    "Papel",
+    "Noche",
+    "Amanecer"
+   ],
+   "quotes_list": [
+    {
+     "text": "Un buen libro nunca apresura; espera con calma entre la luz y los márgenes.",
+     "book": "Niebla y papel · Cap. 4"
+    },
+    {
+     "text": "Cinco minutos de silencio al alba bastan para anclar todo el día.",
+     "book": "Oficios del alba · Cap. 2"
+    },
+    {
+     "text": "Al bajar la marea, la piedra aún conserva la tibieza tenue de las estrellas.",
+     "book": "Notas de medianoche · Cap. 10"
+    }
+   ],
+   "settings_title": "Ajustes",
+   "settings_section_read": "LECTURA",
+   "settings_launch": "Reanudar libro al abrir",
+   "settings_launch_sub": "Abrir directamente tu última lectura",
+   "settings_watch": "Control Apple Watch",
+   "settings_watch_val": "Conectado",
+   "settings_icloud": "Sincronización iCloud",
+   "settings_icloud_val": "Al día",
+   "settings_wifi": "Transferencia Wi-Fi",
+   "settings_wifi_val": "Desde navegador",
+   "settings_opds": "Catálogos OPDS",
+   "settings_opds_val": "2 catálogos",
+   "settings_tts": "Lectura en voz alta",
+   "settings_tts_val": "Voces del sistema",
+   "formats_label": "TODOS TUS FORMATOS",
+   "watch_callout_title": "Control Apple Watch",
+   "watch_callout_sub": "Toque · Doble toque · Digital Crown",
+   "mac_sidebar_section": "ESPACIOS",
+   "mac_formats_section": "BIBLIOTECA",
+   "mac_import_local": "Importar libros",
+   "mac_sync_badge": "iCloud al día · 42%"
+  }
+ },
+ "fr-FR": {
+  "lang": "fr",
+  "slides": {
+   "01_handsfree_watch": {
+    "badge": "PAGEPILOT 2.0 · MAINS LIBRES",
+    "title": "Lisez les mains libres",
+    "subtitle": "Tournez les pages via Apple Watch avec verrouillage anti-touches"
+   },
+   "02_desk_micro_reading": {
+    "badge": "BUREAU UNIFIÉ · SESSION 5 MIN",
+    "title": "Votre bureau de lecture",
+    "subtitle": "Livre en cours, lecture de 5 min et bibliothèque reliée réunis"
+   },
+   "03_paper_presets": {
+    "badge": "4 STYLES DE PAPIER CALIBRÉS",
+    "title": "Confort papier, jour et nuit",
+    "subtitle": "Papier, Sépia, Encre E et Nuit accessibles en un geste"
+   },
+   "04_journal_postcard": {
+    "badge": "CARNET & CARTES CITATION",
+    "title": "Rythme et cartes citation",
+    "subtitle": "Calendrier sur 4 semaines et cartes éditoriales prêtes à partager"
+   },
+   "05_ecosystem_sync": {
+    "badge": "IPHONE · IPAD · MAC",
+    "title": "Fluide sur tous vos écrans",
+    "subtitle": "Reprise immédiate au lancement, iCloud, transfert Wi-Fi et OPDS"
+   }
+  },
+  "ui": {
+   "desk_tab": "Bureau",
+   "journal_tab": "Carnet",
+   "today_progress": "Lu 24 / 30 min aujourd’hui",
+   "watch_pill": "Watch",
+   "hero_kicker": "LECTURE EN COURS",
+   "continue_btn": "Reprendre la lecture",
+   "micro_btn": "Lecture 5 min",
+   "journal_hint": "Voir le rythme et les citations ›",
+   "bookshelf": "Bibliothèque",
+   "filters": [
+    "Tout",
+    "En cours",
+    "Non lus",
+    "Terminés"
+   ],
+   "books": [
+    {
+     "title": "Brume et papier",
+     "author": "Claire Valois",
+     "progress": "42%",
+     "pct": 42,
+     "chapter": "Chapitre 4 · Port calme"
+    },
+    {
+     "title": "Carnet de brise",
+     "author": "Milo Delacroix",
+     "progress": "68%",
+     "pct": 68,
+     "chapter": "Chapitre 7 · Terrasse sud"
+    },
+    {
+     "title": "Notes d’atelier",
+     "author": "Hana Sato",
+     "progress": "24%",
+     "pct": 24,
+     "chapter": "Chapitre 2 · Grès et cèdre"
+    },
+    {
+     "title": "Veilles nocturnes",
+     "author": "Arthur Doré",
+     "progress": "85%",
+     "pct": 85,
+     "chapter": "Chapitre 10 · Ciel d’hiver"
+    },
+    {
+     "title": "Lettres d’oliveraie",
+     "author": "Éléna Solis",
+     "progress": "12%",
+     "pct": 12,
+     "chapter": "Chapitre 1 · Ombre claire"
+    }
+   ],
+   "watch_turned": "Page tournée via Watch",
+   "handsfree_unlock": "Verrouillé · Toucher",
+   "remaining_time": "~12 min restantes · 42%",
+   "presets": [
+    "Papier",
+    "Sépia",
+    "Encre E",
+    "Nuit"
+   ],
+   "dock_actions": [
+    "Sommaire",
+    "Style",
+    "Audio",
+    "Mains libres",
+    "Signet"
+   ],
+   "reader_heading": "Chapitre 4 · Port calme",
+   "reader_p1": "À six heures et demie, le port s’éveillait à peine. Une brume légère glissait le long de la jetée de pierre, estompant la silhouette du phare dans une teinte indigo très douce.",
+   "reader_p2": "Il repose ouvert dans la lumière du matin tel un papier coton, offrant à chaque pensée un espace de silence.",
+   "reader_p3": "Lorsque vos mains restent libres et que l’interface s’efface, la lecture retrouve toute la sérénité d’un ouvrage imprimé.",
+   "reader_highlight": "Un grand livre ne presse jamais son lecteur.",
+   "journal_subtitle": "Rythme de lecture et citations",
+   "kpi_today_val": "24 min",
+   "kpi_today_lbl": "Aujourd’hui · Objectif 30 min",
+   "kpi_streak_val": "14 jours",
+   "kpi_streak_lbl": "Série · 18 citations",
+   "heatmap_title": "4 dernières semaines",
+   "full_stats": "Statistiques ›",
+   "less": "Moins",
+   "more": "Plus",
+   "quote_box": "Boîte à citations",
+   "quote_hint": "Touchez pour ouvrir le passage",
+   "postcard_btn": "Carte",
+   "postcard_kicker": "EXTRAIT · PAGEPILOT",
+   "postcard_quote": "Un grand livre ne presse jamais ; il attend paisiblement entre lumière et marges que l’esprit s’apaise.",
+   "postcard_book": "Brume et papier",
+   "postcard_author": "Claire Valois · Chapitre 4",
+   "postcard_themes": [
+    "Papier",
+    "Minuit",
+    "Aube"
+   ],
+   "quotes_list": [
+    {
+     "text": "Un grand livre ne presse jamais ; il attend paisiblement entre lumière et marges.",
+     "book": "Brume et papier · Ch. 4"
+    },
+    {
+     "text": "Cinq minutes calmes à l’aube suffisent à donner son tempo à toute la journée.",
+     "book": "Notes d’atelier · Ch. 2"
+    },
+    {
+     "text": "Quand la marée descend, la roche garde encore la lueur douce des étoiles.",
+     "book": "Veilles nocturnes · Ch. 10"
+    }
+   ],
+   "settings_title": "Réglages",
+   "settings_section_read": "LECTURE",
+   "settings_launch": "Reprendre au lancement",
+   "settings_launch_sub": "Ouvrir directement votre dernier livre",
+   "settings_watch": "Contrôle Apple Watch",
+   "settings_watch_val": "Connectée",
+   "settings_icloud": "Synchronisation iCloud",
+   "settings_icloud_val": "À jour",
+   "settings_wifi": "Transfert Wi-Fi",
+   "settings_wifi_val": "Via navigateur",
+   "settings_opds": "Catalogues OPDS",
+   "settings_opds_val": "2 sources",
+   "settings_tts": "Lecture vocale (TTS)",
+   "settings_tts_val": "Voix système",
+   "formats_label": "TOUS VOS FORMATS",
+   "watch_callout_title": "Télécommande Watch",
+   "watch_callout_sub": "Toucher · Double geste · Digital Crown",
+   "mac_sidebar_section": "ESPACES",
+   "mac_formats_section": "BIBLIOTHÈQUE",
+   "mac_import_local": "Importer des livres",
+   "mac_sync_badge": "iCloud à jour · 42 %"
+  }
+ },
+ "de-DE": {
+  "lang": "de",
+  "slides": {
+   "01_handsfree_watch": {
+    "badge": "PAGEPILOT 2.0 · FREIHAND",
+    "title": "Freihändig umblättern",
+    "subtitle": "Per Apple Watch & Digital Crown blättern – geschützt im Bettmodus"
+   },
+   "02_desk_micro_reading": {
+    "badge": "LESETISCH · 5-MIN.-FOKUS",
+    "title": "Dein ruhiger Lesetisch",
+    "subtitle": "Aktuelles Buch, 5-Min.-Fokus und Bücherregal in einer Ansicht"
+   },
+   "03_paper_presets": {
+    "badge": "4 KURATIERTE PAPIERSTILE",
+    "title": "Papiergefühl, Tag & Nacht",
+    "subtitle": "Papier, Sepia, E-Ink und Nacht direkt im Reader wechseln"
+   },
+   "04_journal_postcard": {
+    "badge": "JOURNAL & ZITAT-POSTKARTEN",
+    "title": "Rhythmus & Zitatkarten",
+    "subtitle": "4-Wochen-Heatmap und edle Zitat-Postkarten aus jeder Markierung"
+   },
+   "05_ecosystem_sync": {
+    "badge": "IPHONE · IPAD · MAC",
+    "title": "Synchron auf jedem Gerät",
+    "subtitle": "Direkt weiterlesen mit iCloud-Sync, WLAN-Übertragung & OPDS"
+   }
+  },
+  "ui": {
+   "desk_tab": "Lesetisch",
+   "journal_tab": "Journal",
+   "today_progress": "Heute 24 / 30 Min.",
+   "watch_pill": "Watch",
+   "hero_kicker": "AKTUELLES BUCH",
+   "continue_btn": "Weiterlesen",
+   "micro_btn": "5 Min. Fokus",
+   "journal_hint": "Rhythmus & Zitate ansehen ›",
+   "bookshelf": "Bücherregal",
+   "filters": [
+    "Alle",
+    "Aktiv",
+    "Ungelesen",
+    "Fertig"
+   ],
+   "books": [
+    {
+     "title": "Morgennebel & Papier",
+     "author": "Klara Lindner",
+     "progress": "42%",
+     "pct": 42,
+     "chapter": "Kapitel 4 · Stiller Hafen"
+    },
+    {
+     "title": "Hafenbrise Notizen",
+     "author": "Milo Berger",
+     "progress": "68%",
+     "pct": 68,
+     "chapter": "Kapitel 7 · Südterrasse"
+    },
+    {
+     "title": "Alltagsdinge",
+     "author": "Hana Sato",
+     "progress": "24%",
+     "pct": 24,
+     "chapter": "Kapitel 2 · Ton & Zeder"
+    },
+    {
+     "title": "Nachtbeobachtungen",
+     "author": "Arthur Stern",
+     "progress": "85%",
+     "pct": 85,
+     "chapter": "Kapitel 10 · Winterhimmel"
+    },
+    {
+     "title": "Briefe vom Olivenhang",
+     "author": "Elena Solis",
+     "progress": "12%",
+     "pct": 12,
+     "chapter": "Kapitel 1 · Kalksteinlicht"
+    }
+   ],
+   "watch_turned": "Mit Watch geblättert",
+   "handsfree_unlock": "Gesperrt · Tippen",
+   "remaining_time": "Noch ca. 12 Min. · 42%",
+   "presets": [
+    "Papier",
+    "Sepia",
+    "E-Ink",
+    "Nacht"
+   ],
+   "dock_actions": [
+    "Inhalt",
+    "Stil",
+    "Vorlesen",
+    "Freihand",
+    "Zeichen"
+   ],
+   "reader_heading": "Kapitel 4 · Stiller Hafen",
+   "reader_p1": "Um halb sieben erwachte der Hafen kaum merklich. Ein Schleier aus frühem Nebel zog an der Steinmole vorbei und zeichnete den Leuchtturm in sanftes Indigoblau.",
+   "reader_p2": "Es liegt still im Morgenlicht wie feines Baumwollpapier und lässt jedem Gedanken Raum zwischen den Zeilen.",
+   "reader_p3": "Wenn deine Hände frei bleiben und alle Bedienelemente weichen, gewinnt das Lesen die stille Tiefe gedruckter Seiten zurück.",
+   "reader_highlight": "Ein gutes Buch drängt seine Leser nie.",
+   "journal_subtitle": "Leserhythmus & Zitatebox",
+   "kpi_today_val": "24 Min.",
+   "kpi_today_lbl": "Heute · Ziel 30 Min.",
+   "kpi_streak_val": "14 Tage",
+   "kpi_streak_lbl": "Serie · 18 Zitate",
+   "heatmap_title": "Letzte 4 Wochen",
+   "full_stats": "Statistiken ›",
+   "less": "Weniger",
+   "more": "Mehr",
+   "quote_box": "Zitatebox",
+   "quote_hint": "Tippen zum Öffnen im Buch",
+   "postcard_btn": "Postkarte",
+   "postcard_kicker": "ZITAT · PAGEPILOT",
+   "postcard_quote": "Ein gutes Buch drängt nie; es wartet ruhig zwischen Licht und Seitenrand, bis die Gedanken ankommen.",
+   "postcard_book": "Morgennebel & Papier",
+   "postcard_author": "Klara Lindner · Kapitel 4",
+   "postcard_themes": [
+    "Papier",
+    "Nacht",
+    "Morgenrot"
+   ],
+   "quotes_list": [
+    {
+     "text": "Ein gutes Buch drängt nie; es wartet ruhig zwischen Licht und Seitenrand.",
+     "book": "Morgennebel & Papier · Kap. 4"
+    },
+    {
+     "text": "Fünf ruhige Minuten am Morgen geben dem ganzen Tag einen verlässlichen Anker.",
+     "book": "Alltagsdinge · Kap. 2"
+    },
+    {
+     "text": "Wenn die Flut weicht, hält der dunkle Stein noch den milden Glanz der Sterne.",
+     "book": "Nachtbeobachtungen · Kap. 10"
+    }
+   ],
+   "settings_title": "Einstellungen",
+   "settings_section_read": "LESEFLUSS",
+   "settings_launch": "Beim Start direkt weiterlesen",
+   "settings_launch_sub": "Öffnet sofort das zuletzt gelesene Buch",
+   "settings_watch": "Apple Watch Steuerung",
+   "settings_watch_val": "Verbunden",
+   "settings_icloud": "iCloud-Sync",
+   "settings_icloud_val": "Aktuell",
+   "settings_wifi": "WLAN-Übertragung",
+   "settings_wifi_val": "Per Browser",
+   "settings_opds": "OPDS-Kataloge",
+   "settings_opds_val": "2 Quellen",
+   "settings_tts": "Vorlesen (TTS)",
+   "settings_tts_val": "Systemstimmen",
+   "formats_label": "ALLE FORMATE BEREIT",
+   "watch_callout_title": "Apple Watch Fernsteuerung",
+   "watch_callout_sub": "Tippen · Doppeltipp · Digital Crown",
+   "mac_sidebar_section": "BEREICHE",
+   "mac_formats_section": "BIBLIOTHEK",
+   "mac_import_local": "Bücher importieren",
+   "mac_sync_badge": "iCloud aktuell · 42 %"
+  }
+ }
+}
