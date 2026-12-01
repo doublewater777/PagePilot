@@ -118,6 +118,7 @@ __pycache__/
 # ==========================================
 # Generated store screenshots (reproducible via scripts/generate_store_screenshots_v2.py)
 screenshots/export/store-v2/
+screenshots/export/cpp-*/
 
 # Misc
 # ==========================================
