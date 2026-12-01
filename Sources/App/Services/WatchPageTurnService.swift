@@ -544,9 +544,9 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             let succeeded: Bool
             switch command {
             case .next:
-                succeeded = await navigator.goForward(options: NavigatorGoOptions(animated: false))
+                succeeded = await PageTurnAnimator.turn(navigator: navigator, direction: .forward)
             case .prev:
-                succeeded = await navigator.goBackward(options: NavigatorGoOptions(animated: false))
+                succeeded = await PageTurnAnimator.turn(navigator: navigator, direction: .backward)
             }
 
             if succeeded {

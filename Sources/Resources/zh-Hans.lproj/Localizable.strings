@@ -1339,3 +1339,14 @@
 "phone_control_connection_failed" = "暂时无法连接到设备，请保持对方 PagePilot 在前台打开。";
 "phone_control_pro_banner" = "升级 PagePilot Pro，即可用 iPhone 隔空遥控 iPad 与 Mac";
 "phone_control_tap_or_swipe_hint" = "轻点或左右滑动均可翻页";
+
+/* Page Turn Animation & Multi-Font */
+"reader_prefs_page_turn_animation" = "翻页动画";
+"reader_page_turn_curl" = "仿真纸张";
+"reader_page_turn_slide" = "平移";
+"reader_page_turn_fade" = "淡变";
+"reader_page_turn_none" = "无动画";
+"prefs_font_songti" = "宋体";
+"prefs_font_pingfang" = "苹方";
+"prefs_font_kaiti" = "楷体";
+"prefs_font_yuanti" = "圆体";

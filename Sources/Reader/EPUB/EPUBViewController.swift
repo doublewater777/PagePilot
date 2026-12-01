@@ -13,8 +13,14 @@ import UIKit
 import WebKit
 
 public extension FontFamily {
-    /// Example of adding a custom font embedded in the application.
+    /// Bundled variable editorial serif.
     static let literata: FontFamily = "Literata"
+    /// Apple system Chinese & editorial serif/sans families (Readium already provides `.georgia` and `.palatino`).
+    static let songti: FontFamily = "Songti SC"
+    static let pingFang: FontFamily = "PingFang SC"
+    static let kaiti: FontFamily = "Kaiti SC"
+    static let yuanti: FontFamily = "Yuanti SC"
+    static let baskerville: FontFamily = "Baskerville"
 }
 
 class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController> {
@@ -60,6 +66,34 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
                                 style: .italic, weight: .variable(200 ... 900)
                             ),
                         ]
+                    ).eraseToAnyHTMLFontFamilyDeclaration(),
+                    CSSFontFamilyDeclaration(
+                        fontFamily: .songti,
+                        alternates: [FontFamily("STSong"), .serif]
+                    ).eraseToAnyHTMLFontFamilyDeclaration(),
+                    CSSFontFamilyDeclaration(
+                        fontFamily: .pingFang,
+                        alternates: [.sansSerif]
+                    ).eraseToAnyHTMLFontFamilyDeclaration(),
+                    CSSFontFamilyDeclaration(
+                        fontFamily: .kaiti,
+                        alternates: [FontFamily("STKaiti"), .serif]
+                    ).eraseToAnyHTMLFontFamilyDeclaration(),
+                    CSSFontFamilyDeclaration(
+                        fontFamily: .yuanti,
+                        alternates: [.sansSerif]
+                    ).eraseToAnyHTMLFontFamilyDeclaration(),
+                    CSSFontFamilyDeclaration(
+                        fontFamily: .georgia,
+                        alternates: [.songti, .serif]
+                    ).eraseToAnyHTMLFontFamilyDeclaration(),
+                    CSSFontFamilyDeclaration(
+                        fontFamily: .palatino,
+                        alternates: [.songti, .serif]
+                    ).eraseToAnyHTMLFontFamilyDeclaration(),
+                    CSSFontFamilyDeclaration(
+                        fontFamily: .baskerville,
+                        alternates: [.songti, .serif]
                     ).eraseToAnyHTMLFontFamilyDeclaration(),
                 ]
             )

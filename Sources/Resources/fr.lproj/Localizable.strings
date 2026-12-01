@@ -1339,3 +1339,14 @@
 "phone_control_connection_failed" = "Appareil introuvable. Gardez PagePilot ouvert à proximité.";
 "phone_control_pro_banner" = "Débloquez PagePilot Pro pour contrôler iPad et Mac depuis l’iPhone";
 "phone_control_tap_or_swipe_hint" = "Touchez ou glissez pour tourner la page";
+
+/* Page Turn Animation & Multi-Font */
+"reader_prefs_page_turn_animation" = "Animation de page";
+"reader_page_turn_curl" = "Papier";
+"reader_page_turn_slide" = "Glisser";
+"reader_page_turn_fade" = "Fondu";
+"reader_page_turn_none" = "Aucune";
+"prefs_font_songti" = "Songti";
+"prefs_font_pingfang" = "PingFang";
+"prefs_font_kaiti" = "Kaiti";
+"prefs_font_yuanti" = "Yuanti";

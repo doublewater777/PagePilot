@@ -265,6 +265,31 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         })
         #endif
 
+        // Intercept left/right edge taps before Readium's DirectionalNavigationAdapter
+        // so paginated reading uses the user's chosen page-turn animation (e.g. Paper Curl / Fade).
+        navigator.addObserver(.activate { [weak self] event in
+            guard let self,
+                  !self.handsFreeState.isEnabled,
+                  self.searchViewModel?.selectedLocator == nil,
+                  self.quickPositionJumpController?.isActive != true,
+                  let visualNavigator = self.navigator as? VisualNavigator,
+                  !visualNavigator.presentation.scroll,
+                  let viewWidth = self.navigator.view?.bounds.width,
+                  viewWidth > 0 else {
+                return false
+            }
+            let edgeWidth = max(80.0, Double(viewWidth) * 0.30)
+            let x = Double(event.location.x)
+            if x < edgeWidth {
+                _ = await PageTurnAnimator.turn(navigator: visualNavigator, direction: .left)
+                return true
+            } else if x > Double(viewWidth) - edgeWidth {
+                _ = await PageTurnAnimator.turn(navigator: visualNavigator, direction: .right)
+                return true
+            }
+            return false
+        })
+
         let adapter = DirectionalNavigationAdapter(
             pointerPolicy: .init(types: [.mouse, .touch])
         )
@@ -757,8 +782,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         VolumeKeyService.shared.onPageForward = { [weak self] in
             guard self?.quickPositionJumpController?.isActive != true,
                   let navigator = self?.navigator as? VisualNavigator else { return }
-            Task {
-                let turned = await navigator.goForward(options: NavigatorGoOptions(animated: false))
+            Task { @MainActor in
+                let turned = await PageTurnAnimator.turn(navigator: navigator, direction: .forward)
                 PostHogAnalytics.shared.capture("volume_key_page_turn", properties: [
                     "direction": PageCommand.next.rawValue,
                     "turned": turned
@@ -768,8 +793,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         VolumeKeyService.shared.onPageBackward = { [weak self] in
             guard self?.quickPositionJumpController?.isActive != true,
                   let navigator = self?.navigator as? VisualNavigator else { return }
-            Task {
-                let turned = await navigator.goBackward(options: NavigatorGoOptions(animated: false))
+            Task { @MainActor in
+                let turned = await PageTurnAnimator.turn(navigator: navigator, direction: .backward)
                 PostHogAnalytics.shared.capture("volume_key_page_turn", properties: [
                     "direction": PageCommand.prev.rawValue,
                     "turned": turned

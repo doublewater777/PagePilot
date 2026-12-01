@@ -288,6 +288,9 @@ struct UserPreferences<
             commit: commit
         )
 
+        // 2.5 Page-turn animation selector (Paper Curl / Slide / Fade / None)
+        pageTurnAnimationCard()
+
         // 3. Layout: Paging vs Scroll, Line Spacing, Page Margins, Columns
         layoutQuickCard(
             scroll: editor.scroll,
@@ -390,15 +393,36 @@ struct UserPreferences<
         fontFamily: AnyPreference<FontFamily?>,
         commit: @escaping () -> Void
     ) -> some View {
-        let supportedFonts: [FontFamily?] = [
-            nil,
-            .literata,
-            .sansSerif,
-            .iaWriterDuospace,
-            .accessibleDfA,
-            .openDyslexic,
-        ]
+        let isChineseLocale = AppAppearancePreferences.locale.identifier.hasPrefix("zh")
+        let supportedFonts: [FontFamily?] = isChineseLocale
+            ? [
+                nil,
+                .songti,
+                .pingFang,
+                .kaiti,
+                .yuanti,
+                .literata,
+                .georgia,
+                .palatino,
+                .baskerville,
+                .iaWriterDuospace,
+                .openDyslexic,
+            ]
+            : [
+                nil,
+                .literata,
+                .georgia,
+                .palatino,
+                .baskerville,
+                .pingFang,
+                .songti,
+                .kaiti,
+                .yuanti,
+                .iaWriterDuospace,
+                .openDyslexic,
+            ]
         let currentFont = fontFamily.value ?? fontFamily.effectiveValue
+        let specimen = isChineseLocale ? "永Aa" : "Aa"
 
         return VStack(alignment: .leading, spacing: 14) {
             // Font size large A- / A+ control
@@ -466,7 +490,7 @@ struct UserPreferences<
                                 commit()
                             } label: {
                                 VStack(spacing: 4) {
-                                    Text("Aa")
+                                    Text(specimen)
                                         .font(previewFont(for: family))
                                         .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.primaryText)
                                     Text(fontDisplayName(for: family))
@@ -1047,8 +1071,26 @@ struct UserPreferences<
         .opacity(preference.isEffective ? 1 : 0.5)
     }
 
+    private func pageTurnAnimationCard() -> some View {
+        PageTurnAnimationPickerCard(colorScheme: colorScheme)
+    }
+
     private func previewFont(for family: FontFamily?) -> Font {
         switch family {
+        case .songti:
+            return .custom("Songti SC", size: 17)
+        case .pingFang:
+            return .custom("PingFang SC", size: 16)
+        case .kaiti:
+            return .custom("Kaiti SC", size: 17)
+        case .yuanti:
+            return .custom("Yuanti SC", size: 16)
+        case .georgia:
+            return .custom("Georgia", size: 17)
+        case .palatino:
+            return .custom("Palatino", size: 17)
+        case .baskerville:
+            return .custom("Baskerville", size: 17)
         case .literata:
             return .system(size: 17, weight: .semibold, design: .serif)
         case .sansSerif:
@@ -1067,6 +1109,14 @@ struct UserPreferences<
             return NSLocalizedString("prefs_original", comment: "")
         }
         switch family {
+        case .songti:
+            return NSLocalizedString("prefs_font_songti", comment: "")
+        case .pingFang:
+            return NSLocalizedString("prefs_font_pingfang", comment: "")
+        case .kaiti:
+            return NSLocalizedString("prefs_font_kaiti", comment: "")
+        case .yuanti:
+            return NSLocalizedString("prefs_font_yuanti", comment: "")
         case .sansSerif:
             return NSLocalizedString("prefs_sans_serif", comment: "")
         case .iaWriterDuospace:
@@ -1076,6 +1126,58 @@ struct UserPreferences<
         default:
             return family.rawValue
         }
+    }
+}
+
+private struct PageTurnAnimationPickerCard: View {
+    let colorScheme: ColorScheme
+    @AppStorage(PageTurnAnimationStyle.userDefaultsKey) private var selectedRaw = PageTurnAnimationStyle.curl.rawValue
+
+    private var selected: PageTurnAnimationStyle {
+        PageTurnAnimationStyle(rawValue: selectedRaw) ?? .curl
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(NSLocalizedString("reader_prefs_page_turn_animation", comment: ""))
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(AppColors.secondaryText)
+
+            HStack(spacing: 8) {
+                ForEach(PageTurnAnimationStyle.allCases) { style in
+                    let isSelected = selected == style
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        selectedRaw = style.rawValue
+                    } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: style.systemImage)
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(style.localizedTitle)
+                                .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                        .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.primaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            isSelected
+                                ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.1)
+                                : SwiftUI.Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.04),
+                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .stroke(isSelected ? AppColors.accentBlue : .clear, lineWidth: 1.5)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(14)
+        .panelCard(colorScheme: colorScheme)
     }
 }
 
