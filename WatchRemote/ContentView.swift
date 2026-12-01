@@ -21,20 +21,15 @@ struct ContentView: View {
         connectivityManager.isReachable
     }
 
-    private var guidanceKey: String? {
-        if !connectivityManager.lastError.isEmpty {
-            return nil
-        }
-        if connectivityManager.isConnecting && !connectivityManager.readerReady {
-            return "watch.status.connecting"
-        }
-        if !isConnected {
-            return "watch.hint.openIPhone"
-        }
-        // Reader routing is automatic now. Avoid telling the user to choose a
-        // specific device when neither Reader is active; the page-turn buttons
-        // remain available and the next status poll will pick up either device.
-        return nil
+    private var topSlot: WatchRemoteTopSlot {
+        WatchRemoteLayoutMetrics.resolveTopSlot(
+            isConnected: isConnected,
+            isConnecting: connectivityManager.isConnecting,
+            readerReady: connectivityManager.readerReady,
+            activeReaderCount: connectivityManager.activeReaderCount,
+            bookTitle: connectivityManager.bookTitle,
+            lastError: connectivityManager.lastError
+        )
     }
 
     private var clampedBookProgress: Double {
@@ -76,97 +71,124 @@ struct ContentView: View {
     }
 
     private var content: some View {
-        VStack(spacing: 4) {
-            actionableErrorMessage
+        GeometryReader { proxy in
+            let metrics = WatchRemoteLayoutMetrics.resolve(
+                containerHeight: Double(proxy.size.height)
+            )
+            VStack(spacing: metrics.sectionSpacing) {
+                topStatusArea(height: metrics.topSlotHeight)
 
-            if isConnected && connectivityManager.activeReaderCount > 1 {
-                Image(systemName: "ipad.and.iphone")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .frame(height: 20)
-                    .accessibilityHidden(true)
-            } else if isConnected && connectivityManager.readerReady && !connectivityManager.bookTitle.isEmpty {
-                readingDashboard
-            } else {
-                Spacer(minLength: 0)
+                pageTurnButtons(metrics: metrics)
             }
-
-            pageTurnButtons
-
-            passiveStatusMessage
-
-            if isConnected && (!connectivityManager.readerReady || connectivityManager.bookTitle.isEmpty) {
-                HStack(spacing: 4) {
-                    Image(systemName: "digitalcrown.arrow.clockwise")
-                        .imageScale(.small)
-                    Text(LocalizedStringKey("watch.crownHint"))
-                }
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
         }
         .padding(.horizontal, 4)
     }
 
+    private func topStatusArea(height: Double) -> some View {
+        let alignment: Alignment = topSlot == .readingDashboard ? .bottom : .center
+        return Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay(alignment: alignment) {
+                topSlotContent
+                    .frame(maxWidth: .infinity, maxHeight: height, alignment: alignment)
+            }
+            .clipped()
+    }
+
     @ViewBuilder
-    private var actionableErrorMessage: some View {
-        if isConnected && !connectivityManager.lastError.isEmpty {
+    private var topSlotContent: some View {
+        switch topSlot {
+        case .actionableError(let message):
             HStack(spacing: 4) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .imageScale(.small)
-                Text(connectivityManager.lastError)
+                Text(message)
             }
             .font(.caption2)
             .foregroundStyle(.orange)
             .lineLimit(2)
             .minimumScaleFactor(0.7)
             .multilineTextAlignment(.center)
-        }
-    }
+            .padding(.horizontal, 4)
 
-    @ViewBuilder
-    private var passiveStatusMessage: some View {
-        if !isConnected && !connectivityManager.lastError.isEmpty {
+        case .passiveError(let message):
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: "exclamationmark.circle")
                     .imageScale(.small)
-                Text(connectivityManager.lastError)
+                Text(message)
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
-        } else if let guidanceKey {
+            .padding(.horizontal, 4)
+
+        case .connecting:
             HStack(alignment: .center, spacing: 4) {
-                if connectivityManager.isConnecting {
-                    ProgressView()
-                        .scaleEffect(0.55)
-                        .frame(width: 12, height: 12)
-                } else {
-                    Image(systemName: "iphone.gen3")
-                        .imageScale(.small)
-                }
-                Text(LocalizedStringKey(guidanceKey))
+                ProgressView()
+                    .scaleEffect(0.55)
+                    .frame(width: 12, height: 12)
+                Text(LocalizedStringKey("watch.status.connecting"))
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
+
+        case .disconnected:
+            HStack(alignment: .center, spacing: 4) {
+                Image(systemName: "iphone.gen3")
+                    .imageScale(.small)
+                Text(LocalizedStringKey("watch.hint.openIPhone"))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 4)
+
+        case .multiReader:
+            VStack(spacing: 3) {
+                Image(systemName: "ipad.and.iphone")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                crownHintLabel
+            }
+
+        case .readingDashboard:
+            readingDashboard
+
+        case .crownHint:
+            crownHintLabel
         }
     }
 
+    private var crownHintLabel: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "digitalcrown.arrow.clockwise")
+                .imageScale(.small)
+            Text(LocalizedStringKey("watch.crownHint"))
+        }
+        .font(.system(size: 11, weight: .medium, design: .rounded))
+        .foregroundStyle(.tertiary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+    }
+
     private var readingDashboard: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 3) {
             Text(connectivityManager.bookTitle)
                 .font(.system(.caption2, design: .rounded).weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .center, spacing: 6) {
                 Text(String(format: "%.0f%%", clampedBookProgress * 100))
                     .font(.system(.headline, design: .rounded).weight(.bold))
                     .foregroundStyle(Color.pagePilotBlue)
@@ -178,13 +200,22 @@ struct ContentView: View {
                     sessionSummary(startedAt: startedAt)
                 }
             }
+            .frame(minHeight: 22)
 
-            ProgressView(value: clampedBookProgress)
-                .tint(Color.pagePilotBlue)
+            GeometryReader { barProxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.pagePilotBlue.opacity(0.24))
+                    Capsule()
+                        .fill(Color.pagePilotBlue)
+                        .frame(width: barProxy.size.width * clampedBookProgress)
+                }
+            }
+            .frame(height: 5)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     private func sessionSummary(startedAt: Date) -> some View {
@@ -199,13 +230,13 @@ struct ContentView: View {
                 Text(String(format: "+%.1f%%", sessionProgressDelta * 100))
                     .monospacedDigit()
             }
-            .font(.caption2)
+            .font(.system(size: 10.5, weight: .medium, design: .rounded))
             .foregroundColor(.secondary)
         }
     }
 
-    private var pageTurnButtons: some View {
-        VStack(spacing: 4) {
+    private func pageTurnButtons(metrics: WatchRemoteLayoutMetrics) -> some View {
+        VStack(spacing: metrics.buttonSpacing) {
             Button {
                 sendPageTurn(.prev)
             } label: {
@@ -217,9 +248,13 @@ struct ContentView: View {
                 .font(.system(.headline, design: .rounded).weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 42)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(
+                WatchPageTurnButtonStyle(
+                    fill: Color.white.opacity(0.22),
+                    height: metrics.previousButtonHeight
+                )
+            )
             .accessibilityIdentifier("watch.pageTurn.previous")
 
             Button {
@@ -233,12 +268,16 @@ struct ContentView: View {
                 .font(.system(.title3, design: .rounded).weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 52)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.pagePilotBlue)
+            .buttonStyle(
+                WatchPageTurnButtonStyle(
+                    fill: Color.pagePilotBlue,
+                    height: metrics.nextButtonHeight
+                )
+            )
             .accessibilityIdentifier("watch.pageTurn.next")
         }
+        .frame(height: metrics.buttonsTotalHeight)
     }
 
     private var doubleTapShortcutButton: some View {
@@ -300,6 +339,22 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+private struct WatchPageTurnButtonStyle: ButtonStyle {
+    let fill: Color
+    let height: Double
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: height, idealHeight: height, maxHeight: height)
+            .background(fill, in: Capsule())
+            .opacity(configuration.isPressed ? 0.82 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .contentShape(Capsule())
     }
 }
 

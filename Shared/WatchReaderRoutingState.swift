@@ -53,3 +53,85 @@ struct WatchReaderRoutingState: Equatable, Sendable {
         iPadError = ""
     }
 }
+
+/// Mutually exclusive content displayed in the fixed top region of the Watch
+/// remote screen. Keeping all status, error, and reading-progress states inside
+/// one fixed-height slot guarantees that Previous/Next buttons never shift.
+enum WatchRemoteTopSlot: Equatable, Sendable {
+    case actionableError(String)
+    case passiveError(String)
+    case connecting
+    case disconnected
+    case multiReader
+    case readingDashboard
+    case crownHint
+}
+
+/// Pure vertical geometry for the Watch remote screen. Depends strictly on
+/// container height (never on connection, error, or book state) so the
+/// Previous and Next buttons stay locked at identical coordinates.
+struct WatchRemoteLayoutMetrics: Equatable, Sendable {
+    let topSlotHeight: Double
+    let sectionSpacing: Double
+    let buttonSpacing: Double
+    let previousButtonHeight: Double
+    let nextButtonHeight: Double
+
+    var buttonsTotalHeight: Double {
+        previousButtonHeight + buttonSpacing + nextButtonHeight
+    }
+
+    var previousButtonMinY: Double {
+        topSlotHeight + sectionSpacing
+    }
+
+    var nextButtonMinY: Double {
+        previousButtonMinY + previousButtonHeight + buttonSpacing
+    }
+
+    static func resolve(containerHeight: Double) -> WatchRemoteLayoutMetrics {
+        let isCompact = containerHeight < 180
+        let sectionSpacing: Double = 6
+        let buttonSpacing: Double = 6
+        let previousButtonHeight: Double = isCompact ? 42 : 46
+        let nextButtonHeight: Double = isCompact ? 50 : 56
+        let buttonsTotal = previousButtonHeight + buttonSpacing + nextButtonHeight
+        let topSlotHeight = max(0, containerHeight - buttonsTotal - sectionSpacing)
+        return WatchRemoteLayoutMetrics(
+            topSlotHeight: topSlotHeight,
+            sectionSpacing: sectionSpacing,
+            buttonSpacing: buttonSpacing,
+            previousButtonHeight: previousButtonHeight,
+            nextButtonHeight: nextButtonHeight
+        )
+    }
+
+    static func resolveTopSlot(
+        isConnected: Bool,
+        isConnecting: Bool,
+        readerReady: Bool,
+        activeReaderCount: Int,
+        bookTitle: String,
+        lastError: String
+    ) -> WatchRemoteTopSlot {
+        if isConnected && !lastError.isEmpty {
+            return .actionableError(lastError)
+        }
+        if !isConnected && !lastError.isEmpty {
+            return .passiveError(lastError)
+        }
+        if isConnecting && !readerReady {
+            return .connecting
+        }
+        if !isConnected {
+            return .disconnected
+        }
+        if activeReaderCount > 1 {
+            return .multiReader
+        }
+        if readerReady && !bookTitle.isEmpty {
+            return .readingDashboard
+        }
+        return .crownHint
+    }
+}
