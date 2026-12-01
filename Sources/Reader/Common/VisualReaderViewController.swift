@@ -433,7 +433,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         WatchPageTurnService.shared.activate()
         showOnboardingWatchGuideIfNeeded()
         showOnboardingIPadHintIfNeeded()
-        observeWatchPageTurnVisualFeedback()
+        observeHandsFreeApplicationState()
 
         // Refine position from external trigger (e.g. MyNotes) once the navigator is ready.
         if let visualNavigator = navigator as? VisualNavigator,
@@ -912,17 +912,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         }
     }
 
-    // MARK: - Hands-Free Bedside Mode & Watch Feedback
+    // MARK: - Hands-Free Bedside Mode
 
-    private func observeWatchPageTurnVisualFeedback() {
-        NotificationCenter.default.publisher(for: .watchPageTurnDidSucceed)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                guard let self, self.isReadingWindowActive else { return }
-                self.showWatchPageTurnFeedbackPill()
-            }
-            .store(in: &subscriptions)
-
+    private func observeHandsFreeApplicationState() {
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
@@ -1093,13 +1085,6 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
     @objc private func handleHandsFreeShieldPan() {
         // Intentionally absorbs stray pillow/bedside swipes while Hands-Free lock is active.
-    }
-
-    private func showWatchPageTurnFeedbackPill() {
-        showTopMicroPill(
-            icon: "applewatch",
-            text: NSLocalizedString("reader_watch_turned_pill", comment: "")
-        )
     }
 
     private func showTopMicroPill(icon: String, text: String) {
