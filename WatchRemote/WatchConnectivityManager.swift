@@ -16,6 +16,11 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     @Published var doubleTapPageTurn = true
     @Published var readingSessionStartedAt: Date?
     @Published var readingSessionStartProgress: Double = 0.0
+    @Published private(set) var watchPageTurnCount: Int = 0
+
+    var shouldShowCrownHint: Bool {
+        watchPageTurnCount < 3
+    }
 
     /// Last actionable error visible on the Watch. Reader/status errors and the
     /// outcome of the latest logical page-turn command have independent
@@ -78,6 +83,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         if let dt = UserDefaults.standard.object(forKey: "watch_double_tap_page_turn") as? Bool {
             self.doubleTapPageTurn = dt
         }
+        self.watchPageTurnCount = UserDefaults.standard.integer(forKey: "watch_page_turn_count")
         super.init()
         activateSession()
     }
@@ -149,6 +155,10 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             return
         }
         commandQueue.enqueue(command)
+        if watchPageTurnCount < 3 {
+            watchPageTurnCount += 1
+            UserDefaults.standard.set(watchPageTurnCount, forKey: "watch_page_turn_count")
+        }
     }
 
     private func startInitialConnectionGracePeriod() {

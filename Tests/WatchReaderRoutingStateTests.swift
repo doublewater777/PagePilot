@@ -135,5 +135,17 @@ final class WatchReaderRoutingStateTests: XCTestCase {
             ),
             .crownHint
         )
+        XCTAssertEqual(
+            WatchRemoteLayoutMetrics.resolveTopSlot(
+                isConnected: true,
+                isConnecting: false,
+                readerReady: false,
+                activeReaderCount: 0,
+                bookTitle: "",
+                lastError: "",
+                showCrownHint: false
+            ),
+            .empty
+        )
     }
 }

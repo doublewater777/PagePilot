@@ -65,6 +65,7 @@ enum WatchRemoteTopSlot: Equatable, Sendable {
     case multiReader
     case readingDashboard
     case crownHint
+    case empty
 }
 
 /// Pure vertical geometry for the Watch remote screen. Depends strictly on
@@ -112,7 +113,8 @@ struct WatchRemoteLayoutMetrics: Equatable, Sendable {
         readerReady: Bool,
         activeReaderCount: Int,
         bookTitle: String,
-        lastError: String
+        lastError: String,
+        showCrownHint: Bool = true
     ) -> WatchRemoteTopSlot {
         if isConnected && !lastError.isEmpty {
             return .actionableError(lastError)
@@ -132,6 +134,6 @@ struct WatchRemoteLayoutMetrics: Equatable, Sendable {
         if readerReady && !bookTitle.isEmpty {
             return .readingDashboard
         }
-        return .crownHint
+        return showCrownHint ? .crownHint : .empty
     }
 }

@@ -28,7 +28,8 @@ struct ContentView: View {
             readerReady: connectivityManager.readerReady,
             activeReaderCount: connectivityManager.activeReaderCount,
             bookTitle: connectivityManager.bookTitle,
-            lastError: connectivityManager.lastError
+            lastError: connectivityManager.lastError,
+            showCrownHint: connectivityManager.shouldShowCrownHint
         )
     }
 
@@ -157,7 +158,9 @@ struct ContentView: View {
                     .font(.title3)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                crownHintLabel
+                if connectivityManager.shouldShowCrownHint {
+                    crownHintLabel
+                }
             }
 
         case .readingDashboard:
@@ -165,6 +168,9 @@ struct ContentView: View {
 
         case .crownHint:
             crownHintLabel
+
+        case .empty:
+            Color.clear
         }
     }
 

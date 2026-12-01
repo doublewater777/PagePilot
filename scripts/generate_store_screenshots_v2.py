@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 from PIL import Image
 
-REPO_ROOT = Path("/Users/water/Desktop/dev/PagePilot")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 ART_DIR = REPO_ROOT / "screenshots" / "art"
 WATCH_DIR = REPO_ROOT / "screenshots" / "watch"
 OUT_ROOT = REPO_ROOT / "screenshots" / "export" / "store-v2"
@@ -52,6 +52,7 @@ APP_ICON = (
 DEVICES = {
     "APP_IPHONE_65": {"w": 1284, "h": 2778, "family": "iphone"},
     "APP_IPHONE_67": {"w": 1290, "h": 2796, "family": "iphone"},
+    "APP_IPHONE_DUO": {"w": 2007, "h": 2853, "family": "ipad", "frame": "duo"},
     "APP_IPAD_PRO_3GEN_129": {"w": 2048, "h": 2732, "family": "ipad"},
     "APP_DESKTOP": {"w": 2880, "h": 1800, "family": "mac"},
 }
@@ -1263,8 +1264,9 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
               </div>
             </div>"""
     else:
-        # iPhone or iPad portrait stage
-        frame_cls = "ipad-frame" if family == "ipad" else "iphone-frame"
+        # iPhone, iPhone Duo, or iPad portrait stage
+        is_duo = spec.get("frame") == "duo"
+        frame_cls = "duo-frame" if is_duo else ("ipad-frame" if family == "ipad" else "iphone-frame")
         if slide_key == "01_handsfree_watch":
             inner = screen_handsfree_reader(ui, family)
             accent = floating_watch_html(ui, watch_uri, compact=(family == "iphone"))
@@ -1279,16 +1281,24 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
             accent = floating_postcard_html(ui, compact=(family == "iphone"))
         else:
             inner = screen_settings_sync(ui, assets, family)
-            accent = f"""
+            if is_duo:
+                accent = f"""
+            <div class="eco-device-pill">
+              <span>iPhone Duo</span><i>·</i><span>iPhone</span><i>·</i><span>iPad</span><i>·</i><span>Mac</span><i>·</i><span>Apple Watch</span>
+            </div>"""
+            else:
+                accent = f"""
             <div class="eco-device-pill">
               <span>iPhone</span><i>·</i><span>iPad</span><i>·</i><span>Mac</span><i>·</i><span>Apple Watch</span>
             </div>"""
 
+        hinge_overlay = '<div class="duo-crease"></div>' if is_duo else ""
         stage = f"""
         <div class="portrait-stage stage-{slide_key}">
           <div class="{frame_cls}">
             <div class="device-screen-clip">
               {inner}
+              {hinge_overlay}
             </div>
           </div>
           {accent}
@@ -1476,6 +1486,54 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
   }}
   .ipad-frame .device-screen-clip {{
     border-radius: 26px;
+  }}
+  .duo-frame {{
+    position: relative;
+    width: 790px;
+    height: 1122px;
+    border-radius: 44px;
+    padding: 13px;
+    background: linear-gradient(145deg, #3C3F48 0%, #1C1E24 48%, #2E3139 100%);
+    box-shadow:
+      0 46px 104px rgba(8, 14, 28, 0.44),
+      0 12px 30px rgba(8, 14, 28, 0.24),
+      inset 0 0 0 1.5px rgba(255, 255, 255, 0.26),
+      inset 0 0 0 4px rgba(0, 0, 0, 0.52);
+  }}
+  .duo-frame::before,
+  .duo-frame::after {{
+    content: "";
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.22);
+    z-index: 6;
+  }}
+  .duo-frame::before {{ top: 4px; }}
+  .duo-frame::after {{ bottom: 4px; }}
+  .duo-frame .device-screen-clip {{
+    border-radius: 32px;
+  }}
+  .duo-crease {{
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 18px;
+    transform: translateX(-50%);
+    pointer-events: none;
+    z-index: 40;
+    background: linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0.045) 42%,
+      rgba(255, 255, 255, 0.08) 50%,
+      rgba(0, 0, 0, 0.045) 58%,
+      rgba(0, 0, 0, 0) 100%
+    );
   }}
 
   .screen {{
