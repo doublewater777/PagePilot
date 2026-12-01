@@ -66,11 +66,13 @@ private final class HomeNavigationController: UINavigationController {
         ) { [weak self] _ in
             self?.enforceHiddenNavigationBar()
         }
+        #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
             registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
                 self.enforceHiddenNavigationBar()
             }
         }
+        #endif
         enforceHiddenNavigationBar()
     }
 
@@ -101,9 +103,11 @@ private final class HomeNavigationController: UINavigationController {
         // side bar so Import (+) and Settings move natively onto the side edge.
         guard topViewController === viewControllers.first else { return }
         let wantsVerticalBar: Bool = {
+            #if compiler(>=6.4.1)
             if #available(iOS 27.1, *) {
                 return traitCollection.verticalBarEdge != .unspecified
             }
+            #endif
             return false
         }()
         let shouldHide = !wantsVerticalBar

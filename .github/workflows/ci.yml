@@ -33,7 +33,7 @@ jobs:
       - name: Generate Xcode project
         run: |
           brew install xcodegen
-          make spm
+          make spm version=3.9.0
 
       - name: Validate localization
         run: python3 scripts/validate-localization.py

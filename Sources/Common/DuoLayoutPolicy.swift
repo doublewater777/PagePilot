@@ -172,14 +172,19 @@ struct VerticalBarAwareReader<Content: View>: View {
     }
 
     var body: some View {
+        #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
             VerticalBarAwareReader271(content: content)
         } else {
             content(false)
         }
+        #else
+        content(false)
+        #endif
     }
 }
 
+#if compiler(>=6.4.1)
 @available(iOS 27.1, *)
 private struct VerticalBarAwareReader271<Content: View>: View {
     @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
@@ -189,13 +194,16 @@ private struct VerticalBarAwareReader271<Content: View>: View {
         content(toolbarVerticalEdge != nil)
     }
 }
+#endif
 
 /// Evaluates whether the current geometry proxy belongs to a hinged display (even while flat).
 extension GeometryProxy {
     var hasDisplayHinge: Bool {
+        #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
             return !reservedRegions(kind: .division, options: .includeInactive).isEmpty
         }
+        #endif
         return false
     }
 }

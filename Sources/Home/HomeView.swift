@@ -498,7 +498,53 @@ struct HomeView: View {
                     ? 108
                     : ((horizontalSizeClass == .regular || hasVerticalBar) ? 24 : 96)
 
+                let standardDeskContent = ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        deskHeader(showsInlineActions: !hasVerticalBar)
+                            .id(viewModel.statsRefreshID)
+
+                        if viewModel.hasLoadedBooks && viewModel.isEmpty {
+                            emptyStateView
+                                .frame(maxWidth: 520)
+                                .frame(maxWidth: .infinity)
+                        } else if viewModel.hasLoadedBooks {
+                            DeskMascotCompanionBar(
+                                todaySeconds: viewModel.todayReadingSeconds,
+                                dailyGoalMinutes: viewModel.dailyReadingGoalMinutes,
+                                streakDays: viewModel.currentStreakDays,
+                                hasBooks: true,
+                                onOpenJournal: {
+                                    delegate?.homeDidRequestJournal()
+                                }
+                            )
+
+                            if isWideLayout {
+                                HStack(alignment: .top, spacing: 20) {
+                                    if let heroBook = viewModel.lastReadBook {
+                                        heroDeskCard(for: heroBook)
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                    compactRhythmCard
+                                        .id(viewModel.statsRefreshID)
+                                        .frame(width: min(350, max(296, containerWidth * 0.34)))
+                                }
+                            } else if let heroBook = viewModel.lastReadBook {
+                                heroDeskCard(for: heroBook)
+                            }
+
+                            unifiedBookshelfSection(columnCount: columnCount)
+                        }
+
+                        Spacer(minLength: bottomClearance)
+                    }
+                    .frame(maxWidth: maxContentWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, horizontalPadding)
+                    .padding(.top, 10)
+                }
+
                 ZStack(alignment: .bottom) {
+                    #if compiler(>=6.4.1)
                     if #available(iOS 27.1, *),
                        viewModel.hasLoadedBooks,
                        !viewModel.isEmpty,
@@ -564,51 +610,11 @@ struct HomeView: View {
                         .frame(maxWidth: 1160)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        ScrollView(.vertical, showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 20) {
-                                deskHeader(showsInlineActions: !hasVerticalBar)
-                                    .id(viewModel.statsRefreshID)
-
-                                if viewModel.hasLoadedBooks && viewModel.isEmpty {
-                                    emptyStateView
-                                        .frame(maxWidth: 520)
-                                        .frame(maxWidth: .infinity)
-                                } else if viewModel.hasLoadedBooks {
-                                    DeskMascotCompanionBar(
-                                        todaySeconds: viewModel.todayReadingSeconds,
-                                        dailyGoalMinutes: viewModel.dailyReadingGoalMinutes,
-                                        streakDays: viewModel.currentStreakDays,
-                                        hasBooks: true,
-                                        onOpenJournal: {
-                                            delegate?.homeDidRequestJournal()
-                                        }
-                                    )
-
-                                    if isWideLayout {
-                                        HStack(alignment: .top, spacing: 20) {
-                                            if let heroBook = viewModel.lastReadBook {
-                                                heroDeskCard(for: heroBook)
-                                                    .frame(maxWidth: .infinity)
-                                            }
-                                            compactRhythmCard
-                                                .id(viewModel.statsRefreshID)
-                                                .frame(width: min(350, max(296, containerWidth * 0.34)))
-                                        }
-                                    } else if let heroBook = viewModel.lastReadBook {
-                                        heroDeskCard(for: heroBook)
-                                    }
-
-                                    unifiedBookshelfSection(columnCount: columnCount)
-                                }
-
-                                Spacer(minLength: bottomClearance)
-                            }
-                            .frame(maxWidth: maxContentWidth)
-                            .frame(maxWidth: .infinity)
-                            .padding(.horizontal, horizontalPadding)
-                            .padding(.top, 10)
-                        }
+                        standardDeskContent
                     }
+                    #else
+                    standardDeskContent
+                    #endif
 
                     if isEditingShelf {
                         editingDeleteBar

@@ -110,7 +110,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         MARKETING_VERSION: 2.0.2
-        CURRENT_PROJECT_VERSION: 67
+        CURRENT_PROJECT_VERSION: 68
       configs:
         Debug:
           "CODE_SIGN_STYLE[sdk=macosx*]": Manual
@@ -137,7 +137,7 @@ targets:
         DEVELOPMENT_TEAM: ${RD_DEVELOPMENT_TEAM}
         CODE_SIGN_STYLE: Manual
         MARKETING_VERSION: 2.0.2
-      CURRENT_PROJECT_VERSION: 67
+        CURRENT_PROJECT_VERSION: 68
       configs:
         Debug:
           CODE_SIGN_IDENTITY: Apple Development
@@ -159,7 +159,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.panyang.PagePilot.ReadingLiveActivity
         DEVELOPMENT_TEAM: ${RD_DEVELOPMENT_TEAM}
         MARKETING_VERSION: 2.0.2
-        CURRENT_PROJECT_VERSION: 67
+        CURRENT_PROJECT_VERSION: 68
         SKIP_INSTALL: YES
       configs:
         Release:

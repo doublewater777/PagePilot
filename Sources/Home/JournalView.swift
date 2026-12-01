@@ -23,11 +23,13 @@ final class JournalNavigationController: UINavigationController {
         ) { [weak self] _ in
             self?.enforceHiddenNavigationBar()
         }
+        #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
             registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
                 self.enforceHiddenNavigationBar()
             }
         }
+        #endif
         enforceHiddenNavigationBar()
     }
 
@@ -55,9 +57,11 @@ final class JournalNavigationController: UINavigationController {
     private func enforceHiddenNavigationBar() {
         guard topViewController === viewControllers.first else { return }
         let wantsVerticalBar: Bool = {
+            #if compiler(>=6.4.1)
             if #available(iOS 27.1, *) {
                 return traitCollection.verticalBarEdge != .unspecified
             }
+            #endif
             return false
         }()
         let shouldHide = !wantsVerticalBar
@@ -139,6 +143,41 @@ struct JournalView: View {
                 let horizontalPadding: CGFloat = isWideLayout ? 28 : 18
                 let bottomClearance: CGFloat = (horizontalSizeClass == .regular || hasVerticalBar) ? 24 : 96
 
+                let standardJournalContent = ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        journalHeader(showsInlineSettings: !hasVerticalBar)
+
+                        if isWideLayout {
+                            HStack(alignment: .top, spacing: 22) {
+                                VStack(alignment: .leading, spacing: 14) {
+                                    rhythmSummaryCards
+                                    fourWeekHeatmapCard
+                                }
+                                .id(statsRefreshID)
+                                .frame(width: min(370, max(310, containerWidth * 0.38)))
+
+                                quoteBoxSection
+                                    .frame(maxWidth: .infinity)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 14) {
+                                rhythmSummaryCards
+                                fourWeekHeatmapCard
+                            }
+                            .id(statsRefreshID)
+
+                            quoteBoxSection
+                        }
+
+                        Spacer(minLength: bottomClearance)
+                    }
+                    .frame(maxWidth: isWideLayout ? 1040 : DuoLayoutPolicy.readableContentMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, horizontalPadding)
+                    .padding(.top, 10)
+                }
+
+                #if compiler(>=6.4.1)
                 if #available(iOS 27.1, *),
                    DuoLayoutPolicy.usesSplitPanes(
                        horizontalSizeClass: horizontalSizeClass,
@@ -181,40 +220,11 @@ struct JournalView: View {
                     .frame(maxWidth: 1120)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 18) {
-                            journalHeader(showsInlineSettings: !hasVerticalBar)
-
-                            if isWideLayout {
-                                HStack(alignment: .top, spacing: 22) {
-                                    VStack(alignment: .leading, spacing: 14) {
-                                        rhythmSummaryCards
-                                        fourWeekHeatmapCard
-                                    }
-                                    .id(statsRefreshID)
-                                    .frame(width: min(370, max(310, containerWidth * 0.38)))
-
-                                    quoteBoxSection
-                                        .frame(maxWidth: .infinity)
-                                }
-                            } else {
-                                VStack(alignment: .leading, spacing: 14) {
-                                    rhythmSummaryCards
-                                    fourWeekHeatmapCard
-                                }
-                                .id(statsRefreshID)
-
-                                quoteBoxSection
-                            }
-
-                            Spacer(minLength: bottomClearance)
-                        }
-                        .frame(maxWidth: isWideLayout ? 1040 : DuoLayoutPolicy.readableContentMaxWidth)
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, horizontalPadding)
-                        .padding(.top, 10)
-                    }
+                    standardJournalContent
                 }
+                #else
+                standardJournalContent
+                #endif
             }
             .toolbar {
                 if hasVerticalBar {

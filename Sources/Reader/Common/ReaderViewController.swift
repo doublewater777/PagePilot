@@ -1079,9 +1079,11 @@ class ReaderViewController<N: Navigator>: UIViewController,
         super.viewDidLoad()
 
         navigationItem.rightBarButtonItems = makeNavigationBarButtons()
+        #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
             navigationItem.verticalBarCompressionBehavior = .prefersBarItems
         }
+        #endif
         bookmarks.all(for: bookId)
             .receive(on: DispatchQueue.main)
             .sink(receiveCompletion: { _ in }, receiveValue: { [weak self] list in

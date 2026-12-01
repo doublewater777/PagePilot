@@ -1501,11 +1501,15 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             )
         }
         let activeDivision: CGRect?
+        #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
             activeDivision = view.reservedRegions(kind: .division).first?.frame
         } else {
             activeDivision = nil
         }
+        #else
+        activeDivision = nil
+        #endif
         return DuoLayoutPolicy.floatingControlPlacement(
             safeBounds: safeBounds,
             activeDivision: activeDivision,
