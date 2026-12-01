@@ -148,4 +148,39 @@ final class WatchReaderRoutingStateTests: XCTestCase {
             .empty
         )
     }
+
+    func testCrownAccumulatorIgnoresAccidentalBrushesAndEnforcesFloor() {
+        var acc = WatchCrownTurnAccumulator()
+        let t0 = Date(timeIntervalSince1970: 1_000)
+
+        // Even if a legacy iOS/iPad peer reports 2.0, the calibrated floor (6.0) holds.
+        XCTAssertNil(acc.consume(value: 2.5, at: t0, baseThreshold: 2.0))
+        XCTAssertNil(acc.consume(value: 5.4, at: t0.addingTimeInterval(0.1), baseThreshold: 2.0))
+        XCTAssertEqual(acc.consume(value: 6.1, at: t0.addingTimeInterval(0.2), baseThreshold: 2.0), .next)
+    }
+
+    func testCrownAccumulatorAbsorbsPostTurnMomentumCooldown() {
+        var acc = WatchCrownTurnAccumulator()
+        let t0 = Date(timeIntervalSince1970: 1_000)
+
+        XCTAssertEqual(acc.consume(value: 6.5, at: t0), .next)
+        // Residual coasting within cooldown is absorbed without double-turning.
+        XCTAssertNil(acc.consume(value: 15.0, at: t0.addingTimeInterval(0.15)))
+        XCTAssertNil(acc.consume(value: 22.0, at: t0.addingTimeInterval(0.28)))
+        // After cooldown + speed window, a deliberate roll triggers cleanly.
+        XCTAssertEqual(acc.consume(value: 28.5, at: t0.addingTimeInterval(0.90)), .next)
+    }
+
+    func testCrownAccumulatorResetsDriftAfterIdlePauseAndOnReversal() {
+        var acc = WatchCrownTurnAccumulator()
+        let t0 = Date(timeIntervalSince1970: 1_000)
+
+        // Sub-threshold bump of +3.5, followed by >0.65s idle pause, then +3.5 again:
+        // must NOT sum to 7.0 and trigger a phantom page turn.
+        XCTAssertNil(acc.consume(value: 3.5, at: t0))
+        XCTAssertNil(acc.consume(value: 7.0, at: t0.addingTimeInterval(1.0)))
+
+        // Direction reversal re-anchors cleanly at 7.0 so rolling back by -6.2 fires .prev.
+        XCTAssertEqual(acc.consume(value: 0.8, at: t0.addingTimeInterval(1.1)), .prev)
+    }
 }

@@ -137,3 +137,97 @@ struct WatchRemoteLayoutMetrics: Equatable, Sendable {
         return showCrownHint ? .crownHint : .empty
     }
 }
+
+/// Calibrated Digital Crown page-turn filter shared by the Watch target and
+/// unit tests.
+///
+/// Raises the deliberate-turn threshold (`defaultBaseThreshold = 6.0`),
+/// absorbs post-turn rotational momentum during a brief refractory cooldown,
+/// resets accumulated micro-drift when the crown goes idle, and snaps cleanly
+/// on direction reversals so accidental touches never trigger phantom turns.
+struct WatchCrownTurnAccumulator: Equatable, Sendable {
+    static let defaultBaseThreshold: Double = 6.0
+    static let defaultMaxThreshold: Double = 16.0
+    static let defaultCooldown: TimeInterval = 0.32
+    static let defaultSpeedWindow: TimeInterval = 0.55
+    static let defaultIdleResetInterval: TimeInterval = 0.65
+
+    private(set) var anchorValue: Double
+    private var lastObservedValue: Double
+    private var lastEventTime: Date?
+    private var lastTurnTime: Date?
+
+    let maxThreshold: Double
+    let cooldown: TimeInterval
+    let speedWindow: TimeInterval
+    let idleResetInterval: TimeInterval
+
+    init(
+        initialValue: Double = 0.0,
+        maxThreshold: Double = WatchCrownTurnAccumulator.defaultMaxThreshold,
+        cooldown: TimeInterval = WatchCrownTurnAccumulator.defaultCooldown,
+        speedWindow: TimeInterval = WatchCrownTurnAccumulator.defaultSpeedWindow,
+        idleResetInterval: TimeInterval = WatchCrownTurnAccumulator.defaultIdleResetInterval
+    ) {
+        self.anchorValue = initialValue
+        self.lastObservedValue = initialValue
+        self.maxThreshold = maxThreshold
+        self.cooldown = cooldown
+        self.speedWindow = speedWindow
+        self.idleResetInterval = idleResetInterval
+    }
+
+    mutating func reset(to value: Double) {
+        anchorValue = value
+        lastObservedValue = value
+        lastEventTime = nil
+    }
+
+    mutating func consume(
+        value: Double,
+        at now: Date,
+        baseThreshold: Double = WatchCrownTurnAccumulator.defaultBaseThreshold
+    ) -> PageCommand? {
+        let effectiveBase = max(baseThreshold, Self.defaultBaseThreshold)
+        let effectiveMax = max(maxThreshold, effectiveBase)
+
+        if let previousEvent = lastEventTime,
+           now.timeIntervalSince(previousEvent) > idleResetInterval {
+            anchorValue = lastObservedValue
+        }
+
+        let step = value - lastObservedValue
+        let previousDelta = lastObservedValue - anchorValue
+        if (step > 0 && previousDelta < 0) || (step < 0 && previousDelta > 0) {
+            anchorValue = lastObservedValue
+        }
+
+        lastObservedValue = value
+        lastEventTime = now
+
+        if let previousTurn = lastTurnTime,
+           now.timeIntervalSince(previousTurn) < cooldown {
+            anchorValue = value
+            return nil
+        }
+
+        let speedFactor: Double
+        if let previousTurn = lastTurnTime {
+            speedFactor = min(max(now.timeIntervalSince(previousTurn) / speedWindow, 0.0), 1.0)
+        } else {
+            speedFactor = 1.0
+        }
+
+        let currentThreshold = effectiveBase + (effectiveMax - effectiveBase) * (1.0 - speedFactor)
+        let delta = value - anchorValue
+
+        if abs(delta) >= currentThreshold {
+            let direction: PageCommand = delta > 0 ? .next : .prev
+            anchorValue = value
+            lastTurnTime = now
+            return direction
+        }
+
+        return nil
+    }
+}

@@ -58,7 +58,7 @@ struct WatchPageTurnSettings {
     }
 
     /// Fixed crown sensitivity threshold (no longer configurable).
-    var crownSensitivity: Double { 2.0 }
+    var crownSensitivity: Double { WatchCrownTurnAccumulator.defaultBaseThreshold }
 
     /// Returns a dictionary suitable for WCSession.updateApplicationContext.
     /// Reading-session fields live beside the persisted Watch settings so any

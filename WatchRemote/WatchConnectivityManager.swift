@@ -78,8 +78,8 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     }
 
     private override init() {
-        let sensitivity = UserDefaults.standard.double(forKey: "watch_crown_sensitivity")
-        self.crownSensitivity = sensitivity > 0 ? sensitivity : 2.0
+        let storedSensitivity = UserDefaults.standard.double(forKey: "watch_crown_sensitivity")
+        self.crownSensitivity = max(storedSensitivity, WatchCrownTurnAccumulator.defaultBaseThreshold)
         if let dt = UserDefaults.standard.object(forKey: "watch_double_tap_page_turn") as? Bool {
             self.doubleTapPageTurn = dt
         }
@@ -119,8 +119,9 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
     private func updateSettings(from context: [String: Any]) {
         if let sensitivity = context["watch_crown_sensitivity"] as? Double {
-            crownSensitivity = sensitivity
-            UserDefaults.standard.set(sensitivity, forKey: "watch_crown_sensitivity")
+            let clamped = max(sensitivity, WatchCrownTurnAccumulator.defaultBaseThreshold)
+            crownSensitivity = clamped
+            UserDefaults.standard.set(clamped, forKey: "watch_crown_sensitivity")
         }
         if let doubleTap = context["watch_double_tap_page_turn"] as? Bool {
             doubleTapPageTurn = doubleTap
@@ -574,8 +575,9 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         }
 
         if let sensitivity = json["crownSensitivity"] as? Double {
-            crownSensitivity = sensitivity
-            UserDefaults.standard.set(sensitivity, forKey: "watch_crown_sensitivity")
+            let clamped = max(sensitivity, WatchCrownTurnAccumulator.defaultBaseThreshold)
+            crownSensitivity = clamped
+            UserDefaults.standard.set(clamped, forKey: "watch_crown_sensitivity")
         }
 
         recomputeAggregateReaderState(wasReaderReady: wasReaderReady)

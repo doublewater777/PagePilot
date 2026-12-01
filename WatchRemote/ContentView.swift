@@ -6,16 +6,12 @@ import WatchKit
 
 struct ContentView: View {
     @State private var crownValue: Double = 0.0
-    @State private var lastSentValue: Double = 0.0
-    @State private var lastPageTurnTime: Date = Date()
+    @State private var crownAccumulator = WatchCrownTurnAccumulator()
     @EnvironmentObject var connectivityManager: WatchConnectivityManager
 
-    // Crown rotation thresholds
     private var baseThreshold: Double {
         connectivityManager.crownSensitivity
     }
-    private let maxThreshold: Double = 10.0
-    private let speedWindow: TimeInterval = 0.3
 
     private var isConnected: Bool {
         connectivityManager.isReachable
@@ -49,7 +45,13 @@ struct ContentView: View {
         }
         .focusable()
         #if os(watchOS)
-        .digitalCrownRotation($crownValue)
+        .digitalCrownRotation(
+            $crownValue,
+            onChange: { _ in },
+            onIdle: {
+                crownAccumulator.reset(to: crownValue)
+            }
+        )
         #endif
         .onAppear {
             #if DEBUG
@@ -319,20 +321,12 @@ struct ContentView: View {
     }
 
     private func handleCrownRotation(_ value: Double) {
-        let now = Date()
-        let timeSinceLastTurn = now.timeIntervalSince(lastPageTurnTime)
-
-        // Speed-based threshold
-        let speedFactor = min(timeSinceLastTurn / speedWindow, 1.0)
-        let currentThreshold = baseThreshold + (maxThreshold - baseThreshold) * (1.0 - speedFactor)
-
-        let delta = value - lastSentValue
-
-        if abs(delta) > currentThreshold {
-            let direction: PageCommand = delta > 0 ? .next : .prev
+        if let direction = crownAccumulator.consume(
+            value: value,
+            at: Date(),
+            baseThreshold: baseThreshold
+        ) {
             sendPageTurn(direction)
-            lastSentValue = value
-            lastPageTurnTime = now
         }
     }
 }
