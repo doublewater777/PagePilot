@@ -236,6 +236,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     ) {
         guard let outcome = WatchPageTurnOutcome(payload: payload),
               WatchPageTurnActivityLog.shouldRecord(
+                source: source,
                 destination: destination,
                 outcome: outcome,
                 hasSelectedIPad: PagePilotNearbySelectionStore.selectedTarget() != nil
@@ -247,8 +248,24 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             "direction": direction.rawValue,
             "source": source == .watch ? "watch" : "iphone",
             "destination": destination == .iPhone ? "iphone" : (destination == .iPad ? "ipad" : "this_device"),
-            "outcome": "\(outcome)"
+            "outcome": "\(outcome)",
+            "reader_ready": isReaderReady,
+            "has_navigator": activeNavigator != nil,
+            "application_state": Self.applicationStateName(UIApplication.shared.applicationState)
         ])
+    }
+
+    static func applicationStateName(_ state: UIApplication.State) -> String {
+        switch state {
+        case .active:
+            return "active"
+        case .inactive:
+            return "inactive"
+        case .background:
+            return "background"
+        @unknown default:
+            return "unknown"
+        }
     }
 
     private func shouldProcessCommand(id: String?) -> Bool {

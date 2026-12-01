@@ -749,7 +749,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
 
-        if isReadingWindowActive, let visualNavigator = navigator as? VisualNavigator {
+        if isReadingWindowActiveForAppearance, let visualNavigator = navigator as? VisualNavigator {
             WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)
         }
 
@@ -757,20 +757,39 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         VolumeKeyService.shared.onPageForward = { [weak self] in
             guard self?.quickPositionJumpController?.isActive != true,
                   let navigator = self?.navigator as? VisualNavigator else { return }
-            Task { await navigator.goForward(options: NavigatorGoOptions(animated: false)) }
+            Task {
+                let turned = await navigator.goForward(options: NavigatorGoOptions(animated: false))
+                PostHogAnalytics.shared.capture("volume_key_page_turn", properties: [
+                    "direction": PageCommand.next.rawValue,
+                    "turned": turned
+                ])
+            }
         }
         VolumeKeyService.shared.onPageBackward = { [weak self] in
             guard self?.quickPositionJumpController?.isActive != true,
                   let navigator = self?.navigator as? VisualNavigator else { return }
-            Task { await navigator.goBackward(options: NavigatorGoOptions(animated: false)) }
+            Task {
+                let turned = await navigator.goBackward(options: NavigatorGoOptions(animated: false))
+                PostHogAnalytics.shared.capture("volume_key_page_turn", properties: [
+                    "direction": PageCommand.prev.rawValue,
+                    "turned": turned
+                ])
+            }
         }
     }
 
-    override func readingWindowDidActivate() {
-        super.readingWindowDidActivate()
+    override func viewDidAppear(_ animated: Bool) {
         if isReadingWindowActive, let visualNavigator = navigator as? VisualNavigator {
             WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)
         }
+        super.viewDidAppear(animated)
+    }
+
+    override func readingWindowDidActivate() {
+        if isReadingWindowActive, let visualNavigator = navigator as? VisualNavigator {
+            WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)
+        }
+        super.readingWindowDidActivate()
     }
 
     override func viewDidDisappear(_ animated: Bool) {

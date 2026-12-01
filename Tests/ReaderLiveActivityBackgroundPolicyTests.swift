@@ -415,6 +415,65 @@ final class ReaderLiveActivityBackgroundPolicyTests: XCTestCase {
         XCTAssertGreaterThan(registerCall, appearBoundary)
         XCTAssertLessThan(registerCall, disappearBoundary)
         XCTAssertGreaterThan(unregisterCall, disappearBoundary)
+
+        let didAppearBoundary = try Self.requiredLine(
+            "override func viewDidAppear(_ animated: Bool)",
+            in: source,
+            startingAfter: appearBoundary
+        )
+        let didAppearRegister = try Self.requiredLine(
+            "WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)",
+            in: source,
+            startingAfter: didAppearBoundary
+        )
+        let superDidAppear = try Self.requiredLine(
+            "super.viewDidAppear(animated)",
+            in: source,
+            startingAfter: didAppearBoundary
+        )
+        XCTAssertLessThan(didAppearRegister, superDidAppear)
+
+        let activateBoundary = try Self.requiredLine(
+            "override func readingWindowDidActivate()",
+            in: source,
+            startingAfter: didAppearBoundary
+        )
+        let activateRegister = try Self.requiredLine(
+            "WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)",
+            in: source,
+            startingAfter: activateBoundary
+        )
+        let superActivate = try Self.requiredLine(
+            "super.readingWindowDidActivate()",
+            in: source,
+            startingAfter: activateBoundary
+        )
+        XCTAssertLessThan(activateRegister, superActivate)
+        XCTAssertTrue(source.contains("isReadingWindowActiveForAppearance"))
+        XCTAssertTrue(source.contains(#""volume_key_page_turn""#))
+
+        let readerSource = try Self.readerViewControllerSource()
+        XCTAssertTrue(readerSource.contains("selector: #selector(readingWindowDidActivate)"))
+        let sceneActivate = try Self.requiredLine(
+            "@objc private func sceneDidActivate(_ notification: Notification)",
+            in: readerSource
+        )
+        let sceneActivateCall = try Self.requiredLine(
+            "readingWindowDidActivate()",
+            in: readerSource,
+            startingAfter: sceneActivate
+        )
+        let appBackground = try Self.requiredLine(
+            "@objc private func appDidEnterBackground()",
+            in: readerSource,
+            startingAfter: sceneActivate
+        )
+        XCTAssertLessThan(sceneActivateCall, appBackground)
+
+        let serviceSource = try Self.watchPageTurnServiceSource()
+        XCTAssertTrue(serviceSource.contains(#""reader_ready": isReaderReady"#))
+        XCTAssertTrue(serviceSource.contains(#""has_navigator": activeNavigator != nil"#))
+        XCTAssertTrue(serviceSource.contains(#""application_state": Self.applicationStateName"#))
     }
 
     private static func readerViewControllerSource() throws -> String {

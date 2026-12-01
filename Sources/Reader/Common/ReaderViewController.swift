@@ -1090,7 +1090,7 @@ class ReaderViewController<N: Navigator>: UIViewController,
             })
             .store(in: &subscriptions)
         NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(readingWindowDidActivate), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sceneWillDeactivate(_:)), name: UIScene.willDeactivateNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sceneDidActivate(_:)), name: UIScene.didActivateNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(systemTimeDidChange), name: UIApplication.significantTimeChangeNotification, object: nil)
@@ -1318,7 +1318,23 @@ class ReaderViewController<N: Navigator>: UIViewController,
         #endif
     }
 
-    func readingWindowDidActivate() {
+    /// Evaluates active-window state during `viewWillAppear`, before UIKit has
+    /// attached `view.window` for a pushed or presented Reader.
+    var isReadingWindowActiveForAppearance: Bool {
+        guard let window = viewIfLoaded?.window
+            ?? navigationController?.viewIfLoaded?.window
+            ?? presentingViewController?.viewIfLoaded?.window
+        else {
+            return false
+        }
+        #if targetEnvironment(macCatalyst)
+        return window.isKeyWindow
+        #else
+        return window.windowScene?.activationState == .foregroundActive
+        #endif
+    }
+
+    @objc func readingWindowDidActivate() {
         appDidBecomeActive()
     }
 
@@ -1351,7 +1367,7 @@ class ReaderViewController<N: Navigator>: UIViewController,
                   eventScene: scene,
                   readerScene: viewIfLoaded?.window?.windowScene
               ) else { return }
-        appDidBecomeActive()
+        readingWindowDidActivate()
     }
 
     @objc private func appDidEnterBackground() {

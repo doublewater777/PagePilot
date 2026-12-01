@@ -105,16 +105,18 @@ struct WatchPageTurnActivityLog: Equatable {
     }
 
     /// Every Watch tap is also sent to the iPad route; without a chosen iPad
-    /// that half has nothing to say unless Pro is required, where we record it
-    /// to clearly indicate the feature requirement and guide the user to Pro.
+    /// that fan-out has nothing to say — even for free users, whose local iPhone
+    /// page turn should not emit an iPad Pro error. Explicit iPhone-side iPad
+    /// controls (`source == .iPhone`) still record `proRequired` to guide to Pro.
     static func shouldRecord(
+        source: WatchPageTurnActivity.Source = .watch,
         destination: WatchPageTurnActivity.Destination,
         outcome: WatchPageTurnOutcome? = nil,
         hasSelectedIPad: Bool
     ) -> Bool {
-        if outcome == .proRequired {
-            return true
+        if destination == .iPad && !hasSelectedIPad {
+            return source == .iPhone && outcome == .proRequired
         }
-        return destination != .iPad || hasSelectedIPad
+        return true
     }
 }

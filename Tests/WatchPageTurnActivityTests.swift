@@ -62,7 +62,30 @@ final class WatchPageTurnActivityTests: XCTestCase {
     func testIPadResultIsHiddenOnlyWhileNoIPadIsChosen() {
         XCTAssertFalse(WatchPageTurnActivityLog.shouldRecord(destination: .iPad, hasSelectedIPad: false))
         XCTAssertTrue(WatchPageTurnActivityLog.shouldRecord(destination: .iPad, hasSelectedIPad: true))
-        XCTAssertTrue(WatchPageTurnActivityLog.shouldRecord(destination: .iPad, outcome: .proRequired, hasSelectedIPad: false))
+        XCTAssertFalse(
+            WatchPageTurnActivityLog.shouldRecord(
+                source: .watch,
+                destination: .iPad,
+                outcome: .proRequired,
+                hasSelectedIPad: false
+            )
+        )
+        XCTAssertTrue(
+            WatchPageTurnActivityLog.shouldRecord(
+                source: .watch,
+                destination: .iPad,
+                outcome: .proRequired,
+                hasSelectedIPad: true
+            )
+        )
+        XCTAssertTrue(
+            WatchPageTurnActivityLog.shouldRecord(
+                source: .iPhone,
+                destination: .iPad,
+                outcome: .proRequired,
+                hasSelectedIPad: false
+            )
+        )
         XCTAssertTrue(WatchPageTurnActivityLog.shouldRecord(destination: .iPhone, hasSelectedIPad: false))
         XCTAssertTrue(WatchPageTurnActivityLog.shouldRecord(destination: .thisDevice, hasSelectedIPad: false))
     }
