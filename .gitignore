@@ -120,6 +120,7 @@ __pycache__/
 screenshots/export/store-v2/
 screenshots/export/cpp-*/
 screenshots/export/events-*/
+screenshots/export/header-search-*/
 
 # Misc
 # ==========================================
