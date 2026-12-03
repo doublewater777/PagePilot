@@ -6,8 +6,20 @@ struct ProStoreProduct: Identifiable {
     let package: Package
 
     var id: String { package.storeProduct.productIdentifier }
+    var offeringIdentifier: String { package.offeringIdentifier }
     var displayPrice: String { package.storeProduct.localizedPriceString }
     var price: Decimal { package.storeProduct.price }
+
+    /// Resolves plan kind from RevenueCat packageType first so A/B test offerings with
+    /// custom tier product IDs (e.g. `.yearly.tier2`, `.lifetime.tier2`) work automatically.
+    var planKind: PaywallPlanKind {
+        switch package.packageType {
+        case .annual: return .yearly
+        case .monthly: return .monthly
+        case .lifetime: return .lifetime
+        default: return PaywallPlanKind(productID: id)
+        }
+    }
 
     func formattedPrice(_ amount: Decimal) -> String {
         package.storeProduct.priceFormatter?.string(from: NSDecimalNumber(decimal: amount))

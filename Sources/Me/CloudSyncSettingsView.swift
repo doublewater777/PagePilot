@@ -81,7 +81,7 @@ struct CloudSyncSettingsView: View {
             }
         }
         .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .cloudSync)
+            PaywallView(context: .cloudSync, analyticsSource: "cloud_sync_preview_upgrade")
         }
     }
 
@@ -212,7 +212,6 @@ struct CloudSyncSettingsView: View {
     private var upgradeSection: some View {
         Section {
             Button {
-                Analytics.shared.log(.paywallViewed(source: "cloud_sync_preview_upgrade"))
                 showPaywall = true
             } label: {
                 HStack(spacing: 12) {

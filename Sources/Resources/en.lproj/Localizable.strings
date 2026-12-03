@@ -365,12 +365,12 @@
 "paywall_title" = "Focus Reading, Get More";
 "paywall_subtitle" = "Unlimited library, Watch-on-iPad / Mac page turns, and deeper stats for freer reading.";
 "paywall_pro_badge" = "Yearly Recommended";
-"paywall_feature_unlimited_books" = "Unlimited books (free version keeps up to 10)";
+"paywall_feature_unlimited_books" = "Unlimited books (free version keeps up to 5)";
 "paywall_feature_ipad_page_turn" = "Use Apple Watch to turn pages on iPad / Mac";
 "paywall_feature_stats" = "Weekly, monthly & yearly stats";
 "paywall_feature_streak" = "Reading streak tracking";
 "paywall_feature_unlimited_title" = "Unlimited library";
-"paywall_feature_unlimited_subtitle" = "No 10-book limit";
+"paywall_feature_unlimited_subtitle" = "No 5-book limit";
 "paywall_feature_watch_title" = "Watch on iPad / Mac";
 "paywall_feature_watch_subtitle" = "iPhone turns free";
 "paywall_feature_stats_title" = "Deep stats";
@@ -1350,3 +1350,26 @@
 "prefs_font_pingfang" = "PingFang";
 "prefs_font_kaiti" = "Kaiti";
 "prefs_font_yuanti" = "Yuanti";
+
+/* Conversion & Free Trial Paywall */
+"paywall_trial_badge_format" = "%@ Free Trial";
+"paywall_book_limit_title" = "Unlock Unlimited Books";
+"paywall_book_limit_subtitle" = "The free plan holds up to %d books. Start your free Pro trial for an unlimited library and iCloud Sync.";
+"paywall_notes_limit_title" = "Keep Every Highlight";
+"paywall_notes_limit_subtitle" = "The free plan includes %d highlights. Start your free Pro trial for unlimited notes synced everywhere.";
+"paywall_stats_title" = "See Your Reading Rhythm";
+"paywall_stats_subtitle" = "Unlock weekly, monthly, and yearly reading trends, streaks, and completion estimates.";
+"paywall_post_reading_title" = "Try PagePilot Pro Free";
+"paywall_post_reading_subtitle" = "Great start! Try unlimited books, iCloud Sync, and deep stats free — cancel anytime before renewal.";
+"paywall_timeline_today_title" = "Today · Free";
+"paywall_timeline_today_subtitle" = "Instant access to unlimited books, iCloud Sync, Watch for iPad/Mac, and full stats.";
+"paywall_timeline_day_format" = "Day %d";
+"paywall_timeline_remind_toggle" = "Remind me %d days before billing";
+"paywall_timeline_end_subtitle_format" = "Auto-renews at %@ after trial. Cancel anytime before renewal in App Store settings.";
+"paywall_zero_due_today" = "$0 due today · Cancel anytime";
+"paywall_success_icloud_prompt" = "Turn on iCloud Sync now to keep your library, reading progress, and highlights synced across iPhone, iPad, and Mac.";
+"paywall_success_enable_icloud" = "Enable iCloud Sync";
+"paywall_success_later" = "Maybe Later";
+"paywall_trial_reminder_notif_title" = "Your PagePilot Pro trial ends in %d days";
+"paywall_trial_reminder_notif_body" = "Enjoying unlimited books and iCloud Sync? No action needed to keep Pro, or cancel anytime in App Store subscriptions.";
+"desk_pro_trial_pill" = "Try Pro";

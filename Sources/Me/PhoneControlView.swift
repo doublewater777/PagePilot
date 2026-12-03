@@ -31,10 +31,13 @@ struct PhoneControlDimmingState: Equatable {
     }
 }
 
-/// Full-screen dark OLED bedside remote allowing iPhone to turn pages on a nearby iPad or Mac.
+/// Full-screen remote allowing iPhone to turn pages on a nearby iPad or Mac.
+/// Follows the app's appearance setting by default and shifts to low-luminance OLED black
+/// only when the user enables Bedside Dimming.
 struct PhoneControlView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
 
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
@@ -48,16 +51,43 @@ struct PhoneControlView: View {
     @State private var lastPressedDirection: PageCommand?
     @State private var showDevicePicker: Bool = false
     @State private var showPaywall: Bool = false
+    @State private var paywallSource: String = "phone_control_mode"
     @State private var dimming = PhoneControlDimmingState()
     @State private var previousIdleTimerDisabled: Bool = false
+
+    private var isDarkSurface: Bool {
+        dimming.isDimmed || colorScheme == .dark
+    }
 
     private var isConnected: Bool {
         selectedTarget != nil && proPurchase.hasProAccess && watchService.isIPadLinkConnected
     }
 
+    private var canvasBackground: Color {
+        dimming.isDimmed ? Color.black : AppColors.background
+    }
+
+    private var chromeSurface: Color {
+        dimming.isDimmed ? Color.white.opacity(0.08) : AppColors.cardBackground
+    }
+
+    private var chromeBorder: Color {
+        dimming.isDimmed
+            ? Color.white.opacity(0.12)
+            : Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08)
+    }
+
+    private var chromePrimaryText: Color {
+        dimming.isDimmed ? Color.white.opacity(0.85) : AppColors.primaryText
+    }
+
+    private var chromeSecondaryText: Color {
+        dimming.isDimmed ? Color.white.opacity(0.55) : AppColors.secondaryText
+    }
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            canvasBackground.ignoresSafeArea()
 
             VStack(spacing: 14) {
                 topBar
@@ -67,11 +97,13 @@ struct PhoneControlView: View {
                 }
                 remotePad
             }
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 16)
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(dimming.isDimmed ? .dark : nil)
         .statusBarHidden(dimming.isDimmed)
         .sheet(isPresented: $showDevicePicker, onDismiss: refreshSelectedDeviceAndStatus) {
             NavigationStack {
@@ -86,7 +118,7 @@ struct PhoneControlView: View {
             }
         }
         .sheet(isPresented: $showPaywall, onDismiss: refreshSelectedDeviceAndStatus) {
-            PaywallView(context: .iPadWatchRelay, analyticsSource: "phone_control_mode")
+            PaywallView(context: .iPadWatchRelay, analyticsSource: paywallSource)
         }
         .onAppear {
             previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
@@ -130,15 +162,16 @@ struct PhoneControlView: View {
                         .lineLimit(1)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(chromeSecondaryText)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(chromePrimaryText)
                 .padding(.horizontal, 14)
                 .frame(height: 38)
-                .background(Color.white.opacity(0.10), in: Capsule())
+                .background(chromeSurface, in: Capsule())
                 .overlay(
-                    Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.75)
+                    Capsule().stroke(chromeBorder, lineWidth: 0.75)
                 )
+                .shadow(color: Color.black.opacity(isDarkSurface ? 0 : 0.04), radius: 6, y: 2)
             }
             .buttonStyle(.plain)
 
@@ -150,14 +183,21 @@ struct PhoneControlView: View {
             } label: {
                 Image(systemName: dimming.isDimmed ? "sun.max.fill" : "moon.fill")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(dimming.isDimmed ? AppColors.accentTeal : .white.opacity(0.85))
+                    .foregroundStyle(dimming.isDimmed ? AppColors.accentTeal : chromePrimaryText)
                     .frame(width: 38, height: 38)
                     .background(
                         dimming.isDimmed
                             ? AppColors.accentTeal.opacity(0.22)
-                            : Color.white.opacity(0.10),
+                            : chromeSurface,
                         in: Circle()
                     )
+                    .overlay(
+                        Circle().stroke(
+                            dimming.isDimmed ? AppColors.accentTeal.opacity(0.35) : chromeBorder,
+                            lineWidth: 0.75
+                        )
+                    )
+                    .shadow(color: Color.black.opacity(isDarkSurface ? 0 : 0.04), radius: 6, y: 2)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(NSLocalizedString("phone_control_dim_screen", comment: ""))
@@ -169,9 +209,13 @@ struct PhoneControlView: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(chromePrimaryText)
                     .frame(width: 38, height: 38)
-                    .background(Color.white.opacity(0.10), in: Circle())
+                    .background(chromeSurface, in: Circle())
+                    .overlay(
+                        Circle().stroke(chromeBorder, lineWidth: 0.75)
+                    )
+                    .shadow(color: Color.black.opacity(isDarkSurface ? 0 : 0.04), radius: 6, y: 2)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(NSLocalizedString("close", comment: ""))
@@ -191,7 +235,7 @@ struct PhoneControlView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(headerTitle)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(dimming.isDimmed ? 0.55 : 0.92))
+                    .foregroundStyle(dimming.isDimmed ? Color.white.opacity(0.55) : AppColors.primaryText)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if remoteReaderReady && !remoteBookTitle.isEmpty {
@@ -205,7 +249,7 @@ struct PhoneControlView: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(Color.white.opacity(0.10))
+                            .fill(dimming.isDimmed ? Color.white.opacity(0.10) : AppColors.progressTrack)
                         Capsule()
                             .fill(
                                 LinearGradient(
@@ -221,17 +265,21 @@ struct PhoneControlView: View {
             } else if let statusMessage {
                 Text(statusMessage)
                     .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(chromeSecondaryText)
                     .lineLimit(2)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(
+            dimming.isDimmed ? Color.white.opacity(0.06) : AppColors.cardBackground,
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 0.75)
+                .stroke(chromeBorder, lineWidth: 0.75)
         )
+        .shadow(color: Color.black.opacity(isDarkSurface ? 0 : 0.04), radius: 10, y: 4)
     }
 
     private var headerTitle: String {
@@ -252,27 +300,29 @@ struct PhoneControlView: View {
     private var proBanner: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            Analytics.shared.log(.paywallViewed(source: "phone_control_banner"))
+            paywallSource = "phone_control_banner"
             showPaywall = true
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "crown.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.96, green: 0.78, blue: 0.36))
+                    .foregroundStyle(.orange)
                 Text(NSLocalizedString("phone_control_pro_banner", comment: ""))
                     .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(isDarkSurface ? Color.white.opacity(0.92) : AppColors.primaryText)
                     .multilineTextAlignment(.leading)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(chromeSecondaryText)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .background(
                 LinearGradient(
-                    colors: [Color(red: 0.16, green: 0.22, blue: 0.38), Color(red: 0.10, green: 0.20, blue: 0.26)],
+                    colors: isDarkSurface
+                        ? [Color(red: 0.16, green: 0.22, blue: 0.38), Color(red: 0.10, green: 0.20, blue: 0.26)]
+                        : [AppColors.accentBlue.opacity(0.10), AppColors.accentTeal.opacity(0.10)],
                     startPoint: .leading,
                     endPoint: .trailing
                 ),
@@ -280,7 +330,10 @@ struct PhoneControlView: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.white.opacity(0.15), lineWidth: 0.75)
+                    .stroke(
+                        isDarkSurface ? Color.white.opacity(0.15) : AppColors.accentBlue.opacity(0.22),
+                        lineWidth: 0.75
+                    )
             )
         }
         .buttonStyle(.plain)
@@ -300,9 +353,9 @@ struct PhoneControlView: View {
                     command: .prev,
                     title: NSLocalizedString("nearby_ipad_prev", comment: ""),
                     systemImage: "chevron.left",
-                    fillColor: Color(white: dimming.isDimmed ? 0.06 : 0.11),
-                    accentColor: Color.white.opacity(dimming.isDimmed ? 0.42 : 0.85),
-                    borderColor: Color.white.opacity(dimming.isDimmed ? 0.06 : 0.12)
+                    fillColor: prevButtonFillColor,
+                    accentColor: prevButtonAccentColor,
+                    borderColor: prevButtonBorderColor
                 )
                 .frame(height: prevHeight)
 
@@ -310,13 +363,9 @@ struct PhoneControlView: View {
                     command: .next,
                     title: NSLocalizedString("nearby_ipad_next", comment: ""),
                     systemImage: "chevron.right",
-                    fillColor: dimming.isDimmed
-                        ? Color(red: 0.05, green: 0.09, blue: 0.13)
-                        : Color(red: 0.08, green: 0.14, blue: 0.22),
-                    accentColor: dimming.isDimmed
-                        ? AppColors.accentTeal.opacity(0.55)
-                        : Color.white,
-                    borderColor: AppColors.accentTeal.opacity(dimming.isDimmed ? 0.18 : 0.38)
+                    fillColor: nextButtonFillColor,
+                    accentColor: nextButtonAccentColor,
+                    borderColor: nextButtonBorderColor
                 )
                 .frame(height: nextHeight)
             }
@@ -335,6 +384,51 @@ struct PhoneControlView: View {
         }
     }
 
+    private var prevButtonFillColor: Color {
+        if dimming.isDimmed {
+            return Color(white: 0.06)
+        }
+        return AppColors.cardBackground
+    }
+
+    private var prevButtonAccentColor: Color {
+        if dimming.isDimmed {
+            return Color.white.opacity(0.42)
+        }
+        return AppColors.primaryText.opacity(colorScheme == .dark ? 0.88 : 0.85)
+    }
+
+    private var prevButtonBorderColor: Color {
+        if dimming.isDimmed {
+            return Color.white.opacity(0.06)
+        }
+        return Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08)
+    }
+
+    private var nextButtonFillColor: Color {
+        if dimming.isDimmed {
+            return Color(red: 0.05, green: 0.09, blue: 0.13)
+        }
+        if colorScheme == .dark {
+            return Color(red: 0.08, green: 0.14, blue: 0.22)
+        }
+        return AppColors.cardBackground
+    }
+
+    private var nextButtonAccentColor: Color {
+        if dimming.isDimmed {
+            return AppColors.accentTeal.opacity(0.55)
+        }
+        return colorScheme == .dark ? Color.white : AppColors.accentBlue
+    }
+
+    private var nextButtonBorderColor: Color {
+        if dimming.isDimmed {
+            return AppColors.accentTeal.opacity(0.18)
+        }
+        return AppColors.accentTeal.opacity(colorScheme == .dark ? 0.38 : 0.35)
+    }
+
     private func remoteButton(
         command: PageCommand,
         title: String,
@@ -344,6 +438,7 @@ struct PhoneControlView: View {
         borderColor: Color
     ) -> some View {
         let isHighlighted = lastPressedDirection == command
+        let showsLightNextTint = command == .next && !isDarkSurface
         return Button {
             trigger(command)
         } label: {
@@ -352,22 +447,36 @@ struct PhoneControlView: View {
                     .font(.system(size: command == .next ? 42 : 30, weight: .semibold))
                 Text(title)
                     .font(.system(size: command == .next ? 22 : 17, weight: .semibold))
-                if command == .next && !dimming.isDimmed {
-                    Text(NSLocalizedString("phone_control_tap_or_swipe_hint", comment: ""))
-                        .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.45))
-                        .padding(.top, 2)
-                }
             }
             .foregroundStyle(accentColor)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                fillColor.opacity(isHighlighted ? 1.0 : 0.92),
-                in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-            )
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(fillColor.opacity(isHighlighted ? 1.0 : 0.96))
+                    .overlay {
+                        if showsLightNextTint {
+                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            AppColors.accentBlue.opacity(isHighlighted ? 0.16 : 0.09),
+                                            AppColors.accentTeal.opacity(isHighlighted ? 0.16 : 0.10),
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        }
+                    }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .stroke(isHighlighted ? AppColors.accentTeal : borderColor, lineWidth: isHighlighted ? 2 : 1)
+            )
+            .shadow(
+                color: Color.black.opacity(isDarkSurface ? 0 : (command == .next ? 0.06 : 0.04)),
+                radius: command == .next ? 14 : 10,
+                y: command == .next ? 6 : 4
             )
             .scaleEffect(isHighlighted ? 0.985 : 1.0)
             .animation(.easeOut(duration: 0.14), value: isHighlighted)
@@ -381,7 +490,7 @@ struct PhoneControlView: View {
     private func trigger(_ command: PageCommand) {
         guard proPurchase.hasProAccess else {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            Analytics.shared.log(.paywallViewed(source: "phone_control_tap"))
+            paywallSource = "phone_control_tap"
             showPaywall = true
             return
         }
@@ -458,13 +567,14 @@ struct PhoneControlView: View {
     }
 
     private func toggleDimming() {
-        let next = dimming.toggle(currentBrightness: UIScreen.main.brightness)
-        UIScreen.main.brightness = next
+        guard let screen = DuoLayoutPolicy.activeDisplayScreen() else { return }
+        let next = dimming.toggle(currentBrightness: screen.brightness)
+        screen.brightness = next
     }
 
     private func restoreBrightnessIfNeeded() {
         if let restored = dimming.restore() {
-            UIScreen.main.brightness = restored
+            DuoLayoutPolicy.activeDisplayScreen()?.brightness = restored
         }
     }
 

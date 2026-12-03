@@ -365,12 +365,12 @@
 "paywall_title" = "Lisez concentré, profitez davantage";
 "paywall_subtitle" = "Bibliothèque illimitée, changement de page sur iPad / Mac avec l’Apple Watch et statistiques approfondies pour lire plus librement.";
 "paywall_pro_badge" = "Recommandé à l’année";
-"paywall_feature_unlimited_books" = "Livres illimités (la version gratuite en conserve jusqu’à 10)";
+"paywall_feature_unlimited_books" = "Livres illimités (la version gratuite en conserve jusqu’à 5)";
 "paywall_feature_ipad_page_turn" = "Utilisez l’Apple Watch pour tourner les pages sur iPad / Mac";
 "paywall_feature_stats" = "Statistiques hebdomadaires, mensuelles et annuelles";
 "paywall_feature_streak" = "Suivi des séries de lecture";
 "paywall_feature_unlimited_title" = "Bibliothèque illimitée";
-"paywall_feature_unlimited_subtitle" = "Aucune limite de 10 livres";
+"paywall_feature_unlimited_subtitle" = "Aucune limite de 5 livres";
 "paywall_feature_watch_title" = "Watch sur iPad / Mac";
 "paywall_feature_watch_subtitle" = "Le changement de page sur iPhone est gratuit";
 "paywall_feature_stats_title" = "Statistiques approfondies";
@@ -1350,3 +1350,26 @@
 "prefs_font_pingfang" = "PingFang";
 "prefs_font_kaiti" = "Kaiti";
 "prefs_font_yuanti" = "Yuanti";
+
+/* Conversion & Free Trial Paywall */
+"paywall_trial_badge_format" = "Essai gratuit %@";
+"paywall_book_limit_title" = "Débloquez une bibliothèque illimitée";
+"paywall_book_limit_subtitle" = "La version gratuite conserve jusqu’à %d livres. Démarrez l’essai gratuit Pro pour des livres illimités et iCloud.";
+"paywall_notes_limit_title" = "Gardez chaque surlignage";
+"paywall_notes_limit_subtitle" = "La version gratuite inclut %d surlignages. Essayez Pro gratuitement pour des notes illimitées synchronisées partout.";
+"paywall_stats_title" = "Suivez votre rythme de lecture";
+"paywall_stats_subtitle" = "Débloquez les tendances hebdomadaires, mensuelles et annuelles, vos séries et vos prévisions.";
+"paywall_post_reading_title" = "Essayez PagePilot Pro gratuitement";
+"paywall_post_reading_subtitle" = "Beau début ! Testez les livres illimités, iCloud et les statistiques gratuitement — annulable à tout moment.";
+"paywall_timeline_today_title" = "Aujourd’hui · 0 €";
+"paywall_timeline_today_subtitle" = "Accès immédiat aux livres illimités, à iCloud, à l’Apple Watch pour iPad/Mac et aux statistiques.";
+"paywall_timeline_day_format" = "Jour %d";
+"paywall_timeline_remind_toggle" = "Me prévenir %d jours avant la fin";
+"paywall_timeline_end_subtitle_format" = "Renouvellement automatique à %@ après l’essai. Annulable à tout moment dans l’App Store.";
+"paywall_zero_due_today" = "0 € aujourd’hui · Annulable à tout moment";
+"paywall_success_icloud_prompt" = "Activez iCloud maintenant pour synchroniser vos livres, votre progression et vos notes entre iPhone, iPad et Mac.";
+"paywall_success_enable_icloud" = "Activer iCloud";
+"paywall_success_later" = "Plus tard";
+"paywall_trial_reminder_notif_title" = "Votre essai PagePilot Pro se termine dans %d jours";
+"paywall_trial_reminder_notif_body" = "Vous aimez Pro ? Aucune action requise pour continuer, ou annulez à tout moment dans vos abonnements App Store.";
+"desk_pro_trial_pill" = "Essayer Pro";

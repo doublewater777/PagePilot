@@ -11,6 +11,7 @@ import SwiftUI
 /// and the latest turns as they arrive.
 struct IPadWatchConnectionView: View {
     @State private var showPaywall = false
+    @State private var paywallSource = "ipad_watch_settings_upgrade"
     @ObservedObject private var service = WatchPageTurnService.shared
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
 
@@ -29,7 +30,7 @@ struct IPadWatchConnectionView: View {
                 entries: service.activityLog.entries,
                 emptyText: "page_turn_recent_empty_ipad",
                 onProRequested: {
-                    Analytics.shared.log(.paywallViewed(source: "ipad_watch_recent_pro_entry"))
+                    paywallSource = "ipad_watch_recent_pro_entry"
                     showPaywall = true
                 }
             )
@@ -42,7 +43,7 @@ struct IPadWatchConnectionView: View {
         .navigationTitle(NSLocalizedString("watch_settings_title", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .iPadWatchRelay, analyticsSource: "ipad_watch_settings_upgrade")
+            PaywallView(context: .iPadWatchRelay, analyticsSource: paywallSource)
         }
         .onAppear {
             service.activate()
@@ -75,7 +76,7 @@ struct IPadWatchConnectionView: View {
                         .foregroundStyle(.secondary)
 
                     Button {
-                        Analytics.shared.log(.paywallViewed(source: "ipad_watch_status_pro_button"))
+                        paywallSource = "ipad_watch_status_pro_button"
                         showPaywall = true
                     } label: {
                         HStack(spacing: 8) {

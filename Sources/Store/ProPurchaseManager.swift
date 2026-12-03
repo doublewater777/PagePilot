@@ -209,11 +209,11 @@ final class ProPurchaseManager: ObservableObject {
     func loadProducts() async -> [ProStoreProduct] {
         do {
             let fetchedProducts = try await source.loadProducts()
-            let orderedIds = [Self.monthlyProductID, Self.yearlyProductID, Self.lifetimeProductID]
             self.products = fetchedProducts.sorted { p1, p2 in
-                let idx1 = orderedIds.firstIndex(of: p1.id) ?? 99
-                let idx2 = orderedIds.firstIndex(of: p2.id) ?? 99
-                return idx1 < idx2
+                if p1.planKind.displayOrder != p2.planKind.displayOrder {
+                    return p1.planKind.displayOrder < p2.planKind.displayOrder
+                }
+                return p1.id < p2.id
             }
             print("ProPurchaseManager: loaded \(products.count) product(s): \(products.map { $0.id })")
         } catch {
@@ -229,11 +229,20 @@ final class ProPurchaseManager: ObservableObject {
     }
 
     @MainActor
-    func purchase(_ product: ProStoreProduct) async throws {
+    func purchase(
+        _ product: ProStoreProduct,
+        source analyticsSource: String = "paywall_sheet",
+        isTrialEligible: Bool = false
+    ) async throws {
         guard !isProcessingPurchase else { throw ProPurchaseError.pending }
         isProcessingPurchase = true
         defer { isProcessingPurchase = false }
-        Analytics.shared.log(.purchaseStarted)
+        Analytics.shared.log(.purchaseStarted(
+            productID: product.id,
+            source: analyticsSource,
+            isTrial: isTrialEligible,
+            offeringID: product.offeringIdentifier
+        ))
         do {
             let hasPro = try await source.purchase(product)
             guard hasPro else { throw ProPurchaseError.verificationFailed }
@@ -242,9 +251,18 @@ final class ProPurchaseManager: ObservableObject {
                 defaults.removeObject(forKey: overrideKey)
             }
             await updateProAccess(hasPro)
-            Analytics.shared.log(.purchaseSucceeded)
+            Analytics.shared.log(.purchaseSucceeded(
+                productID: product.id,
+                source: analyticsSource,
+                isTrial: isTrialEligible,
+                offeringID: product.offeringIdentifier
+            ))
         } catch ProPurchaseError.userCancelled {
-            Analytics.shared.log(.purchaseCancelled)
+            Analytics.shared.log(.purchaseCancelled(
+                productID: product.id,
+                source: analyticsSource,
+                offeringID: product.offeringIdentifier
+            ))
             throw ProPurchaseError.userCancelled
         } catch ProPurchaseError.pending {
             Analytics.shared.log(.purchasePending)
@@ -357,11 +375,19 @@ final class ProPurchaseManager: ObservableObject {
 }
 
 extension ProPurchaseManager {
-    static let freeBookLimit = 10
+    static let freeBookLimit = 5
     /// Free tier may keep this many highlights globally; Pro is unlimited.
-    static let freeHighlightLimit = 20
+    static let freeHighlightLimit = 10
+
+    static let proProductIDPrefix = "com.panyang.PagePilot.pro."
 
     static var proProductIDs: Set<String> {
         [monthlyProductID, yearlyProductID, lifetimeProductID]
+    }
+
+    /// Matches canonical Pro products as well as RevenueCat A/B experiment tier IDs
+    /// (e.g. `com.panyang.PagePilot.pro.yearly.tier2`, `.lifetime.tier2`).
+    static func isProProductID(_ productID: String) -> Bool {
+        proProductIDs.contains(productID) || productID.hasPrefix(proProductIDPrefix)
     }
 }

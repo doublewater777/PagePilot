@@ -13,12 +13,22 @@ enum PaywallPlanKind: Equatable {
     case lifetime
 
     init(productID: String) {
-        if productID.contains("monthly") {
+        let lower = productID.lowercased()
+        if lower.contains("monthly") {
             self = .monthly
-        } else if productID.contains("yearly") {
+        } else if lower.contains("yearly") || lower.contains("annual") {
             self = .yearly
         } else {
             self = .lifetime
+        }
+    }
+
+    /// Canonical paywall display priority: Annual (with free trial) -> Monthly -> Lifetime.
+    var displayOrder: Int {
+        switch self {
+        case .yearly: return 0
+        case .monthly: return 1
+        case .lifetime: return 2
         }
     }
 }
@@ -149,6 +159,58 @@ enum PaywallSubscriptionCopy {
         }
     }
 
+    /// Returns a prominent badge string (e.g. "7-Day Free Trial" / "1-Week Free Trial")
+    /// derived strictly from StoreKit's introductory offer period so plan cards immediately
+    /// surface free-trial availability without hardcoding duration numbers.
+    static func trialBadgeText(
+        kind: PaywallPlanKind,
+        isTrialEligible: Bool,
+        trialPeriod: PaywallTrialPeriod?,
+        bundle: Bundle = .main
+    ) -> String? {
+        guard kind != .lifetime, isTrialEligible, let trialPeriod else { return nil }
+        return String(
+            format: localized("paywall_trial_badge_format", bundle: bundle),
+            durationPhrase(trialPeriod, forCTA: true, bundle: bundle)
+        )
+    }
+
+    /// Formats the Day-N milestone label shown in the paywall trial timeline (e.g. "Day 5").
+    static func timelineReminderDayTitle(
+        trialPeriod: PaywallTrialPeriod,
+        bundle: Bundle = .main
+    ) -> String {
+        let dayNumber = TrialEndingReminderPolicy.reminderDayNumber(for: trialPeriod)
+        return String(
+            format: localized("paywall_timeline_day_format", bundle: bundle),
+            dayNumber
+        )
+    }
+
+    /// Formats the billing milestone label shown at the end of the trial timeline (e.g. "Day 7").
+    static func timelineEndDayTitle(
+        trialPeriod: PaywallTrialPeriod,
+        bundle: Bundle = .main
+    ) -> String {
+        let totalDays = TrialEndingReminderPolicy.totalDays(for: trialPeriod)
+        return String(
+            format: localized("paywall_timeline_day_format", bundle: bundle),
+            totalDays
+        )
+    }
+
+    /// Formats the lead-days reminder copy (e.g. "Remind me 2 days before billing").
+    static func timelineReminderToggleTitle(
+        trialPeriod: PaywallTrialPeriod,
+        bundle: Bundle = .main
+    ) -> String {
+        let leadDays = TrialEndingReminderPolicy.leadDays(for: trialPeriod)
+        return String(
+            format: localized("paywall_timeline_remind_toggle", bundle: bundle),
+            leadDays
+        )
+    }
+
     private static func subscriptionPricePhrase(
         displayPrice: String,
         billingPeriod: PaywallBillingPeriod,
@@ -205,5 +267,32 @@ enum PaywallSubscriptionCopy {
 
     private static func localized(_ key: String, bundle: Bundle) -> String {
         bundle.localizedString(forKey: key, value: nil, table: nil)
+    }
+}
+
+/// Pure, testable policy deciding when to present the one-time soft trial invitation
+/// after a free user experiences their first real reading session ("Aha moment").
+enum PostReadingTrialOfferPolicy {
+    static let minimumReadingSeconds = 60
+    static let shownDefaultsKey = "pagepilot_post_reading_trial_offer_shown_v1"
+
+    static func shouldPresent(
+        hasProAccess: Bool,
+        todayReadingSeconds: Int,
+        hasAlreadyShown: Bool,
+        suppressForAutomatedLaunch: Bool
+    ) -> Bool {
+        guard !hasProAccess, !hasAlreadyShown, !suppressForAutomatedLaunch else {
+            return false
+        }
+        return todayReadingSeconds >= minimumReadingSeconds
+    }
+
+    static func markShown(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: shownDefaultsKey)
+    }
+
+    static func hasAlreadyShown(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: shownDefaultsKey)
     }
 }

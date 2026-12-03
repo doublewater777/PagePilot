@@ -9,7 +9,7 @@ import Foundation
 /// Free-tier highlight quota: count global highlights, gate only creates.
 enum NotesQuota {
     /// Soft warning starts when free usage reaches this many after a successful add.
-    static let warningThreshold = 16
+    static let warningThreshold = 8
 
     enum AddDecision: Equatable {
         case allow

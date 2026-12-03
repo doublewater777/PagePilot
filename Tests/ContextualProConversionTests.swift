@@ -88,14 +88,79 @@ final class ContextualProConversionTests: XCTestCase {
         XCTAssertTrue(source.contains(".paywallViewed(source: analyticsSource)"))
     }
 
-    func testPaywallDefaultsToMonthlyAndKeepsYearlyAsSavingsOption() throws {
+    func testPaywallDefaultsToYearlyTrialPlanFirst() throws {
         let source = try Self.source(named: "Sources/Home/PaywallView.swift")
 
-        XCTAssertTrue(source.contains(#"if p.id.contains("monthly") { return 0 }"#))
-        XCTAssertTrue(source.contains(#"if p.id.contains("yearly") { return 1 }"#))
-        XCTAssertTrue(source.contains(
-            #"products.first(where: { $0.id == ProPurchaseManager.monthlyProductID })"#
-        ))
+        XCTAssertTrue(source.contains("a.planKind.displayOrder < b.planKind.displayOrder"))
+        XCTAssertTrue(source.contains("products.first(where: { $0.planKind == .yearly })"))
+        XCTAssertEqual(PaywallPlanKind.yearly.displayOrder, 0)
+        XCTAssertEqual(PaywallPlanKind.monthly.displayOrder, 1)
+        XCTAssertEqual(PaywallPlanKind.lifetime.displayOrder, 2)
+        XCTAssertTrue(ProPurchaseManager.isProProductID("com.panyang.PagePilot.pro.yearly.tier2"))
+        XCTAssertTrue(ProPurchaseManager.isProProductID("com.panyang.PagePilot.pro.lifetime.tier2"))
+        XCTAssertFalse(ProPurchaseManager.isProProductID("com.other.app.pro"))
+    }
+
+    func testPaywallViewedIsOnlyLoggedInsidePaywallView() throws {
+        let callerPaths = [
+            "Sources/App/AppModule.swift",
+            "Sources/Library/LibraryViewController.swift",
+            "Sources/Reader/Common/VisualReaderViewController.swift",
+            "Sources/Home/ReadingStatsView.swift",
+            "Sources/Home/JournalView.swift",
+            "Sources/Me/MeView.swift",
+            "Sources/Me/MyNotesView.swift",
+            "Sources/Me/CloudSyncSettingsView.swift",
+            "Sources/Me/IPadWatchConnectionView.swift",
+            "Sources/Me/WatchSettingsView.swift",
+            "Sources/Me/PhoneControlView.swift",
+        ]
+        for path in callerPaths {
+            let source = try Self.source(named: path)
+            XCTAssertFalse(
+                source.contains(".paywallViewed("),
+                "\(path) should pass analyticsSource into PaywallView instead of double-logging paywallViewed"
+            )
+        }
+    }
+
+    func testConversionPaywallLocalizationKeysExistInEverySupportedLocale() throws {
+        let paths = [
+            "Sources/Resources/en.lproj/Localizable.strings",
+            "Sources/Resources/zh-Hans.lproj/Localizable.strings",
+            "Sources/Resources/es.lproj/Localizable.strings",
+            "Sources/Resources/fr.lproj/Localizable.strings",
+            "Sources/Resources/de.lproj/Localizable.strings",
+        ]
+        let keys = [
+            "paywall_trial_badge_format",
+            "paywall_book_limit_title",
+            "paywall_book_limit_subtitle",
+            "paywall_notes_limit_title",
+            "paywall_notes_limit_subtitle",
+            "paywall_stats_title",
+            "paywall_stats_subtitle",
+            "paywall_post_reading_title",
+            "paywall_post_reading_subtitle",
+            "paywall_timeline_today_title",
+            "paywall_timeline_today_subtitle",
+            "paywall_timeline_day_format",
+            "paywall_timeline_remind_toggle",
+            "paywall_timeline_end_subtitle_format",
+            "paywall_zero_due_today",
+            "paywall_success_icloud_prompt",
+            "paywall_success_enable_icloud",
+            "paywall_success_later",
+            "paywall_trial_reminder_notif_title",
+            "paywall_trial_reminder_notif_body",
+            "desk_pro_trial_pill",
+        ]
+        for path in paths {
+            let source = try Self.source(named: path)
+            for key in keys {
+                XCTAssertTrue(source.contains("\"\(key)\""), "\(path) is missing \(key)")
+            }
+        }
     }
 
     func testRS7LocalizationKeysExistInEverySupportedAppLocale() throws {

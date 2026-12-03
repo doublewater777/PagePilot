@@ -744,8 +744,7 @@ class LibraryViewController: UIViewController, Loggable {
         alert.addAction(UIAlertAction(title: NSLocalizedString("cancel_button", comment: ""), style: .cancel))
         alert.addAction(UIAlertAction(title: NSLocalizedString("library_book_limit_upgrade", comment: ""), style: .default) { [weak self] _ in
             guard let self else { return }
-            Analytics.shared.log(.paywallViewed(source: "library_book_limit"))
-            let paywall = UIHostingController(rootView: PaywallView())
+            let paywall = UIHostingController(rootView: PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"))
             paywall.modalPresentationStyle = .formSheet
             self.present(paywall, animated: true)
         })

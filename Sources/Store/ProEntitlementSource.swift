@@ -57,14 +57,36 @@ final class RevenueCatEntitlementSource: NSObject, ProEntitlementSource, Purchas
         try requireConfiguration()
         let offerings = try await Purchases.shared.offerings()
         return (offerings.current?.availablePackages ?? [])
-            .filter { ProPurchaseManager.proProductIDs.contains($0.storeProduct.productIdentifier) }
+            .filter { ProPurchaseManager.isProProductID($0.storeProduct.productIdentifier) }
             .map(ProStoreProduct.init)
     }
 
     func trialEligibility(for products: [ProStoreProduct]) async -> [String: Bool] {
         guard Purchases.isConfigured else { return [:] }
         let eligibility = await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: products.map(\.id))
-        return eligibility.mapValues { $0.status == .eligible }
+        var resolved: [String: Bool] = [:]
+        for product in products {
+            guard product.trialPeriod != nil else {
+                resolved[product.id] = false
+                continue
+            }
+            switch eligibility[product.id]?.status {
+            case .eligible:
+                resolved[product.id] = true
+            case .ineligible, .noIntroOfferExists:
+                resolved[product.id] = false
+            case .unknown, .none:
+                // Fresh installs without a local StoreKit 1 receipt can report `.unknown`
+                // from RevenueCat. Fall back to StoreKit 2's direct eligibility check so
+                // eligible new users are never hidden from their free trial.
+                if let sk2Subscription = product.package.storeProduct.sk2Product?.subscription {
+                    resolved[product.id] = await sk2Subscription.isEligibleForIntroOffer
+                } else {
+                    resolved[product.id] = false
+                }
+            }
+        }
+        return resolved
     }
 
     func purchase(_ product: ProStoreProduct) async throws -> Bool {
@@ -111,7 +133,7 @@ final class RevenueCatEntitlementSource: NSObject, ProEntitlementSource, Purchas
         for await result in StoreKit.Transaction.currentEntitlements {
             switch result {
             case .verified(let transaction):
-                if ProPurchaseManager.proProductIDs.contains(transaction.productID) {
+                if ProPurchaseManager.isProProductID(transaction.productID) {
                     return true
                 }
             case .unverified(_, let error): throw error

@@ -365,12 +365,12 @@
 "paywall_title" = "Konzentriert lesen, mehr erhalten";
 "paywall_subtitle" = "Unbegrenzte Bibliothek, Umblättern auf dem iPad / Mac mit der Watch und tiefere Statistiken für ein freieres Lesen.";
 "paywall_pro_badge" = "Jährlich empfohlen";
-"paywall_feature_unlimited_books" = "Unbegrenzt viele Bücher (kostenlose Version speichert bis zu 10)";
+"paywall_feature_unlimited_books" = "Unbegrenzt viele Bücher (kostenlose Version speichert bis zu 5)";
 "paywall_feature_ipad_page_turn" = "Mit der Apple Watch auf dem iPad / Mac umblättern";
 "paywall_feature_stats" = "Wöchentliche, monatliche und jährliche Statistik";
 "paywall_feature_streak" = "Leseserien verfolgen";
 "paywall_feature_unlimited_title" = "Unbegrenzte Bibliothek";
-"paywall_feature_unlimited_subtitle" = "Kein Limit von 10 Büchern";
+"paywall_feature_unlimited_subtitle" = "Kein Limit von 5 Büchern";
 "paywall_feature_watch_title" = "Watch auf dem iPad / Mac";
 "paywall_feature_watch_subtitle" = "Umblättern auf dem iPhone kostenlos";
 "paywall_feature_stats_title" = "Tiefe Statistiken";
@@ -1350,3 +1350,26 @@
 "prefs_font_pingfang" = "PingFang";
 "prefs_font_kaiti" = "Kaiti";
 "prefs_font_yuanti" = "Yuanti";
+
+/* Conversion & Free Trial Paywall */
+"paywall_trial_badge_format" = "%@ kostenlos";
+"paywall_book_limit_title" = "Unbegrenzte Bücher freischalten";
+"paywall_book_limit_subtitle" = "Die kostenlose Version speichert bis zu %d Bücher. Starte die kostenlose Pro-Testphase für eine unbegrenzte Bibliothek & iCloud-Sync.";
+"paywall_notes_limit_title" = "Alle Markierungen behalten";
+"paywall_notes_limit_subtitle" = "Die kostenlose Version umfasst %d Markierungen. Teste Pro kostenlos für unbegrenzte Notizen auf allen Geräten.";
+"paywall_stats_title" = "Deinen Leserhythmus entdecken";
+"paywall_stats_subtitle" = "Schalte Wochen-, Monats- und Jahrestrends, Leseserien und Zeitprognosen frei.";
+"paywall_post_reading_title" = "PagePilot Pro kostenlos testen";
+"paywall_post_reading_subtitle" = "Starker Start! Teste unbegrenzte Bücher, iCloud-Sync und Statistiken kostenlos – jederzeit kündbar.";
+"paywall_timeline_today_title" = "Heute · 0 €";
+"paywall_timeline_today_subtitle" = "Sofortiger Zugriff auf unbegrenzte Bücher, iCloud-Sync, Watch für iPad/Mac und Statistiken.";
+"paywall_timeline_day_format" = "Tag %d";
+"paywall_timeline_remind_toggle" = "%d Tage vor Verlängerung erinnern";
+"paywall_timeline_end_subtitle_format" = "Verlängert sich nach der Testphase für %@. Vorher jederzeit im App Store kündbar.";
+"paywall_zero_due_today" = "Heute 0 € fällig · Jederzeit kündbar";
+"paywall_success_icloud_prompt" = "Aktiviere jetzt iCloud-Sync, um Bücher, Lesefortschritt und Markierungen zwischen iPhone, iPad und Mac abzugleichen.";
+"paywall_success_enable_icloud" = "iCloud-Sync aktivieren";
+"paywall_success_later" = "Später";
+"paywall_trial_reminder_notif_title" = "Deine PagePilot Pro-Testphase endet in %d Tagen";
+"paywall_trial_reminder_notif_body" = "Gefällt dir Pro? Du musst nichts tun – oder kündige jederzeit in den App-Store-Abos.";
+"desk_pro_trial_pill" = "Pro testen";

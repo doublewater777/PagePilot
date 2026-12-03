@@ -23,15 +23,15 @@ enum ReadingSessionAnalytics {
 /// Uses NotificationCenter so multiple observers can subscribe.
 enum AnalyticsEvent {
     case paywallViewed(source: String)
-    case paywallDismissed
-    case purchaseStarted
-    case purchaseSucceeded
-    case purchaseFailed(error: String)
-    case purchaseCancelled
+    case paywallDismissed(source: String = "paywall_sheet", selectedProductID: String = "", offeringID: String = "")
+    case purchaseStarted(productID: String = "", source: String = "paywall_sheet", isTrial: Bool = false, offeringID: String = "")
+    case purchaseSucceeded(productID: String = "", source: String = "paywall_sheet", isTrial: Bool = false, offeringID: String = "")
+    case purchaseFailed(error: String, productID: String = "", source: String = "paywall_sheet")
+    case purchaseCancelled(productID: String = "", source: String = "paywall_sheet", offeringID: String = "")
     case purchasePending
     case purchaseRestored
     case proAccessGranted
-    case trialActivated
+    case trialActivated(productID: String = "", source: String = "paywall_sheet", reminderEnabled: Bool = false, offeringID: String = "")
     case trialExpired
     case readingSessionInsightIntent(
         destination: ReadingSessionAnalytics.Destination,
@@ -85,8 +85,58 @@ enum AnalyticsEvent {
         switch self {
         case .paywallViewed(let source):
             return ["source": source]
-        case .purchaseFailed(let error):
-            return ["error": error]
+        case let .paywallDismissed(source, selectedProductID, offeringID):
+            var params = ["source": source]
+            if !selectedProductID.isEmpty {
+                params["selected_product_id"] = selectedProductID
+            }
+            if !offeringID.isEmpty {
+                params["offering_id"] = offeringID
+            }
+            return params
+        case let .purchaseStarted(productID, source, isTrial, offeringID),
+             let .purchaseSucceeded(productID, source, isTrial, offeringID):
+            var params = [
+                "source": source,
+                "is_trial": isTrial ? "true" : "false",
+            ]
+            if !productID.isEmpty {
+                params["product_id"] = productID
+            }
+            if !offeringID.isEmpty {
+                params["offering_id"] = offeringID
+            }
+            return params
+        case let .purchaseFailed(error, productID, source):
+            var params = [
+                "error": error,
+                "source": source,
+            ]
+            if !productID.isEmpty {
+                params["product_id"] = productID
+            }
+            return params
+        case let .purchaseCancelled(productID, source, offeringID):
+            var params = ["source": source]
+            if !productID.isEmpty {
+                params["product_id"] = productID
+            }
+            if !offeringID.isEmpty {
+                params["offering_id"] = offeringID
+            }
+            return params
+        case let .trialActivated(productID, source, reminderEnabled, offeringID):
+            var params = [
+                "source": source,
+                "reminder_enabled": reminderEnabled ? "true" : "false",
+            ]
+            if !productID.isEmpty {
+                params["product_id"] = productID
+            }
+            if !offeringID.isEmpty {
+                params["offering_id"] = offeringID
+            }
+            return params
         case let .readingSessionInsightIntent(destination, source):
             return [
                 "destination": destination.rawValue,
