@@ -186,6 +186,15 @@ final class Database {
             try db.execute(sql: "UPDATE readingSession SET needsSync = 1")
         }
 
+        migrator.registerMigration("addDrivePublications") { db in
+            try db.alter(table: "book") { $0.add(column: "driveFile", .text) }
+            try db.create(table: "pendingDriveRemoval") { table in
+                table.column("name", .text).primaryKey()
+                table.column("syncID", .text).notNull()
+            }
+            try db.execute(sql: "UPDATE book SET contentNeedsSync = 1")
+        }
+
         try migrator.migrate(writer)
     }
 

@@ -1330,7 +1330,6 @@
 "phone_control_settings_subtitle" = "Pilotez votre iPad ou Mac depuis l’iPhone";
 "phone_control_open_remote" = "Ouvrir la télécommande plein écran";
 "phone_control_choose_device" = "Choisir un iPad ou Mac";
-"phone_control_dim_screen" = "Assombrir l’écran";
 "phone_control_no_device_title" = "Aucun appareil sélectionné";
 "phone_control_no_device_subtitle" = "Touchez en haut pour choisir un iPad ou Mac proche avec PagePilot.";
 "phone_control_connecting" = "Connexion au lecteur…";
@@ -1344,7 +1343,7 @@
 "reader_prefs_page_turn_animation" = "Animation de page";
 "reader_page_turn_curl" = "Papier";
 "reader_page_turn_slide" = "Glisser";
-"reader_page_turn_fade" = "Fondu";
+"reader_page_turn_fade" = "Fondu rapide";
 "reader_page_turn_none" = "Aucune";
 "prefs_font_songti" = "Songti";
 "prefs_font_pingfang" = "PingFang";

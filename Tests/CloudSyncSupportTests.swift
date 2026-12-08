@@ -5,10 +5,17 @@
 import CloudKit
 import Foundation
 import ReadiumShared
+import UIKit
 import XCTest
 @testable import PagePilot
 
 final class CloudSyncSupportTests: XCTestCase {
+    func testQueuedChangesAllowManualRetry() {
+        XCTAssertFalse(CloudSyncStatus.queued.isBusy)
+        XCTAssertFalse(CloudSyncStatus.failed("offline").isBusy)
+        XCTAssertTrue(CloudSyncStatus.syncing.isBusy)
+    }
+
     func testBookSyncIdentifierIsStableForPublicationIdentifier() {
         let first = CloudSyncIdentifier.book(identifier: "urn:isbn:9780141439518")
         let second = CloudSyncIdentifier.book(identifier: "urn:isbn:9780141439518")
@@ -334,6 +341,215 @@ final class CloudSyncSupportTests: XCTestCase {
         XCTAssertTrue(changes.contains { $0.recordType == .bookmark })
         XCTAssertTrue(changes.contains { $0.recordType == .highlight })
         XCTAssertTrue(changes.contains { $0.recordType == .readingSession })
+    }
+
+    func testUpgradingExistingLibraryKeepsBooksAndQueuesMigration() async throws {
+        let context = try makeCloudSyncTestContext()
+        defer { try? FileManager.default.removeItem(at: context.directory) }
+        let id = try await addSyncBook(db: context.db, syncID: "book-before-drive")
+        // Recreate the immediately preceding schema in this disposable fixture.
+        try await context.db.write { db in
+            try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'addDrivePublications'")
+            try db.execute(sql: "ALTER TABLE book DROP COLUMN driveFile")
+            try db.execute(sql: "DROP TABLE pendingDriveRemoval")
+        }
+        let upgraded = try Database(file: context.directory.appendingPathComponent("database.sqlite"))
+        let saved = try await BookRepository(db: upgraded).get(id)
+        XCTAssertEqual(saved?.url, "synced.epub")
+        XCTAssertEqual(saved?.syncID, "book-before-drive")
+        XCTAssertEqual(saved?.contentNeedsSync, true)
+        XCTAssertNil(saved?.driveFile)
+    }
+
+    func testLegacyPublicationMigratesAndAnotherShelfDownloadsOnOpen() async throws {
+        let sender = try makeCloudSyncTestContext()
+        let receiver = try makeCloudSyncTestContext()
+        defer {
+            try? FileManager.default.removeItem(at: sender.directory)
+            try? FileManager.default.removeItem(at: receiver.directory)
+        }
+        let drive = PublicationDrive(containerURL: { sender.directory })
+        let sendingStore = CloudSyncStore(db: sender.db, drive: drive)
+        let receivingStore = CloudSyncStore(db: receiver.db, drive: drive)
+        let id = CKRecord.ID(recordName: "book-" + UUID().uuidString, zoneID: sender.zoneID)
+        let legacy = CKRecord(recordType: "Book", recordID: id)
+        let textFile = sender.directory.appendingPathComponent("Legacy.txt")
+        try "Chapter One\nA book available offline.".write(to: textFile, atomically: true, encoding: .utf8)
+        let source = try await TXTToEPUBConverter.convert(from: textFile)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let contents = try Data(contentsOf: source)
+        legacy["title"] = "Legacy"
+        legacy["created"] = Date()
+        legacy["mediaType"] = "application/epub+zip"
+        legacy["publication"] = CKAsset(fileURL: source)
+        legacy["fileName"] = source.lastPathComponent
+
+        let queued = try await sendingStore.applyRemoteRecord(legacy)
+        XCTAssertTrue(queued)
+        let projection = try await sendingStore.record(for: id)
+        let manifest = try XCTUnwrap(projection)
+        let name = try XCTUnwrap(manifest["fileName"] as? String)
+        XCTAssertTrue(PublicationDrive.valid(name, for: id.recordName))
+        XCTAssertFalse(PublicationDrive.valid(name, for: "../another-book"))
+        XCTAssertNil(manifest["publication"])
+        try await sendingStore.acknowledgeSavedRecord(manifest)
+        let original = try await BookRepository(db: sender.db).get(syncID: id.recordName)
+        let originalURL = try XCTUnwrap(original?.absoluteFileURL())
+        defer { try? FileManager.default.removeItem(at: originalURL) }
+
+        _ = try await receivingStore.applyRemoteRecord(manifest)
+        let books = BookRepository(db: receiver.db)
+        let entry = try await books.get(syncID: id.recordName)
+        let book = try XCTUnwrap(entry)
+        XCTAssertEqual(book.driveFile, name)
+        XCTAssertFalse(book.fileIsAvailableLocally)
+        let download = try XCTUnwrap(book.absoluteFileURL())
+        defer { try? FileManager.default.removeItem(at: download) }
+        // An upgraded shelf can retain the book and progress without a Drive filename.
+        try await receiver.db.write { db in
+            try db.execute(sql: "UPDATE book SET driveFile = NULL, url = ?, progression = 0.42 WHERE syncID = ?",
+                           arguments: ["missing-old-path.epub", id.recordName])
+        }
+        let readium = Readium()
+        let library = LibraryService(books: books, readium: readium, lcp: LCPModule(readium: readium), drive: drive) { requested in
+            XCTAssertEqual(requested.recordName, id.recordName)
+            return manifest
+        }
+        let repaired = try await library.bookForReading(book, syncEnabled: true)
+        XCTAssertEqual(repaired.id, book.id)
+        XCTAssertEqual(repaired.driveFile, name)
+        XCTAssertEqual(repaired.progression, 0.42)
+        XCTAssertEqual(try Data(contentsOf: download), contents)
+        let senderVC = await MainActor.run { UIViewController() }
+        let publication = try await library.openBook(book, sender: senderVC)
+        XCTAssertFalse(publication?.readingOrder.isEmpty ?? true)
+        do {
+            try await drive.removeDownload(name: name, syncID: book.syncID, local: download)
+            XCTFail("An unconfirmed upload must keep the offline copy")
+        } catch {
+            XCTAssertTrue(book.fileIsAvailableLocally)
+        }
+
+        let uploadedDrive = PublicationDrive(uploadConfirmed: { _ in true }, containerURL: { sender.directory })
+        let verifiedLibrary = LibraryService(books: books, readium: readium, lcp: LCPModule(readium: readium), drive: uploadedDrive) { _ in
+            XCTFail("The repaired shelf should already know the Drive file")
+            return manifest
+        }
+        try await verifiedLibrary.removeDownload(book)
+        XCTAssertFalse(book.fileIsAvailableLocally)
+        let retained = try await books.get(syncID: book.syncID)
+        XCTAssertEqual(retained?.id, book.id)
+        let redownloaded = try await verifiedLibrary.bookForReading(book, syncEnabled: true)
+        XCTAssertEqual(redownloaded.progression, 0.42)
+        XCTAssertEqual(try Data(contentsOf: download), contents)
+
+        try await books.remove(XCTUnwrap(book.id))
+        try await receivingStore.cleanDeletedDriveFiles()
+        let cloudURL = sender.directory.appendingPathComponent("Documents/Publications").appendingPathComponent(name)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cloudURL.path))
+        try await receivingStore.acknowledgeDeletedRecord(id)
+        // A re-import before cleanup must protect the active Drive original.
+        let reimported = try await addSyncBook(db: receiver.db, syncID: id.recordName)
+        try await receivingStore.cleanDeletedDriveFiles()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cloudURL.path))
+        try await books.remove(reimported)
+        try await receivingStore.acknowledgeDeletedRecord(id)
+        try await receivingStore.cleanDeletedDriveFiles()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cloudURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: originalURL.path))
+    }
+
+    func testMissingBookRecoversLegacyAssetAndHonorsConcurrentLibraryDeletion() async throws {
+        let context = try makeCloudSyncTestContext()
+        defer { try? FileManager.default.removeItem(at: context.directory) }
+        let books = BookRepository(db: context.db)
+        let id = try await addSyncBook(db: context.db, syncID: "recover-" + UUID().uuidString)
+        let entry = try await books.get(id)
+        let book = try XCTUnwrap(entry)
+        let url = context.directory.appendingPathComponent("original.epub")
+        let contents = Data("Original bytes".utf8)
+        try contents.write(to: url)
+        let readium = Readium()
+        let legacy = CKRecord(recordType: "Book", recordID: .init(recordName: book.syncID, zoneID: context.zoneID))
+        legacy["fileName"] = "../Original.epub"
+        legacy["publication"] = CKAsset(fileURL: url)
+        let library = LibraryService(books: books, readium: readium, lcp: LCPModule(readium: readium)) { _ in legacy }
+        let recovered = try await library.bookForReading(book, syncEnabled: true)
+        let local = try XCTUnwrap(recovered.absoluteFileURL())
+        defer { try? FileManager.default.removeItem(at: local) }
+        XCTAssertTrue(Book.isManagedPublication(local))
+        XCTAssertEqual(try Data(contentsOf: local), contents)
+        XCTAssertTrue(recovered.contentNeedsSync)
+        try FileManager.default.removeItem(at: local)
+
+        let deleting = LibraryService(books: books, readium: readium, lcp: LCPModule(readium: readium)) { _ in
+            try await books.remove(id)
+            return legacy
+        }
+        do {
+            _ = try await deleting.bookForReading(recovered, syncEnabled: true)
+            XCTFail("A deleted book must stay deleted")
+        } catch LibraryError.bookNotFound {}
+        let deleted = try await books.get(id)
+        XCTAssertNil(deleted)
+    }
+
+    func testUnavailableOriginalAndOfflineFetchKeepShelfForRetry() async throws {
+        let context = try makeCloudSyncTestContext()
+        defer { try? FileManager.default.removeItem(at: context.directory) }
+        let books = BookRepository(db: context.db)
+        let id = try await addSyncBook(db: context.db, syncID: "offline-" + UUID().uuidString)
+        let entry = try await books.get(id)
+        let book = try XCTUnwrap(entry)
+        let readium = Readium()
+        for code in [CKError.Code.unknownItem, .networkUnavailable] {
+            let library = LibraryService(books: books, readium: readium, lcp: LCPModule(readium: readium)) { _ in throw CKError(code) }
+            do {
+                _ = try await library.bookForReading(book, syncEnabled: true)
+                XCTFail("Expected recovery to report an actionable error")
+            } catch {
+                XCTAssertEqual(UserError(error).message, CloudSyncL10n.text(code == .unknownItem ? "drive_no_original" : "drive_retry_download"))
+            }
+        }
+        let retained = try await books.get(id)
+        XCTAssertEqual(retained?.url, book.url)
+    }
+
+    @MainActor
+    func testCloudOnlyShelfEntryKeepsAuthorAndReflectsLocalAvailability() async throws {
+        let context = try makeCloudSyncTestContext()
+        defer { try? FileManager.default.removeItem(at: context.directory) }
+        let name = UUID().uuidString + ".epub"
+        let book = Book(title: "Shelf transfer test", authors: "Sample Author", type: "application/epub+zip",
+                        url: try XCTUnwrap(AnyURL(string: name)), driveFile: name,
+                        needsSync: false, contentNeedsSync: false)
+        let local = try XCTUnwrap(book.absoluteFileURL())
+        defer { try? FileManager.default.removeItem(at: local) }
+        let books = BookRepository(db: context.db)
+        _ = try await books.add(book)
+        let readium = Readium()
+        let shelf = try XCTUnwrap(UIStoryboard(name: "Library", bundle: nil)
+            .instantiateViewController(withIdentifier: "LibraryViewController") as? LibraryViewController)
+        shelf.library = LibraryService(books: books, readium: readium, lcp: LCPModule(readium: readium))
+        shelf.loadViewIfNeeded()
+        shelf.view.frame = CGRect(x: 0, y: 0, width: 360, height: 720)
+        func visibleBook() -> PublicationCollectionViewCell? {
+            shelf.view.layoutIfNeeded()
+            shelf.collectionView.layoutIfNeeded()
+            return shelf.collectionView.visibleCells.compactMap { $0 as? PublicationCollectionViewCell }
+                .first { $0.titleLabel.text == book.title }
+        }
+        for _ in 0..<50 where visibleBook() == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let cloudCell = try XCTUnwrap(visibleBook())
+        XCTAssertEqual(cloudCell.authorLabel.text, book.authors)
+        XCTAssertEqual(cloudCell.accessibilityHint, CloudSyncL10n.text("drive_download_to_read"))
+        try Data("local copy".utf8).write(to: local)
+        shelf.collectionView.reloadData()
+        let localCell = try XCTUnwrap(visibleBook())
+        XCTAssertEqual(localCell.authorLabel.text, book.authors)
+        XCTAssertNotEqual(localCell.accessibilityHint, CloudSyncL10n.text("drive_download_to_read"))
     }
 
     private func makeCloudSyncTestContext() throws -> (

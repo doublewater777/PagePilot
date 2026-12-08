@@ -1330,7 +1330,6 @@
 "phone_control_settings_subtitle" = "Usa tu iPhone como mando para iPad y Mac";
 "phone_control_open_remote" = "Abrir mando a pantalla completa";
 "phone_control_choose_device" = "Elegir iPad o Mac";
-"phone_control_dim_screen" = "Atenuar pantalla";
 "phone_control_no_device_title" = "Ningún dispositivo seleccionado";
 "phone_control_no_device_subtitle" = "Toca arriba para elegir un iPad o Mac cercano con PagePilot.";
 "phone_control_connecting" = "Conectando con el lector…";
@@ -1344,7 +1343,7 @@
 "reader_prefs_page_turn_animation" = "Animación de página";
 "reader_page_turn_curl" = "Papel";
 "reader_page_turn_slide" = "Deslizar";
-"reader_page_turn_fade" = "Fundido";
+"reader_page_turn_fade" = "Fundido rápido";
 "reader_page_turn_none" = "Ninguna";
 "prefs_font_songti" = "Songti";
 "prefs_font_pingfang" = "PingFang";

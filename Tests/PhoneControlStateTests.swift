@@ -39,28 +39,4 @@ final class PhoneControlStateTests: XCTestCase {
         XCTAssertEqual(proRequired.errorCode, WatchPageTurnErrorCode.proRequired)
         XCTAssertEqual(proRequired.bookTitle, "")
     }
-
-    func testDimmingStateSavesAndRestoresBrightnessSafely() {
-        var state = PhoneControlDimmingState()
-        XCTAssertFalse(state.isDimmed)
-        XCTAssertNil(state.restore())
-
-        let dimmed = state.toggle(currentBrightness: 0.72)
-        XCTAssertTrue(state.isDimmed)
-        XCTAssertEqual(dimmed, PhoneControlDimmingState.dimmedBrightness, accuracy: 0.001)
-        XCTAssertEqual(state.savedBrightness ?? -1, 0.72, accuracy: 0.001)
-
-        let restored = state.toggle(currentBrightness: dimmed)
-        XCTAssertFalse(state.isDimmed)
-        XCTAssertEqual(restored, 0.72, accuracy: 0.001)
-        XCTAssertNil(state.savedBrightness)
-        XCTAssertNil(state.restore())
-    }
-
-    func testDimmingDoesNotBrightenAlreadyVeryDimScreen() {
-        var state = PhoneControlDimmingState()
-        let dimmed = state.toggle(currentBrightness: 0.02)
-        XCTAssertEqual(dimmed, 0.02, accuracy: 0.001)
-        XCTAssertEqual(state.restore() ?? -1, 0.02, accuracy: 0.001)
-    }
 }

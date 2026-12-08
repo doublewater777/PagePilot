@@ -18,6 +18,7 @@ struct Book: Codable {
     var authors: String?
     var type: String
     var url: String
+    var driveFile: String?
     var coverPath: String?
     var locator: Locator? {
         didSet { progression = locator?.locations.totalProgression ?? 0 }
@@ -48,6 +49,7 @@ struct Book: Codable {
         type: String,
         url: AnyURL,
         coverPath: String? = nil,
+        driveFile: String? = nil,
         locator: Locator? = nil,
         created: Date = Date(),
         preferencesJSON: String? = nil,
@@ -62,6 +64,7 @@ struct Book: Codable {
         self.authors = authors
         self.type = type
         self.url = url.string
+        self.driveFile = driveFile
         self.coverPath = coverPath
         self.locator = locator
         progression = locator?.locations.totalProgression ?? 0
@@ -71,6 +74,13 @@ struct Book: Codable {
         self.updatedAt = updatedAt ?? created
         self.needsSync = needsSync
         self.contentNeedsSync = contentNeedsSync
+    }
+
+    func queueDriveRemoval(in db: GRDB.Database) throws {
+        if let driveFile {
+            try db.execute(sql: "INSERT OR IGNORE INTO pendingDriveRemoval (name, syncID) VALUES (?, ?)",
+                           arguments: [driveFile, syncID])
+        }
     }
 
     var cover: FileURL? {
@@ -109,6 +119,11 @@ struct Book: Codable {
 
     func absoluteFileURL() throws -> URL? {
         try? absoluteURL().fileURL?.url
+    }
+
+    static func isManagedPublication(_ url: URL) -> Bool {
+        let root = Paths.documents.url.resolvingSymlinksInPath().standardizedFileURL.path
+        return url.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(root + "/")
     }
 
     var fileIsAvailableLocally: Bool {
@@ -251,13 +266,30 @@ final class BookRepository {
         return id
     }
 
-    func updateURL(id: Book.Id, url: String) async throws {
+    /// Repair the original's location without overwriting edits made while iCloud was fetching it.
+    func restoreFileReference(for snapshot: Book, path: String, driveName: String?) async throws -> Book {
+        let result = try await db.write { db in
+            guard let id = snapshot.id, var current = try Book.fetchOne(db, key: id),
+                  current.syncID == snapshot.syncID else { throw LibraryError.bookNotFound }
+            guard current.url == snapshot.url, current.driveFile == nil, !current.fileIsAvailableLocally else { return current }
+            current.url = path
+            current.driveFile = driveName
+            if driveName == nil { current.contentNeedsSync = true }
+            try current.save(db)
+            return current
+        }
+        if result.contentNeedsSync { notifyCloudSync() }
+        return result
+    }
+
+    func updateURL(id: Book.Id, url: String, restoredFile: Bool = false) async throws {
         try await db.write { db in
             try db.execute(
-                sql: "UPDATE book SET url = ? WHERE id = ?",
-                arguments: [url, id.rawValue]
+                sql: "UPDATE book SET url = ?, contentNeedsSync = contentNeedsSync OR ? WHERE id = ?",
+                arguments: [url, restoredFile, id.rawValue]
             )
         }
+        if restoredFile { notifyCloudSync() }
     }
 
     func remove(_ id: Book.Id) async throws {
@@ -303,6 +335,7 @@ final class BookRepository {
                     deletedAt: now
                 ).save(db)
             }
+            try book.queueDriveRemoval(in: db)
             try Book.deleteOne(db, key: id)
         }
         notifyCloudSync()

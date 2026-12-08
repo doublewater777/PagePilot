@@ -1330,7 +1330,6 @@
 "phone_control_settings_subtitle" = "用 iPhone 直接遥控翻页 iPad 与 Mac";
 "phone_control_open_remote" = "打开全屏手机遥控器";
 "phone_control_choose_device" = "选择附近 iPad 或 Mac";
-"phone_control_dim_screen" = "调暗屏幕";
 "phone_control_no_device_title" = "未选择遥控设备";
 "phone_control_no_device_subtitle" = "轻点上方按钮，选择附近打开了 PagePilot 的 iPad 或 Mac。";
 "phone_control_connecting" = "正在连接阅读设备…";
@@ -1342,9 +1341,9 @@
 
 /* Page Turn Animation & Multi-Font */
 "reader_prefs_page_turn_animation" = "翻页动画";
-"reader_page_turn_curl" = "仿真纸张";
-"reader_page_turn_slide" = "平移";
-"reader_page_turn_fade" = "淡变";
+"reader_page_turn_curl" = "卷页";
+"reader_page_turn_slide" = "滑动";
+"reader_page_turn_fade" = "快速淡入淡出";
 "reader_page_turn_none" = "无动画";
 "prefs_font_songti" = "宋体";
 "prefs_font_pingfang" = "苹方";

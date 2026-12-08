@@ -178,7 +178,6 @@ final class AppModule {
         guard let bookId = book.id else {
             throw LibraryError.bookNotFound
         }
-        try book.requireAvailablePublicationFile()
 
         if let locator {
             pendingNavigationTarget = (bookId, locator)

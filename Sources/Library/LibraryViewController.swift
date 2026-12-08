@@ -20,6 +20,101 @@ protocol LibraryViewControllerFactory {
 
 class LibraryViewController: UIViewController, Loggable {
     private var books: [Book] = []
+    private let driveQuery = NSMetadataQuery()
+    private var driveItems: [String: NSMetadataItem] = [:]
+    private var failedUploadID: String?
+    private var downloads: [Book.Id: Task<Book, Error>] = [:]
+    private var openingBook: Book.Id?
+    private var openingTask: Task<Void, Never>?
+
+    private var syncEnabled: Bool {
+        CloudSyncPreferences.isEnabled && ProPurchaseManager.shared.hasProAccess
+    }
+
+    private func updateDriveObservation() {
+        if syncEnabled && viewIfLoaded?.window != nil {
+            if !driveQuery.isStarted { driveQuery.start() }
+        } else {
+            driveQuery.stop()
+            driveItems.removeAll()
+            failedUploadID = nil
+        }
+        refreshVisibleCloudBadges()
+    }
+
+    private func refreshVisibleCloudBadges() {
+        for index in collectionView.indexPathsForVisibleItems where index.item < books.count {
+            if let cell = collectionView.cellForItem(at: index) as? PublicationCollectionViewCell {
+                configureCloudBadge(cell, for: books[index.item])
+            }
+        }
+    }
+
+    private func configureCloudBadge(_ cell: PublicationCollectionViewCell, for book: Book) {
+        let item = book.driveFile.flatMap { driveItems[$0] }
+        let local = book.fileIsAvailableLocally
+        let hint = NSLocalizedString("library_publication_a11y_hint", comment: "")
+        cell.accessibilityValue = nil
+        cell.accessibilityHint = hint
+        if let id = book.id, openingBook == id || downloads[id] != nil {
+            let percent = item?.value(forAttribute: NSMetadataUbiquitousItemPercentDownloadedKey) as? NSNumber
+            let value = !local ? percent.map { (min(100, max(0, $0.doubleValue)) / 100).formatted(.percent.precision(.fractionLength(0))) } : nil
+            let phase = CloudSyncL10n.text(local ? "drive_opening" : "drive_downloading")
+            cell.showCloudBadge(symbol: "xmark.circle", text: value, caption: phase,
+                                actionTitle: NSLocalizedString("cancel_button", comment: "")) { [weak self] in
+                self?.cancelTransfer(id)
+            }
+            cell.accessibilityValue = [phase, value].compactMap { $0 }.joined(separator: ", ")
+        } else if book.driveFile != nil && !local {
+            let title = CloudSyncL10n.text("drive_download_offline")
+            cell.showCloudBadge(symbol: "icloud.and.arrow.down", actionTitle: title,
+                                retry: syncEnabled && !isEditingBooks ? { [weak self] in self?.downloadForLater(book) } : nil)
+            cell.accessibilityHint = CloudSyncL10n.text("drive_download_to_read")
+        } else if syncEnabled && local && (book.contentNeedsSync || uploadIsPending(item)) {
+            let failed = failedUploadID == book.syncID || item?.value(forAttribute: NSMetadataUbiquitousItemUploadingErrorKey) != nil
+            let caption = CloudSyncL10n.text(failed ? "drive_upload_failed" : "drive_waiting_to_upload")
+            cell.showCloudBadge(symbol: failed ? "arrow.clockwise" : "icloud.and.arrow.up", caption: caption,
+                                retry: failed && !isEditingBooks ? { Task { await AppModule.shared?.cloudSync.syncNow() } } : nil)
+            cell.accessibilityValue = caption
+        } else {
+            cell.showCloudBadge(symbol: nil)
+        }
+    }
+
+    private func cancelTransfer(_ id: Book.Id) {
+        downloads.removeValue(forKey: id)?.cancel()
+        if openingBook == id {
+            openingTask?.cancel()
+            openingTask = nil
+            openingBook = nil
+        }
+        refreshVisibleCloudBadges()
+    }
+
+    private func downloadForLater(_ book: Book) {
+        guard let id = book.id, downloads[id] == nil, openingBook != id, syncEnabled else { return }
+        guard let library else { return }
+        let task = Task {
+            try await library.bookForReading(book, syncEnabled: CloudSyncAccessPolicy.isActive)
+        }
+        downloads[id] = task
+        refreshVisibleCloudBadges()
+        Task { [weak self] in
+            let result = await task.result
+            guard let self, !task.isCancelled else { return }
+            downloads[id] = nil
+            refreshVisibleCloudBadges()
+            if case let .failure(error) = result, openingBook != id, viewIfLoaded?.window != nil {
+                libraryDelegate?.presentError(UserError(error), from: self)
+            }
+        }
+    }
+
+    private func uploadIsPending(_ item: NSMetadataItem?) -> Bool {
+        item?.value(forAttribute: NSMetadataUbiquitousItemUploadingErrorKey) != nil ||
+            (item?.value(forAttribute: NSMetadataUbiquitousItemIsUploadedKey) as? NSNumber)?.boolValue == false
+    }
+
 
     enum ReadingFilter: String, CaseIterable {
         case all, reading, unread, finished
@@ -68,12 +163,15 @@ class LibraryViewController: UIViewController, Loggable {
 
     #if targetEnvironment(macCatalyst)
     override var canBecomeFirstResponder: Bool { true }
+    #endif
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        updateDriveObservation()
+        #if targetEnvironment(macCatalyst)
         if !searchController.isActive { becomeFirstResponder() }
+        #endif
     }
-    #endif
 
     @objc private func focusSearch() {
         guard let searchController else { return }
@@ -249,6 +347,38 @@ class LibraryViewController: UIViewController, Loggable {
         collectionView.backgroundColor = AppColors.uiBackground
         collectionView.alwaysBounceVertical = true
 
+        driveQuery.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+        driveQuery.predicate = NSPredicate(format: "%K LIKE %@", NSMetadataItemFSNameKey, "*-*.*")
+        driveQuery.operationQueue = .main
+        let notifications = NotificationCenter.default
+        for name in [Notification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
+            notifications.publisher(for: name, object: driveQuery).sink { [weak self] _ in
+                guard let self else { return }
+                driveQuery.disableUpdates()
+                defer { driveQuery.enableUpdates() }
+                driveItems.removeAll(keepingCapacity: true)
+                for case let item as NSMetadataItem in driveQuery.results {
+                    if let name = item.value(forAttribute: NSMetadataItemFSNameKey) as? String {
+                        driveItems[name] = item
+                    }
+                }
+                refreshVisibleCloudBadges()
+            }.store(in: &subscriptions)
+        }
+        notifications.publisher(for: .cloudSyncStatusDidChange).receive(on: DispatchQueue.main).sink { [weak self] note in
+            guard let self, let status = note.object as? CloudSyncStatus else { return }
+            switch status {
+            case .failed(_, let name) where name?.hasPrefix("book-") == true: failedUploadID = name
+            case .synced, .disabled: failedUploadID = nil
+            default: return
+            }
+            refreshVisibleCloudBadges()
+        }.store(in: &subscriptions)
+        for name in [Notification.Name.cloudSyncPreferenceDidChange, .proAccessDidChange] {
+            notifications.publisher(for: name).receive(on: DispatchQueue.main).sink { [weak self] _ in
+                self?.updateDriveObservation()
+            }.store(in: &subscriptions)
+        }
         library.allBooks()
             .receive(on: DispatchQueue.main)
             .sink { completion in
@@ -301,6 +431,12 @@ class LibraryViewController: UIViewController, Loggable {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        driveQuery.stop()
+        if presentedViewController == nil {
+            openingTask?.cancel()
+            openingTask = nil
+            openingBook = nil
+        }
         lastFlippedCell?.flipMenu()
         super.viewWillDisappear(animated)
     }
@@ -594,13 +730,17 @@ class LibraryViewController: UIViewController, Loggable {
         let count = selectedBookIds.count
         guard count > 0 else { return }
         
+        let selected = books.filter { $0.id.map { selectedBookIds.contains($0.rawValue) } == true }
+        let canRemoveDownloads = !selected.isEmpty && selected.allSatisfy(canRemoveDownload)
         let alert = UIAlertController(
-            title: NSLocalizedString("library_delete_confirm_title", comment: ""),
-            message: String(format: NSLocalizedString("library_delete_confirm_message", comment: ""), count),
+            title: canRemoveDownloads ? CloudSyncL10n.text("drive_remove_download_title") : NSLocalizedString("library_delete_confirm_title", comment: ""),
+            message: [canRemoveDownloads ? CloudSyncL10n.text("drive_remove_download_scope") : String(format: NSLocalizedString("library_delete_confirm_message", comment: ""), count),
+                      (syncEnabled || selected.contains { $0.driveFile != nil }) ? CloudSyncL10n.text("drive_bulk_delete_scope") : nil]
+                .compactMap { $0 }.joined(separator: "\n"),
             preferredStyle: .alert
         )
         
-        let deleteAction = UIAlertAction(title: NSLocalizedString("library_delete_button", comment: ""), style: .destructive) { [weak self] _ in
+        let deleteAction = UIAlertAction(title: CloudSyncL10n.text("drive_delete_library"), style: .destructive) { [weak self] _ in
             guard let self = self else { return }
             
             self.view.addSubview(self.loadingIndicator)
@@ -608,39 +748,31 @@ class LibraryViewController: UIViewController, Loggable {
             
             Task {
                 defer {
-                    DispatchQueue.main.async {
-                        self.loadingIndicator.removeFromSuperview()
-                        self.view.isUserInteractionEnabled = true
-                        self.toggleEditingMode()
-                    }
+                    self.loadingIndicator.removeFromSuperview()
+                    self.view.isUserInteractionEnabled = true
+                    self.toggleEditingMode()
                 }
-                
-                let booksToDelete = self.books.filter { book in
-                    if let id = book.id?.rawValue {
-                        return self.selectedBookIds.contains(id)
-                    }
-                    return false
-                }
-                
-                for id in self.selectedBookIds {
-                    self.removedMockBookIds.insert(id)
-                }
-                
-                for book in booksToDelete {
-                    if book.id?.rawValue != 9992 && book.id?.rawValue != 9993 {
-                        do {
+                do {
+                    for book in selected {
+                        if book.url.hasPrefix("mock_url"), let id = book.id {
+                            self.removedMockBookIds.insert(id.rawValue)
+                        } else {
                             try await self.library.remove(book)
-                        } catch {
-                            print("Failed to delete book: \(book.title), error: \(error)")
                         }
                     }
+                } catch {
+                    self.libraryDelegate?.presentError(UserError(error), from: self)
                 }
-                
                 self.applyFilteringAndReload()
             }
         }
         
         let cancelAction = UIAlertAction(title: NSLocalizedString("cancel_button", comment: ""), style: .cancel)
+        if canRemoveDownloads {
+            alert.addAction(UIAlertAction(title: CloudSyncL10n.text("drive_remove_download"), style: .default) { [weak self] _ in
+                self?.removeDownloads(selected)
+            })
+        }
         alert.addAction(deleteAction)
         alert.addAction(cancelAction)
         present(alert, animated: true)
@@ -864,7 +996,8 @@ extension LibraryViewController: UICollectionViewDelegateFlowLayout, UICollectio
         let authorText = book.authors?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedAuthor = (authorText?.isEmpty == false && authorText?.lowercased() != "unknown") ? authorText : nil
         cell.authorLabel.text = resolvedAuthor
-        cell.authorLabel.isHidden = (resolvedAuthor == nil)
+        cell.authorLabel.isHidden = resolvedAuthor == nil
+        configureCloudBadge(cell, for: book)
 
         // Load image asynchronously to avoid blocking the main thread with disk I/O.
         let flowLayout = collectionView.collectionViewLayout as? UICollectionViewFlowLayout
@@ -1114,30 +1247,30 @@ extension LibraryViewController: UICollectionViewDelegateFlowLayout, UICollectio
             return
         }
 
-        Task {
-            guard
-                let libraryDelegate = libraryDelegate,
-                let cell = collectionView.cellForItem(at: indexPath)
-            else {
-                return
-            }
-            cell.contentView.addSubview(self.loadingIndicator)
-            collectionView.isUserInteractionEnabled = false
-
+        guard let id = book.id, openingBook != id, let libraryDelegate else { return }
+        openingTask?.cancel()
+        openingBook = id
+        refreshVisibleCloudBadges()
+        openingTask = Task {
             defer {
-                loadingIndicator.removeFromSuperview()
-                collectionView.isUserInteractionEnabled = true
+                if openingBook == id && !Task.isCancelled {
+                    openingBook = nil
+                    openingTask = nil
+                    refreshVisibleCloudBadges()
+                }
             }
-
             do {
-                guard let pub = try await library.openBook(book, sender: self) else {
+                let readyBook = try await downloads[id]?.value ?? book
+                try Task.checkCancellation()
+                guard let pub = try await library.openBook(readyBook, sender: self), !Task.isCancelled else {
                     return
                 }
                 if let bookId = book.id?.rawValue {
                     markBookAsRead(id: bookId)
                 }
-                libraryDelegate.libraryDidSelectPublication(pub, book: book)
+                libraryDelegate.libraryDidSelectPublication(pub, book: readyBook)
             } catch {
+                guard !Task.isCancelled else { return }
                 libraryDelegate.presentError(UserError(error), from: self)
             }
         }
@@ -1190,8 +1323,30 @@ extension LibraryViewController: PublicationCollectionViewCellDelegate {
             )
             #endif
 
+            let driveItem = book.driveFile.flatMap { self.driveItems[$0] }
+            if self.syncEnabled && book.fileIsAvailableLocally && (book.contentNeedsSync || self.uploadIsPending(driveItem)) {
+                actions.append(UIAction(title: CloudSyncL10n.text(self.failedUploadID == book.syncID || driveItem?.value(forAttribute: NSMetadataUbiquitousItemUploadingErrorKey) != nil ? "drive_upload_failed" : "drive_waiting_to_upload"),
+                                        image: UIImage(systemName: "icloud.and.arrow.up"), attributes: .disabled) { _ in })
+                actions.append(UIAction(title: CloudSyncL10n.text("cloud_sync_sync_now"),
+                                        image: UIImage(systemName: "arrow.clockwise")) { _ in
+                    Task { await AppModule.shared?.cloudSync.syncNow() }
+                })
+            }
+
+            if book.driveFile != nil && !book.fileIsAvailableLocally && self.syncEnabled {
+                actions.append(UIAction(title: CloudSyncL10n.text("drive_download_offline"), image: UIImage(systemName: "arrow.down.circle")) { _ in
+                    self.downloadForLater(book)
+                })
+            }
+            if self.canRemoveDownload(book) {
+                actions.append(UIAction(title: CloudSyncL10n.text("drive_remove_download"),
+                                        image: UIImage(systemName: "icloud")) { _ in
+                    self.removeDownloads([book])
+                })
+            }
+
             let deleteAction = UIAction(
-                title: NSLocalizedString("remove_button", comment: ""),
+                title: CloudSyncL10n.text("drive_delete_library"),
                 image: UIImage(systemName: "trash"),
                 attributes: .destructive
             ) { [weak self] _ in
@@ -1207,18 +1362,36 @@ extension LibraryViewController: PublicationCollectionViewCellDelegate {
         }
     }
 
+    private func canRemoveDownload(_ book: Book) -> Bool {
+        syncEnabled && book.driveFile != nil && !book.contentNeedsSync && book.fileIsAvailableLocally
+    }
+
+    private func removeDownloads(_ selected: [Book]) {
+        Task {
+            defer {
+                if isEditingBooks { toggleEditingMode() }
+                collectionView.reloadData()
+            }
+            do {
+                for book in selected { try await library.removeDownload(book) }
+            } catch {
+                libraryDelegate?.presentError(UserError(error), from: self)
+            }
+        }
+    }
+
     func removePublicationFromLibrary(forCellAt indexPath: IndexPath) {
         let book = books[indexPath.item]
 
         let removePublicationAlert = UIAlertController(
             title: NSLocalizedString("library_delete_alert_title", comment: "Title of the publication remove confirmation alert"),
-            message: NSLocalizedString("library_delete_alert_message", comment: "Message of the publication remove confirmation alert"),
+            message: (book.driveFile != nil || (syncEnabled && !book.url.hasPrefix("mock_url"))) ? CloudSyncL10n.text("drive_delete_confirmation") : NSLocalizedString("library_delete_alert_message", comment: "Message of the publication remove confirmation alert"),
             preferredStyle: .alert
         )
-        let removeAction = UIAlertAction(title: NSLocalizedString("remove_button", comment: "Button to confirm the deletion of a publication"), style: .destructive, handler: { _ in
+        let removeAction = UIAlertAction(title: CloudSyncL10n.text("drive_delete_library"), style: .destructive, handler: { _ in
             Task {
                 do {
-                    if let rawID = book.id?.rawValue, rawID == 9992 || rawID == 9993 {
+                    if let rawID = book.id?.rawValue, book.url.hasPrefix("mock_url") {
                         await MainActor.run {
                             self.removedMockBookIds.insert(rawID)
                             self.applyFilteringAndReload()

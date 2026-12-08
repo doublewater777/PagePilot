@@ -51,6 +51,42 @@ class PublicationCollectionViewCell: UICollectionViewCell {
     private let finishedBadgeView = UIImageView()
     private let checkboxImageView = UIImageView()
 
+    private let cloudBadge = UIButton(type: .system)
+
+    private var transferCaption: String?
+    private var retryTransfer: (() -> Void)?
+
+    func showCloudBadge(symbol: String?, text: String? = nil, busy: Bool = false,
+                        caption: String? = nil, actionTitle: String? = nil, retry: (() -> Void)? = nil) {
+        cloudBadge.accessibilityLabel = actionTitle
+        retryTransfer = retry
+        cloudBadge.isUserInteractionEnabled = retry != nil
+        accessibilityCustomActions = retry.map { action in
+            [UIAccessibilityCustomAction(name: actionTitle ?? CloudSyncL10n.text("cloud_sync_sync_now")) { _ in action(); return true }]
+        }
+        if transferCaption != caption {
+            transferCaption = caption
+            updateProgressAndStatusUI()
+        }
+        cloudBadge.isHidden = symbol == nil && !busy && text == nil
+        var config = UIButton.Configuration.filled()
+        config.cornerStyle = .capsule
+        config.baseBackgroundColor = .secondarySystemBackground
+        config.baseForegroundColor = .label
+        config.contentInsets = .init(top: 3, leading: 5, bottom: 3, trailing: 5)
+        config.preferredSymbolConfigurationForImage = .init(pointSize: 13, weight: .semibold)
+        config.image = symbol.flatMap { UIImage(systemName: $0) }
+        config.showsActivityIndicator = busy && text == nil
+        config.title = text
+        config.imagePadding = 2
+        config.titleTextAttributesTransformer = .init { attributes in
+            var result = attributes
+            result.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+            return result
+        }
+        cloudBadge.configuration = config
+    }
+
     // Metadata labels
     private let metaStatusLabel = UILabel()
     private let listProgressTrack = UIView()
@@ -118,6 +154,16 @@ class PublicationCollectionViewCell: UICollectionViewCell {
         contentView.addSubview(publicationMenuViewController.view)
 
         setupEditorialAppearance()
+        cloudBadge.addAction(UIAction { [weak self] _ in self?.retryTransfer?() }, for: .touchUpInside)
+        cloudBadge.translatesAutoresizingMaskIntoConstraints = false
+        cloudBadge.isUserInteractionEnabled = false
+        cloudBadge.isAccessibilityElement = false
+        coverClipContainer.addSubview(cloudBadge)
+        NSLayoutConstraint.activate([
+            cloudBadge.trailingAnchor.constraint(equalTo: coverClipContainer.trailingAnchor, constant: -3),
+            cloudBadge.bottomAnchor.constraint(equalTo: coverClipContainer.bottomAnchor, constant: -5),
+        ])
+        cloudBadge.isHidden = true
         setupMetadataStack()
         setupSelectionCheckbox()
 
@@ -372,7 +418,10 @@ class PublicationCollectionViewCell: UICollectionViewCell {
         // Finished checkmark badge (hidden during edit mode so checkbox is unobstructed)
         finishedBadgeView.isHidden = !isFinished || isEditingMode || currentMode == .list
 
-        if isFinished {
+        if let transferCaption {
+            metaStatusLabel.text = transferCaption
+            metaStatusLabel.textColor = .secondaryLabel
+        } else if isFinished {
             metaStatusLabel.text = NSLocalizedString("bookshelf_status_completed", comment: "")
             metaStatusLabel.textColor = AppColors.uiAccentTeal
         } else if isReading {
@@ -487,6 +536,8 @@ class PublicationCollectionViewCell: UICollectionViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        showCloudBadge(symbol: nil)
+        accessibilityValue = nil
         coverImageView.image = nil
         coverImageView.contentMode = .scaleAspectFill
         transform = .identity

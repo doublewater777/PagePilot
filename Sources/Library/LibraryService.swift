@@ -4,6 +4,7 @@
 //  available in the top-level LICENSE file of the project.
 //
 
+import CloudKit
 import Combine
 import CryptoKit
 import Foundation
@@ -25,7 +26,24 @@ final class LibraryService: Loggable {
     /// concurrently with an import.
     private let importActivity = ImportActivity()
 
-    init(books: BookRepository, readium: Readium, lcp: LCPModuleAPI) {
+    private let drive: PublicationDrive
+    private let fetchCloudBook: (CKRecord.ID) async throws -> CKRecord
+
+    init(books: BookRepository, readium: Readium, lcp: LCPModuleAPI, drive: PublicationDrive = .shared,
+         fetchCloudBook: @escaping (CKRecord.ID) async throws -> CKRecord = { id in
+             let database = CKContainer(identifier: CloudSyncService.containerIdentifier).privateCloudDatabase
+             func fetch(_ keys: [String]) async throws -> CKRecord {
+                 let results = try await database.records(for: [id], desiredKeys: keys)
+                 guard let result = results[id] else { throw PublicationDrive.DriveError.unavailable }
+                 return try result.get()
+             }
+             // Current manifests only need the Drive pointer. Legacy records can contain a full book and cover.
+             let manifest = try await fetch(["sourceURL"])
+             if CloudSyncStore.driveName(in: manifest) != nil { return manifest }
+             return try await fetch(["publication", "fileName"])
+         }) {
+        self.drive = drive
+        self.fetchCloudBook = fetchCloudBook
         self.books = books
         self.readium = readium
         self.lcp = lcp
@@ -39,19 +57,7 @@ final class LibraryService: Loggable {
 
     /// Opens the Readium 2 Publication for the given `book`.
     func openBook(_ book: Book, sender: UIViewController) async throws -> Publication? {
-        do {
-            try book.requireAvailablePublicationFile()
-        } catch LibraryError.bookNotFound {
-            let resolvedURL = try? book.absoluteFileURL()
-            print("""
-            Missing publication:
-              title: \(book.title)
-              dbURL: \(book.url)
-              resolvedURL: \(String(describing: resolvedURL))
-            """)
-            throw LibraryError.bookNotFound
-        }
-
+        let book = try await bookForReading(book, syncEnabled: CloudSyncAccessPolicy.isActive)
         let publicationURL = try book.absoluteURL()
         if book.url.hasPrefix("file://"),
            let relativeURL = Paths.documents.relativize(publicationURL)?.string,
@@ -66,6 +72,51 @@ final class LibraryService: Loggable {
             return nil
         }
         return pub
+    }
+
+    func bookForReading(_ selection: Book, syncEnabled: Bool) async throws -> Book {
+        if try selection.fileIsAvailableLocally || selection.absoluteURL().fileURL == nil { return selection }
+        guard let id = selection.id, var book = try await books.get(id) else { throw LibraryError.bookNotFound }
+        if try book.fileIsAvailableLocally || book.absoluteURL().fileURL == nil { return book }
+        guard syncEnabled else {
+            if book.driveFile != nil { throw PublicationDrive.DriveError.unavailable }
+            throw LibraryError.bookNotFound
+        }
+        do {
+            if book.driveFile == nil {
+                let recordID = CKRecord.ID(recordName: book.syncID, zoneID: CKRecordZone(zoneName: CloudSyncService.zoneName).zoneID)
+                let record = try await fetchCloudBook(recordID)
+                try Task.checkCancellation()
+                let name = CloudSyncStore.driveName(in: record)
+                if let name {
+                    book = try await books.restoreFileReference(for: book, path: PublicationDrive.cachePrefix + name, driveName: name)
+                } else if let source = (record["publication"] as? CKAsset)?.fileURL {
+                    let ext = ((record["fileName"] as? String ?? book.url) as NSString).pathExtension
+                    let filename = UUID().uuidString + (ext.range(of: #"^[a-zA-Z0-9]{1,12}$"#, options: .regularExpression) == nil ? "" : "." + ext)
+                    let local = Paths.documents.appendingPath(filename, isDirectory: false).url
+                    var retained = false
+                    defer { if !retained { try? FileManager.default.removeItem(at: local) } }
+                    try FileManager.default.copyItem(at: source, to: local)
+                    book = try await books.restoreFileReference(for: book, path: filename, driveName: nil)
+                    retained = book.url == filename
+                } else {
+                    throw PublicationDrive.DriveError.originalUnavailable
+                }
+            }
+            if !book.fileIsAvailableLocally {
+                guard let name = book.driveFile, let local = try book.absoluteFileURL(), Book.isManagedPublication(local)
+                else { throw PublicationDrive.DriveError.originalUnavailable }
+                try await drive.download(name: name, syncID: book.syncID, to: local)
+            }
+            guard let current = try await books.get(id), current.syncID == book.syncID, current.fileIsAvailableLocally
+            else { throw LibraryError.bookNotFound }
+            return current
+        } catch let error as CKError where error.code == .unknownItem {
+            throw PublicationDrive.DriveError.originalUnavailable
+        } catch let error as LibraryError { throw error }
+        catch let error as PublicationDrive.DriveError { throw error }
+        catch is CancellationError { throw CancellationError() }
+        catch { throw UserError(CloudSyncL10n.text("drive_retry_download"), cause: error) }
     }
 
     /// Opens the Readium 2 Publication at the given `url`.
@@ -230,13 +281,14 @@ final class LibraryService: Loggable {
             try FileManager.default.copyItem(at: source.url, to: destination.url)
             let restoredURL = Paths.documents.relativize(destination)?.string ?? destination.url.absoluteString
             do {
-                try await books.updateURL(id: id, url: restoredURL)
+                try await books.updateURL(id: id, url: restoredURL, restoredFile: true)
             } catch {
                 try? FileManager.default.removeItem(at: destination.url)
                 throw error
             }
             var restored = existing
             restored.url = restoredURL
+            restored.contentNeedsSync = true
             return restored
         }
 
@@ -420,6 +472,14 @@ final class LibraryService: Loggable {
     }
 
     // MARK: Removing
+
+    func removeDownload(_ book: Book) async throws {
+        guard let id = book.id, let latest = try await books.get(id), let name = latest.driveFile, !latest.contentNeedsSync,
+              let local = try latest.absoluteFileURL(),
+              Book.isManagedPublication(local)
+        else { throw LibraryError.bookNotFound }
+        try await drive.removeDownload(name: name, syncID: latest.syncID, local: local)
+    }
 
     func remove(_ book: Book) async throws {
         guard let id = book.id else {

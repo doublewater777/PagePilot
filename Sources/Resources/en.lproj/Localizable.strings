@@ -1330,7 +1330,6 @@
 "phone_control_settings_subtitle" = "Use iPhone as a bedside remote for iPad & Mac";
 "phone_control_open_remote" = "Open Phone Control Remote";
 "phone_control_choose_device" = "Choose iPad or Mac";
-"phone_control_dim_screen" = "Dim Screen";
 "phone_control_no_device_title" = "No device selected";
 "phone_control_no_device_subtitle" = "Tap above to choose a nearby iPad or Mac running PagePilot.";
 "phone_control_connecting" = "Connecting to reader…";
@@ -1344,7 +1343,7 @@
 "reader_prefs_page_turn_animation" = "Page Turn Animation";
 "reader_page_turn_curl" = "Paper Curl";
 "reader_page_turn_slide" = "Slide";
-"reader_page_turn_fade" = "Fade";
+"reader_page_turn_fade" = "Quick Fade";
 "reader_page_turn_none" = "None";
 "prefs_font_songti" = "Songti";
 "prefs_font_pingfang" = "PingFang";

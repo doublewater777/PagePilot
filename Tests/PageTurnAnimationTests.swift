@@ -4,6 +4,9 @@
 //  available in the top-level LICENSE file of the project.
 //
 
+import MetalKit
+import ReadiumShared
+import UIKit
 import ReadiumNavigator
 import XCTest
 @testable import PagePilot
@@ -15,7 +18,119 @@ final class PageTurnAnimationTests: XCTestCase {
         XCTAssertEqual(PageTurnAnimationStyle.effectiveStyle(requested: .curl, reduceMotion: true), .fade)
         XCTAssertEqual(PageTurnAnimationStyle.effectiveStyle(requested: .slide, reduceMotion: true), .fade)
         XCTAssertEqual(PageTurnAnimationStyle.effectiveStyle(requested: .fade, reduceMotion: true), .fade)
-        XCTAssertEqual(PageTurnAnimationStyle.effectiveStyle(requested: .none, reduceMotion: true), .none)
+        XCTAssertEqual(PageTurnAnimationStyle.effectiveStyle(requested: .scroll, reduceMotion: true), .scroll)
+    }
+
+    func testLegacyInstantAndPerBookScrollPreferences() {
+        XCTAssertEqual(PageTurnAnimationStyle.savedPaginationStyle(nil), .slide)
+        XCTAssertEqual(PageTurnAnimationStyle.savedPaginationStyle("curl"), .curl)
+        XCTAssertEqual(PageTurnAnimationStyle.savedPaginationStyle("none"), .fade)
+        XCTAssertEqual(PageTurnAnimationStyle.savedPaginationStyle("scroll"), .slide)
+        XCTAssertEqual(PageTurnAnimationStyle.savedPaginationStyle("slide"), .slide)
+    }
+
+    @MainActor
+    func testCurlCancellationAndCompletionInPDFNavigator() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 500))
+        try renderer.writePDF(to: file) { context in
+            for number in 1...3 {
+                context.beginPage()
+                ("Page \(number)" as NSString).draw(at: CGPoint(x: 32, y: 40), withAttributes: nil)
+            }
+        }
+        let readium = Readium()
+        let asset = try await readium.assetRetriever.retrieve(url: XCTUnwrap(file.anyURL.absoluteURL)).get()
+        let publication = try await readium.publicationOpener.open(asset: asset, allowUserInteraction: false).get()
+        let navigator = try PDFNavigatorViewController(publication: publication, initialLocation: nil,
+            config: .init(preferences: .init(scroll: false, spread: .never)))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = navigator
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        for _ in 0..<400 where navigator.currentLocation == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let first = try XCTUnwrap(navigator.pdfView?.currentPage)
+        let defaults = UserDefaults.standard
+        let key = PageTurnAnimationStyle.userDefaultsKey
+        let saved = defaults.object(forKey: key)
+        defer { defaults.set(saved, forKey: key) }
+        for _ in 0..<3 {
+            defaults.set(PageTurnAnimationStyle.slide.rawValue, forKey: key)
+            let slid = await PageTurnAnimator.turn(navigator: navigator, direction: .right, reduceMotion: false)
+            XCTAssertTrue(slid)
+            defaults.set(PageTurnAnimationStyle.curl.rawValue, forKey: key)
+            let curledBack = await PageTurnAnimator.turn(navigator: navigator, direction: .left, reduceMotion: false)
+            XCTAssertTrue(curledBack)
+            XCTAssertEqual(navigator.pdfView?.currentPage, first)
+        }
+        let drag = PageCurlDrag()
+        drag.fraction = 0.35
+        drag.finish(commit: false)
+        let cancelled = await PageTurnAnimator.turn(navigator: navigator, direction: .right, style: .curl, drag: drag, reduceMotion: false)
+        XCTAssertFalse(cancelled)
+        XCTAssertEqual(navigator.pdfView?.currentPage, first)
+        let completed = await PageTurnAnimator.turn(navigator: navigator, direction: .right, style: .curl, reduceMotion: false)
+        XCTAssertTrue(completed)
+        XCTAssertEqual(navigator.pdfView?.currentPage, navigator.pdfView?.document?.page(at: 1))
+        let returned = await PageTurnAnimator.turn(navigator: navigator, direction: .left, style: .fade)
+        XCTAssertTrue(returned)
+        XCTAssertEqual(navigator.pdfView?.currentPage, first)
+    }
+
+    @MainActor
+    func testHeldEPUBCurlCanReverseAcrossChapters() async throws {
+        let text = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        try "Chapter 1\nFirst page.\nChapter 2\nSecond page.".write(to: text, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: text) }
+        let file = try await TXTToEPUBConverter.convert(from: text)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let readium = Readium()
+        let asset = try await readium.assetRetriever.retrieve(url: XCTUnwrap(file.anyURL.absoluteURL)).get()
+        let publication = try await readium.publicationOpener.open(asset: asset, allowUserInteraction: false).get()
+        let navigator = try EPUBNavigatorViewController(publication: publication, initialLocation: nil,
+            config: .init(preferences: .init(scroll: false, spread: .never)))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = navigator
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func hasSheet(_ view: UIView) -> Bool {
+            view is MTKView || view.subviews.contains(where: hasSheet)
+        }
+        for _ in 0..<400 where navigator.currentLocation == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let first = try XCTUnwrap(navigator.currentLocation?.href)
+        let drag = PageCurlDrag()
+        drag.fraction = 0.85
+        let turning = Task {
+            await PageTurnAnimator.turn(navigator: navigator, direction: .forward, style: .curl, drag: drag, reduceMotion: false)
+        }
+        for _ in 0..<100 where !hasSheet(window) { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(hasSheet(window))
+        drag.tilt = -0.25
+        drag.fraction = 0.62
+        try await Task.sleep(for: .milliseconds(150))
+        let capture = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        })
+        capture.name = "Partially turned EPUB page"
+        capture.lifetime = .keepAlways
+        add(capture)
+        drag.finish(commit: false)
+        let committed = await turning.value
+        XCTAssertFalse(committed)
+        // Readium delivers EPUB location updates after the visible spread settles.
+        for _ in 0..<40 where navigator.currentLocation?.href != first { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(navigator.currentLocation?.href, first)
+        XCTAssertFalse(hasSheet(window))
+        let advanced = await PageTurnAnimator.turn(navigator: navigator, direction: .forward, style: .curl, reduceMotion: false)
+        XCTAssertTrue(advanced)
+        for _ in 0..<40 where navigator.currentLocation?.href == first { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNotEqual(navigator.currentLocation?.href, first)
     }
 
     func testVisualForwardPolarityHandlesLTRAndRTL() {

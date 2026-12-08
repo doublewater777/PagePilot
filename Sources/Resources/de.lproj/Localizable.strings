@@ -1330,7 +1330,6 @@
 "phone_control_settings_subtitle" = "iPad & Mac direkt per iPhone umblättern";
 "phone_control_open_remote" = "Vollbild-Fernbedienung öffnen";
 "phone_control_choose_device" = "iPad oder Mac wählen";
-"phone_control_dim_screen" = "Bildschirm dimmen";
 "phone_control_no_device_title" = "Kein Gerät ausgewählt";
 "phone_control_no_device_subtitle" = "Tippe oben, um ein iPad oder einen Mac in der Nähe zu wählen.";
 "phone_control_connecting" = "Verbindung zum Reader wird hergestellt…";
@@ -1344,7 +1343,7 @@
 "reader_prefs_page_turn_animation" = "Umblätter-Animation";
 "reader_page_turn_curl" = "Papier";
 "reader_page_turn_slide" = "Gleiten";
-"reader_page_turn_fade" = "Blende";
+"reader_page_turn_fade" = "Kurzblende";
 "reader_page_turn_none" = "Keine";
 "prefs_font_songti" = "Songti";
 "prefs_font_pingfang" = "PingFang";

@@ -22,6 +22,10 @@ final class QuickPositionJumpInteractionController: NSObject {
             refreshPositionLabelIfNeeded()
         }
     }
+    var acceptsGestures: Bool {
+        get { overlay.touchTarget.isUserInteractionEnabled }
+        set { overlay.touchTarget.isUserInteractionEnabled = newValue }
+    }
     var isActive: Bool { session.state != .idle || recoveryTask != nil }
 
     private weak var hostView: UIView?

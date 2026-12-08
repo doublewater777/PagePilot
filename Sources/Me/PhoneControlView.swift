@@ -7,30 +7,6 @@
 import SwiftUI
 import UIKit
 
-/// Pure state helper for bedside screen dimming so brightness is always restored cleanly.
-struct PhoneControlDimmingState: Equatable {
-    static let dimmedBrightness: CGFloat = 0.06
-
-    private(set) var isDimmed = false
-    private(set) var savedBrightness: CGFloat?
-
-    mutating func toggle(currentBrightness: CGFloat) -> CGFloat {
-        if isDimmed {
-            return restore() ?? currentBrightness
-        }
-        savedBrightness = currentBrightness
-        isDimmed = true
-        return min(currentBrightness, Self.dimmedBrightness)
-    }
-
-    mutating func restore() -> CGFloat? {
-        guard isDimmed else { return nil }
-        isDimmed = false
-        defer { savedBrightness = nil }
-        return savedBrightness
-    }
-}
-
 /// Full-screen dark OLED bedside remote allowing iPhone to turn pages on a nearby iPad or Mac.
 struct PhoneControlView: View {
     @Environment(\.dismiss) private var dismiss
@@ -48,7 +24,6 @@ struct PhoneControlView: View {
     @State private var lastPressedDirection: PageCommand?
     @State private var showDevicePicker: Bool = false
     @State private var showPaywall: Bool = false
-    @State private var dimming = PhoneControlDimmingState()
     @State private var previousIdleTimerDisabled: Bool = false
 
     private var isConnected: Bool {
@@ -72,7 +47,6 @@ struct PhoneControlView: View {
             .padding(.bottom, 16)
         }
         .preferredColorScheme(.dark)
-        .statusBarHidden(dimming.isDimmed)
         .sheet(isPresented: $showDevicePicker, onDismiss: refreshSelectedDeviceAndStatus) {
             NavigationStack {
                 NearbyIPadSelectionView()
@@ -95,12 +69,10 @@ struct PhoneControlView: View {
             refreshSelectedDeviceAndStatus()
         }
         .onDisappear {
-            restoreScreenAndIdleState()
+            restoreIdleTimerState()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase != .active {
-                restoreBrightnessIfNeeded()
-            } else {
+            if newPhase == .active {
                 refreshSelectedDeviceAndStatus()
             }
         }
@@ -146,25 +118,7 @@ struct PhoneControlView: View {
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                toggleDimming()
-            } label: {
-                Image(systemName: dimming.isDimmed ? "sun.max.fill" : "moon.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(dimming.isDimmed ? AppColors.accentTeal : .white.opacity(0.85))
-                    .frame(width: 38, height: 38)
-                    .background(
-                        dimming.isDimmed
-                            ? AppColors.accentTeal.opacity(0.22)
-                            : Color.white.opacity(0.10),
-                        in: Circle()
-                    )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(NSLocalizedString("phone_control_dim_screen", comment: ""))
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                restoreScreenAndIdleState()
+                restoreIdleTimerState()
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
@@ -191,13 +145,13 @@ struct PhoneControlView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(headerTitle)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(dimming.isDimmed ? 0.55 : 0.92))
+                    .foregroundStyle(.white.opacity(0.92))
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if remoteReaderReady && !remoteBookTitle.isEmpty {
                     Text("\(Int((remoteProgress * 100).rounded()))%")
                         .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(AppColors.accentTeal.opacity(dimming.isDimmed ? 0.65 : 1.0))
+                        .foregroundStyle(AppColors.accentTeal)
                 }
             }
 
@@ -300,9 +254,9 @@ struct PhoneControlView: View {
                     command: .prev,
                     title: NSLocalizedString("nearby_ipad_prev", comment: ""),
                     systemImage: "chevron.left",
-                    fillColor: Color(white: dimming.isDimmed ? 0.06 : 0.11),
-                    accentColor: Color.white.opacity(dimming.isDimmed ? 0.42 : 0.85),
-                    borderColor: Color.white.opacity(dimming.isDimmed ? 0.06 : 0.12)
+                    fillColor: Color(white: 0.11),
+                    accentColor: Color.white.opacity(0.85),
+                    borderColor: Color.white.opacity(0.12)
                 )
                 .frame(height: prevHeight)
 
@@ -310,13 +264,9 @@ struct PhoneControlView: View {
                     command: .next,
                     title: NSLocalizedString("nearby_ipad_next", comment: ""),
                     systemImage: "chevron.right",
-                    fillColor: dimming.isDimmed
-                        ? Color(red: 0.05, green: 0.09, blue: 0.13)
-                        : Color(red: 0.08, green: 0.14, blue: 0.22),
-                    accentColor: dimming.isDimmed
-                        ? AppColors.accentTeal.opacity(0.55)
-                        : Color.white,
-                    borderColor: AppColors.accentTeal.opacity(dimming.isDimmed ? 0.18 : 0.38)
+                    fillColor: Color(red: 0.08, green: 0.14, blue: 0.22),
+                    accentColor: Color.white,
+                    borderColor: AppColors.accentTeal.opacity(0.38)
                 )
                 .frame(height: nextHeight)
             }
@@ -352,7 +302,7 @@ struct PhoneControlView: View {
                     .font(.system(size: command == .next ? 42 : 30, weight: .semibold))
                 Text(title)
                     .font(.system(size: command == .next ? 22 : 17, weight: .semibold))
-                if command == .next && !dimming.isDimmed {
+                if command == .next {
                     Text(NSLocalizedString("phone_control_tap_or_swipe_hint", comment: ""))
                         .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.45))
@@ -457,19 +407,7 @@ struct PhoneControlView: View {
         }
     }
 
-    private func toggleDimming() {
-        let next = dimming.toggle(currentBrightness: UIScreen.main.brightness)
-        UIScreen.main.brightness = next
-    }
-
-    private func restoreBrightnessIfNeeded() {
-        if let restored = dimming.restore() {
-            UIScreen.main.brightness = restored
-        }
-    }
-
-    private func restoreScreenAndIdleState() {
-        restoreBrightnessIfNeeded()
+    private func restoreIdleTimerState() {
         UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
     }
 }

@@ -149,6 +149,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private var scrollPageTurnController: MacScrollPageTurnController?
     private var isTurningPageWithScroll = false
     #endif
+    private var pageTurnPan: PageTurnPan?
     private var quickPositionJumpController: QuickPositionJumpInteractionController?
     private var wasTTSPlayingBeforeQuickPositionJump = false
     private var quickPositionJumpSuppressionToken: UUID?
@@ -209,24 +210,37 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             return
         }
 
-        // Show a red dot at the location where the user tapped.
-//        navigator.addObserver(.tap { [weak self] event in
-//            guard let self else { return false }
-//
-//            let tapView = UIView(frame: .init(x: 0, y: 0, width: 50, height: 50))
-//            view.addSubview(tapView)
-//            tapView.backgroundColor = .red
-//            tapView.center = event.location
-//            tapView.layer.cornerRadius = 25
-//            tapView.layer.masksToBounds = true
-//            UIView.animate(withDuration: 0.8, animations: {
-//                tapView.alpha = 0
-//            }) { _ in
-//                tapView.removeFromSuperview()
-//            }
-//
-//            return false
-//        })
+        pageTurnPan = PageTurnPan(view: navigator.view, canTurn: { [weak self] in
+            guard let self,
+                  !navigator.presentation.scroll,
+                  navigator.currentLocation != nil,
+                  !self.handsFreeState.isEnabled,
+                  self.quickPositionJumpController?.isActive != true,
+                  (navigator as? SelectableNavigator)?.currentSelection == nil,
+                  self.presentedViewController == nil else { return false }
+            if let pdf = (navigator as? PDFNavigatorViewController)?.pdfView,
+               pdf.scaleFactor > pdf.scaleFactorForSizeToFit * 1.01 { return false }
+            let style = PageTurnAnimationStyle.effectiveStyle(
+                requested: .current, reduceMotion: UIAccessibility.isReduceMotionEnabled
+            )
+            return style == .curl || style == .fade
+        }, turn: { [weak self] direction, drag in
+            Task {
+                guard let self, !self.isReadingProgressPersistenceSuppressed, self.quickPositionJumpController?.isActive != true else { return }
+                let positionJump = self.quickPositionJumpController
+                let acceptsPositionGestures = positionJump?.acceptsGestures ?? false
+                if drag != nil {
+                    positionJump?.acceptsGestures = false
+                    self.beginSuppressingReadingProgressPersistence()
+                }
+                let advanced = await PageTurnAnimator.turn(navigator: navigator, direction: direction, drag: drag)
+                if drag != nil {
+                    positionJump?.acceptsGestures = acceptsPositionGestures
+                    self.endSuppressingReadingProgressPersistence(commit: advanced)
+                    if advanced, let location = navigator.currentLocation { self.publishWatchProgress(location) }
+                }
+            }
+        })
 
         // This adapter will automatically turn pages when the user taps the
         // screen edges or press arrow keys.

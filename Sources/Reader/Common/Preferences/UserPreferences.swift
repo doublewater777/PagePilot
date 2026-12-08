@@ -288,12 +288,10 @@ struct UserPreferences<
             commit: commit
         )
 
-        // 2.5 Page-turn animation selector (Paper Curl / Slide / Fade / None)
-        pageTurnAnimationCard()
+        PageTurnAnimationPickerCard(colorScheme: colorScheme, scroll: editor.scroll, commit: commit)
 
-        // 3. Layout: Paging vs Scroll, Line Spacing, Page Margins, Columns
+        // 3. Line spacing, margins and columns
         layoutQuickCard(
-            scroll: editor.scroll,
             lineHeight: editor.lineHeight,
             pageMargins: editor.pageMargins,
             columnCount: editor.columnCount,
@@ -524,14 +522,12 @@ struct UserPreferences<
     }
 
     private func layoutQuickCard(
-        scroll: AnyPreference<Bool>,
         lineHeight: AnyRangePreference<Double>,
         pageMargins: AnyRangePreference<Double>,
         columnCount: AnyEnumPreference<ColumnCount>,
         publisherStyles: AnyPreference<Bool>,
         commit: @escaping () -> Void
     ) -> some View {
-        let isScroll = scroll.value ?? scroll.effectiveValue
         let currentLineHeight = lineHeight.value ?? lineHeight.effectiveValue
         let currentMargins = pageMargins.value ?? pageMargins.effectiveValue
         let currentColumns = columnCount.value ?? columnCount.effectiveValue
@@ -549,32 +545,6 @@ struct UserPreferences<
         ]
 
         return VStack(alignment: .leading, spacing: 14) {
-            // Reading mode: Paged vs Scroll
-            VStack(alignment: .leading, spacing: 8) {
-                panelSectionHeader(NSLocalizedString("reader_prefs_layout", comment: ""))
-
-                HStack(spacing: 8) {
-                    modeToggleButton(
-                        title: NSLocalizedString("reader_prefs_paging", comment: ""),
-                        icon: "book.pages",
-                        isSelected: !isScroll
-                    ) {
-                        scroll.set(false)
-                        commit()
-                    }
-                    modeToggleButton(
-                        title: NSLocalizedString("reader_prefs_scrolling", comment: ""),
-                        icon: "arrow.up.and.down.text.horizontal",
-                        isSelected: isScroll
-                    ) {
-                        scroll.set(true)
-                        commit()
-                    }
-                }
-            }
-
-            Divider()
-
             // Line spacing presets
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -766,30 +736,10 @@ struct UserPreferences<
         brightnessCard
         #endif
 
+        PageTurnAnimationPickerCard(colorScheme: colorScheme, scroll: scroll, commit: commit)
+
         if scroll != nil || fit != nil || spread != nil {
             VStack(alignment: .leading, spacing: 14) {
-                if let scroll {
-                    let isScroll = scroll.value ?? scroll.effectiveValue
-                    HStack(spacing: 8) {
-                        modeToggleButton(
-                            title: NSLocalizedString("reader_prefs_paging", comment: ""),
-                            icon: "book.pages",
-                            isSelected: !isScroll
-                        ) {
-                            scroll.set(false)
-                            commit()
-                        }
-                        modeToggleButton(
-                            title: NSLocalizedString("reader_prefs_scrolling", comment: ""),
-                            icon: "arrow.up.and.down.text.horizontal",
-                            isSelected: isScroll
-                        ) {
-                            scroll.set(true)
-                            commit()
-                        }
-                    }
-                }
-
                 if let scrollAxis, (scroll?.effectiveValue ?? true) {
                     cleanPickerRow(
                         title: NSLocalizedString("prefs_scroll_axis", comment: ""),
@@ -905,36 +855,6 @@ struct UserPreferences<
         Text(title)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(AppColors.secondaryText)
-    }
-
-    private func modeToggleButton(
-        title: String,
-        icon: String,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(isSelected ? .white : AppColors.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 38)
-            .background(
-                isSelected
-                    ? AnyShapeStyle(AppColors.horizontalGradient)
-                    : AnyShapeStyle(SwiftUI.Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045)),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     private func presetChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -1071,10 +991,6 @@ struct UserPreferences<
         .opacity(preference.isEffective ? 1 : 0.5)
     }
 
-    private func pageTurnAnimationCard() -> some View {
-        PageTurnAnimationPickerCard(colorScheme: colorScheme)
-    }
-
     private func previewFont(for family: FontFamily?) -> Font {
         switch family {
         case .songti:
@@ -1131,10 +1047,13 @@ struct UserPreferences<
 
 private struct PageTurnAnimationPickerCard: View {
     let colorScheme: ColorScheme
-    @AppStorage(PageTurnAnimationStyle.userDefaultsKey) private var selectedRaw = PageTurnAnimationStyle.curl.rawValue
+    let scroll: AnyPreference<Bool>?
+    let commit: () -> Void
+    @AppStorage(PageTurnAnimationStyle.userDefaultsKey) private var selectedRaw = PageTurnAnimationStyle.defaultStyle.rawValue
 
     private var selected: PageTurnAnimationStyle {
-        PageTurnAnimationStyle(rawValue: selectedRaw) ?? .curl
+        if scroll?.effectiveValue == true { return .scroll }
+        return PageTurnAnimationStyle.savedPaginationStyle(selectedRaw)
     }
 
     var body: some View {
@@ -1144,11 +1063,15 @@ private struct PageTurnAnimationPickerCard: View {
                 .foregroundStyle(AppColors.secondaryText)
 
             HStack(spacing: 8) {
-                ForEach(PageTurnAnimationStyle.allCases) { style in
+                ForEach(PageTurnAnimationStyle.allCases.filter { $0 != .scroll || scroll != nil }) { style in
                     let isSelected = selected == style
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        selectedRaw = style.rawValue
+                        if style != .scroll { selectedRaw = style.rawValue }
+                        if let scroll, scroll.effectiveValue != (style == .scroll) {
+                            scroll.set(style == .scroll)
+                            commit()
+                        }
                     } label: {
                         VStack(spacing: 5) {
                             Image(systemName: style.systemImage)
@@ -1156,7 +1079,7 @@ private struct PageTurnAnimationPickerCard: View {
                             Text(style.localizedTitle)
                                 .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.85)
+                                .minimumScaleFactor(0.75)
                         }
                         .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.primaryText)
                         .frame(maxWidth: .infinity)
@@ -1173,6 +1096,8 @@ private struct PageTurnAnimationPickerCard: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .disabled(scroll?.isEffective == false)
                 }
             }
         }

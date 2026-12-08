@@ -139,7 +139,7 @@ final class AppIntentNavigationCoordinator {
             throw PagePilotIntentError.bookNotFound
         }
         do {
-            try book.requireAvailablePublicationFile()
+            if book.driveFile == nil && !CloudSyncAccessPolicy.isActive { try book.requireAvailablePublicationFile() }
         } catch {
             throw PagePilotIntentError.openFailed(UserError(error).message)
         }

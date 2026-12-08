@@ -110,23 +110,18 @@ struct CloudSyncSettingsView: View {
                     .multilineTextAlignment(.trailing)
             }
 
-            Button {
-                Task {
-                    await service?.syncNow()
+            if shouldOfferRetry {
+                Button {
+                    Task { await service?.syncNow() }
+                } label: {
+                    Label(CloudSyncL10n.text("cloud_sync_sync_now"), systemImage: "arrow.clockwise")
                 }
-            } label: {
-                Label(
-                    CloudSyncL10n.text("cloud_sync_sync_now"),
-                    systemImage: "arrow.triangle.2.circlepath"
-                )
             }
-            .disabled(!isEnabled || status.isBusy)
 
-            NavigationLink {
-                CloudSyncInfoView()
-                    .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                Label(CloudSyncL10n.text("cloud_sync_learn_more"), systemImage: "info.circle")
+            if let diagnosis {
+                DisclosureGroup(CloudSyncL10n.text("cloud_sync_diagnostics")) {
+                    Text(diagnosis).font(.footnote).textSelection(.enabled)
+                }
             }
         } footer: {
             Text(statusDetail)
@@ -334,18 +329,37 @@ struct CloudSyncSettingsView: View {
         return formatter.string(from: lastSuccessfulSync)
     }
 
+    private var diagnosis: String? {
+        switch status {
+        case .failed(let reason, _), .unavailable(let reason): return reason
+        default: return nil
+        }
+    }
+
+    private var shouldOfferRetry: Bool {
+        switch status {
+        case .queued, .failed, .unavailable: return isEnabled
+        default: return false
+        }
+    }
+
     private var statusDetail: String {
         switch status {
         case .disabled:
             return CloudSyncL10n.text("cloud_sync_disabled_detail")
+        case .queued:
+            return CloudSyncL10n.text("cloud_sync_queued_detail")
         case .starting, .syncing:
             return CloudSyncL10n.text("cloud_sync_syncing_detail")
         case .synced:
             return CloudSyncL10n.text("cloud_sync_synced_detail")
-        case .unavailable(let reason):
-            return CloudSyncL10n.text("cloud_sync_unavailable_detail") + "\n" + reason
-        case .failed(let reason):
-            return CloudSyncL10n.text("cloud_sync_failed_detail") + "\n" + reason
+        case .unavailable:
+            return CloudSyncL10n.text("cloud_sync_unavailable_detail")
+        case .failed(_, let name):
+            if let name, let type = CloudSyncRecordType.allCases.first(where: { name.hasPrefix($0.recordNamePrefix + "-") }) {
+                return CloudSyncL10n.text("cloud_sync_pending_" + type.recordNamePrefix)
+            }
+            return CloudSyncL10n.text("cloud_sync_failed_detail")
         }
     }
 
@@ -410,15 +424,6 @@ enum CloudSyncL10n {
 }
 
 private extension CloudSyncStatus {
-    var isBusy: Bool {
-        switch self {
-        case .starting, .syncing:
-            return true
-        case .disabled, .synced, .unavailable, .failed:
-            return false
-        }
-    }
-
     var title: String {
         switch self {
         case .disabled:
@@ -427,6 +432,8 @@ private extension CloudSyncStatus {
             return CloudSyncL10n.text("cloud_sync_status_connecting")
         case .syncing:
             return CloudSyncL10n.text("cloud_sync_status_syncing")
+        case .queued:
+            return CloudSyncL10n.text("cloud_sync_status_queued")
         case .synced:
             return CloudSyncL10n.text("cloud_sync_status_synced")
         case .unavailable:
@@ -438,6 +445,8 @@ private extension CloudSyncStatus {
 
     var iconName: String {
         switch self {
+        case .queued:
+            return "clock"
         case .disabled:
             return "icloud.slash"
         case .starting, .syncing:
@@ -451,7 +460,7 @@ private extension CloudSyncStatus {
 
     var color: Color {
         switch self {
-        case .disabled:
+        case .disabled, .queued:
             return .secondary
         case .starting, .syncing:
             return .blue

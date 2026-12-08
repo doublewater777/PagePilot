@@ -23,7 +23,10 @@ struct PendingCloudChange: Sendable {
 final class CloudSyncStore {
     private let db: Database
 
-    init(db: Database) {
+    private let drive: PublicationDrive
+
+    init(db: Database, drive: PublicationDrive = .shared) {
+        self.drive = drive
         self.db = db
     }
 
@@ -223,12 +226,47 @@ final class CloudSyncStore {
         record["sourceURL"] = Self.portableSourceURL(from: book.url)
         record["created"] = book.created
 
-        if let fileURL = try book.absoluteFileURL(), FileManager.default.fileExists(atPath: fileURL.path) {
-            record["publication"] = CKAsset(fileURL: fileURL)
-            record["fileName"] = fileURL.lastPathComponent
-        } else {
-            record["publication"] = nil
-            record["fileName"] = nil
+        var driveName = book.driveFile
+        if let local = try book.absoluteFileURL() {
+            if Book.isManagedPublication(local), FileManager.default.fileExists(atPath: local.path) {
+                driveName = try await drive.publish(local, syncID: syncID)
+            } else if driveName == nil {
+                // A previously synced device may have lost its local original.
+                // Recover the legacy asset before changing the server manifest.
+                let database = CKContainer(identifier: CloudSyncService.containerIdentifier).privateCloudDatabase
+                let legacy = try await database.record(for: recordID)
+                if let name = Self.driveName(in: legacy) {
+                    driveName = name
+                } else if let asset = (legacy["publication"] as? CKAsset)?.fileURL {
+                    driveName = try await drive.publish(asset, syncID: syncID, fileName: legacy["fileName"] as? String)
+                } else {
+                    throw LibraryError.bookNotFound
+                }
+            }
+        }
+        if let driveName {
+            // Track the Drive copy before sending the manifest. A local delete
+            // during upload must also clean up a file whose save was never acknowledged.
+            let stillPresent = try await db.write { db in
+                guard var local = try Book.filter(Book.Columns.syncID == syncID).fetchOne(db) else {
+                    try db.execute(sql: "INSERT OR IGNORE INTO pendingDriveRemoval (name, syncID) VALUES (?, ?)",
+                                   arguments: [driveName, syncID])
+                    return false
+                }
+                if local.driveFile != driveName {
+                    try local.queueDriveRemoval(in: db)
+                    local.driveFile = driveName
+                    if !local.fileIsAvailableLocally { local.url = PublicationDrive.cachePrefix + driveName }
+                    try local.save(db)
+                }
+                return true
+            }
+            guard stillPresent else { return nil }
+            record["schemaVersion"] = Int64(2)
+            record["sourceURL"] = PublicationDrive.cachePrefix + driveName
+            record["fileName"] = driveName
+            // Leave any legacy CKAsset untouched for clients that still read it.
+            // Newly imported publications have only a Drive original.
         }
 
         if let coverURL = book.cover?.url, FileManager.default.fileExists(atPath: coverURL.path) {
@@ -387,6 +425,12 @@ final class CloudSyncStore {
         return false
     }
 
+    static func driveName(in record: CKRecord) -> String? {
+        guard let path = record["sourceURL"] as? String, path.hasPrefix(PublicationDrive.cachePrefix) else { return nil }
+        let name = String(path.dropFirst(PublicationDrive.cachePrefix.count))
+        return PublicationDrive.valid(name, for: record.recordID.recordName) ? name : nil
+    }
+
     private func applyBook(_ record: CKRecord) async throws -> Bool {
         let syncID = record.recordID.recordName
         guard let title = record["title"] as? String,
@@ -406,10 +450,19 @@ final class CloudSyncStore {
         var resolvedURL: String?
         var newPublicationURL: URL?
 
-        if hasReachableFile(existing) {
+        let remoteName = Self.driveName(in: record)
+        if let path = record["sourceURL"] as? String, path.hasPrefix(PublicationDrive.cachePrefix), remoteName == nil {
+            throw CocoaError(.fileReadInvalidFileName)
+        }
+
+        if let remoteName, existing?.driveFile != nil, existing?.driveFile != remoteName {
+            resolvedURL = PublicationDrive.cachePrefix + remoteName
+        } else if hasReachableFile(existing) {
             if let existingURL = existing?.url {
                 resolvedURL = Self.portableSourceURL(from: existingURL) ?? existingURL
             }
+        } else if let name = remoteName ?? existing?.driveFile {
+            resolvedURL = PublicationDrive.cachePrefix + name
         } else if let asset = record["publication"] as? CKAsset,
                   let assetURL = asset.fileURL
         {
@@ -430,6 +483,9 @@ final class CloudSyncStore {
             if let newPublicationURL { try? FileManager.default.removeItem(at: newPublicationURL) }
             return false
         }
+
+        let driveName = remoteName ?? existing?.driveFile
+        let needsMigration = remoteName == nil && (driveName != nil || newPublicationURL != nil || hasReachableFile(existing))
 
         var coverPath = existing?.coverPath
         var newCoverURL: URL?
@@ -462,7 +518,9 @@ final class CloudSyncStore {
                     local.url = anyURL.string
                     local.coverPath = coverPath
                     local.syncID = syncID
-                    local.contentNeedsSync = false
+                    if local.driveFile != driveName { try local.queueDriveRemoval(in: db) }
+                    local.driveFile = driveName
+                    local.contentNeedsSync = needsMigration
                     try local.save(db)
 
                     if oldSyncID != syncID, !oldSyncID.isEmpty {
@@ -496,11 +554,12 @@ final class CloudSyncStore {
                         type: mediaType,
                         url: anyURL,
                         coverPath: coverPath,
+                        driveFile: driveName,
                         created: created,
                         syncID: syncID,
                         updatedAt: created,
                         needsSync: false,
-                        contentNeedsSync: false
+                        contentNeedsSync: needsMigration
                     )
                     try book.insert(db)
                 }
@@ -511,7 +570,7 @@ final class CloudSyncStore {
             throw error
         }
         PagePilotShortcuts.updateAppShortcutParameters()
-        return false
+        return needsMigration
     }
 
     private func applyProgress(_ record: CKRecord) async throws -> Bool {
@@ -808,6 +867,7 @@ final class CloudSyncStore {
                             .filter(ReadingSession.Columns.bookId == id)
                             .select(ReadingSession.Columns.sessionID, as: String.self)
                             .fetchAll(db)
+                        try book.queueDriveRemoval(in: db)
                         try Book.deleteOne(db, key: id)
                         for childID in bookmarkIDs {
                             try self.deleteMetadata(db: db, type: .bookmark, syncID: childID)
@@ -883,6 +943,10 @@ final class CloudSyncStore {
             switch type {
             case .book:
                 if var local = try Book.filter(Book.Columns.syncID == syncID).fetchOne(db) {
+                    if let name = record["fileName"] as? String, PublicationDrive.valid(name, for: syncID) {
+                        if local.driveFile != name { try local.queueDriveRemoval(in: db) }
+                        local.driveFile = name
+                    }
                     local.contentNeedsSync = false
                     try local.save(db)
                 }
@@ -935,6 +999,20 @@ final class CloudSyncStore {
                 .filter(Column("recordType") == type.rawValue && Column("syncID") == syncID)
                 .deleteAll(db)
             try self.deleteMetadata(db: db, type: type, syncID: syncID)
+        }
+    }
+
+    func cleanDeletedDriveFiles() async throws {
+        let rows = try await db.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT name, syncID FROM pendingDriveRemoval AS r
+                WHERE NOT EXISTS (SELECT 1 FROM syncTombstone WHERE syncID = r.syncID)
+                AND NOT EXISTS (SELECT 1 FROM book WHERE syncID = r.syncID AND (driveFile IS NULL OR driveFile = r.name OR contentNeedsSync))
+                """).map { ($0["name"] as String, $0["syncID"] as String) }
+        }
+        for (name, id) in rows {
+            try await drive.delete(name: name, syncID: id)
+            try await db.write { try $0.execute(sql: "DELETE FROM pendingDriveRemoval WHERE name = ?", arguments: [name]) }
         }
     }
 
