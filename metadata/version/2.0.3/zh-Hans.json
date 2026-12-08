@@ -1,0 +1,8 @@
+{
+  "description": "PagePilot 是一款为 iPhone、iPad 与 Mac 打造的沉浸式阅读器，围绕 Apple Watch 解放双手翻页与纸感排版重新设计，让技术退到光线背后。\n\n【PagePilot 2.0 全新体验】\n\n▸ Apple Watch 翻页 + 枕边防误触模式\n在 iPhone、iPad 或 Mac 上阅读时，轻点表盘、双指互点或转动表冠即可翻页。开启「解放双手 · 枕边防误触模式」后自动隐藏导航、屏蔽误触并保持屏幕常亮，躺在被窝或端杯热茶也能只靠手表与音量键安静翻页。\n\n▸ 统一书房 + 5 分钟微阅读\n首页与精装书架合二为一：上方是「此刻书桌」与一键「5 分钟微阅读」，下方是支持状态筛选、内联搜索、网格/列表与批量整理的精装封面书架，零散时间也能自然续读。\n\n▸ 4 组精选纸张预设\n晨纸、羊皮、墨水、深夜四套护眼纸感预设直接内置于阅读器底部浮层，一点即切，并实时估算剩余阅读时长。\n\n▸ 统一印记 + 单句书摘明信片\n将阅读节律、近 4 周阅读日历热力图与书摘卡片盒融为一体。在正文划线或卡片盒中轻点即可生成暖纸、墨夜、晨光三套风格的「单句书摘明信片」，高清保存或分享。\n\n▸ 启动直入正文 + 全平台协同\n支持在设置抽屉中开启「启动直入上次阅读页」；iPad 与 Mac 全面适配原生侧边栏与 Mac 多窗口阅读，配合 iCloud 云同步无缝衔接。\n\n▸ 全格式与极简传书\n支持 EPUB、PDF、Markdown、TXT、有声书与 CBZ 漫画；提供本地导入、电脑浏览器 Wi-Fi 传书、局域网设备互传、OPDS 书源以及系统全语种 TTS 朗读。\n\nPagePilot Pro 解锁无限书架（免费版最多 10 本）、无限高亮与笔记（免费版最多 20 处）、iCloud 同步、周/月/年深度统计与阅读历史，以及在 iPad / Mac 上通过 Apple Watch 远程翻页。\n\niPhone 端基础 Watch 翻页、Wi-Fi 传书与设备间传书永久免费。\n\n使用条款：https://pagepilot.doublewaterapps.com/terms.html",
+  "keywords": "epub,pdf,电子书,apple watch,手表翻页,解放双手,ipad阅读,阅读统计,书摘明信片,有声书,wifi传书,opds,本地看书,漫画,护眼,书架,笔记,翻页器",
+  "marketingUrl": "https://pagepilot.doublewaterapps.com/",
+  "promotionalText": "PagePilot 2.0 焕新上线，限时特惠开启：即日起至 12 月 31 日，Pro 终身买断享 5 折半价！全新书房与印记双空间、Apple Watch 隔空翻页与暖纸书摘明信片。",
+  "supportUrl": "https://pagepilot.doublewaterapps.com/",
+  "whatsNew": "修复了左右翻页模式下的仿真翻页动画方向，升级了跨设备 iCloud 书库同步，并精简了手机遥控器界面。\n\n本次更新\n• 仿真翻页方向修复：解决左右翻页模式下仿真动画错误显示为上下翻页的问题，带来更自然顺滑的横向纸质翻页手感。\n• iCloud 书库同步升级：优化 iPhone、iPad 与 Mac 之间的书籍与进度同步体验，并在书架上清晰展示云端书籍的下载状态。\n• 手机遥控界面更简洁：精简深色床头遥控页顶部操作栏，减少误触与视觉干扰。\n• 其他稳定性与细节体验优化。"
+}

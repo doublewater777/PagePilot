@@ -124,6 +124,6 @@ targets:
       INFOPLIST_FILE: ReadingLiveActivity/Info.plist
       PRODUCT_BUNDLE_IDENTIFIER: com.panyang.PagePilot.ReadingLiveActivity
       DEVELOPMENT_TEAM: ${RD_DEVELOPMENT_TEAM}
-      MARKETING_VERSION: 2.0.2
-      CURRENT_PROJECT_VERSION: 68
+      MARKETING_VERSION: 2.0.3
+      CURRENT_PROJECT_VERSION: 76
       SKIP_INSTALL: YES

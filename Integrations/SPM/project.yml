@@ -109,8 +109,8 @@ targets:
         INFOPLIST_KEY_UIRequiresFullScreen: NO
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        MARKETING_VERSION: 2.0.2
-        CURRENT_PROJECT_VERSION: 68
+        MARKETING_VERSION: 2.0.3
+        CURRENT_PROJECT_VERSION: 76
       configs:
         Debug:
           "CODE_SIGN_STYLE[sdk=macosx*]": Manual
@@ -136,8 +136,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.panyang.PagePilot.WatchRemote
         DEVELOPMENT_TEAM: ${RD_DEVELOPMENT_TEAM}
         CODE_SIGN_STYLE: Manual
-        MARKETING_VERSION: 2.0.2
-        CURRENT_PROJECT_VERSION: 68
+        MARKETING_VERSION: 2.0.3
+        CURRENT_PROJECT_VERSION: 76
       configs:
         Debug:
           CODE_SIGN_IDENTITY: Apple Development
@@ -158,8 +158,8 @@ targets:
         INFOPLIST_FILE: ReadingLiveActivity/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.panyang.PagePilot.ReadingLiveActivity
         DEVELOPMENT_TEAM: ${RD_DEVELOPMENT_TEAM}
-        MARKETING_VERSION: 2.0.2
-        CURRENT_PROJECT_VERSION: 68
+        MARKETING_VERSION: 2.0.3
+        CURRENT_PROJECT_VERSION: 76
         SKIP_INSTALL: YES
       configs:
         Release:
