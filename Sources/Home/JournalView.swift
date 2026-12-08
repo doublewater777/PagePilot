@@ -280,7 +280,7 @@ struct JournalView: View {
             .appSheetStyle(.content)
         }
         .sheet(isPresented: $showPaywall) {
-            PaywallView()
+            PaywallView(context: .notesLimit, analyticsSource: "notes_quota_banner")
         }
         .sheet(isPresented: $showQuoteInsights) {
             ReadingIntelligenceSheet(task: .quoteInsights(quotes: quoteSamplesForInsights))
@@ -561,7 +561,6 @@ struct JournalView: View {
 
             if showQuotaBanner {
                 Button {
-                    Analytics.shared.log(.paywallViewed(source: "notes_quota_banner"))
                     showPaywall = true
                 } label: {
                     HStack(spacing: 10) {

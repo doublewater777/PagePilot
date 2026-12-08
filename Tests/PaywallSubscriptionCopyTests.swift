@@ -407,6 +407,98 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
         }
     }
 
+    func testTrialBadgeTextReflectsStoreKitDurationAndSkipsIneligibleOrLifetime() throws {
+        let english = try localizedBundle("en")
+        let chinese = try localizedBundle("zh-Hans")
+
+        XCTAssertEqual(
+            PaywallSubscriptionCopy.trialBadgeText(
+                kind: .yearly,
+                isTrialEligible: true,
+                trialPeriod: sevenDays,
+                bundle: english
+            ),
+            "7-Day Free Trial"
+        )
+        XCTAssertEqual(
+            PaywallSubscriptionCopy.trialBadgeText(
+                kind: .yearly,
+                isTrialEligible: true,
+                trialPeriod: oneWeek,
+                bundle: chinese
+            ),
+            "1 周免费试用"
+        )
+        XCTAssertNil(
+            PaywallSubscriptionCopy.trialBadgeText(
+                kind: .monthly,
+                isTrialEligible: false,
+                trialPeriod: sevenDays,
+                bundle: english
+            )
+        )
+        XCTAssertNil(
+            PaywallSubscriptionCopy.trialBadgeText(
+                kind: .lifetime,
+                isTrialEligible: true,
+                trialPeriod: sevenDays,
+                bundle: english
+            )
+        )
+    }
+
+    func testTrialEndingReminderPolicyComputesLeadDaysAndFireDate() throws {
+        XCTAssertEqual(TrialEndingReminderPolicy.totalDays(for: oneWeek), 7)
+        XCTAssertEqual(TrialEndingReminderPolicy.leadDays(for: oneWeek), 2)
+        XCTAssertEqual(TrialEndingReminderPolicy.reminderDayNumber(for: oneWeek), 5)
+
+        XCTAssertEqual(TrialEndingReminderPolicy.totalDays(for: threeDays), 3)
+        XCTAssertEqual(TrialEndingReminderPolicy.leadDays(for: threeDays), 1)
+        XCTAssertEqual(TrialEndingReminderPolicy.reminderDayNumber(for: threeDays), 2)
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 21, minute: 30)))
+        let fireDate = try XCTUnwrap(TrialEndingReminderPolicy.fireDate(for: oneWeek, from: start, calendar: calendar))
+        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+        XCTAssertEqual(components.day, 6)
+        XCTAssertEqual(components.hour, 10)
+        XCTAssertEqual(components.minute, 0)
+    }
+
+    func testPostReadingTrialOfferPolicyGatesOnFreeReadingAndOnceOnly() {
+        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
+            hasProAccess: true,
+            todayReadingSeconds: 180,
+            hasAlreadyShown: false,
+            suppressForAutomatedLaunch: false
+        ))
+        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
+            hasProAccess: false,
+            todayReadingSeconds: 30,
+            hasAlreadyShown: false,
+            suppressForAutomatedLaunch: false
+        ))
+        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
+            hasProAccess: false,
+            todayReadingSeconds: 120,
+            hasAlreadyShown: true,
+            suppressForAutomatedLaunch: false
+        ))
+        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
+            hasProAccess: false,
+            todayReadingSeconds: 120,
+            hasAlreadyShown: false,
+            suppressForAutomatedLaunch: true
+        ))
+        XCTAssertTrue(PostReadingTrialOfferPolicy.shouldPresent(
+            hasProAccess: false,
+            todayReadingSeconds: 60,
+            hasAlreadyShown: false,
+            suppressForAutomatedLaunch: false
+        ))
+    }
+
     private func localizedBundle(_ language: String) throws -> Bundle {
         let bundleURL = try XCTUnwrap(
             Bundle.main.url(forResource: language, withExtension: "lproj"),

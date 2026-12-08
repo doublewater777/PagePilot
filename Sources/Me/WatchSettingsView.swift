@@ -14,6 +14,7 @@ struct WatchSettingsView: View {
     @State private var selectedReaderIcon = "laptopcomputer.and.ipad"
     @State private var isTurningPage = false
     @State private var showPaywall = false
+    @State private var paywallSource = "watch_settings_upgrade"
     @State private var showPhoneControl = false
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
@@ -30,7 +31,7 @@ struct WatchSettingsView: View {
                 entries: watchService.activityLog.entries,
                 emptyText: "page_turn_recent_empty_phone",
                 onProRequested: {
-                    Analytics.shared.log(.paywallViewed(source: "watch_recent_turns_pro_entry"))
+                    paywallSource = "watch_recent_turns_pro_entry"
                     showPaywall = true
                 }
             )
@@ -45,7 +46,7 @@ struct WatchSettingsView: View {
         .navigationTitle(NSLocalizedString("watch_settings_title", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .iPadWatchRelay, analyticsSource: "watch_settings_upgrade")
+            PaywallView(context: .iPadWatchRelay, analyticsSource: paywallSource)
         }
         .fullScreenCover(isPresented: $showPhoneControl) {
             PhoneControlView()

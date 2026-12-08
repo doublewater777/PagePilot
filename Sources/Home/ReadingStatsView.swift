@@ -64,7 +64,7 @@ struct ReadingStatsView: View {
         .navigationTitle(NSLocalizedString("stats_title", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaywall) {
-            PaywallView()
+            PaywallView(context: .readingStats, analyticsSource: "stats_locked_view")
         }
         .onReceive(NotificationCenter.default.publisher(for: .readingStatsDidChange)) { _ in
             statsRefreshID = UUID()
@@ -1526,7 +1526,6 @@ struct ReadingStatsView: View {
             .background(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.035), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Button(action: {
-                Analytics.shared.log(.paywallViewed(source: "stats_locked_view"))
                 showPaywall = true
             }) {
                 Text(NSLocalizedString("stats_upgrade_pro", comment: ""))

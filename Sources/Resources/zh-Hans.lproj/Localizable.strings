@@ -365,12 +365,12 @@
 "paywall_title" = "专注阅读，收获更多";
 "paywall_subtitle" = "无限书架、Watch 控制 iPad / Mac 与深度统计，让阅读更自由。";
 "paywall_pro_badge" = "年会员主推";
-"paywall_feature_unlimited_books" = "无限添加书籍（普通版最多 10 本）";
+"paywall_feature_unlimited_books" = "无限添加书籍（普通版最多 5 本）";
 "paywall_feature_ipad_page_turn" = "Apple Watch 可控制 iPad / Mac 翻页";
 "paywall_feature_stats" = "周、月、年阅读统计";
 "paywall_feature_streak" = "连续阅读天数追踪";
 "paywall_feature_unlimited_title" = "无限书架";
-"paywall_feature_unlimited_subtitle" = "不再限制 10 本";
+"paywall_feature_unlimited_subtitle" = "不再限制 5 本";
 "paywall_feature_watch_title" = "Watch 控制 iPad / Mac";
 "paywall_feature_watch_subtitle" = "iPhone 翻页免费";
 "paywall_feature_stats_title" = "深度统计";
@@ -1349,3 +1349,26 @@
 "prefs_font_pingfang" = "苹方";
 "prefs_font_kaiti" = "楷体";
 "prefs_font_yuanti" = "圆体";
+
+/* Conversion & Free Trial Paywall */
+"paywall_trial_badge_format" = "%@免费试用";
+"paywall_book_limit_title" = "书房已满，解锁无限书架";
+"paywall_book_limit_subtitle" = "免费版最多保存 %d 本书。开启 Pro 免费试用，畅享无限书架与 iCloud 跨端同步。";
+"paywall_notes_limit_title" = "摘录灵感不设限";
+"paywall_notes_limit_subtitle" = "免费版最多保存 %d 条高亮。开启 Pro 免费试用，无限沉淀书摘并同步至所有设备。";
+"paywall_stats_title" = "看见你的阅读节律";
+"paywall_stats_subtitle" = "解锁周、月、年阅读趋势、连续天数与完工时间预测。";
+"paywall_post_reading_title" = "领航员送你 Pro 免费体验";
+"paywall_post_reading_subtitle" = "阅读开局很棒！免费试用解锁无限书架、iCloud 同步与深度统计，随时可取消。";
+"paywall_timeline_today_title" = "今天 · 免费解锁";
+"paywall_timeline_today_subtitle" = "立即畅享无限书架、iCloud 同步、Watch 控 iPad/Mac 与深度统计。";
+"paywall_timeline_day_format" = "第 %d 天";
+"paywall_timeline_remind_toggle" = "扣费前 %d 天发送提醒通知";
+"paywall_timeline_end_subtitle_format" = "试用结束后按 %@ 自动续费，到期前可随时一键取消。";
+"paywall_zero_due_today" = "今日 ¥0 · 到期前随时可取消";
+"paywall_success_icloud_prompt" = "开启 iCloud 同步，让书架、阅读进度与书摘在 iPhone、iPad 和 Mac 间自动保持一致。";
+"paywall_success_enable_icloud" = "立即开启 iCloud 同步";
+"paywall_success_later" = "稍后再说";
+"paywall_trial_reminder_notif_title" = "PagePilot Pro 免费试用还有 %d 天结束";
+"paywall_trial_reminder_notif_body" = "如希望继续享受无限书架与 iCloud 同步，无需任何操作；也可随时在 App Store 订阅中取消。";
+"desk_pro_trial_pill" = "试用 Pro";

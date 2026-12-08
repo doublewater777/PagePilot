@@ -1772,8 +1772,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             style: .default
         ) { [weak self] _ in
             guard let self else { return }
-            Analytics.shared.log(.paywallViewed(source: "notes_limit"))
-            let paywall = UIHostingController(rootView: PaywallView())
+            let paywall = UIHostingController(rootView: PaywallView(context: .notesLimit, analyticsSource: "notes_limit"))
             paywall.modalPresentationStyle = .formSheet
             self.present(paywall, animated: true)
         })

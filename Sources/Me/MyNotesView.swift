@@ -90,7 +90,6 @@ struct MyNotesView: View {
             if showQuotaBanner {
                 Section {
                     Button {
-                        Analytics.shared.log(.paywallViewed(source: "notes_quota_banner"))
                         showPaywall = true
                     } label: {
                         HStack(spacing: 10) {
@@ -154,7 +153,7 @@ struct MyNotesView: View {
         .contentMargins(.bottom, notesBottomClearance, for: .scrollContent)
         .padding(.top, 4)
         .sheet(isPresented: $showPaywall) {
-            PaywallView()
+            PaywallView(context: .notesLimit, analyticsSource: "notes_quota_banner")
         }
         .alert(
             NSLocalizedString("my_notes_delete_confirm_title", comment: ""),

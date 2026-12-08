@@ -22,6 +22,7 @@ struct MeView: View {
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var showPaywall = false
     @State private var paywallContext: PaywallContext = .general
+    @State private var paywallSource = "settings_upgrade_row"
     @State private var showPhoneControl = false
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
@@ -78,7 +79,7 @@ struct MeView: View {
             localizationRefreshID = AppAppearancePreferences.language.rawValue
         }
         .sheet(isPresented: $showPaywall) {
-            PaywallView(context: paywallContext)
+            PaywallView(context: paywallContext, analyticsSource: paywallSource)
         }
         .fullScreenCover(isPresented: $showPhoneControl) {
             PhoneControlView()
@@ -229,8 +230,8 @@ struct MeView: View {
                 }
             } else {
                 Button {
-                    Analytics.shared.log(.paywallViewed(source: "settings_cloud_sync"))
                     paywallContext = .cloudSync
+                    paywallSource = "settings_cloud_sync"
                     showPaywall = true
                 } label: {
                     CloudSyncRow(
@@ -282,8 +283,8 @@ struct MeView: View {
         } else {
             Section {
                 Button(action: {
-                    Analytics.shared.log(.paywallViewed(source: "settings_upgrade_row"))
                     paywallContext = .general
+                    paywallSource = "settings_upgrade_row"
                     showPaywall = true
                 }) {
                     HStack(spacing: 14) {

@@ -457,10 +457,17 @@ extension View {
 
 // MARK: - Unified Desk View (Hero Reading Desk + Editorial Bookshelf)
 
+private struct DeskPaywallPresentation: Identifiable {
+    let id = UUID()
+    let context: PaywallContext
+    let source: String
+}
+
 struct HomeView: View {
     @ObservedObject var viewModel: HomeViewModel
     weak var delegate: HomeModuleDelegate?
     @ObservedObject private var watchService = WatchPageTurnService.shared
+    @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -468,6 +475,7 @@ struct HomeView: View {
     @State private var progressAnimated = false
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var sizeWithoutKeyboard: CGSize = .zero
+    @State private var paywallPresentation: DeskPaywallPresentation?
 
     // Micro reading sheet
     @State private var selectedMicroReadingMinutes = 5
@@ -659,12 +667,17 @@ struct HomeView: View {
             withAnimation(.easeOut(duration: 0.7).delay(0.2)) {
                 progressAnimated = true
             }
+            maybePresentPostReadingTrialOffer()
         }
         .onReceive(NotificationCenter.default.publisher(for: AppAppearancePreferences.languageDidChange)) { _ in
             localizationRefreshID = AppAppearancePreferences.language.rawValue
         }
         .onReceive(NotificationCenter.default.publisher(for: .readingStatsDidChange)) { _ in
             viewModel.statsRefreshID = UUID()
+            maybePresentPostReadingTrialOffer()
+        }
+        .sheet(item: $paywallPresentation) { presentation in
+            PaywallView(context: presentation.context, analyticsSource: presentation.source)
         }
         .sheet(
             item: $microReadingBook,
@@ -721,6 +734,35 @@ struct HomeView: View {
         }
     }
 
+    private func maybePresentPostReadingTrialOffer() {
+        guard paywallPresentation == nil,
+              !showSettingsSheet,
+              !showPhoneControl,
+              microReadingBook == nil else {
+            return
+        }
+        let args = ProcessInfo.processInfo.arguments
+        let suppress = args.contains("-AutoDismissOnboarding")
+            || args.contains("-SkipPostReadingOffer")
+            || args.contains("-ShowPaywall")
+        guard PostReadingTrialOfferPolicy.shouldPresent(
+            hasProAccess: proPurchase.hasProAccess,
+            todayReadingSeconds: viewModel.todayReadingSeconds,
+            hasAlreadyShown: PostReadingTrialOfferPolicy.hasAlreadyShown(),
+            suppressForAutomatedLaunch: suppress
+        ) else {
+            return
+        }
+        PostReadingTrialOfferPolicy.markShown()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+            guard paywallPresentation == nil, !proPurchase.hasProAccess else { return }
+            paywallPresentation = DeskPaywallPresentation(
+                context: .postReadingOffer,
+                source: "post_first_reading_offer"
+            )
+        }
+    }
+
     private func layoutSizeWithoutKeyboard(_ size: CGSize) -> CGSize {
         guard sizeWithoutKeyboard.width == size.width,
               sizeWithoutKeyboard.height > size.height else {
@@ -760,118 +802,158 @@ struct HomeView: View {
     // MARK: - Editorial Desk Header
 
     private func deskHeader(showsInlineActions: Bool) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 8) {
                 Text(NSLocalizedString("desk_title", comment: ""))
                     .font(.system(size: 31, weight: .bold, design: .serif))
                     .foregroundStyle(AppColors.primaryText)
-
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    delegate?.homeDidRequestJournal()
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(viewModel.dateText)
-                        Text("·")
-                        Text(
-                            String(
-                                format: NSLocalizedString("desk_today_progress_format", comment: ""),
-                                viewModel.todayReadingMinutes,
-                                viewModel.dailyReadingGoalMinutes
-                            )
-                        )
-                        .monospacedDigit()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .opacity(0.65)
-                    }
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(AppColors.secondaryText)
                     .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-            }
+                    .fixedSize(horizontal: true, vertical: false)
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-            HStack(spacing: 8) {
-                if UIDevice.current.userInterfaceIdiom == .phone {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        showPhoneControl = true
-                    } label: {
-                        Image(systemName: "ipad.and.iphone")
-                            .font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 8) {
+                    if !proPurchase.hasProAccess {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            paywallPresentation = DeskPaywallPresentation(
+                                context: .general,
+                                source: "desk_header_pro_pill"
+                            )
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "crown.fill")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(.orange)
+                                Text(NSLocalizedString("desk_pro_trial_pill", comment: ""))
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundStyle(AppColors.primaryText)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
+                            .background(AppColors.cardBackground, in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(
+                                        LinearGradient(
+                                            colors: [AppColors.accentBlue.opacity(0.45), AppColors.accentTeal.opacity(0.45)],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        ),
+                                        lineWidth: 1
+                                    )
+                            )
+                        }
+                        .buttonStyle(PremiumButtonStyle())
+                        .accessibilityLabel(NSLocalizedString("settings_upgrade_pro", comment: ""))
+                    }
+
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            showPhoneControl = true
+                        } label: {
+                            Image(systemName: "ipad.and.iphone")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(AppColors.accentTeal)
+                                .frame(width: 34, height: 34)
+                                .background(
+                                    AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.11),
+                                    in: Circle()
+                                )
+                        }
+                        .buttonStyle(PremiumButtonStyle())
+                        .accessibilityLabel(NSLocalizedString("phone_control_title", comment: ""))
+                    }
+
+                    if isWatchConnected {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            delegate?.homeDidRequestWatchSettings()
+                        } label: {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(AppColors.accentTeal)
+                                    .frame(width: 6, height: 6)
+                                Image(systemName: "applewatch")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Text(NSLocalizedString("desk_watch_pill", comment: ""))
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
                             .foregroundStyle(AppColors.accentTeal)
-                            .frame(width: 34, height: 34)
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
                             .background(
                                 AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.11),
-                                in: Circle()
+                                in: Capsule()
                             )
-                    }
-                    .buttonStyle(PremiumButtonStyle())
-                    .accessibilityLabel(NSLocalizedString("phone_control_title", comment: ""))
-                }
-
-                if isWatchConnected {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        delegate?.homeDidRequestWatchSettings()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(AppColors.accentTeal)
-                                .frame(width: 6, height: 6)
-                            Image(systemName: "applewatch")
-                                .font(.system(size: 11.5, weight: .semibold))
-                            Text(NSLocalizedString("desk_watch_pill", comment: ""))
-                                .font(.system(size: 11.5, weight: .bold))
                         }
-                        .foregroundStyle(AppColors.accentTeal)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(
-                            AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.11),
-                            in: Capsule()
-                        )
+                        .buttonStyle(PremiumButtonStyle())
                     }
-                    .buttonStyle(PremiumButtonStyle())
-                }
 
-                if showsInlineActions {
-                    Menu {
-                        importBooksMenuContent
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                            .frame(width: 34, height: 34)
-                            .background(AppColors.cardBackground, in: Circle())
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
-                            )
-                    }
-                    .accessibilityLabel(NSLocalizedString("library_import_local", comment: ""))
+                    if showsInlineActions {
+                        Menu {
+                            importBooksMenuContent
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppColors.primaryText)
+                                .frame(width: 34, height: 34)
+                                .background(AppColors.cardBackground, in: Circle())
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
+                                )
+                        }
+                        .accessibilityLabel(NSLocalizedString("library_import_local", comment: ""))
 
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        showSettingsSheet = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                            .frame(width: 34, height: 34)
-                            .background(AppColors.cardBackground, in: Circle())
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
-                            )
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            showSettingsSheet = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppColors.primaryText)
+                                .frame(width: 34, height: 34)
+                                .background(AppColors.cardBackground, in: Circle())
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
+                                )
+                        }
+                        .buttonStyle(PremiumButtonStyle())
+                        .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
                     }
-                    .buttonStyle(PremiumButtonStyle())
-                    .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
                 }
             }
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                delegate?.homeDidRequestJournal()
+            } label: {
+                HStack(spacing: 5) {
+                    Text(viewModel.dateText)
+                    Text("·")
+                    Text(
+                        String(
+                            format: NSLocalizedString("desk_today_progress_format", comment: ""),
+                            viewModel.todayReadingMinutes,
+                            viewModel.dailyReadingGoalMinutes
+                        )
+                    )
+                    .monospacedDigit()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .opacity(0.65)
+                }
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(AppColors.secondaryText)
+                .lineLimit(1)
+            }
+            .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1167,6 +1249,44 @@ struct HomeView: View {
                 Text(NSLocalizedString("desk_bookshelf_section", comment: ""))
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(AppColors.primaryText)
+
+                if !proPurchase.hasProAccess && !viewModel.allBooks.isEmpty {
+                    let count = viewModel.allBooks.count
+                    let limit = ProPurchaseManager.freeBookLimit
+                    let isNearLimit = count >= max(1, limit - 1)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        paywallPresentation = DeskPaywallPresentation(
+                            context: .bookLimit,
+                            source: "desk_shelf_quota_pill"
+                        )
+                    } label: {
+                        Text("\(count)/\(limit)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(isNearLimit ? Color.orange : AppColors.secondaryText)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                (isNearLimit ? Color.orange.opacity(0.14) : AppColors.cardBackground),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule()
+                                    .stroke(
+                                        isNearLimit ? Color.orange.opacity(0.35) : Color.primary.opacity(0.06),
+                                        lineWidth: 0.75
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        String(
+                            format: NSLocalizedString("library_book_limit_message", comment: ""),
+                            limit
+                        )
+                    )
+                }
 
                 Spacer(minLength: 8)
 
