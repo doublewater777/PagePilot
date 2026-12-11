@@ -28,6 +28,9 @@ protocol HomeModuleDelegate: ModuleDelegate {
     /// Opens the system document picker to import local EPUB/PDF/TXT/Markdown books.
     func homeDidRequestImportLocalFiles()
 
+    /// Presents the web article / long-text to EPUB importer sheet.
+    func homeDidRequestWebArticleImport(initialURL: String?, autoStart: Bool)
+
     /// Presents Wi-Fi transfer sheet.
     func homeDidRequestWiFiTransfer()
 

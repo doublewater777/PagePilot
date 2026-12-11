@@ -297,6 +297,19 @@
 		<string>_pagepilot-peer._tcp</string>
 		<string>_pagepilot-transfer._tcp</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.panyang.PagePilot</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>pagepilot</string>
+			</array>
+		</dict>
+	</array>
 	<key>RevenueCatAPIKey</key>
 	<string>$(REVENUECAT_API_KEY)</string>
 	<key>PostHogAPIKey</key>

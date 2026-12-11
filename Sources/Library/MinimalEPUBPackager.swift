@@ -18,6 +18,13 @@ enum MinimalEPUBPackager {
         let bodyHTML: String
     }
 
+    struct EmbeddedResource {
+        /// Relative path inside `OEBPS/`, e.g. `"images/img_001.jpg"`.
+        let href: String
+        let mediaType: String
+        let data: Data
+    }
+
     enum PackagerError: Error {
         case epubCreationFailed(Error)
     }
@@ -30,7 +37,9 @@ enum MinimalEPUBPackager {
         language: String,
         chapters: [Chapter],
         identifier: String? = nil,
-        coverJPEGData: Data? = nil
+        coverJPEGData: Data? = nil,
+        author: String? = nil,
+        embeddedResources: [EmbeddedResource] = []
     ) async throws -> URL {
         let epubDir = Paths.makeTemporaryURL().url
         // Always remove the staging directory on success or failure.
@@ -59,7 +68,21 @@ enum MinimalEPUBPackager {
             try coverJPEGData.write(to: oebps.appendingPathComponent("cover.jpg"), options: .atomic)
         }
 
-        let opf = buildOPF(title: title, language: language, chapters: chapters, identifier: identifier, hasCover: hasCover)
+        for resource in embeddedResources {
+            let destination = oebps.appendingPathComponent(resource.href)
+            try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try resource.data.write(to: destination, options: .atomic)
+        }
+
+        let opf = buildOPF(
+            title: title,
+            language: language,
+            chapters: chapters,
+            identifier: identifier,
+            hasCover: hasCover,
+            author: author,
+            embeddedResources: embeddedResources
+        )
         try opf.write(to: oebps.appendingPathComponent("content.opf"), atomically: true, encoding: .utf8)
 
         let toc = buildTOC(title: title, chapters: chapters)
@@ -102,11 +125,17 @@ enum MinimalEPUBPackager {
         language: String,
         chapters: [Chapter],
         identifier: String? = nil,
-        hasCover: Bool = false
+        hasCover: Bool = false,
+        author: String? = nil,
+        embeddedResources: [EmbeddedResource] = []
     ) -> String {
         let resolvedIdentifier = (identifier?.isEmpty == false)
             ? identifier!
             : "urn:uuid:\(UUID().uuidString)"
+        let resolvedAuthor: String = {
+            let trimmed = author?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? "Unknown" : trimmed
+        }()
         // Fixed modified date keeps regenerated packages closer across re-imports;
         // identity is still governed by `identifier` for library dedupe.
         let date = "1970-01-01T00:00:00Z"
@@ -117,6 +146,10 @@ enum MinimalEPUBPackager {
         """
         if hasCover {
             manifestItems += "\n        <item id=\"cover-image\" href=\"cover.jpg\" media-type=\"image/jpeg\" properties=\"cover-image\"/>"
+        }
+        for (index, resource) in embeddedResources.enumerated() {
+            let id = "res\(String(format: "%03d", index + 1))"
+            manifestItems += "\n        <item id=\"\(id)\" href=\"\(resource.href.xmlEscaped)\" media-type=\"\(resource.mediaType.xmlEscaped)\"/>"
         }
 
         var spineItems = ""
@@ -137,7 +170,7 @@ enum MinimalEPUBPackager {
             <dc:identifier id="uid">\(resolvedIdentifier.xmlEscaped)</dc:identifier>
             <dc:title>\(title.xmlEscaped)</dc:title>
             <dc:language>\(language.xmlEscaped)</dc:language>
-            <dc:creator>Unknown</dc:creator>
+            <dc:creator>\(resolvedAuthor.xmlEscaped)</dc:creator>
             <meta property="dcterms:modified">\(date)</meta>\(coverMeta)
           </metadata>
           <manifest>
@@ -254,6 +287,36 @@ enum MinimalEPUBPackager {
         margin: 1.5em 0;
     }
     a { color: #007aff; }
+    img {
+        max-width: 100%;
+        height: auto;
+        display: block;
+        margin: 1em auto;
+        border-radius: 6px;
+    }
+    figure {
+        margin: 1em 0;
+        text-align: center;
+    }
+    figcaption {
+        font-size: 0.85em;
+        color: #666;
+        margin-top: 0.4em;
+    }
+    .article-meta {
+        font-size: 0.88em;
+        color: #666;
+        text-align: center;
+        text-indent: 0;
+        margin: 0.3em 0 1.4em;
+    }
+    .article-source {
+        font-size: 0.85em;
+        color: #666;
+        text-indent: 0;
+        margin-top: 2em;
+        word-break: break-all;
+    }
     """
 
     // MARK: - ZIP

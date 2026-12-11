@@ -519,6 +519,51 @@ struct ImportBookFileIntent: AppIntent {
     }
 }
 
+// MARK: - 11. Save Web Article to PagePilot (Shortcuts & Share Sheet)
+
+struct SaveWebArticleIntent: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource(
+        "intent_save_web_article_title",
+        defaultValue: "Save Web Article to PagePilot"
+    )
+
+    static var description = IntentDescription(
+        LocalizedStringResource(
+            "intent_save_web_article_desc",
+            defaultValue: "Extract a web article into a clean offline EPUB and add it to your PagePilot bookshelf."
+        ),
+        categoryName: LocalizedStringResource("intent_category_reading", defaultValue: "Reading")
+    )
+
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(
+        title: LocalizedStringResource("intent_param_article_url", defaultValue: "Article URL")
+    )
+    var url: URL
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Save \(\.$url) to PagePilot")
+    }
+
+    func perform() async throws -> some IntentResult & ReturnsValue<BookAppEntity> & ProvidesDialog {
+        let conversion: WebArticleConversionResult
+        do {
+            conversion = try await WebArticleToEPUBConverter.convert(url: url)
+        } catch {
+            throw PagePilotIntentError.importFailed(error.localizedDescription)
+        }
+        defer { try? FileManager.default.removeItem(at: conversion.epubURL) }
+
+        let imported = try await PagePilotIntentEnvironment.store.importBook(from: conversion.epubURL)
+        let entity = BookAppEntity(book: imported)
+        return .result(
+            value: entity,
+            dialog: localizedIntentDialog("intent_import_book_dialog", imported.title)
+        )
+    }
+}
+
 private func localizedIntentDialog(_ key: String, _ arguments: CVarArg...) -> IntentDialog {
     let format = NSLocalizedString(key, comment: "")
     let text = arguments.isEmpty ? format : String(format: format, arguments: arguments)

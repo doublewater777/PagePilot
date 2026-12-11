@@ -325,6 +325,26 @@ extension AppModule: HomeModuleDelegate {
         }
     }
 
+    func homeDidRequestWebArticleImport(initialURL: String? = nil, autoStart: Bool = false) {
+        DispatchQueue.main.async {
+            let sheet = WebArticleImportSheet(
+                library: self.library.service,
+                initialURLString: initialURL,
+                autoStartIfValidURL: autoStart,
+                onImported: { [weak self] book in
+                    guard let self, let bookId = book.id else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        self.openBookFromHome(bookId: bookId)
+                    }
+                }
+            )
+            let controller = UIHostingController(rootView: sheet)
+            controller.modalPresentationStyle = .formSheet
+            let presenter = self.home.rootViewController.presentedViewController ?? self.home.rootViewController
+            presenter.present(controller, animated: true)
+        }
+    }
+
     func homeDidRequestWiFiTransfer() {
         DispatchQueue.main.async {
             PostHogAnalytics.shared.screen("wifi_transfer")

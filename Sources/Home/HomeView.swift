@@ -491,6 +491,8 @@ struct HomeView: View {
     @State private var showDeleteAlert = false
     @State private var showSettingsSheet = false
     @State private var showPhoneControl = false
+    @State private var showClipboardWebBanner = false
+    @State private var dismissedPasteboardChangeCount: Int = -1
 
     var body: some View {
         VerticalBarAwareReader { hasVerticalBar in
@@ -510,6 +512,10 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         deskHeader(showsInlineActions: !hasVerticalBar)
                             .id(viewModel.statsRefreshID)
+
+                        if showClipboardWebBanner {
+                            clipboardWebArticleBanner
+                        }
 
                         if viewModel.hasLoadedBooks && viewModel.isEmpty {
                             emptyStateView
@@ -715,6 +721,12 @@ struct HomeView: View {
             }
             .appSheetStyle(.content)
         }
+        .onAppear {
+            probeClipboardForWebURL()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            probeClipboardForWebURL()
+        }
         .alert(
             NSLocalizedString("library_delete_confirm_title", comment: ""),
             isPresented: $showDeleteAlert
@@ -785,6 +797,11 @@ struct HomeView: View {
 
     @ViewBuilder
     private var importBooksMenuContent: some View {
+        Button {
+            delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
+        } label: {
+            Label(NSLocalizedString("library_import_web_article", comment: ""), systemImage: "globe")
+        }
         Button {
             delegate?.homeDidRequestImportLocalFiles()
         } label: {
@@ -1729,6 +1746,82 @@ struct HomeView: View {
         .cardStyle()
     }
 
+    // MARK: - Clipboard Web Article Smart Prompt
+
+    private var clipboardWebArticleBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "link.badge.plus")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(AppColors.accentTeal)
+                .frame(width: 36, height: 36)
+                .background(AppColors.accentTeal.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(NSLocalizedString("desk_clipboard_web_title", comment: ""))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AppColors.primaryText)
+                Text(NSLocalizedString("desk_clipboard_web_subtitle", comment: ""))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(AppColors.secondaryText)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 6)
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                dismissedPasteboardChangeCount = UIPasteboard.general.changeCount
+                showClipboardWebBanner = false
+                let copied = UIPasteboard.general.string
+                delegate?.homeDidRequestWebArticleImport(initialURL: copied, autoStart: true)
+            } label: {
+                Text(NSLocalizedString("desk_clipboard_web_action", comment: ""))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(AppColors.horizontalGradient, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                dismissedPasteboardChangeCount = UIPasteboard.general.changeCount
+                withAnimation(.easeOut(duration: 0.2)) {
+                    showClipboardWebBanner = false
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.bold())
+                    .foregroundStyle(AppColors.secondaryText)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(NSLocalizedString("close", comment: ""))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: 640, alignment: .leading)
+        .cardStyle()
+    }
+
+    private func probeClipboardForWebURL() {
+        let changeCount = UIPasteboard.general.changeCount
+        guard changeCount != dismissedPasteboardChangeCount else { return }
+        UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { result in
+            DispatchQueue.main.async {
+                guard case .success(let patterns) = result,
+                      patterns.contains(.probableWebURL),
+                      UIPasteboard.general.changeCount != dismissedPasteboardChangeCount else {
+                    showClipboardWebBanner = false
+                    return
+                }
+                withAnimation(.easeOut(duration: 0.2)) {
+                    showClipboardWebBanner = true
+                }
+            }
+        }
+    }
+
     // MARK: - Sample-Only Shelf Import Prompt
 
     private var sampleOnlyImportCard: some View {
@@ -1754,9 +1847,9 @@ struct HomeView: View {
             HStack(spacing: 10) {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    delegate?.homeDidRequestImportLocalFiles()
+                    delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
                 } label: {
-                    Label(NSLocalizedString("desk_sample_only_import_files", comment: ""), systemImage: "folder")
+                    Label(NSLocalizedString("desk_sample_only_import_web", comment: ""), systemImage: "globe")
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -1767,9 +1860,9 @@ struct HomeView: View {
 
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    delegate?.homeDidRequestWiFiTransfer()
+                    delegate?.homeDidRequestImportLocalFiles()
                 } label: {
-                    Label(NSLocalizedString("library_wifi_transfer", comment: ""), systemImage: "wifi")
+                    Label(NSLocalizedString("desk_sample_only_import_files", comment: ""), systemImage: "folder")
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(AppColors.primaryText)
                         .frame(maxWidth: .infinity)
@@ -1809,6 +1902,11 @@ struct HomeView: View {
             .padding(.top, 8)
 
             Menu {
+                Button {
+                    delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
+                } label: {
+                    Label(NSLocalizedString("library_import_web_article", comment: ""), systemImage: "globe")
+                }
                 Button {
                     delegate?.homeDidRequestImportLocalFiles()
                 } label: {

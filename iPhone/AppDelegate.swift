@@ -529,6 +529,27 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
                         coverURL: book.cover?.url
                     )
                 },
+                presentWebImport: { [weak self, weak presentingViewController] onImported in
+                    guard let self, let presentingViewController else { return }
+                    let presenter = presentingViewController.presentedViewController ?? presentingViewController
+                    let sheet = WebArticleImportSheet(
+                        library: self.app.library.service,
+                        onImported: { book in
+                            guard let bookID = book.id?.rawValue else { return }
+                            let publication = OnboardingPublicationPresentation(
+                                bookID: bookID,
+                                title: book.title,
+                                coverURL: book.cover?.url
+                            )
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                onImported(publication)
+                            }
+                        }
+                    )
+                    let controller = UIHostingController(rootView: sheet)
+                    controller.modalPresentationStyle = .formSheet
+                    presenter.present(controller, animated: true)
+                },
                 presentWiFiTransfer: { [weak self, weak presentingViewController] onImported in
                     guard let self, let presentingViewController else { return }
                     let presenter = presentingViewController.presentedViewController ?? presentingViewController
@@ -660,7 +681,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
         }
 
-        let initialURL = connectionOptions.urlContexts.first?.url.anyURL.absoluteURL
+        let rawInitialURL = connectionOptions.urlContexts.first?.url
+        let deepLinkWebURL = rawInitialURL.flatMap(WebArticleToEPUBConverter.parseDeepLink)
+        let initialURL = deepLinkWebURL == nil ? rawInitialURL?.anyURL.absoluteURL : nil
         let hasSeenOnboarding = UserDefaults.standard.bool(forKey: appDelegate.hasSeenOnboardingKey)
         appDelegate.presentOnboardingIfNeeded(
             from: rootViewController,
@@ -669,7 +692,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         let hasPendingIntent = AppIntentNavigationCoordinator.shared.hasPendingDestination
             || AppIntentNavigationCoordinator.shared.hasClaimedExplicitNavigation
-        if hasSeenOnboarding, let url = initialURL {
+        if let webURL = deepLinkWebURL {
+            AppIntentNavigationCoordinator.shared.cancelAutoResume()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.appDelegate.app?.homeDidRequestWebArticleImport(
+                    initialURL: webURL.absoluteString,
+                    autoStart: true
+                )
+            }
+        } else if hasSeenOnboarding, let url = initialURL {
             AppIntentNavigationCoordinator.shared.cancelAutoResume()
             appDelegate.importPublication(from: url, sender: rootViewController)
         } else if hasSeenOnboarding, AppIntentNavigationCoordinator.shared.hasPendingDestination {
@@ -679,7 +710,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         } else if LaunchToReaderPolicy.shouldAutoOpenLastReadBook(
             hasSeenOnboarding: hasSeenOnboarding,
             launchDirectlyEnabled: ReadingPreferences.launchDirectlyToReader,
-            hasIncomingURL: initialURL != nil,
+            hasIncomingURL: initialURL != nil || deepLinkWebURL != nil,
             hasDebugTabOverride: wantsSettings || wantsJournal || wantsLibrary,
             alreadyConsumedThisLaunch: Self.hasConsumedLaunchToReader,
             hasPendingIntent: hasPendingIntent
@@ -693,14 +724,26 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let rawURL = URLContexts.first?.url else {
+            return
+        }
+        AppIntentNavigationCoordinator.shared.cancelAutoResume()
+
+        if let webURL = WebArticleToEPUBConverter.parseDeepLink(rawURL) {
+            appDelegate.app?.homeDidRequestWebArticleImport(
+                initialURL: webURL.absoluteString,
+                autoStart: true
+            )
+            return
+        }
+
         guard
-            let url = URLContexts.first?.url.anyURL.absoluteURL,
+            let url = rawURL.anyURL.absoluteURL,
             let rootViewController = window?.rootViewController
         else {
             return
         }
 
-        AppIntentNavigationCoordinator.shared.cancelAutoResume()
         if UserDefaults.standard.bool(forKey: appDelegate.hasSeenOnboardingKey) {
             appDelegate.importPublication(from: url, sender: rootViewController)
         } else {

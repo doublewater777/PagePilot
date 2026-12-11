@@ -37,6 +37,7 @@ struct OnboardingView: View {
     private enum ImportEntryPoint: String {
         case files
         case externalFile
+        case webArticle = "web_article"
         case wifi
         case opds
         case sample
@@ -44,6 +45,7 @@ struct OnboardingView: View {
 
     let importPublication: (URL) async throws -> OnboardingPublicationPresentation
     let loadPublication: (Int64) async -> OnboardingPublicationPresentation?
+    let presentWebImport: (@escaping (OnboardingPublicationPresentation) -> Void) -> Void
     let presentWiFiTransfer: (@escaping (OnboardingPublicationPresentation) -> Void) -> Void
     let presentOPDS: (@escaping (OnboardingPublicationPresentation) -> Void) -> Void
     let onFlowChange: (OnboardingFlow) -> Void
@@ -55,6 +57,7 @@ struct OnboardingView: View {
         flow: OnboardingFlow,
         importPublication: @escaping (URL) async throws -> OnboardingPublicationPresentation,
         loadPublication: @escaping (Int64) async -> OnboardingPublicationPresentation?,
+        presentWebImport: @escaping (@escaping (OnboardingPublicationPresentation) -> Void) -> Void = { _ in },
         presentWiFiTransfer: @escaping (@escaping (OnboardingPublicationPresentation) -> Void) -> Void,
         presentOPDS: @escaping (@escaping (OnboardingPublicationPresentation) -> Void) -> Void,
         onFlowChange: @escaping (OnboardingFlow) -> Void,
@@ -65,6 +68,7 @@ struct OnboardingView: View {
         _flow = State(initialValue: flow)
         self.importPublication = importPublication
         self.loadPublication = loadPublication
+        self.presentWebImport = presentWebImport
         self.presentWiFiTransfer = presentWiFiTransfer
         self.presentOPDS = presentOPDS
         self.onFlowChange = onFlowChange
@@ -117,6 +121,12 @@ struct OnboardingView: View {
             isPresented: $showsImportSources,
             titleVisibility: .visible
         ) {
+            Button("library_import_web_article") {
+                Analytics.shared.log(.onboardingImportStarted(source: ImportEntryPoint.webArticle.rawValue))
+                presentWebImport { publication in
+                    didImportFromAlternativeSource(publication, entryPoint: .webArticle)
+                }
+            }
             Button("onboarding_import_source_files") {
                 isImporterPresented = true
             }
