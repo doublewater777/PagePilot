@@ -25,18 +25,6 @@ enum VolumeKeyMapping: String, CaseIterable, Identifiable {
 
 protocol VolumeKeyBehaviorProvider: AnyObject {
     var volumeKeyBehavior: VolumeKeyBehavior { get }
-    var isVolumeKeyHostKeyWindow: Bool { get }
-    var bypassesGlobalVolumeKeyPreference: Bool { get }
-}
-
-extension VolumeKeyBehaviorProvider {
-    var isVolumeKeyHostKeyWindow: Bool {
-        (self as? UIViewController)?.view.window?.isKeyWindow == true
-    }
-
-    var bypassesGlobalVolumeKeyPreference: Bool {
-        false
-    }
 }
 
 final class VolumeKeyService: NSObject {
@@ -134,22 +122,11 @@ final class VolumeKeyService: NSObject {
     /// Captures the live gate inputs for `VolumeKeyDecisionPolicy` from
     /// UserDefaults, the audio session, and the registered provider's window.
     private func currentState() -> VolumeKeyState {
-        Self.makeState(
-            provider: behaviorProvider,
-            isGlobalEnabled: UserDefaults.standard.bool(forKey: Self.volumeKeyEnabledKey),
-            isOtherAudioPlaying: AVAudioSession.sharedInstance().isOtherAudioPlaying
-        )
-    }
-
-    static func makeState(
-        provider: VolumeKeyBehaviorProvider?,
-        isGlobalEnabled: Bool,
-        isOtherAudioPlaying: Bool
-    ) -> VolumeKeyState {
-        VolumeKeyState(
-            isEnabled: isGlobalEnabled || (provider?.bypassesGlobalVolumeKeyPreference == true),
-            isKeyWindow: provider?.isVolumeKeyHostKeyWindow == true,
-            isOtherAudioPlaying: isOtherAudioPlaying,
+        let provider = behaviorProvider
+        return VolumeKeyState(
+            isEnabled: UserDefaults.standard.bool(forKey: Self.volumeKeyEnabledKey),
+            isKeyWindow: (provider as? UIViewController)?.view.window?.isKeyWindow == true,
+            isOtherAudioPlaying: AVAudioSession.sharedInstance().isOtherAudioPlaying,
             providerBehavior: provider?.volumeKeyBehavior ?? .controlVolume
         )
     }

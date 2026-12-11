@@ -40,54 +40,6 @@ final class PhoneControlStateTests: XCTestCase {
         XCTAssertEqual(proRequired.bookTitle, "")
     }
 
-    func testVolumeKeyBehaviorTurnsPageOnlyWhenReadyAndForeground() {
-        XCTAssertEqual(
-            PhoneControlVolumeKeyBridge.behavior(
-                isActive: true,
-                hasProAccess: true,
-                hasSelectedTarget: true,
-                isPresentingModal: false
-            ),
-            .turnPage
-        )
-        XCTAssertEqual(
-            PhoneControlVolumeKeyBridge.behavior(
-                isActive: false,
-                hasProAccess: true,
-                hasSelectedTarget: true,
-                isPresentingModal: false
-            ),
-            .controlVolume
-        )
-        XCTAssertEqual(
-            PhoneControlVolumeKeyBridge.behavior(
-                isActive: true,
-                hasProAccess: false,
-                hasSelectedTarget: true,
-                isPresentingModal: false
-            ),
-            .controlVolume
-        )
-        XCTAssertEqual(
-            PhoneControlVolumeKeyBridge.behavior(
-                isActive: true,
-                hasProAccess: true,
-                hasSelectedTarget: false,
-                isPresentingModal: false
-            ),
-            .controlVolume
-        )
-        XCTAssertEqual(
-            PhoneControlVolumeKeyBridge.behavior(
-                isActive: true,
-                hasProAccess: true,
-                hasSelectedTarget: true,
-                isPresentingModal: true
-            ),
-            .controlVolume
-        )
-    }
-
     func testRemoteControlTrialQuotaTracksFreeTurnsUntilExhausted() throws {
         let suite = "PhoneControlTrialQuotaTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -122,6 +74,5 @@ final class PhoneControlStateTests: XCTestCase {
     func testPhoneControlInputMethodAnalyticsValuesAreStable() {
         XCTAssertEqual(PhoneControlInputMethod.tap.rawValue, "tap")
         XCTAssertEqual(PhoneControlInputMethod.swipe.rawValue, "swipe")
-        XCTAssertEqual(PhoneControlInputMethod.volumeKey.rawValue, "volume_key")
     }
 }

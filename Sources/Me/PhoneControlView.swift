@@ -28,7 +28,6 @@ struct PhoneControlView: View {
     @State private var showPaywall: Bool = false
     @State private var paywallSource: String = "phone_control_mode"
     @State private var previousIdleTimerDisabled: Bool = false
-    @State private var volumeKeyBridge = PhoneControlVolumeKeyBridge()
     @State private var remainingFreeTurns: Int = RemoteControlTrialQuota.remainingFreeTurns(
         hasProAccess: ProPurchaseManager.shared.hasProAccess
     )
@@ -103,7 +102,6 @@ struct PhoneControlView: View {
             UIApplication.shared.isIdleTimerDisabled = true
             watchService.activate()
             refreshSelectedDeviceAndStatus()
-            registerVolumeKeyControl()
             PostHogAnalytics.shared.screen("phone_control")
             PostHogAnalytics.shared.capture("phone_control_opened", properties: [
                 "has_pro": proPurchase.hasProAccess,
@@ -112,29 +110,20 @@ struct PhoneControlView: View {
             ])
         }
         .onDisappear {
-            VolumeKeyService.shared.unregister(volumeKeyBridge)
             restoreIdleTimerState()
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 refreshSelectedDeviceAndStatus()
             }
-            syncVolumeKeyBehavior()
         }
         .onChange(of: watchService.isIPadLinkConnected) { _, connected in
             if connected {
                 fetchRemoteStatus()
             }
         }
-        .onChange(of: showDevicePicker) { _, _ in
-            syncVolumeKeyBehavior()
-        }
-        .onChange(of: showPaywall) { _, _ in
-            syncVolumeKeyBehavior()
-        }
         .onChange(of: proPurchase.hasProAccess) { _, _ in
             refreshRemainingFreeTurns()
-            syncVolumeKeyBehavior()
         }
     }
 
@@ -480,7 +469,6 @@ struct PhoneControlView: View {
         watchService.sendPhoneControlCommand(command) { snapshot in
             isSending = false
             refreshRemainingFreeTurns()
-            syncVolumeKeyBehavior()
             apply(snapshot)
             PostHogAnalytics.shared.capture("phone_control_page_turn", properties: [
                 "direction": command.rawValue,
@@ -516,27 +504,6 @@ struct PhoneControlView: View {
             statusMessage = nil
             fetchRemoteStatus()
         }
-        syncVolumeKeyBehavior()
-    }
-
-    private func registerVolumeKeyControl() {
-        syncVolumeKeyBehavior()
-        VolumeKeyService.shared.register(volumeKeyBridge)
-        VolumeKeyService.shared.onPageForward = {
-            trigger(.next, inputMethod: .volumeKey)
-        }
-        VolumeKeyService.shared.onPageBackward = {
-            trigger(.prev, inputMethod: .volumeKey)
-        }
-    }
-
-    private func syncVolumeKeyBehavior() {
-        volumeKeyBridge.volumeKeyBehavior = PhoneControlVolumeKeyBridge.behavior(
-            isActive: scenePhase == .active,
-            hasProAccess: canControlRemote,
-            hasSelectedTarget: selectedTarget != nil,
-            isPresentingModal: showDevicePicker || showPaywall
-        )
     }
 
     private func fetchRemoteStatus() {
@@ -579,31 +546,4 @@ struct PhoneControlView: View {
 enum PhoneControlInputMethod: String {
     case tap
     case swipe
-    case volumeKey = "volume_key"
-}
-
-final class PhoneControlVolumeKeyBridge: VolumeKeyBehaviorProvider {
-    var volumeKeyBehavior: VolumeKeyBehavior = .controlVolume
-
-    var bypassesGlobalVolumeKeyPreference: Bool {
-        true
-    }
-
-    var isVolumeKeyHostKeyWindow: Bool {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .contains { $0.activationState == .foregroundActive && $0.windows.contains(where: \.isKeyWindow) }
-    }
-
-    static func behavior(
-        isActive: Bool,
-        hasProAccess: Bool,
-        hasSelectedTarget: Bool,
-        isPresentingModal: Bool
-    ) -> VolumeKeyBehavior {
-        guard isActive, hasProAccess, hasSelectedTarget, !isPresentingModal else {
-            return .controlVolume
-        }
-        return .turnPage
-    }
 }
