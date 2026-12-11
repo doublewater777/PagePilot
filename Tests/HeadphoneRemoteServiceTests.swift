@@ -44,31 +44,31 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
 
     func testHeadMotionDualAxisNodAndTiltRespectsEnableFlagAndCrossAxisGuard() {
         var detector = HeadMotionGestureDetector()
-        _ = detector.process(yaw: 0, pitch: 0, angularSpeed: 0.02, timestamp: 1.0, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: false)
+        _ = detector.process(yaw: 0, pitch: 0, angularSpeed: 0.02, timestamp: 1.0, axis: .yawTurn, sensitivity: .standard, enableNodDown: false, enableTiltUp: false)
 
-        // Disabled by default: nodding down does NOT trigger anything.
-        let ignoredNod = detector.process(yaw: 0.02, pitch: -0.45, angularSpeed: 0.9, timestamp: 1.3, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: false)
+        // Disabled by default: nodding down does NOT trigger anything or consume cooldown.
+        let ignoredNod = detector.process(yaw: 0.02, pitch: -0.45, angularSpeed: 0.9, timestamp: 1.3, axis: .yawTurn, sensitivity: .standard, enableNodDown: false, enableTiltUp: true)
         XCTAssertNil(ignoredNod.triggeredGesture)
         XCTAssertEqual(detector.state, .armed)
 
         // Diagonal movement (similar yaw and pitch) is rejected by cross-axis dominance guard.
-        let diagonal = detector.process(yaw: -0.38, pitch: -0.36, angularSpeed: 1.0, timestamp: 1.5, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: true)
+        let diagonal = detector.process(yaw: -0.38, pitch: -0.36, angularSpeed: 1.0, timestamp: 1.5, axis: .yawTurn, sensitivity: .standard, enableNodDown: true, enableTiltUp: true)
         XCTAssertNil(diagonal.triggeredGesture)
         XCTAssertEqual(detector.state, .armed)
 
-        // Clean downward nod with secondary enabled -> fires .nodDown.
-        let nod = detector.process(yaw: 0.03, pitch: -0.42, angularSpeed: 1.0, timestamp: 1.7, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: true)
+        // Clean downward nod with nodDown enabled -> fires .nodDown.
+        let nod = detector.process(yaw: 0.03, pitch: -0.42, angularSpeed: 1.0, timestamp: 1.7, axis: .yawTurn, sensitivity: .standard, enableNodDown: true, enableTiltUp: false)
         XCTAssertEqual(nod.triggeredGesture, .nodDown)
         XCTAssertNil(nod.triggeredCommand)
         XCTAssertEqual(detector.state, .waitingReturn(triggered: .nodDown))
 
         // Return to neutral -> re-arms without bounce.
-        let recentered = detector.process(yaw: 0.0, pitch: -0.04, angularSpeed: 0.5, timestamp: 2.0, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: true)
+        let recentered = detector.process(yaw: 0.0, pitch: -0.04, angularSpeed: 0.5, timestamp: 2.0, axis: .yawTurn, sensitivity: .standard, enableNodDown: true, enableTiltUp: true)
         XCTAssertNil(recentered.triggeredGesture)
         XCTAssertEqual(detector.state, .armed)
 
         // Clean upward tilt after cooldown -> fires .tiltUp.
-        let tilt = detector.process(yaw: 0.02, pitch: 0.42, angularSpeed: 1.0, timestamp: 3.1, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: true)
+        let tilt = detector.process(yaw: 0.02, pitch: 0.42, angularSpeed: 1.0, timestamp: 3.1, axis: .yawTurn, sensitivity: .standard, enableNodDown: false, enableTiltUp: true)
         XCTAssertEqual(tilt.triggeredGesture, .tiltUp)
         XCTAssertEqual(detector.state, .waitingReturn(triggered: .tiltUp))
     }
@@ -307,7 +307,9 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
             "headphone_action_tts_started",
             "headphone_action_tts_paused",
             "headphone_action_theme_switched_format",
-            "headphone_action_next_chapter"
+            "headphone_action_next_chapter",
+            "headphone_motion_permission_denied",
+            "headphone_motion_open_settings"
         ]
         let bundle = Bundle(for: HeadphoneRemoteService.self)
         for locale in ["en", "zh-Hans", "de", "es", "fr"] {

@@ -118,7 +118,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     @objc private func toggleTTS() {
         guard let ttsViewModel else { return }
         if ttsViewModel.state.isPlaying {
-            ttsViewModel.stop()
+            ttsViewModel.pauseOrResume()
+        } else if ttsViewModel.state.showControls {
+            ttsViewModel.pauseOrResume()
         } else {
             ttsViewModel.start()
         }
@@ -476,7 +478,6 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         WatchPageTurnService.shared.activate()
         showOnboardingWatchGuideIfNeeded()
         showOnboardingIPadHintIfNeeded()
-        showFirstTimeReaderPageTurnHintIfNeeded()
         observeHandsFreeApplicationState()
 
         // Refine position from external trigger (e.g. MyNotes) once the navigator is ready.
@@ -868,9 +869,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             },
             onCyclePaperTheme: { [weak self] in
                 guard let self, self.supportsQuickThemeCycle else { return nil }
+                let nextPreset = (self.bottomBarModel.activePaperPreset ?? .morningPaper).next()
                 self.cycleQuickReaderTheme()
-                let title = self.bottomBarModel.activePaperPreset?.localizedTitle
-                    ?? NSLocalizedString("reader_prefs_theme_section", comment: "")
+                let title = nextPreset.localizedTitle
                 toast(
                     String(format: NSLocalizedString("headphone_action_theme_switched_format", comment: ""), title),
                     on: self.view,
@@ -885,18 +886,20 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                     return false
                 }
                 let readingOrder = self.publication.readingOrder
-                guard let currentIndex = readingOrder.firstIndex(where: { $0.url().string == currentHref.string || $0.href == currentHref.string }),
+                guard let currentIndex = readingOrder.firstIndexWithHREF(currentHref),
                       currentIndex + 1 < readingOrder.count else {
                     return false
                 }
                 let nextLink = readingOrder[currentIndex + 1]
                 Task { @MainActor in
-                    _ = await self.navigator.go(to: nextLink, options: NavigatorGoOptions(animated: true))
-                    toast(
-                        NSLocalizedString("headphone_action_next_chapter", comment: ""),
-                        on: self.view,
-                        duration: 1.1
-                    )
+                    let moved = await self.navigator.go(to: nextLink, options: NavigatorGoOptions(animated: true))
+                    if moved {
+                        toast(
+                            NSLocalizedString("headphone_action_next_chapter", comment: ""),
+                            on: self.view,
+                            duration: 1.1
+                        )
+                    }
                 }
                 return true
             }
@@ -909,6 +912,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)
         }
         super.viewDidAppear(animated)
+        showFirstTimeReaderPageTurnHintIfNeeded()
     }
 
     override func readingWindowDidActivate() {
@@ -926,6 +930,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        dismissReaderGuideHintPill(animated: false)
         setHandsFreeMode(false, announce: false)
         navigationController?.navigationBar.overrideUserInterfaceStyle = .unspecified
         wasTTSPlayingBeforeQuickPositionJump = false
@@ -1484,47 +1489,63 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             initialTopic: .watch,
             onOpenWatchSettings: { [weak self] in
                 guard let self else { return }
-                let host = UIHostingController(
-                    rootView: NavigationStack {
-                        Group {
-                            if UIDevice.current.userInterfaceIdiom == .phone {
-                                WatchSettingsView()
-                            } else {
-                                IPadWatchConnectionView()
-                            }
-                        }
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button(NSLocalizedString("done_button", comment: "")) { [weak self] in
-                                    self?.presentedViewController?.dismiss(animated: true)
+                DispatchQueue.main.async {
+                    self.presentAfterDismissingCurrentSheet {
+                        let host = UIHostingController(
+                            rootView: NavigationStack {
+                                Group {
+                                    if UIDevice.current.userInterfaceIdiom == .phone {
+                                        WatchSettingsView()
+                                    } else {
+                                        IPadWatchConnectionView()
+                                    }
                                 }
-                            }
-                        }
-                    }
-                    .appSheetStyle(.content)
-                )
-                self.present(host, animated: true)
-            },
-            onOpenHeadphoneSettings: { [weak self] in
-                guard let self else { return }
-                let host = UIHostingController(
-                    rootView: NavigationStack {
-                        HeadphoneRemoteSettingsView()
-                            .toolbar {
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    Button(NSLocalizedString("done_button", comment: "")) { [weak self] in
-                                        self?.presentedViewController?.dismiss(animated: true)
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button(NSLocalizedString("done_button", comment: "")) { [weak self] in
+                                            self?.presentedViewController?.dismiss(animated: true)
+                                        }
                                     }
                                 }
                             }
+                            .appSheetStyle(.content)
+                        )
+                        self.present(host, animated: true)
                     }
-                    .appSheetStyle(.content)
-                )
-                self.present(host, animated: true)
+                }
+            },
+            onOpenHeadphoneSettings: { [weak self] in
+                guard let self else { return }
+                DispatchQueue.main.async {
+                    self.presentAfterDismissingCurrentSheet {
+                        let host = UIHostingController(
+                            rootView: NavigationStack {
+                                HeadphoneRemoteSettingsView()
+                                    .toolbar {
+                                        ToolbarItem(placement: .topBarTrailing) {
+                                            Button(NSLocalizedString("done_button", comment: "")) { [weak self] in
+                                                self?.presentedViewController?.dismiss(animated: true)
+                                            }
+                                        }
+                                    }
+                            }
+                            .appSheetStyle(.content)
+                        )
+                        self.present(host, animated: true)
+                    }
+                }
             }
         )
         let hostingController = UIHostingController(rootView: guideView.appSheetStyle(.content))
         present(hostingController, animated: true)
+    }
+
+    private func presentAfterDismissingCurrentSheet(_ presentNext: @escaping () -> Void) {
+        if let presented = presentedViewController {
+            presented.dismiss(animated: true, completion: presentNext)
+        } else {
+            presentNext()
+        }
     }
 
     private func showFirstTimeReaderPageTurnHintIfNeeded() {

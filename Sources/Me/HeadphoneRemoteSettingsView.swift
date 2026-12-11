@@ -33,7 +33,10 @@ struct HeadphoneRemoteSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             headphone.refreshConnectedHeadphoneName()
-            headphone.reconcileAllSessions()
+            headphone.beginHeadMotionPreview()
+        }
+        .onDisappear {
+            headphone.endHeadMotionPreview()
         }
     }
 
@@ -321,7 +324,25 @@ struct HeadphoneRemoteSettingsView: View {
             }
             .frame(height: 18)
 
-            if !headphone.isHeadMotionAvailable {
+            if headphone.isMotionAuthorizationDenied {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.orange)
+                    Text(NSLocalizedString("headphone_motion_permission_denied", comment: ""))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(AppColors.secondaryText)
+                    Spacer(minLength: 4)
+                    Button(NSLocalizedString("headphone_motion_open_settings", comment: "")) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(AppColors.accentBlue)
+                    .buttonStyle(.plain)
+                }
+            } else if !headphone.isHeadMotionAvailable {
                 Text(NSLocalizedString("headphone_motion_unavailable_hint", comment: ""))
                     .font(.system(size: 11.5))
                     .foregroundStyle(AppColors.secondaryText)

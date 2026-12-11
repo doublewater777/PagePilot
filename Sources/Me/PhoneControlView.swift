@@ -76,11 +76,11 @@ struct PhoneControlView: View {
     )
 
     private var destination: PhoneControlDestination {
-        PhoneControlDestination(rawValue: destinationRawValue) ?? .nearbyDevice
+        .nearbyDevice
     }
 
     private var isBrowserMode: Bool {
-        destination == .desktopBrowser
+        false
     }
 
     private var canControlRemote: Bool {
@@ -311,13 +311,25 @@ struct PhoneControlView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            destinationSwitcher
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(selectedTarget != nil ? AppColors.accentTeal : Color.secondary.opacity(0.45))
+                    .frame(width: 7, height: 7)
+                Image(systemName: "ipad.landscape")
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text(NSLocalizedString("remote_hub_ipad_title", comment: ""))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(chromePrimaryText)
+            .padding(.horizontal, 13)
+            .frame(height: 38)
+            .background(chromeSurface, in: Capsule())
+            .overlay(Capsule().stroke(chromeBorder, lineWidth: 0.75))
 
             Spacer(minLength: 4)
 
-            if !isBrowserMode {
-                headphoneQuickMenu
-            }
+            headphoneQuickMenu
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -1562,7 +1574,7 @@ struct PhoneControlView: View {
         GeometryReader { geo in
             let spacing: CGFloat = isCompactHeight ? 10 : 14
             let motionStripReserve: CGFloat = headphoneRemote.isHeadMotionEnabled ? (34 + spacing) : 0
-            let available = max(isCompactHeight ? 140 : 200, geo.size.height - spacing - motionStripReserve)
+            let available = max(88, geo.size.height - spacing - motionStripReserve)
             let prevHeight = available * 0.34
             let nextHeight = available * 0.66
 

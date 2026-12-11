@@ -112,11 +112,15 @@ struct PageTurnGuideView: View {
             .onAppear {
                 watchService.activate()
                 headphoneRemote.refreshConnectedHeadphoneName()
+                headphoneRemote.beginHeadMotionPreview()
                 if !reduceMotion {
                     withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
                         stagePhase = true
                     }
                 }
+            }
+            .onDisappear {
+                headphoneRemote.endHeadMotionPreview()
             }
         }
     }
@@ -209,10 +213,8 @@ struct PageTurnGuideView: View {
                     title: NSLocalizedString("guide_watch_cta", comment: ""),
                     tint: AppColors.accentBlue
                 ) {
+                    onOpenWatchSettings()
                     dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        onOpenWatchSettings()
-                    }
                 }
             }
         }
@@ -282,7 +284,7 @@ struct PageTurnGuideView: View {
                         HStack(spacing: 8) {
                             miniTargetChip(icon: "iphone", label: "iPhone")
                             miniTargetChip(icon: "ipad", label: "iPad")
-                            miniTargetChip(icon: "globe", label: "Chrome")
+                            miniTargetChip(icon: "laptopcomputer", label: "Mac")
                         }
                     }
                 }
@@ -371,21 +373,20 @@ struct PageTurnGuideView: View {
                     title: NSLocalizedString("guide_head_motion_tune_cta", comment: ""),
                     tint: AppColors.accentTeal
                 ) {
+                    onOpenHeadphoneSettings()
                     dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        onOpenHeadphoneSettings()
-                    }
                 }
             }
         }
     }
 
     private var headMotionVisualStage: some View {
-        let isLiveTracking = headphoneRemote.isHeadMotionEnabled
+        let isReceivingLive = headphoneRemote.isHeadMotionEnabled && headphoneRemote.hasReceivedLiveMotionSample
+        let isWaitingForAirPods = headphoneRemote.isHeadMotionEnabled && !headphoneRemote.hasReceivedLiveMotionSample
         let threshold = max(10.0, headphoneRemote.headMotionSensitivity.thresholdRadians * 180.0 / .pi)
         let angle = headphoneRemote.headMotionAxis == .pitchNod
-            ? headphoneRemote.liveHeadPitchDegrees
-            : headphoneRemote.liveHeadYawDegrees
+            ? -headphoneRemote.liveHeadPitchDegrees
+            : -headphoneRemote.liveHeadYawDegrees
         let normalized = max(-1.0, min(1.0, angle / max(threshold * 1.4, 24.0)))
         let simulatedSwing: CGFloat = stagePhase ? 0.55 : -0.55
 
@@ -403,7 +404,7 @@ struct PageTurnGuideView: View {
                         Image(systemName: "airpods.pro")
                             .font(.system(size: 32, weight: .semibold))
                             .foregroundStyle(AppColors.accentTeal)
-                            .rotationEffect(.degrees(isLiveTracking ? max(-20, min(20, angle * 0.6)) : (stagePhase ? 12 : -12)))
+                            .rotationEffect(.degrees(isReceivingLive ? max(-20, min(20, angle * 0.6)) : (stagePhase ? 12 : -12)))
                             .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.8), value: angle)
                     }
 
@@ -417,7 +418,7 @@ struct PageTurnGuideView: View {
                     GeometryReader { geo in
                         let w = max(geo.size.width, 1)
                         let mid = w / 2
-                        let ratio = isLiveTracking ? normalized : simulatedSwing
+                        let ratio = isReceivingLive ? normalized : simulatedSwing
                         let dotX = mid + CGFloat(ratio) * (mid - 10)
                         let tickOffset = (mid - 10) * CGFloat(min(0.85, threshold / max(threshold * 1.4, 24.0)))
 
@@ -437,7 +438,7 @@ struct PageTurnGuideView: View {
                                 .position(x: mid + tickOffset, y: geo.size.height / 2)
 
                             Circle()
-                                .fill(abs(angle) >= threshold && isLiveTracking ? Color.green : AppColors.accentTeal)
+                                .fill(abs(angle) >= threshold && isReceivingLive ? Color.green : AppColors.accentTeal)
                                 .frame(width: 14, height: 14)
                                 .shadow(color: AppColors.accentTeal.opacity(0.35), radius: 4, y: 1)
                                 .position(x: max(7, min(w - 7, dotX)), y: geo.size.height / 2)
@@ -452,13 +453,23 @@ struct PageTurnGuideView: View {
                             .foregroundStyle(AppColors.secondaryText)
                         Spacer()
                         Text(
-                            isLiveTracking
-                                ? String(format: NSLocalizedString("guide_head_motion_live_badge", comment: ""), Int(angle.rounded()))
-                                : NSLocalizedString("guide_head_motion_demo_badge", comment: "")
+                            headphoneRemote.isMotionAuthorizationDenied
+                                ? NSLocalizedString("headphone_motion_permission_denied", comment: "")
+                                : (isReceivingLive
+                                    ? String(format: NSLocalizedString("guide_head_motion_live_badge", comment: ""), Int(angle.rounded()))
+                                    : (isWaitingForAirPods
+                                        ? NSLocalizedString("headphone_remote_state_waiting", comment: "")
+                                        : NSLocalizedString("guide_head_motion_demo_badge", comment: "")))
                         )
                         .font(.system(size: 11, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(isLiveTracking ? AppColors.accentTeal : AppColors.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(
+                            headphoneRemote.isMotionAuthorizationDenied
+                                ? .orange
+                                : (isReceivingLive ? AppColors.accentTeal : AppColors.secondaryText)
+                        )
                         Spacer()
                         Text(NSLocalizedString("guide_head_motion_right_label", comment: ""))
                             .font(.system(size: 11, weight: .semibold))
@@ -505,10 +516,8 @@ struct PageTurnGuideView: View {
                     title: NSLocalizedString("guide_remote_cta", comment: ""),
                     tint: .indigo
                 ) {
+                    onOpenBrowserRemote()
                     dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        onOpenBrowserRemote()
-                    }
                 }
             }
         }
@@ -564,7 +573,7 @@ struct PageTurnGuideView: View {
                                 Circle().fill(Color.orange.opacity(0.55)).frame(width: 5, height: 5)
                                 Circle().fill(Color.green.opacity(0.55)).frame(width: 5, height: 5)
                                 Spacer()
-                                Text("Chrome · iPad")
+                                Text("iPad · Mac")
                                     .font(.system(size: 8.5, weight: .semibold))
                                     .foregroundStyle(AppColors.tertiaryText)
                             }

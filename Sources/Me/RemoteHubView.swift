@@ -30,6 +30,7 @@ struct RemoteHubView: View {
     @State private var showSettingsSheet = false
     @State private var showPageTurnGuide = false
     @State private var guideInitialTopic: PageTurnGuideTopic = .watch
+    @State private var pendingGuideAction: (() -> Void)?
     @State private var remainingFreeTurns = RemoteControlTrialQuota.remainingFreeTurns(
         hasProAccess: ProPurchaseManager.shared.hasProAccess
     )
@@ -182,12 +183,22 @@ struct RemoteHubView: View {
             }
             .appSheetStyle(.content)
         }
-        .sheet(isPresented: $showPageTurnGuide) {
+        .sheet(isPresented: $showPageTurnGuide, onDismiss: {
+            let action = pendingGuideAction
+            pendingGuideAction = nil
+            action?()
+        }) {
             PageTurnGuideView(
                 initialTopic: guideInitialTopic,
-                onOpenWatchSettings: { showWatchSettings = true },
-                onOpenHeadphoneSettings: { showHeadphoneSettings = true },
-                onOpenBrowserRemote: { activePhoneControlDestination = .desktopBrowser }
+                onOpenWatchSettings: {
+                    pendingGuideAction = { showWatchSettings = true }
+                },
+                onOpenHeadphoneSettings: {
+                    pendingGuideAction = { showHeadphoneSettings = true }
+                },
+                onOpenBrowserRemote: isPhone ? {
+                    pendingGuideAction = { activePhoneControlDestination = .nearbyDevice }
+                } : nil
             )
             .appSheetStyle(.content)
         }
@@ -326,23 +337,12 @@ struct RemoteHubView: View {
         )
     }
 
-    // MARK: - Section 1: Remote Targets (Browser & Nearby Device)
+    // MARK: - Section 1: Remote Targets (Nearby iPad / Mac Reader)
 
     private func remoteTargetsSection(stackVertically: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle(NSLocalizedString("remote_hub_targets_section", comment: ""))
-
-            if stackVertically {
-                VStack(spacing: 12) {
-                    browserTargetCard
-                    nearbyDeviceTargetCard
-                }
-            } else {
-                HStack(spacing: 12) {
-                    browserTargetCard
-                    nearbyDeviceTargetCard
-                }
-            }
+            nearbyDeviceTargetCard
         }
     }
 

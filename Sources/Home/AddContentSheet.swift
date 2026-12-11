@@ -122,10 +122,8 @@ struct AddContentSheet: View {
     ) -> some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
             dismiss()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                action()
-            }
         } label: {
             HStack(spacing: 12) {
                 ZStack {

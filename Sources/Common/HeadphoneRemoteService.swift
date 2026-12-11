@@ -127,7 +127,8 @@ struct HeadMotionGestureDetector {
         timestamp: TimeInterval,
         axis: HeadMotionAxis,
         sensitivity: HeadMotionSensitivity,
-        enableVerticalSecondary: Bool = false
+        enableNodDown: Bool = false,
+        enableTiltUp: Bool = false
     ) -> SampleOutput {
         guard yaw.isFinite, pitch.isFinite, angularSpeed.isFinite else {
             return SampleOutput(relativeYawDegrees: 0, relativePitchDegrees: 0, triggeredGesture: nil)
@@ -175,9 +176,9 @@ struct HeadMotionGestureDetector {
                         gesture = .pageTurn(.next)
                     } else if yawDominates && rightTurnDelta <= -threshold {
                         gesture = .pageTurn(.prev)
-                    } else if enableVerticalSecondary && pitchDominates && nodDownDelta >= verticalThreshold {
+                    } else if enableNodDown && pitchDominates && nodDownDelta >= verticalThreshold {
                         gesture = .nodDown
-                    } else if enableVerticalSecondary && pitchDominates && nodDownDelta <= -verticalThreshold {
+                    } else if enableTiltUp && pitchDominates && nodDownDelta <= -verticalThreshold {
                         gesture = .tiltUp
                     }
 
@@ -429,6 +430,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     @Published var headMotionAxis: HeadMotionAxis {
         didSet {
             UserDefaults.standard.set(headMotionAxis.rawValue, forKey: Self.headMotionAxisKey)
+            syncMotionConfigToQueue()
             recenterHeadMotion()
         }
     }
@@ -436,6 +438,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     @Published var headMotionSensitivity: HeadMotionSensitivity {
         didSet {
             UserDefaults.standard.set(headMotionSensitivity.rawValue, forKey: Self.headMotionSensitivityKey)
+            syncMotionConfigToQueue()
         }
     }
 
@@ -443,6 +446,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     @Published var nodDownAction: HeadMotionVerticalAction {
         didSet {
             UserDefaults.standard.set(nodDownAction.rawValue, forKey: Self.nodDownActionKey)
+            syncMotionConfigToQueue()
         }
     }
 
@@ -450,6 +454,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     @Published var tiltUpAction: HeadMotionVerticalAction {
         didSet {
             UserDefaults.standard.set(tiltUpAction.rawValue, forKey: Self.tiltUpActionKey)
+            syncMotionConfigToQueue()
         }
     }
 
@@ -475,6 +480,8 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     @Published private(set) var isHeadMotionAvailable: Bool = false
     @Published private(set) var isHeadMotionConnected: Bool = false
     @Published private(set) var isHeadMotionActive: Bool = false
+    @Published private(set) var hasReceivedLiveMotionSample: Bool = false
+    @Published private(set) var isMotionAuthorizationDenied: Bool = false
     @Published private(set) var liveHeadYawDegrees: Double = 0
     @Published private(set) var liveHeadPitchDegrees: Double = 0
 
@@ -537,7 +544,18 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         q.qualityOfService = .userInteractive
         return q
     }()
+    private struct MotionConfigSnapshot {
+        var axis: HeadMotionAxis
+        var sensitivity: HeadMotionSensitivity
+        var enableNodDown: Bool
+        var enableTiltUp: Bool
+    }
+
     private var gestureDetector = HeadMotionGestureDetector()
+    private var motionConfigSnapshot = MotionConfigSnapshot(axis: .yawTurn, sensitivity: .standard, enableNodDown: false, enableTiltUp: false)
+    private var activeMotionSessionToken: UUID = UUID()
+    private var isMonitoringConnectionStatus: Bool = false
+    private var headMotionPreviewCount: Int = 0
 
     // Optional button remote (AVAudioSession + Now Playing)
     private var activeAudioPlaybackHoldCount: Int = 0
@@ -579,6 +597,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
 
         self.motionManager.delegate = self
         self.cachedArtworkImage = Self.loadAppArtworkImage()
+        self.syncMotionConfigToQueue()
         refreshConnectedHeadphoneName()
         observeSystemAndRemoteState()
     }
@@ -587,7 +606,23 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         idleDeactivationTimer?.invalidate()
         stopHeadMotionTracking()
+        if #available(iOS 18.0, *), isMonitoringConnectionStatus {
+            motionManager.stopConnectionStatusUpdates()
+            isMonitoringConnectionStatus = false
+        }
         deactivateButtonSession(notifyOthers: false)
+    }
+
+    private func syncMotionConfigToQueue() {
+        let snapshot = MotionConfigSnapshot(
+            axis: headMotionAxis,
+            sensitivity: headMotionSensitivity,
+            enableNodDown: headMotionAxis == .yawTurn && nodDownAction != .off,
+            enableTiltUp: headMotionAxis == .yawTurn && tiltUpAction != .off
+        )
+        motionQueue.addOperation { [weak self] in
+            self?.motionConfigSnapshot = snapshot
+        }
     }
 
     // MARK: - Local Reader Registration (Multi-Window Safe)
@@ -636,6 +671,22 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
     }
 
+    func beginHeadMotionPreview() {
+        let apply = {
+            self.headMotionPreviewCount += 1
+            self.reconcileAllSessions()
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
+    func endHeadMotionPreview() {
+        let apply = {
+            self.headMotionPreviewCount = max(0, self.headMotionPreviewCount - 1)
+            self.reconcileAllSessions()
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+
     func recenterHeadMotion() {
         motionQueue.addOperation { [weak self] in
             self?.gestureDetector.recenter()
@@ -651,11 +702,27 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         let apply = {
             self.refreshConnectedHeadphoneName()
             self.isHeadMotionAvailable = self.motionManager.isDeviceMotionAvailable
+            let authStatus = CMHeadphoneMotionManager.authorizationStatus()
+            self.isMotionAuthorizationDenied = (authStatus == .denied || authStatus == .restricted)
 
             let hasActiveContext = self.hasActiveControllableContext()
 
             // 1. AirPods Head Motion (CMHeadphoneMotionManager — zero audio session impact!)
-            let shouldTrackMotion = self.isHeadMotionEnabled && hasActiveContext
+            // Monitor connection status on iOS 18+ whenever enabled or in calibration preview so
+            // putting AirPods in AFTER opening the screen immediately wakes live tracking.
+            let wantsConnectionUpdates = self.isHeadMotionEnabled || self.headMotionPreviewCount > 0
+            if #available(iOS 18.0, *) {
+                if wantsConnectionUpdates && !self.motionManager.isConnectionStatusActive {
+                    self.motionManager.startConnectionStatusUpdates()
+                    self.isMonitoringConnectionStatus = true
+                } else if !wantsConnectionUpdates && self.motionManager.isConnectionStatusActive {
+                    self.motionManager.stopConnectionStatusUpdates()
+                    self.isMonitoringConnectionStatus = false
+                }
+            }
+
+            // Also stays active while user is calibrating/testing inside Settings or Page-Turn Guide.
+            let shouldTrackMotion = self.isHeadMotionEnabled && (hasActiveContext || self.headMotionPreviewCount > 0)
             if shouldTrackMotion {
                 if !self.isHeadMotionActive {
                     self.startHeadMotionTracking()
@@ -761,33 +828,59 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     private func startHeadMotionTracking() {
         guard motionManager.isDeviceMotionAvailable else {
             isHeadMotionActive = false
+            hasReceivedLiveMotionSample = false
             return
         }
+        let sessionToken = UUID()
+        activeMotionSessionToken = sessionToken
+        hasReceivedLiveMotionSample = false
+        syncMotionConfigToQueue()
         recenterHeadMotion()
-        motionManager.startDeviceMotionUpdates(to: motionQueue) { [weak self] motion, _ in
-            guard let self, let motion else { return }
+
+        motionManager.startDeviceMotionUpdates(to: motionQueue) { [weak self] motion, error in
+            guard let self else { return }
+            if let error {
+                let authStatus = CMHeadphoneMotionManager.authorizationStatus()
+                DispatchQueue.main.async {
+                    guard self.activeMotionSessionToken == sessionToken else { return }
+                    self.isMotionAuthorizationDenied = (authStatus == .denied || authStatus == .restricted)
+                    self.stopHeadMotionTracking()
+                    print("HeadphoneRemoteService: CMHeadphoneMotionManager error: \(error.localizedDescription)")
+                }
+                return
+            }
+            guard let motion else { return }
             let yaw = motion.attitude.yaw
             let pitch = motion.attitude.pitch
             let r = motion.rotationRate
             let angularSpeed = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)
-            let axis = self.headMotionAxis
-            let sensitivity = self.headMotionSensitivity
-            let enableVerticalSecondary = axis == .yawTurn && (self.nodDownAction != .off || self.tiltUpAction != .off)
+            let config = self.motionConfigSnapshot
             let output = self.gestureDetector.process(
                 yaw: yaw,
                 pitch: pitch,
                 angularSpeed: angularSpeed,
                 timestamp: motion.timestamp,
-                axis: axis,
-                sensitivity: sensitivity,
-                enableVerticalSecondary: enableVerticalSecondary
+                axis: config.axis,
+                sensitivity: config.sensitivity,
+                enableNodDown: config.enableNodDown,
+                enableTiltUp: config.enableTiltUp
             )
 
             DispatchQueue.main.async {
+                guard self.activeMotionSessionToken == sessionToken, self.isHeadMotionActive else { return }
+                self.isHeadMotionConnected = true
+                self.hasReceivedLiveMotionSample = true
+                self.isMotionAuthorizationDenied = false
                 self.liveHeadYawDegrees = output.relativeYawDegrees
                 self.liveHeadPitchDegrees = output.relativePitchDegrees
                 if let gesture = output.triggeredGesture {
-                    _ = self.triggerHeadMotionGesture(gesture, source: "airpods_head_motion")
+                    let isCalibrationOnly = self.headMotionPreviewCount > 0 && !self.isLocalReaderVisible && !self.isPhoneControlVisible
+                    if isCalibrationOnly {
+                        // Tactile confirmation during calibration preview — never routes to saved remote devices.
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    } else {
+                        _ = self.triggerHeadMotionGesture(gesture, source: "airpods_head_motion")
+                    }
                 }
             }
         }
@@ -795,8 +888,10 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     }
 
     private func stopHeadMotionTracking() {
+        activeMotionSessionToken = UUID()
         motionManager.stopDeviceMotionUpdates()
         isHeadMotionActive = false
+        hasReceivedLiveMotionSample = false
         liveHeadYawDegrees = 0
         liveHeadPitchDegrees = 0
     }
@@ -805,12 +900,14 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         DispatchQueue.main.async {
             self.isHeadMotionConnected = true
             self.refreshConnectedHeadphoneName()
+            self.reconcileAllSessions()
         }
     }
 
     func headphoneMotionManagerDidDisconnect(_ manager: CMHeadphoneMotionManager) {
         DispatchQueue.main.async {
             self.isHeadMotionConnected = false
+            self.hasReceivedLiveMotionSample = false
             self.liveHeadYawDegrees = 0
             self.liveHeadPitchDegrees = 0
             self.refreshConnectedHeadphoneName()
@@ -1011,7 +1108,12 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
                 silentPlayer = player
             }
         }
-        guard silentPlayer?.play() == true else { return }
+        guard silentPlayer?.play() == true else {
+            silentPlayer?.stop()
+            silentPlayer = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            return
+        }
 
         registerRemoteCommands()
         isButtonSessionActive = true
@@ -1094,7 +1196,6 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     private func unregisterRemoteCommands() {
         for (cmd, token) in commandTargets {
             cmd.removeTarget(token)
-            cmd.isEnabled = false
         }
         commandTargets.removeAll()
     }
@@ -1149,6 +1250,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
             queue: .main
         ) { [weak self] _ in
             self?.refreshConnectedHeadphoneName()
+            self?.reconcileAllSessions()
         })
 
         observers.append(nc.addObserver(

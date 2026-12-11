@@ -493,6 +493,7 @@ struct HomeView: View {
     @State private var showDeleteAlert = false
     @State private var showSettingsSheet = false
     @State private var showAddContentSheet = false
+    @State private var pendingAddContentAction: (() -> Void)?
     @State private var showClipboardWebBanner = false
     @State private var dismissedPasteboardChangeCount: Int = -1
 
@@ -649,25 +650,41 @@ struct HomeView: View {
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { sizeWithoutKeyboard = $0 }
                     .ignoresSafeArea(.keyboard)
             }
-            .sheet(isPresented: $showAddContentSheet) {
+            .sheet(isPresented: $showAddContentSheet, onDismiss: {
+                let action = pendingAddContentAction
+                pendingAddContentAction = nil
+                action?()
+            }) {
                 AddContentSheet(
                     onImportWebArticle: {
-                        delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
+                        pendingAddContentAction = {
+                            delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
+                        }
                     },
                     onImportLocalFiles: {
-                        delegate?.homeDidRequestImportLocalFiles()
+                        pendingAddContentAction = {
+                            delegate?.homeDidRequestImportLocalFiles()
+                        }
                     },
                     onOpenWebDAV: {
-                        delegate?.homeDidRequestWebDAV()
+                        pendingAddContentAction = {
+                            delegate?.homeDidRequestWebDAV()
+                        }
                     },
                     onOpenWiFiTransfer: {
-                        delegate?.homeDidRequestWiFiTransfer()
+                        pendingAddContentAction = {
+                            delegate?.homeDidRequestWiFiTransfer()
+                        }
                     },
                     onOpenDeviceTransfer: {
-                        delegate?.homeDidRequestDeviceTransfer(books: viewModel.allBooks)
+                        pendingAddContentAction = {
+                            delegate?.homeDidRequestDeviceTransfer(books: viewModel.allBooks)
+                        }
                     },
                     onOpenOPDS: {
-                        delegate?.homeDidRequestOPDSFeeds()
+                        pendingAddContentAction = {
+                            delegate?.homeDidRequestOPDSFeeds()
+                        }
                     }
                 )
                 .presentationDetents([.fraction(0.76), .large])
