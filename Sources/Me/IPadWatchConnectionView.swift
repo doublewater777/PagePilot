@@ -50,6 +50,10 @@ struct IPadWatchConnectionView: View {
         }
     }
 
+    private var canReceiveRemoteTurns: Bool {
+        RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: proPurchase.hasProAccess)
+    }
+
     private var statusSection: some View {
         Section {
             HStack(spacing: 14) {
@@ -69,7 +73,7 @@ struct IPadWatchConnectionView: View {
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
 
-            if !proPurchase.hasProAccess {
+            if !canReceiveRemoteTurns {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(LocalizedStringKey("ipad_page_turn_pro_required"))
                         .font(.subheadline)
@@ -107,7 +111,7 @@ struct IPadWatchConnectionView: View {
     }
 
     private var statusTitle: String {
-        guard proPurchase.hasProAccess else { return "ipad_page_turn_not_receiving" }
+        guard canReceiveRemoteTurns else { return "ipad_page_turn_not_receiving" }
         return isReceiving ? "ipad_page_turn_receiving" : "ipad_page_turn_starting"
     }
 
