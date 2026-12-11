@@ -983,7 +983,7 @@
 
 // Nearby iPad selection
 "nearby_ipad_choose" = "iPad / Mac in der Nähe auswählen";
-"nearby_ipad_instructions" = "Öffne PagePilot auf dem iPad oder Mac mit Pro auf beiden Geräten im selben WLAN. Öffne auf dem iPhone Ich → Umblättern mit der Watch, wähle dein iPad / Mac in der Nähe und öffne ein Buch.";
+"nearby_ipad_instructions" = "Öffne PagePilot auf dem iPad oder Mac im selben WLAN. Wähle hier dein Lesegerät und öffne ein Buch, um 15 Fern-Seitenwechsel kostenlos zu testen (Pro für unbegrenzt).";
 "nearby_ipad_searching" = "iPad / Mac in der Nähe werden gesucht…";
 "nearby_ipad_empty" = "Keine iPad / Mac gefunden. Öffne PagePilot auf dem iPad oder Mac und suche erneut.";
 "nearby_ipad_refresh" = "Erneut suchen";
@@ -1021,7 +1021,7 @@
 "ipad_page_turn_phone_linked" = "iPhone verbunden";
 "ipad_page_turn_phone_waiting" = "Noch kein iPhone verbunden";
 "ipad_page_turn_pro_required" = "Für Seitenwechsel von der Watch ist PagePilot Pro erforderlich.";
-"ipad_page_turn_hint" = "Öffne PagePilot auf dem iPad oder Mac mit Pro auf beiden Geräten im selben WLAN. Öffne auf dem iPhone Ich → Umblättern mit der Watch, wähle dein iPad / Mac in der Nähe und öffne ein Buch.";
+"ipad_page_turn_hint" = "Öffne PagePilot auf dem iPad oder Mac im selben WLAN. Wähle auf dem iPhone unter Fernbedienung oder Watch-Umblättern dieses Gerät, um 15 Fern-Seitenwechsel kostenlos zu testen.";
 "feedback_email_button" = "Per E-Mail schreiben";
 "feedback_email_hint" = "Antwort gewünscht oder Screenshots anhängen? Schreib uns an %@.";
 
@@ -1372,3 +1372,8 @@
 "paywall_trial_reminder_notif_title" = "Deine PagePilot Pro-Testphase endet in %d Tagen";
 "paywall_trial_reminder_notif_body" = "Gefällt dir Pro? Du musst nichts tun – oder kündige jederzeit in den App-Store-Abos.";
 "desk_pro_trial_pill" = "Pro testen";
+"phone_control_free_trial_banner_format" = "Kostenloser Fernbedienungstest: noch %d Seiten · Pro für unbegrenzt";
+"onboarding_watch_retry_connection" = "Erneut prüfen";
+"desk_sample_only_import_title" = "Importiere dein erstes Buch";
+"desk_sample_only_import_subtitle" = "Im Regal liegt nur das Beispielbuch. Importiere dein eigenes EPUB, PDF oder TXT.";
+"desk_sample_only_import_files" = "Aus Dateien";

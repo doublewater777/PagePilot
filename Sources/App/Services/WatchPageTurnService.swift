@@ -187,7 +187,9 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         case .start:
             PagePilotPeerHost.shared.start(
                 advertisement: currentAdvertisement,
-                hasProAccess: { ProPurchaseManager.shared.hasProAccess },
+                hasProAccess: {
+                    RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: ProPurchaseManager.shared.hasProAccess)
+                },
                 handler: { request, reply in
                     DispatchQueue.main.async {
                         WatchPageTurnService.shared.handlePeerRequest(request, reply: reply)
@@ -241,6 +243,11 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             let source: WatchPageTurnActivity.Source = request.source == .iPhone ? .iPhone : .watch
             handleCommand(command, origin: .iPadRelay) { [weak self] payload in
                 MainActor.assumeIsolated {
+                    if payload["ok"] as? Bool == true && (payload["didTurnPage"] as? Bool) != false {
+                        RemoteControlTrialQuota.recordSuccessfulFreeTurn(
+                            hasProAccess: ProPurchaseManager.shared.hasProAccess
+                        )
+                    }
                     self?.recordActivity(
                         command, commandID: request.commandID, source: source, destination: .thisDevice, payload: payload
                     )
@@ -382,13 +389,18 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         source: PagePilotPeerRequestSource = .watch,
         replyHandler: (([String: Any]) -> Void)? = nil
     ) {
-        guard ProPurchaseManager.shared.hasProAccess else {
-            replyHandler?(errorPayload(
-                route: WatchPageTurnRoute.iPhoneRelay,
-                code: WatchPageTurnErrorCode.proRequired,
-                message: "pro is required for remote page turn"
-            ))
-            return
+        if kind == .command {
+            let canControl = RemoteControlTrialQuota.canPerformRemoteTurn(
+                hasProAccess: ProPurchaseManager.shared.hasProAccess
+            )
+            guard canControl else {
+                replyHandler?(errorPayload(
+                    route: WatchPageTurnRoute.iPhoneRelay,
+                    code: WatchPageTurnErrorCode.proRequired,
+                    message: "pro is required for remote page turn"
+                ))
+                return
+            }
         }
         guard let target = PagePilotNearbySelectionStore.selectedTarget() else {
             replyHandler?(errorPayload(
@@ -417,6 +429,13 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             switch result {
             case .success(var payload):
                 payload["route"] = WatchPageTurnRoute.iPhoneRelay
+                if kind == .command,
+                   payload["ok"] as? Bool == true,
+                   (payload["didTurnPage"] as? Bool) != false {
+                    RemoteControlTrialQuota.recordSuccessfulFreeTurn(
+                        hasProAccess: ProPurchaseManager.shared.hasProAccess
+                    )
+                }
                 replyHandler?(payload)
             case .failure(let error):
                 replyHandler?(self.errorPayload(

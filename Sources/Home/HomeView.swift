@@ -540,6 +540,10 @@ struct HomeView: View {
                                 heroDeskCard(for: heroBook)
                             }
 
+                            if !OnboardingSamplePublication.hasRealUserBook(in: viewModel.allBooks) {
+                                sampleOnlyImportCard
+                            }
+
                             unifiedBookshelfSection(columnCount: columnCount)
                         }
 
@@ -745,11 +749,15 @@ struct HomeView: View {
         let suppress = args.contains("-AutoDismissOnboarding")
             || args.contains("-SkipPostReadingOffer")
             || args.contains("-ShowPaywall")
+        let hasActivatedCoreValue = OnboardingSamplePublication.hasRealUserBook(in: viewModel.allBooks)
+            || RemoteControlTrialQuota.usedTurns() > 0
+            || OnboardingProgressStore().load(platform: .iPhone).isWatchSetupComplete
         guard PostReadingTrialOfferPolicy.shouldPresent(
             hasProAccess: proPurchase.hasProAccess,
             todayReadingSeconds: viewModel.todayReadingSeconds,
             hasAlreadyShown: PostReadingTrialOfferPolicy.hasAlreadyShown(),
-            suppressForAutomatedLaunch: suppress
+            suppressForAutomatedLaunch: suppress,
+            hasActivatedCoreValue: hasActivatedCoreValue
         ) else {
             return
         }
@@ -1718,6 +1726,65 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 40)
+        .cardStyle()
+    }
+
+    // MARK: - Sample-Only Shelf Import Prompt
+
+    private var sampleOnlyImportCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "books.vertical.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(AppColors.accentBlue)
+                    .frame(width: 36, height: 36)
+                    .background(AppColors.accentBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(NSLocalizedString("desk_sample_only_import_title", comment: ""))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                    Text(NSLocalizedString("desk_sample_only_import_subtitle", comment: ""))
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    delegate?.homeDidRequestImportLocalFiles()
+                } label: {
+                    Label(NSLocalizedString("desk_sample_only_import_files", comment: ""), systemImage: "folder")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(AppColors.horizontalGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    delegate?.homeDidRequestWiFiTransfer()
+                } label: {
+                    Label(NSLocalizedString("library_wifi_transfer", comment: ""), systemImage: "wifi")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(AppColors.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 640, alignment: .leading)
         .cardStyle()
     }
 

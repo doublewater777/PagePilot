@@ -5,7 +5,7 @@ final class WatchInstallReminderPolicyTests: XCTestCase {
     func testFirstReaderOnboardingShowsAllWatchActivationStates() {
         let step = OnboardingFlow.Step.reader
 
-        XCTAssertTrue(shouldShow(step: step, availability: .unpaired))
+        XCTAssertFalse(shouldShow(step: step, availability: .unpaired))
         XCTAssertTrue(shouldShow(step: step, availability: .appNotInstalled))
         XCTAssertTrue(shouldShow(step: step, availability: .unreachable))
         XCTAssertTrue(shouldShow(step: step, availability: .ready))

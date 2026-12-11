@@ -280,9 +280,10 @@ enum PostReadingTrialOfferPolicy {
         hasProAccess: Bool,
         todayReadingSeconds: Int,
         hasAlreadyShown: Bool,
-        suppressForAutomatedLaunch: Bool
+        suppressForAutomatedLaunch: Bool,
+        hasActivatedCoreValue: Bool = true
     ) -> Bool {
-        guard !hasProAccess, !hasAlreadyShown, !suppressForAutomatedLaunch else {
+        guard !hasProAccess, !hasAlreadyShown, !suppressForAutomatedLaunch, hasActivatedCoreValue else {
             return false
         }
         return todayReadingSeconds >= minimumReadingSeconds

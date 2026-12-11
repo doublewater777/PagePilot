@@ -983,7 +983,7 @@
 
 // Nearby iPad selection
 "nearby_ipad_choose" = "Elegir un iPad / Mac cercano";
-"nearby_ipad_instructions" = "Abre PagePilot en el iPad o Mac con acceso Pro en ambos dispositivos y conéctalos a la misma red Wi-Fi. En el iPhone, abre A mí → Pasar página con el Watch, elige tu iPad / Mac cercano y abre un libro.";
+"nearby_ipad_instructions" = "Abre PagePilot en el iPad o Mac en la misma red Wi-Fi. Selecciona aquí tu dispositivo y abre un libro para probar 15 pasos de página remotos gratis (Pro sin límites).";
 "nearby_ipad_searching" = "Buscando iPad / Mac cercanos…";
 "nearby_ipad_empty" = "No se encontraron iPad / Mac. Abre PagePilot en el iPad o Mac y vuelve a buscar.";
 "nearby_ipad_refresh" = "Buscar de nuevo";
@@ -1021,7 +1021,7 @@
 "ipad_page_turn_phone_linked" = "iPhone conectado";
 "ipad_page_turn_phone_waiting" = "Aún no hay ningún iPhone conectado";
 "ipad_page_turn_pro_required" = "Se necesita PagePilot Pro para recibir los pasos de página del Watch.";
-"ipad_page_turn_hint" = "Abre PagePilot en el iPad o Mac con acceso Pro en ambos dispositivos y conéctalos a la misma red Wi-Fi. En el iPhone, abre A mí → Pasar página con el Watch, elige tu iPad / Mac cercano y abre un libro.";
+"ipad_page_turn_hint" = "Abre PagePilot en el iPad o Mac en la misma red Wi-Fi. En el iPhone, abre Control remoto o Pasar página con el Watch y elige este dispositivo para probar 15 pasos remotos gratis.";
 "feedback_email_button" = "Escríbenos por correo";
 "feedback_email_hint" = "¿Quieres respuesta o adjuntar capturas? Escríbenos a %@.";
 
@@ -1372,3 +1372,8 @@
 "paywall_trial_reminder_notif_title" = "Tu prueba de PagePilot Pro termina en %d días";
 "paywall_trial_reminder_notif_body" = "Si disfrutas de Pro no tienes que hacer nada; también puedes cancelar cuando quieras en las suscripciones de App Store.";
 "desk_pro_trial_pill" = "Probar Pro";
+"phone_control_free_trial_banner_format" = "Prueba remota gratuita: quedan %d pasos · Mejora a Pro sin límites";
+"onboarding_watch_retry_connection" = "Comprobar de nuevo";
+"desk_sample_only_import_title" = "Importa tu primer libro";
+"desk_sample_only_import_subtitle" = "Solo tienes el libro de muestra en tu estantería. Importa tu propio EPUB, PDF o TXT.";
+"desk_sample_only_import_files" = "Desde Archivos";

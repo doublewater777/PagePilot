@@ -87,4 +87,41 @@ final class PhoneControlStateTests: XCTestCase {
             .controlVolume
         )
     }
+
+    func testRemoteControlTrialQuotaTracksFreeTurnsUntilExhausted() throws {
+        let suite = "PhoneControlTrialQuotaTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(RemoteControlTrialQuota.usedTurns(defaults: defaults), 0)
+        XCTAssertEqual(
+            RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: false, defaults: defaults),
+            RemoteControlTrialQuota.freeTurnLimit
+        )
+        XCTAssertTrue(RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: false, defaults: defaults))
+
+        for step in 1...RemoteControlTrialQuota.freeTurnLimit {
+            let remaining = RemoteControlTrialQuota.recordSuccessfulFreeTurn(hasProAccess: false, defaults: defaults)
+            XCTAssertEqual(remaining, RemoteControlTrialQuota.freeTurnLimit - step)
+        }
+
+        XCTAssertEqual(RemoteControlTrialQuota.usedTurns(defaults: defaults), RemoteControlTrialQuota.freeTurnLimit)
+        XCTAssertEqual(RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: false, defaults: defaults), 0)
+        XCTAssertFalse(RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: false, defaults: defaults))
+
+        // Pro users are always allowed and do not consume free turns.
+        XCTAssertTrue(RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: true, defaults: defaults))
+        XCTAssertEqual(RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: true, defaults: defaults), .max)
+
+        RemoteControlTrialQuota.reset(defaults: defaults)
+        XCTAssertEqual(RemoteControlTrialQuota.usedTurns(defaults: defaults), 0)
+        XCTAssertEqual(RemoteControlTrialQuota.recordSuccessfulFreeTurn(hasProAccess: true, defaults: defaults), .max)
+        XCTAssertEqual(RemoteControlTrialQuota.usedTurns(defaults: defaults), 0)
+    }
+
+    func testPhoneControlInputMethodAnalyticsValuesAreStable() {
+        XCTAssertEqual(PhoneControlInputMethod.tap.rawValue, "tap")
+        XCTAssertEqual(PhoneControlInputMethod.swipe.rawValue, "swipe")
+        XCTAssertEqual(PhoneControlInputMethod.volumeKey.rawValue, "volume_key")
+    }
 }

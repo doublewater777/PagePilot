@@ -23,9 +23,9 @@ enum WatchGuidePresentationPolicy {
 
         if onboardingStep == .reader {
             switch availability {
-            case .unsupported:
+            case .unsupported, .unpaired:
                 return false
-            case .unpaired, .appNotInstalled, .unreachable, .ready:
+            case .appNotInstalled, .unreachable, .ready:
                 return true
             }
         }

@@ -983,7 +983,7 @@
 
 // Nearby iPad selection
 "nearby_ipad_choose" = "选择附近的 iPad / Mac";
-"nearby_ipad_instructions" = "在 iPad 或 Mac 上打开 PagePilot，确保两台设备都有 Pro 权限并连接同一 Wi-Fi。在 iPhone 的「我 → 手表翻页 → 选择附近的 iPad / Mac」中选中阅读设备，然后打开一本书。";
+"nearby_ipad_instructions" = "在 iPad 或 Mac 上打开 PagePilot 并连接同一 Wi-Fi。在此选中阅读设备后打开一本书，即可免费体验 15 次远程翻页（升级 Pro 无限使用）。";
 "nearby_ipad_searching" = "正在搜索附近的 iPad / Mac…";
 "nearby_ipad_empty" = "未找到 iPad / Mac。请在 iPad 或 Mac 上打开 PagePilot，然后重新搜索。";
 "nearby_ipad_refresh" = "重新搜索";
@@ -1021,7 +1021,7 @@
 "ipad_page_turn_phone_linked" = "已连接 iPhone";
 "ipad_page_turn_phone_waiting" = "还没有 iPhone 连接";
 "ipad_page_turn_pro_required" = "需要 PagePilot Pro 才能接收手表翻页。";
-"ipad_page_turn_hint" = "在 iPad 或 Mac 上打开 PagePilot，确保两台设备都有 Pro 权限并连接同一 Wi-Fi。在 iPhone 的「我 → 手表翻页 → 选择附近的 iPad / Mac」中选中阅读设备，然后打开一本书。";
+"ipad_page_turn_hint" = "在 iPad 或 Mac 上打开 PagePilot 并连接同一 Wi-Fi。在 iPhone 打开「手机遥控」或「手表翻页」选中此设备后，即可免费体验 15 次远程翻页。";
 "feedback_email_button" = "发邮件给我们";
 "feedback_email_hint" = "需要回复或想附上截图？可以直接发邮件到 %@。";
 
@@ -1372,3 +1372,8 @@
 "paywall_trial_reminder_notif_title" = "PagePilot Pro 免费试用还有 %d 天结束";
 "paywall_trial_reminder_notif_body" = "如希望继续享受无限书架与 iCloud 同步，无需任何操作；也可随时在 App Store 订阅中取消。";
 "desk_pro_trial_pill" = "试用 Pro";
+"phone_control_free_trial_banner_format" = "跨设备遥控免费体验：剩余 %d 次翻页 · 升级 Pro 无限使用";
+"onboarding_watch_retry_connection" = "重新检测";
+"desk_sample_only_import_title" = "导入你的第一本书";
+"desk_sample_only_import_subtitle" = "目前书架上只有示例书，导入你自己的 EPUB、PDF 或 TXT 开始畅读。";
+"desk_sample_only_import_files" = "从文件导入";

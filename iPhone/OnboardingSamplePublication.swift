@@ -13,7 +13,15 @@ enum OnboardingSamplePublication {
         let markdown: String
     }
 
-    private static let identifier = "urn:pagepilot:onboarding-sample:v1"
+    static let identifier = "urn:pagepilot:onboarding-sample:v1"
+
+    static func isSampleBook(_ book: Book) -> Bool {
+        book.identifier == identifier
+    }
+
+    static func hasRealUserBook(in books: [Book]) -> Bool {
+        books.contains { !isSampleBook($0) }
+    }
     private static let chapterDefinitions = [
         ("onboarding_sample_chapter1_title", "A Quiet Beginning", "onboarding_sample_chapter1_body", """
         The room was quiet enough to hear the soft turn of a page. Morning light rested on the table, and the next paragraph waited without asking for attention.

@@ -29,13 +29,20 @@ struct PhoneControlView: View {
     @State private var paywallSource: String = "phone_control_mode"
     @State private var previousIdleTimerDisabled: Bool = false
     @State private var volumeKeyBridge = PhoneControlVolumeKeyBridge()
+    @State private var remainingFreeTurns: Int = RemoteControlTrialQuota.remainingFreeTurns(
+        hasProAccess: ProPurchaseManager.shared.hasProAccess
+    )
+
+    private var canControlRemote: Bool {
+        proPurchase.hasProAccess || remainingFreeTurns > 0
+    }
 
     private var isDarkSurface: Bool {
         colorScheme == .dark
     }
 
     private var isConnected: Bool {
-        selectedTarget != nil && proPurchase.hasProAccess && watchService.isIPadLinkConnected
+        selectedTarget != nil && canControlRemote && watchService.isIPadLinkConnected
     }
 
     private var canvasBackground: Color {
@@ -97,6 +104,12 @@ struct PhoneControlView: View {
             watchService.activate()
             refreshSelectedDeviceAndStatus()
             registerVolumeKeyControl()
+            PostHogAnalytics.shared.screen("phone_control")
+            PostHogAnalytics.shared.capture("phone_control_opened", properties: [
+                "has_pro": proPurchase.hasProAccess,
+                "has_target": selectedTarget != nil,
+                "remaining_free_turns": proPurchase.hasProAccess ? -1 : remainingFreeTurns,
+            ])
         }
         .onDisappear {
             VolumeKeyService.shared.unregister(volumeKeyBridge)
@@ -120,6 +133,7 @@ struct PhoneControlView: View {
             syncVolumeKeyBehavior()
         }
         .onChange(of: proPurchase.hasProAccess) { _, _ in
+            refreshRemainingFreeTurns()
             syncVolumeKeyBehavior()
         }
     }
@@ -179,7 +193,7 @@ struct PhoneControlView: View {
     }
 
     private var statusDotColor: Color {
-        if !proPurchase.hasProAccess { return .orange }
+        if !canControlRemote { return .orange }
         if selectedTarget == nil { return .gray }
         return watchService.isIPadLinkConnected ? AppColors.accentTeal : .orange
     }
@@ -263,7 +277,7 @@ struct PhoneControlView: View {
                 Image(systemName: "crown.fill")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.orange)
-                Text(NSLocalizedString("phone_control_pro_banner", comment: ""))
+                Text(proBannerText)
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(isDarkSurface ? Color.white.opacity(0.92) : AppColors.primaryText)
                     .multilineTextAlignment(.leading)
@@ -293,6 +307,16 @@ struct PhoneControlView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    private var proBannerText: String {
+        if remainingFreeTurns > 0 {
+            return String(
+                format: NSLocalizedString("phone_control_free_trial_banner_format", comment: ""),
+                remainingFreeTurns
+            )
+        }
+        return NSLocalizedString("phone_control_pro_banner", comment: "")
     }
 
     // MARK: - Blind-Tap Remote Pad
@@ -331,9 +355,9 @@ struct PhoneControlView: View {
                     .onEnded { value in
                         guard abs(value.translation.width) > abs(value.translation.height) else { return }
                         if value.translation.width < -48 {
-                            trigger(.next)
+                            trigger(.next, inputMethod: .swipe)
                         } else if value.translation.width > 48 {
-                            trigger(.prev)
+                            trigger(.prev, inputMethod: .swipe)
                         }
                     }
             )
@@ -378,7 +402,7 @@ struct PhoneControlView: View {
         let isHighlighted = lastPressedDirection == command
         let showsLightNextTint = command == .next && !isDarkSurface
         return Button {
-            trigger(command)
+            trigger(command, inputMethod: .tap)
         } label: {
             VStack(spacing: 12) {
                 Image(systemName: systemImage)
@@ -425,10 +449,13 @@ struct PhoneControlView: View {
 
     // MARK: - Actions
 
-    private func trigger(_ command: PageCommand) {
-        guard proPurchase.hasProAccess else {
+    private func trigger(_ command: PageCommand, inputMethod: PhoneControlInputMethod = .tap) {
+        refreshRemainingFreeTurns()
+        guard canControlRemote else {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            paywallSource = "phone_control_tap"
+            paywallSource = remainingFreeTurns == 0 && RemoteControlTrialQuota.usedTurns() > 0
+                ? "phone_control_trial_exhausted"
+                : "phone_control_tap"
             showPaywall = true
             return
         }
@@ -449,16 +476,35 @@ struct PhoneControlView: View {
             }
         }
 
+        let wasFreeTrialTurn = !proPurchase.hasProAccess
         watchService.sendPhoneControlCommand(command) { snapshot in
             isSending = false
+            refreshRemainingFreeTurns()
+            syncVolumeKeyBehavior()
             apply(snapshot)
+            PostHogAnalytics.shared.capture("phone_control_page_turn", properties: [
+                "direction": command.rawValue,
+                "input_method": inputMethod.rawValue,
+                "ok": snapshot.ok,
+                "is_free_trial_turn": wasFreeTrialTurn,
+                "remaining_free_turns": proPurchase.hasProAccess ? -1 : remainingFreeTurns,
+            ])
             if !snapshot.ok {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                if snapshot.errorCode == WatchPageTurnErrorCode.proRequired && !proPurchase.hasProAccess {
+                    paywallSource = "phone_control_trial_exhausted"
+                    showPaywall = true
+                }
             }
         }
     }
 
+    private func refreshRemainingFreeTurns() {
+        remainingFreeTurns = RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: proPurchase.hasProAccess)
+    }
+
     private func refreshSelectedDeviceAndStatus() {
+        refreshRemainingFreeTurns()
         selectedTarget = PagePilotNearbySelectionStore.selectedTarget()
         watchService.prepareIPadRelay()
         if selectedTarget == nil {
@@ -466,7 +512,7 @@ struct PhoneControlView: View {
             remoteProgress = 0
             remoteReaderReady = false
             statusMessage = NSLocalizedString("phone_control_no_device_subtitle", comment: "")
-        } else if proPurchase.hasProAccess {
+        } else {
             statusMessage = nil
             fetchRemoteStatus()
         }
@@ -477,24 +523,24 @@ struct PhoneControlView: View {
         syncVolumeKeyBehavior()
         VolumeKeyService.shared.register(volumeKeyBridge)
         VolumeKeyService.shared.onPageForward = {
-            trigger(.next)
+            trigger(.next, inputMethod: .volumeKey)
         }
         VolumeKeyService.shared.onPageBackward = {
-            trigger(.prev)
+            trigger(.prev, inputMethod: .volumeKey)
         }
     }
 
     private func syncVolumeKeyBehavior() {
         volumeKeyBridge.volumeKeyBehavior = PhoneControlVolumeKeyBridge.behavior(
             isActive: scenePhase == .active,
-            hasProAccess: proPurchase.hasProAccess,
+            hasProAccess: canControlRemote,
             hasSelectedTarget: selectedTarget != nil,
             isPresentingModal: showDevicePicker || showPaywall
         )
     }
 
     private func fetchRemoteStatus() {
-        guard selectedTarget != nil, proPurchase.hasProAccess else { return }
+        guard selectedTarget != nil else { return }
         watchService.fetchSelectedIPadStatus { snapshot in
             apply(snapshot)
         }
@@ -528,6 +574,12 @@ struct PhoneControlView: View {
     private func restoreIdleTimerState() {
         UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
     }
+}
+
+enum PhoneControlInputMethod: String {
+    case tap
+    case swipe
+    case volumeKey = "volume_key"
 }
 
 final class PhoneControlVolumeKeyBridge: VolumeKeyBehaviorProvider {

@@ -4,6 +4,7 @@
 //  available in the top-level LICENSE file of the project.
 //
 
+import ReadiumShared
 import XCTest
 @testable import PagePilot
 
@@ -233,5 +234,28 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertEqual(url.pathExtension, "epub")
         XCTAssertGreaterThan(OnboardingSamplePublication.chapterCount, 1)
         XCTAssertGreaterThan(try Data(contentsOf: url).count, 0)
+    }
+
+    func testSampleBookDetectionDistinguishesSampleFromUserBooks() throws {
+        let sampleURL = try XCTUnwrap(AnyURL(string: "file:///tmp/sample.epub"))
+        let userURL = try XCTUnwrap(AnyURL(string: "file:///tmp/user.epub"))
+        let sampleBook = Book(
+            identifier: OnboardingSamplePublication.identifier,
+            title: "PagePilot Sample",
+            type: "application/epub+zip",
+            url: sampleURL
+        )
+        let userBook = Book(
+            identifier: "urn:uuid:user-book-1",
+            title: "Dune",
+            type: "application/epub+zip",
+            url: userURL
+        )
+
+        XCTAssertTrue(OnboardingSamplePublication.isSampleBook(sampleBook))
+        XCTAssertFalse(OnboardingSamplePublication.isSampleBook(userBook))
+        XCTAssertFalse(OnboardingSamplePublication.hasRealUserBook(in: []))
+        XCTAssertFalse(OnboardingSamplePublication.hasRealUserBook(in: [sampleBook]))
+        XCTAssertTrue(OnboardingSamplePublication.hasRealUserBook(in: [sampleBook, userBook]))
     }
 }

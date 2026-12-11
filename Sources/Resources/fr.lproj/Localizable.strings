@@ -983,7 +983,7 @@
 
 // Nearby iPad selection
 "nearby_ipad_choose" = "Choisir un iPad / Mac à proximité";
-"nearby_ipad_instructions" = "Ouvrez PagePilot sur l’iPad ou le Mac avec Pro sur les deux appareils et le même réseau Wi-Fi. Sur l’iPhone, ouvrez Moi → Changement de page avec l’Apple Watch, choisissez votre iPad / Mac à proximité, puis ouvrez un livre.";
+"nearby_ipad_instructions" = "Ouvrez PagePilot sur l’iPad ou le Mac sur le même réseau Wi-Fi. Sélectionnez votre appareil ici et ouvrez un livre pour essayer gratuitement 15 changements de page à distance (Pro illimité).";
 "nearby_ipad_searching" = "Recherche d’iPad / Mac à proximité…";
 "nearby_ipad_empty" = "Aucun iPad / Mac trouvé. Ouvrez PagePilot sur l’iPad ou le Mac, puis relancez la recherche.";
 "nearby_ipad_refresh" = "Rechercher à nouveau";
@@ -1021,7 +1021,7 @@
 "ipad_page_turn_phone_linked" = "iPhone connecté";
 "ipad_page_turn_phone_waiting" = "Aucun iPhone connecté pour l’instant";
 "ipad_page_turn_pro_required" = "PagePilot Pro est nécessaire pour recevoir les pages tournées depuis la Watch.";
-"ipad_page_turn_hint" = "Ouvrez PagePilot sur l’iPad ou le Mac avec Pro sur les deux appareils et le même réseau Wi-Fi. Sur l’iPhone, ouvrez Moi → Changement de page avec l’Apple Watch, choisissez votre iPad / Mac à proximité, puis ouvrez un livre.";
+"ipad_page_turn_hint" = "Ouvrez PagePilot sur l’iPad ou le Mac sur le même réseau Wi-Fi. Sur l’iPhone, ouvrez la télécommande ou Apple Watch et sélectionnez cet appareil pour essayer gratuitement 15 changements de page.";
 "feedback_email_button" = "Nous écrire par e-mail";
 "feedback_email_hint" = "Besoin d’une réponse ou de joindre des captures ? Écrivez-nous à %@.";
 
@@ -1372,3 +1372,8 @@
 "paywall_trial_reminder_notif_title" = "Votre essai PagePilot Pro se termine dans %d jours";
 "paywall_trial_reminder_notif_body" = "Vous aimez Pro ? Aucune action requise pour continuer, ou annulez à tout moment dans vos abonnements App Store.";
 "desk_pro_trial_pill" = "Essayer Pro";
+"phone_control_free_trial_banner_format" = "Essai télécommande gratuit : %d pages restantes · Passez à Pro";
+"onboarding_watch_retry_connection" = "Vérifier à nouveau";
+"desk_sample_only_import_title" = "Importez votre premier livre";
+"desk_sample_only_import_subtitle" = "Seul le livre d’exemple est présent. Importez votre propre EPUB, PDF ou TXT pour continuer.";
+"desk_sample_only_import_files" = "Depuis Fichiers";

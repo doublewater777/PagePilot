@@ -117,11 +117,27 @@ struct OnboardingWatchGuideView: View {
                 }
             }
 
-            Button(dismissTitle, action: onDismiss)
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            HStack(spacing: 12) {
+                if showsReconnectAction {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        service.activate()
+                    } label: {
+                        Label("onboarding_watch_retry_connection", systemImage: "arrow.clockwise")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
+                Spacer(minLength: 8)
+
+                Button(dismissTitle, action: onDismiss)
+                    .font(.subheadline.weight(.semibold))
+            }
         }
         .padding(18)
+        .frame(maxWidth: 440)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -129,6 +145,10 @@ struct OnboardingWatchGuideView: View {
         }
         .shadow(color: Color.black.opacity(0.1), radius: 18, y: 8)
         .accessibilityElement(children: .contain)
+    }
+
+    private var showsReconnectAction: Bool {
+        service.watchAvailability == .unreachable || service.watchAvailability == .appNotInstalled
     }
 
     private var statusIcon: String {

@@ -154,6 +154,11 @@ final class ContextualProConversionTests: XCTestCase {
             "paywall_trial_reminder_notif_title",
             "paywall_trial_reminder_notif_body",
             "desk_pro_trial_pill",
+            "phone_control_free_trial_banner_format",
+            "onboarding_watch_retry_connection",
+            "desk_sample_only_import_title",
+            "desk_sample_only_import_subtitle",
+            "desk_sample_only_import_files",
         ]
         for path in paths {
             let source = try Self.source(named: path)

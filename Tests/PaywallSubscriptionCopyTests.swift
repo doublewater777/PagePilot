@@ -491,11 +491,19 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
             hasAlreadyShown: false,
             suppressForAutomatedLaunch: true
         ))
+        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
+            hasProAccess: false,
+            todayReadingSeconds: 120,
+            hasAlreadyShown: false,
+            suppressForAutomatedLaunch: false,
+            hasActivatedCoreValue: false
+        ))
         XCTAssertTrue(PostReadingTrialOfferPolicy.shouldPresent(
             hasProAccess: false,
             todayReadingSeconds: 60,
             hasAlreadyShown: false,
-            suppressForAutomatedLaunch: false
+            suppressForAutomatedLaunch: false,
+            hasActivatedCoreValue: true
         ))
     }
 

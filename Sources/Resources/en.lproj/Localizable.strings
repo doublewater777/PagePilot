@@ -983,7 +983,7 @@
 
 // Nearby iPad selection
 "nearby_ipad_choose" = "Choose Nearby iPad / Mac";
-"nearby_ipad_instructions" = "Open PagePilot on your iPad or Mac with Pro access on both devices and connect to the same Wi-Fi. On iPhone, open Me → Watch Page Turn → Choose Nearby iPad / Mac, select your reader, then open a book.";
+"nearby_ipad_instructions" = "Open PagePilot on your iPad or Mac on the same Wi-Fi. Select your reader here and open a book to try 15 remote page turns free (Pro unlocks unlimited).";
 "nearby_ipad_searching" = "Searching for nearby iPads and Macs…";
 "nearby_ipad_empty" = "No readers found. Open PagePilot on your iPad or Mac, then search again.";
 "nearby_ipad_refresh" = "Search Again";
@@ -1021,7 +1021,7 @@
 "ipad_page_turn_phone_linked" = "iPhone connected";
 "ipad_page_turn_phone_waiting" = "No iPhone connected yet";
 "ipad_page_turn_pro_required" = "PagePilot Pro is required to receive page turns from your Watch.";
-"ipad_page_turn_hint" = "Open PagePilot on your iPad or Mac with Pro access on both devices and connect to the same Wi-Fi. On iPhone, open Me → Watch Page Turn → Choose Nearby iPad / Mac, select your reader, then open a book.";
+"ipad_page_turn_hint" = "Open PagePilot on your iPad or Mac on the same Wi-Fi. On iPhone, open Phone Control or Watch Page Turn, select this device, then open a book to try 15 remote page turns free.";
 "feedback_email_button" = "Email Us";
 "feedback_email_hint" = "Want a reply or to attach screenshots? Email us at %@.";
 
@@ -1372,3 +1372,8 @@
 "paywall_trial_reminder_notif_title" = "Your PagePilot Pro trial ends in %d days";
 "paywall_trial_reminder_notif_body" = "Enjoying unlimited books and iCloud Sync? No action needed to keep Pro, or cancel anytime in App Store subscriptions.";
 "desk_pro_trial_pill" = "Try Pro";
+"phone_control_free_trial_banner_format" = "Free remote trial: %d turns left · Upgrade to Pro for unlimited";
+"onboarding_watch_retry_connection" = "Check Again";
+"desk_sample_only_import_title" = "Import Your First Book";
+"desk_sample_only_import_subtitle" = "Only the sample book is on your shelf. Bring in your own EPUB, PDF, or TXT to keep reading.";
+"desk_sample_only_import_files" = "From Files";
