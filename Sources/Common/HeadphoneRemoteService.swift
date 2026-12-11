@@ -31,17 +31,17 @@ enum HeadMotionSensitivity: String, CaseIterable, Identifiable {
 
     var thresholdRadians: Double {
         switch self {
-        case .gentle: return 0.24   // ~14 deg
-        case .standard: return 0.35 // ~20 deg
-        case .firm: return 0.49     // ~28 deg
+        case .gentle: return 0.19   // ~11 deg (effortless micro-turn)
+        case .standard: return 0.26 // ~15 deg (eyes stay comfortably on screen)
+        case .firm: return 0.38     // ~22 deg (commute / anti-accidental)
         }
     }
 
     var cooldownSeconds: TimeInterval {
         switch self {
-        case .gentle: return 0.85
-        case .standard: return 1.0
-        case .firm: return 1.2
+        case .gentle: return 0.60
+        case .standard: return 0.75
+        case .firm: return 0.95
         }
     }
 }
