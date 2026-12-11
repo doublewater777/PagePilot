@@ -1465,3 +1465,14 @@
 "webdav_hint_pcloud" = "US: https://webdav.pcloud.com/ oder EU: https://ewebdav.pcloud.com/.";
 "webdav_hint_yandex" = "Erstelle ein App-Passwort unter Yandex ID → Sicherheit → App-Passwörter.";
 "webdav_hint_custom" = "Kompatibel mit jedem RFC-4918-WebDAV-Server (Box, Fastmail, rclone usw.).";
+"phone_control_mode_device" = "iPad / Mac";
+"phone_control_mode_browser" = "Browser";
+"browser_remote_connected_default" = "Desktop-Browser";
+"browser_remote_disconnect" = "Browser trennen";
+"browser_remote_waiting_title" = "Warte auf Desktop-Browser";
+"browser_remote_refresh_pin" = "PIN erneuern";
+"browser_remote_address_label" = "Adresse";
+"browser_remote_pin_label" = "PIN";
+"browser_remote_setup_hint" = "Gib Adresse & PIN in der PagePilot Chrome/Edge-Erweiterung im selben WLAN ein. Die Apple Watch funktioniert danach automatisch.";
+"browser_remote_ready_title" = "Verbunden · Bereit zum Umblättern";
+"browser_remote_imported_toast_format" = "Im Regal gespeichert: %@";

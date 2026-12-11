@@ -7,6 +7,7 @@ import WatchConnectivity
 enum WatchPageTurnRoute {
     static let direct = "direct"
     static let iPhoneRelay = "iPhoneRelay"
+    static let browserRemote = "browserRemote"
 }
 
 enum WatchPageTurnErrorCode {
@@ -592,6 +593,83 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         ]
     }
 
+    private func browserRemoteStatusPayload() -> [String: Any] {
+        let browser = BrowserRemoteServer.shared
+        let title = browser.currentPageTitle.isEmpty
+            ? (URL(string: browser.currentPageURL)?.host ?? browser.connectedClientName)
+            : browser.currentPageTitle
+        return [
+            "status": "ok",
+            "ok": true,
+            "route": WatchPageTurnRoute.browserRemote,
+            "target": "browser",
+            "readerReady": browser.isConnected,
+            "bookTitle": title,
+            "bookProgress": browser.currentProgress,
+            "crownSensitivity": WatchPageTurnSettings().crownSensitivity
+        ]
+    }
+
+    private func relayToBrowserRemote(
+        command: PageCommand,
+        commandID: String?,
+        replyHandler: (([String: Any]) -> Void)?
+    ) {
+        let hasPro = ProPurchaseManager.shared.hasProAccess
+        guard RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: hasPro) else {
+            let payload = errorPayload(
+                route: WatchPageTurnRoute.browserRemote,
+                code: WatchPageTurnErrorCode.proRequired,
+                message: "pro is required for remote page turn"
+            )
+            MainActor.assumeIsolated {
+                recordActivity(command, commandID: commandID, source: .watch, destination: .iPad, payload: payload)
+            }
+            replyHandler?(payload)
+            return
+        }
+
+        BrowserRemoteServer.shared.sendTurnCommand(command, source: "watch") { [weak self] snapshot in
+            guard let self else { return }
+            let payload: [String: Any]
+            if snapshot.ok {
+                RemoteControlTrialQuota.recordSuccessfulFreeTurn(hasProAccess: ProPurchaseManager.shared.hasProAccess)
+                let title = snapshot.pageTitle.isEmpty
+                    ? (URL(string: snapshot.pageURL)?.host ?? snapshot.clientName)
+                    : snapshot.pageTitle
+                payload = [
+                    "status": "ok",
+                    "ok": true,
+                    "route": WatchPageTurnRoute.browserRemote,
+                    "target": "browser",
+                    "readerReady": true,
+                    "bookTitle": title,
+                    "bookProgress": snapshot.progress,
+                    "pageDirection": command.rawValue,
+                    "didTurnPage": true,
+                    "crownSensitivity": WatchPageTurnSettings().crownSensitivity
+                ]
+            } else {
+                payload = self.errorPayload(
+                    route: WatchPageTurnRoute.browserRemote,
+                    code: snapshot.errorCode ?? WatchPageTurnErrorCode.relayTimeout,
+                    message: "Desktop browser did not respond"
+                )
+            }
+
+            PostHogAnalytics.shared.capture("browser_remote_page_turn", properties: [
+                "direction": command.rawValue,
+                "source": "watch",
+                "ok": snapshot.ok,
+            ])
+
+            MainActor.assumeIsolated {
+                self.recordActivity(command, commandID: commandID, source: .watch, destination: .iPad, payload: payload)
+            }
+            replyHandler?(payload)
+        }
+    }
+
     private func errorPayload(route: String, code: String, message: String) -> [String: Any] {
         [
             "status": "error",
@@ -675,9 +753,18 @@ extension WatchPageTurnService: WCSessionDelegate {
         case "status":
             switch target {
             case .iPad where UIDevice.current.userInterfaceIdiom == .phone:
-                relayToSelectedIPad(.status, replyHandler: replyHandler)
+                if PagePilotNearbySelectionStore.selectedTarget() == nil,
+                   BrowserRemoteServer.shared.isConnected {
+                    replyHandler?(browserRemoteStatusPayload())
+                } else {
+                    relayToSelectedIPad(.status, replyHandler: replyHandler)
+                }
             case .iPhone where UIDevice.current.userInterfaceIdiom == .phone:
-                replyHandler?(localStatusPayload(route: WatchPageTurnRoute.direct))
+                if !isReaderReady, BrowserRemoteServer.shared.isConnected {
+                    replyHandler?(browserRemoteStatusPayload())
+                } else {
+                    replyHandler?(localStatusPayload(route: WatchPageTurnRoute.direct))
+                }
             case .iPad where PagePilotReaderHost.isSupported:
                 // Watch is always paired to iPhone, but keep this path for completeness.
                 replyHandler?(localStatusPayload(route: WatchPageTurnRoute.direct))
@@ -696,15 +783,24 @@ extension WatchPageTurnService: WCSessionDelegate {
 
             switch target {
             case .iPad where UIDevice.current.userInterfaceIdiom == .phone:
-                relayToSelectedIPad(.command, action: command, commandID: commandID) { [weak self] payload in
-                    MainActor.assumeIsolated {
-                        self?.recordActivity(
-                            command, commandID: commandID, source: .watch, destination: .iPad, payload: payload
-                        )
+                if PagePilotNearbySelectionStore.selectedTarget() == nil,
+                   BrowserRemoteServer.shared.isConnected {
+                    relayToBrowserRemote(command: command, commandID: commandID, replyHandler: replyHandler)
+                } else {
+                    relayToSelectedIPad(.command, action: command, commandID: commandID) { [weak self] payload in
+                        MainActor.assumeIsolated {
+                            self?.recordActivity(
+                                command, commandID: commandID, source: .watch, destination: .iPad, payload: payload
+                            )
+                        }
+                        replyHandler?(payload)
                     }
-                    replyHandler?(payload)
                 }
             case .iPhone where UIDevice.current.userInterfaceIdiom == .phone:
+                if !isReaderReady, BrowserRemoteServer.shared.isConnected {
+                    relayToBrowserRemote(command: command, commandID: commandID, replyHandler: replyHandler)
+                    return
+                }
                 guard isReaderReady else {
                     let payload = errorPayload(
                         route: WatchPageTurnRoute.direct,

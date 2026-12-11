@@ -104,6 +104,14 @@ final class AppModule {
 
         Self.shared = self
 
+        BrowserRemoteServer.shared.onReceivePageFromBrowser = { [weak self] url, title, html, ack in
+            guard let self else {
+                ack(false, nil, "App unavailable")
+                return
+            }
+            self.importPageFromBrowserRemote(url: url, title: title, html: html, ack: ack)
+        }
+
         // Defer RevenueCat + StoreKit verification + CloudKit sync until right after the
         // first frame paints so cold launch stays instantaneous and never acts on a stale
         // cached Pro flag before verification.
@@ -220,6 +228,49 @@ final class AppModule {
     @MainActor
     private func preferredReaderNavigationController() -> UINavigationController {
         home.rootViewController
+    }
+
+    private func importPageFromBrowserRemote(
+        url: URL,
+        title: String,
+        html: String?,
+        ack: @escaping (Bool, String?, String?) -> Void
+    ) {
+        Task {
+            do {
+                let result: WebArticleConversionResult
+                if let html, !html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    result = try await WebArticleToEPUBConverter.convertPreFetchedHTML(
+                        html,
+                        url: url,
+                        fallbackTitle: title
+                    )
+                } else {
+                    result = try await WebArticleToEPUBConverter.convert(url: url)
+                }
+                defer { try? FileManager.default.removeItem(at: result.epubURL) }
+                guard let absoluteURL = result.epubURL.anyURL.absoluteURL else {
+                    ack(false, nil, "Invalid EPUB file path")
+                    return
+                }
+                let importedBook = try await self.library.service.importPublication(
+                    from: absoluteURL,
+                    sender: nil,
+                    progress: { _ in }
+                )
+                PostHogAnalytics.shared.capture("book_imported", properties: [
+                    "count": 1,
+                    "source": "browser_remote_extension",
+                    "source_host": result.sourceHost ?? "",
+                    "embedded_images": result.embeddedImageCount,
+                ])
+                ack(true, importedBook.title, nil)
+            } catch LibraryError.bookLimitReached {
+                ack(false, nil, NSLocalizedString("library_book_limit_title", comment: ""))
+            } catch {
+                ack(false, nil, error.localizedDescription)
+            }
+        }
     }
 
     @MainActor

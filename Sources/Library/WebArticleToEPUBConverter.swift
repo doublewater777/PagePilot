@@ -190,8 +190,54 @@ enum WebArticleToEPUBConverter {
         await onProgress?(.fetchingPage)
         let (html, resolvedURL) = try await fetchHTML(from: targetURL, session: session)
 
+        return try await packagePreFetchedHTML(
+            html,
+            resolvedURL: resolvedURL,
+            fallbackTitle: nil,
+            session: session,
+            onProgress: onProgress
+        )
+    }
+
+    /// Converts already-rendered HTML pushed from a desktop browser tab (including pages
+    /// behind login walls or JS-rendered views) directly into a clean offline EPUB 3 book.
+    static func convertPreFetchedHTML(
+        _ html: String,
+        url rawURL: URL,
+        fallbackTitle: String? = nil,
+        session: URLSession = .shared,
+        onProgress: (@MainActor (WebArticleImportProgress) -> Void)? = nil
+    ) async throws -> WebArticleConversionResult {
+        guard isSupportedWebURL(rawURL) else {
+            throw ConversionError.invalidURL
+        }
+        let trimmedHTML = html.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedHTML.isEmpty else {
+            return try await convert(url: rawURL, session: session, onProgress: onProgress)
+        }
+        let targetURL = canonicalizeURL(rawURL)
+        return try await packagePreFetchedHTML(
+            trimmedHTML,
+            resolvedURL: targetURL,
+            fallbackTitle: fallbackTitle,
+            session: session,
+            onProgress: onProgress
+        )
+    }
+
+    private static func packagePreFetchedHTML(
+        _ html: String,
+        resolvedURL: URL,
+        fallbackTitle: String?,
+        session: URLSession,
+        onProgress: (@MainActor (WebArticleImportProgress) -> Void)?
+    ) async throws -> WebArticleConversionResult {
         await onProgress?(.extractingContent)
         let extracted = try extractArticle(fromHTML: html, baseURL: resolvedURL)
+        let cleanedFallback = fallbackTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalTitle = extracted.title.isEmpty
+            ? (cleanedFallback?.isEmpty == false ? cleanedFallback! : (resolvedURL.host ?? "Web Article"))
+            : extracted.title
 
         await onProgress?(.downloadingImages)
         let downloadedImages = await downloadImages(
@@ -214,14 +260,14 @@ enum WebArticleToEPUBConverter {
         }
         if coverData == nil {
             coverData = renderTypographicCoverJPEG(
-                title: extracted.title,
+                title: finalTitle,
                 subtitle: extracted.author ?? extracted.siteName ?? resolvedURL.host ?? "Web Article"
             )
         }
 
         await onProgress?(.packagingEPUB)
         let chapterHTML = composeArticleChapterHTML(
-            title: extracted.title,
+            title: finalTitle,
             author: extracted.author,
             siteName: extracted.siteName,
             sourceURL: resolvedURL,
@@ -234,9 +280,9 @@ enum WebArticleToEPUBConverter {
         let epubURL: URL
         do {
             epubURL = try await MinimalEPUBPackager.package(
-                title: extracted.title,
+                title: finalTitle,
                 language: extracted.language,
-                chapters: [.init(title: extracted.title, bodyHTML: chapterHTML)],
+                chapters: [.init(title: finalTitle, bodyHTML: chapterHTML)],
                 identifier: stableIdentifier(for: resolvedURL),
                 coverJPEGData: coverData,
                 author: creator,
@@ -248,7 +294,7 @@ enum WebArticleToEPUBConverter {
 
         return WebArticleConversionResult(
             epubURL: epubURL,
-            title: extracted.title,
+            title: finalTitle,
             author: creator,
             sourceHost: resolvedURL.host,
             wordCount: extracted.plainTextWordCount,

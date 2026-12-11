@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PagePilot Remote</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon-32.png" alt="PagePilot" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">PagePilot Remote</h1>
+          <p class="brand-sub" id="brandSub">Hands-free reading via iPhone &amp; Watch</p>
+        </div>
+      </div>
+      <span class="status-pill" id="statusPill">Offline</span>
+    </header>
+
+    <section class="card" id="connectCard">
+      <div class="field-row">
+        <label class="field flex-grow">
+          <span class="label" id="addressLabel">iPhone Address</span>
+          <input
+            id="addressInput"
+            type="text"
+            placeholder="192.168.1.23:8765"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+        <label class="field pin-field">
+          <span class="label" id="pinLabel">PIN</span>
+          <input
+            id="pinInput"
+            type="text"
+            inputmode="numeric"
+            maxlength="4"
+            placeholder="4829"
+            autocomplete="off"
+          />
+        </label>
+      </div>
+
+      <p class="error-text hidden" id="errorText"></p>
+
+      <div class="actions-row">
+        <button id="connectBtn" class="btn btn-primary" type="button">Connect</button>
+        <button id="disconnectBtn" class="btn btn-secondary hidden" type="button">Disconnect</button>
+      </div>
+    </section>
+
+    <section class="card" id="controlsCard">
+      <div class="control-group">
+        <div class="control-label-row">
+          <span class="label" id="modeLabel">Flip Mode</span>
+          <span class="hint" id="modeHint">Auto detects WeRead, Kindle, Slides &amp; articles</span>
+        </div>
+        <div class="segmented" id="modeGroup">
+          <button type="button" class="seg-btn active" data-mode="auto" id="modeAuto">Auto</button>
+          <button type="button" class="seg-btn" data-mode="scroll" id="modeScroll">Scroll</button>
+          <button type="button" class="seg-btn" data-mode="keys" id="modeKeys">Keys</button>
+        </div>
+      </div>
+
+      <div class="control-group" id="scrollRatioGroup">
+        <div class="control-label-row">
+          <span class="label" id="ratioLabel">Scroll Distance</span>
+        </div>
+        <div class="segmented" id="ratioGroup">
+          <button type="button" class="seg-btn" data-ratio="0.7">70%</button>
+          <button type="button" class="seg-btn active" data-ratio="0.85">85%</button>
+          <button type="button" class="seg-btn" data-ratio="0.95">95%</button>
+        </div>
+      </div>
+
+      <div class="test-row">
+        <button id="testPrevBtn" class="btn btn-ghost" type="button">‹ Prev</button>
+        <button id="testNextBtn" class="btn btn-ghost" type="button">Next ›</button>
+      </div>
+    </section>
+
+    <section class="card send-card" id="sendCard">
+      <button id="sendPageBtn" class="btn btn-teal" type="button" disabled>
+        Send Current Page to PagePilot Shelf
+      </button>
+      <p class="send-status hidden" id="sendStatus"></p>
+    </section>
+
+    <footer class="footer" id="footerHint">
+      Open PagePilot on iPhone → Phone Control → Browser
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

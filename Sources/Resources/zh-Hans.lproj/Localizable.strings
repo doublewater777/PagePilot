@@ -1465,3 +1465,14 @@
 "webdav_hint_pcloud" = "美区使用 https://webdav.pcloud.com/，欧区使用 https://ewebdav.pcloud.com/。";
 "webdav_hint_yandex" = "请在 Yandex ID → 安全 → 应用密码 中创建专用密码用于 WebDAV 登录。";
 "webdav_hint_custom" = "兼容任意标准 RFC 4918 WebDAV 服务（如 Box、Fastmail、rclone、Nginx/Apache 等）。";
+"phone_control_mode_device" = "iPad / Mac";
+"phone_control_mode_browser" = "电脑浏览器";
+"browser_remote_connected_default" = "电脑浏览器";
+"browser_remote_disconnect" = "断开浏览器连接";
+"browser_remote_waiting_title" = "等待电脑浏览器连接";
+"browser_remote_refresh_pin" = "刷新配对码";
+"browser_remote_address_label" = "连接地址";
+"browser_remote_pin_label" = "配对码";
+"browser_remote_setup_hint" = "在同一 Wi-Fi 的电脑 Chrome / Edge 插件中输入地址与配对码；连接后 Apple Watch 也可直接翻页。";
+"browser_remote_ready_title" = "已连接 · 可随时隔空翻页";
+"browser_remote_imported_toast_format" = "已收进书架：《%@》";
