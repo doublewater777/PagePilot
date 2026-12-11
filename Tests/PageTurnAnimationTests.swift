@@ -161,4 +161,69 @@ final class PageTurnAnimationTests: XCTestCase {
         XCTAssertFalse(name.contains("\""))
         XCTAssertFalse(name.contains(","))
     }
+
+    @MainActor
+    func testSampledPaperColorDetectsMidnightDarkPageEvenWithWhiteFallback() throws {
+        let darkColor = UIColor(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 24.0 / 255.0, alpha: 1.0)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 300))
+        let image = renderer.image { ctx in
+            darkColor.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 200, height: 300))
+        }
+        let cgImage = try XCTUnwrap(image.cgImage)
+
+        let sampled = PageTurnAnimator.sampledPaperColor(from: cgImage, fallback: .white)
+        XCTAssertTrue(PageTurnAnimator.isPerceptuallyDark(sampled))
+
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        XCTAssertTrue(sampled.getRed(&r, green: &g, blue: &b, alpha: &a))
+        XCTAssertLessThan(r, 0.15)
+        XCTAssertLessThan(g, 0.15)
+        XCTAssertLessThan(b, 0.15)
+    }
+
+    @MainActor
+    func testMidnightCurlMidFrameHasNoBrightWhiteStrip() throws {
+        let darkColor = UIColor(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 24.0 / 255.0, alpha: 1.0)
+        let size = CGSize(width: 180, height: 260)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let pageImage = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            darkColor.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        let cgPage = try XCTUnwrap(pageImage.cgImage)
+        let front = CIImage(cgImage: cgPage)
+        let filter = CIFilter.pageCurlTransition()
+        PageTurnAnimator.configureDarkCurlFilter(filter, front: front, beneath: front, paperColor: darkColor)
+        filter.time = 0.5
+        filter.angle = Float(.pi - 0.16)
+        filter.radius = Float(size.width * 0.10)
+
+        let ciContext = CIContext()
+        let outCI = try XCTUnwrap(filter.outputImage)
+        let outCG = try XCTUnwrap(ciContext.createCGImage(outCI, from: front.extent))
+
+        // Inspect rendered pixels across the entire mid-curl frame: no daytime-white strip!
+        let w = outCG.width
+        let h = outCG.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = try XCTUnwrap(CGContext(
+            data: &pixels,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        ctx.draw(outCG, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        var maxLuminance = 0.0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let lum = (0.299 * Double(pixels[i]) + 0.587 * Double(pixels[i + 1]) + 0.114 * Double(pixels[i + 2])) / 255.0
+            if lum > maxLuminance { maxLuminance = lum }
+        }
+        XCTAssertLessThan(maxLuminance, 0.35, "Midnight page curl produced a bright glare strip (maxLuminance=\(maxLuminance))")
+    }
 }

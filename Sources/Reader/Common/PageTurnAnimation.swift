@@ -161,8 +161,9 @@ enum PageTurnAnimator {
         let forward = direction.isVisuallyForward(readingProgression: progression)
         let next = capture(host)
         guard let oldPage = old.cgImage, let newPage = next.cgImage else { return true }
+        let resolvedPaper = sampledPaperColor(from: oldPage, fallback: paperColor(in: host))
         let paper = PaperCurlSurface(frame: cover.bounds, old: oldPage, new: newPage, forward: forward,
-                                    rtl: progression == .rtl, paperColor: paperColor(in: host))
+                                    rtl: progression == .rtl, paperColor: resolvedPaper)
         cover.addSubview(paper)
         let commit: Bool
         if let drag {
@@ -189,6 +190,113 @@ enum PageTurnAnimator {
             context.fill(view.bounds)
             view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
         }
+    }
+
+    /// Samples the actual rendered page corner margins so custom CSS/WebView themes (like Midnight Mode)
+    /// always get the true dark paper color instead of an underlying light UIView backgroundColor.
+    static func sampledPaperColor(from image: CGImage, fallback: UIColor) -> UIColor {
+        let width = image.width
+        let height = image.height
+        guard width >= 12, height >= 12 else { return fallback }
+
+        let insetX = min(12, max(2, width / 20))
+        let insetY = min(12, max(2, height / 20))
+        let samplePoints: [(Int, Int)] = [
+            (insetX, insetY),
+            (width - 1 - insetX, insetY),
+            (insetX, height - 1 - insetY),
+            (width - 1 - insetX, height - 1 - insetY),
+        ]
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        var pixel = [UInt8](repeating: 0, count: 4)
+        var rSum = 0.0, gSum = 0.0, bSum = 0.0
+        var count = 0.0
+
+        for (x, y) in samplePoints {
+            guard let cropped = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)),
+                  let ctx = CGContext(
+                      data: &pixel,
+                      width: 1,
+                      height: 1,
+                      bitsPerComponent: 8,
+                      bytesPerRow: 4,
+                      space: colorSpace,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  ) else {
+                continue
+            }
+            ctx.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            if pixel[3] > 200 {
+                rSum += Double(pixel[0]) / 255.0
+                gSum += Double(pixel[1]) / 255.0
+                bSum += Double(pixel[2]) / 255.0
+                count += 1
+            }
+        }
+
+        guard count > 0 else { return fallback }
+        return UIColor(red: rSum / count, green: gSum / count, blue: bSum / count, alpha: 1.0)
+    }
+
+    static func isPerceptuallyDark(_ color: UIColor) -> Bool {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard color.getRed(&r, green: &g, blue: &b, alpha: &a) else { return false }
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 0.35
+    }
+
+    /// Configures `CIPageCurlTransition` with a matte dark-mode shading texture so Midnight/Dark pages
+    /// curl smoothly without `CIPageCurlWithShadowTransition`'s hard-coded bright white specular strip.
+    static func configureDarkCurlFilter(
+        _ filter: CIFilter & CIPageCurlTransition,
+        front: CIImage,
+        beneath: CIImage,
+        paperColor: UIColor
+    ) {
+        filter.inputImage = front
+        filter.targetImage = beneath
+        filter.extent = front.extent
+
+        // Deep matte dark backside matching the real dark paper color.
+        let darkWash = CIImage(color: CIColor(color: paperColor.withAlphaComponent(0.95)))
+        let blended = darkWash.composited(over: front).cropped(to: front.extent)
+        let controls = CIFilter.colorControls()
+        controls.inputImage = blended
+        controls.brightness = -0.05
+        controls.contrast = 0.85
+        filter.backsideImage = (controls.outputImage ?? blended).cropped(to: front.extent)
+
+        // Subtle dark-mode matte shading image (soft low-glare sheen instead of daytime white highlight).
+        filter.shadingImage = makeDarkModeCurlShadingImage()
+    }
+
+    private static var cachedDarkShadingImage: CIImage?
+
+    private static func makeDarkModeCurlShadingImage() -> CIImage {
+        if let cached = cachedDarkShadingImage { return cached }
+        let size = CGSize(width: 64, height: 64)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let uiImage = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let colors = [
+                UIColor(white: 0.04, alpha: 0.55).cgColor,
+                UIColor(white: 0.14, alpha: 0.22).cgColor,
+                UIColor(white: 0.03, alpha: 0.65).cgColor,
+            ] as CFArray
+            let locations: [CGFloat] = [0.0, 0.45, 1.0]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: locations) {
+                ctx.cgContext.drawLinearGradient(
+                    gradient,
+                    start: CGPoint(x: 0, y: 0),
+                    end: CGPoint(x: size.width, y: size.height),
+                    options: []
+                )
+            }
+        }
+        let ci = CIImage(image: uiImage) ?? CIImage(color: CIColor(red: 0.06, green: 0.06, blue: 0.07, alpha: 0.35)).cropped(to: CGRect(origin: .zero, size: size))
+        cachedDarkShadingImage = ci
+        return ci
     }
 
     private static func paperColor(in view: UIView) -> UIColor {
@@ -227,7 +335,9 @@ private final class PaperCurlSurface: MTKView {
     private static let gpu = MTLCreateSystemDefaultDevice()
     private static let queue = gpu?.makeCommandQueue()
     private static let context = queue.map { CIContext(mtlCommandQueue: $0, options: [.cacheIntermediates: false]) } ?? CIContext()
-    private let filter = CIFilter.pageCurlWithShadowTransition()
+    private let lightFilter = CIFilter.pageCurlWithShadowTransition()
+    private let darkFilter = CIFilter.pageCurlTransition()
+    private let isDarkPaper: Bool
     private let front: CIImage
     private let beneath: CIImage
     private let forward: Bool
@@ -244,6 +354,7 @@ private final class PaperCurlSurface: MTKView {
         beneath = CIImage(cgImage: forward ? new : old)
         self.forward = forward
         self.rtl = rtl
+        self.isDarkPaper = PageTurnAnimator.isPerceptuallyDark(paperColor)
         super.init(frame: frame, device: Self.gpu)
         framebufferOnly = false
         autoResizeDrawable = false
@@ -251,13 +362,23 @@ private final class PaperCurlSurface: MTKView {
         isPaused = true
         enableSetNeedsDisplay = true
         isUserInteractionEnabled = false
-        filter.inputImage = front
-        filter.targetImage = beneath
-        filter.extent = front.extent
-        filter.shadowExtent = front.extent
-        let wash = CIImage(color: CIColor(color: paperColor.withAlphaComponent(0.87)))
-        filter.backsideImage = wash.composited(over: front).cropped(to: front.extent)
-        filter.shadowAmount = 0.48
+
+        if isDarkPaper {
+            PageTurnAnimator.configureDarkCurlFilter(
+                darkFilter,
+                front: front,
+                beneath: beneath,
+                paperColor: paperColor
+            )
+        } else {
+            lightFilter.inputImage = front
+            lightFilter.targetImage = beneath
+            lightFilter.extent = front.extent
+            lightFilter.shadowExtent = front.extent
+            let wash = CIImage(color: CIColor(color: paperColor.withAlphaComponent(0.87)))
+            lightFilter.backsideImage = wash.composited(over: front).cropped(to: front.extent)
+            lightFilter.shadowAmount = 0.48
+        }
         fallback.frame = bounds
         fallback.actions = ["contents": NSNull()]
         layer.addSublayer(fallback)
@@ -298,12 +419,25 @@ private final class PaperCurlSurface: MTKView {
     override func draw(_ rect: CGRect) {
         let time = forward ? fraction : 1 - fraction
         let extent = front.extent
-        filter.time = Float(time)
-        filter.angle = Float(rtl ? tilt : .pi - tilt)
         let width = Double(extent.width)
-        filter.radius = Float(width * (0.035 + 0.065 * sin(.pi * time)))
-        filter.shadowSize = Float(width * 0.075)
-        let image = time <= 0 ? front : time >= 1 ? beneath : filter.outputImage ?? front
+        let angle = Float(rtl ? tilt : .pi - tilt)
+        let radius = Float(width * (0.035 + 0.065 * sin(.pi * time)))
+
+        let curledOutput: CIImage?
+        if isDarkPaper {
+            darkFilter.time = Float(time)
+            darkFilter.angle = angle
+            darkFilter.radius = radius
+            curledOutput = darkFilter.outputImage
+        } else {
+            lightFilter.time = Float(time)
+            lightFilter.angle = angle
+            lightFilter.radius = radius
+            lightFilter.shadowSize = Float(width * 0.075)
+            curledOutput = lightFilter.outputImage
+        }
+
+        let image = time <= 0 ? front : time >= 1 ? beneath : curledOutput ?? front
         if let drawable = currentDrawable, let buffer = Self.queue?.makeCommandBuffer() {
             Self.context.render(image, to: drawable.texture, commandBuffer: buffer, bounds: extent, colorSpace: colorSpace)
             buffer.present(drawable)
