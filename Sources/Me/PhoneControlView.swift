@@ -31,6 +31,13 @@ struct PhoneControlView: View {
     @State private var paywallSource: String = "phone_control_mode"
     @State private var previousIdleTimerDisabled: Bool = false
     @State private var copiedAddress: Bool = false
+    @State private var isTrackpadScrolling: Bool = false
+    @State private var lastTrackpadDragY: CGFloat = 0
+    @State private var accumulatedTrackpadDeltaY: Double = 0
+    @State private var lastScrollFlushTime: Date = .distantPast
+    @State private var hapticTravelAccumulator: CGFloat = 0
+    @State private var lastTrackpadDragEndTime: Date = .distantPast
+    @State private var trackpadScrollDown: Bool = true
     @State private var remainingFreeTurns: Int = RemoteControlTrialQuota.remainingFreeTurns(
         hasProAccess: ProPurchaseManager.shared.hasProAccess
     )
@@ -82,12 +89,20 @@ struct PhoneControlView: View {
         ZStack {
             canvasBackground.ignoresSafeArea()
 
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 topBar
                 if isBrowserMode {
                     browserStatusHeader
                     if let importedTitle = browserServer.lastImportedPageTitle {
                         browserImportedBanner(title: importedTitle)
+                    } else if let actionError = browserServer.lastActionError {
+                        browserErrorBanner(message: actionError)
+                    }
+                    if browserServer.isConnected {
+                        browserToolbar
+                        if browserServer.autoScrollSpeed > 0 {
+                            browserAutoScrollBar
+                        }
                     }
                 } else {
                     statusHeader
@@ -95,7 +110,11 @@ struct PhoneControlView: View {
                 if !proPurchase.hasProAccess {
                     proBanner
                 }
-                remotePad
+                if isBrowserMode {
+                    browserTrackpad
+                } else {
+                    remotePad
+                }
             }
             .frame(maxWidth: 520)
             .frame(maxWidth: .infinity)
@@ -353,7 +372,7 @@ struct PhoneControlView: View {
     private var browserStatusHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
             if browserServer.isConnected {
-                HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .center, spacing: 6) {
                     Circle()
                         .fill(AppColors.accentTeal)
                         .frame(width: 8, height: 8)
@@ -363,7 +382,32 @@ struct PhoneControlView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(chromeSecondaryText)
                         .lineLimit(1)
-                    Spacer(minLength: 8)
+
+                    if browserServer.currentTabCount > 1 && browserServer.currentTabIndex > 0 {
+                        Text("\(browserServer.currentTabIndex)/\(browserServer.currentTabCount)")
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(chromeSecondaryText)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.primary.opacity(isDarkSurface ? 0.10 : 0.06), in: Capsule())
+                    }
+
+                    if abs(browserServer.currentZoom - 1.0) > 0.02 {
+                        Button {
+                            triggerBrowserAction(.zoomReset)
+                        } label: {
+                            Text("\(Int((browserServer.currentZoom * 100).rounded()))%")
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(AppColors.accentBlue)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(AppColors.accentBlue.opacity(isDarkSurface ? 0.18 : 0.10), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(NSLocalizedString("browser_remote_zoom_reset", comment: ""))
+                    }
+
+                    Spacer(minLength: 4)
                     Text("\(Int((browserServer.currentProgress * 100).rounded()))%")
                         .font(.system(size: 14, weight: .semibold).monospacedDigit())
                         .foregroundStyle(AppColors.accentTeal)
@@ -540,6 +584,508 @@ struct PhoneControlView: View {
             return NSLocalizedString("phone_control_connecting", comment: "")
         }
         return NSLocalizedString("phone_control_ready_title", comment: "")
+    }
+
+    private func browserErrorBanner(message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.orange)
+            Text(message)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(AppColors.primaryText)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button {
+                browserServer.clearLastImportedPageTitle()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(chromeSecondaryText)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(NSLocalizedString("close_button", comment: ""))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Color.orange.opacity(isDarkSurface ? 0.16 : 0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.orange.opacity(0.32), lineWidth: 0.75)
+        )
+    }
+
+    // MARK: - Browser Precision Toolbar & Auto-Scroll
+
+    private var browserToolbar: some View {
+        HStack(spacing: 4) {
+            browserToolButton(
+                icon: "chevron.backward",
+                label: NSLocalizedString("browser_remote_action_back", comment: ""),
+                isActive: false
+            ) {
+                triggerBrowserAction(.historyBack)
+            }
+
+            browserToolButton(
+                icon: "chevron.left.square",
+                label: NSLocalizedString("browser_remote_action_prev_tab", comment: ""),
+                isActive: false
+            ) {
+                triggerBrowserAction(.tabPrev)
+            }
+
+            browserToolButton(
+                icon: "chevron.right.square",
+                label: NSLocalizedString("browser_remote_action_next_tab", comment: ""),
+                isActive: false
+            ) {
+                triggerBrowserAction(.tabNext)
+            }
+
+            browserToolButton(
+                icon: "textformat.size.smaller",
+                label: NSLocalizedString("browser_remote_action_zoom_out", comment: ""),
+                isActive: false
+            ) {
+                triggerBrowserAction(.zoomOut)
+            }
+
+            browserToolButton(
+                icon: "textformat.size.larger",
+                label: NSLocalizedString("browser_remote_action_zoom_in", comment: ""),
+                isActive: false
+            ) {
+                triggerBrowserAction(.zoomIn)
+            }
+
+            browserToolButton(
+                icon: browserServer.autoScrollSpeed > 0 ? "pause.circle.fill" : "play.circle",
+                label: NSLocalizedString("browser_remote_action_auto_scroll", comment: ""),
+                isActive: browserServer.autoScrollSpeed > 0
+            ) {
+                let nextSpeed = browserServer.autoScrollSpeed > 0 ? 0 : 1
+                triggerBrowserAction(.autoScroll, params: ["speed": nextSpeed])
+            }
+
+            Button {
+                guard !browserServer.isPullingPage else { return }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                browserServer.requestCurrentPageFromBrowser()
+            } label: {
+                VStack(spacing: 4) {
+                    if browserServer.isPullingPage {
+                        ProgressView()
+                            .scaleEffect(0.75)
+                            .frame(height: 17)
+                    } else {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(height: 17)
+                    }
+                    Text(NSLocalizedString("browser_remote_action_save_book", comment: ""))
+                        .font(.system(size: 10, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .foregroundStyle(AppColors.accentTeal)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .background(
+                    AppColors.accentTeal.opacity(isDarkSurface ? 0.14 : 0.08),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(NSLocalizedString("browser_remote_action_save_book", comment: ""))
+        }
+        .padding(6)
+        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(chromeBorder, lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(isDarkSurface ? 0 : 0.04), radius: 8, y: 3)
+    }
+
+    private func browserToolButton(
+        icon: String,
+        label: String,
+        isActive: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(height: 17)
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(isActive ? AppColors.accentTeal : chromePrimaryText)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background {
+                if isActive {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(AppColors.accentTeal.opacity(isDarkSurface ? 0.18 : 0.11))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private var browserAutoScrollBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(AppColors.accentTeal)
+            Text(NSLocalizedString("browser_remote_auto_scroll_running", comment: ""))
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(AppColors.primaryText)
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            ForEach([1, 2, 3], id: \.self) { level in
+                let selected = browserServer.autoScrollSpeed == level
+                Button {
+                    triggerBrowserAction(.autoScroll, params: ["speed": level])
+                } label: {
+                    Text("\(level)×")
+                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(selected ? .white : chromeSecondaryText)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            selected ? AppColors.accentTeal : Color.primary.opacity(isDarkSurface ? 0.10 : 0.06),
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                triggerBrowserAction(.autoScroll, params: ["speed": 0])
+            } label: {
+                Text(NSLocalizedString("browser_remote_action_stop", comment: ""))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(chromePrimaryText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.primary.opacity(isDarkSurface ? 0.12 : 0.07), in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(AppColors.accentTeal.opacity(isDarkSurface ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(AppColors.accentTeal.opacity(0.28), lineWidth: 0.75)
+        )
+    }
+
+    // MARK: - Precision Browser Trackpad (Tap to Turn + Vertical Drag to Fine-Scroll)
+
+    private var browserTrackpad: some View {
+        VStack(spacing: 10) {
+            if browserServer.isConnected {
+                browserModeStrip
+            }
+
+            GeometryReader { geo in
+                let totalHeight = max(220, geo.size.height)
+                let prevHeight = totalHeight * 0.30
+                let nextHeight = totalHeight * 0.70
+
+                ZStack {
+                    VStack(spacing: 0) {
+                        Button {
+                            guard canTriggerTapAfterDrag else { return }
+                            trigger(.prev, inputMethod: .tap)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 20, weight: .semibold))
+                                Text(NSLocalizedString("nearby_ipad_prev", comment: ""))
+                                    .font(.system(size: 16, weight: .semibold))
+                            }
+                            .foregroundStyle(prevButtonAccentColor)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: prevHeight)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(NSLocalizedString("nearby_ipad_prev", comment: ""))
+
+                        Divider()
+                            .overlay(chromeBorder)
+                            .padding(.horizontal, 24)
+
+                        Button {
+                            guard canTriggerTapAfterDrag else { return }
+                            trigger(.next, inputMethod: .tap)
+                        } label: {
+                            VStack(spacing: 10) {
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 36, weight: .semibold))
+                                Text(NSLocalizedString("nearby_ipad_next", comment: ""))
+                                    .font(.system(size: 20, weight: .semibold))
+                                HStack(spacing: 5) {
+                                    Image(systemName: "arrow.up.and.down")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text(NSLocalizedString("browser_remote_trackpad_hint", comment: ""))
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                                .foregroundStyle(chromeSecondaryText)
+                                .padding(.top, 2)
+                                Spacer(minLength: 10)
+                            }
+                            .foregroundStyle(nextButtonAccentColor)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: max(120, nextHeight - 1))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(NSLocalizedString("nearby_ipad_next", comment: ""))
+                    }
+                    .background {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(nextButtonFillColor)
+                            .overlay {
+                                if !isDarkSurface {
+                                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [
+                                                    AppColors.accentBlue.opacity(isTrackpadScrolling ? 0.13 : 0.05),
+                                                    AppColors.accentTeal.opacity(isTrackpadScrolling ? 0.15 : 0.08),
+                                                ],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                }
+                            }
+                    }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(
+                                isTrackpadScrolling || lastPressedDirection != nil
+                                    ? AppColors.accentTeal
+                                    : nextButtonBorderColor,
+                                lineWidth: isTrackpadScrolling || lastPressedDirection != nil ? 2 : 1
+                            )
+                    )
+                    .shadow(
+                        color: Color.black.opacity(isDarkSurface ? 0 : 0.05),
+                        radius: 12,
+                        y: 5
+                    )
+
+                    if isTrackpadScrolling {
+                        HStack(spacing: 6) {
+                            Image(systemName: trackpadScrollDown ? "arrow.down" : "arrow.up")
+                                .font(.system(size: 12, weight: .bold))
+                            Text(String(
+                                format: NSLocalizedString("browser_remote_fine_scrolling_format", comment: ""),
+                                Int((browserServer.currentProgress * 100).rounded())
+                            ))
+                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(Color.black.opacity(0.76), in: Capsule())
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                        .allowsHitTesting(false)
+                    }
+                }
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 14, coordinateSpace: .local)
+                        .onChanged { value in
+                            handleTrackpadDragChanged(value)
+                        }
+                        .onEnded { value in
+                            handleTrackpadDragEnded(value)
+                        }
+                )
+            }
+        }
+    }
+
+    private var browserModeStrip: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                ForEach(BrowserRemoteFlipMode.allCases, id: \.self) { mode in
+                    let isSelected = browserServer.currentFlipMode == mode.rawValue
+                    Button {
+                        triggerBrowserAction(.setMode, params: ["mode": mode.rawValue])
+                    } label: {
+                        Text(flipModeLabel(mode))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(isSelected ? chromePrimaryText : chromeSecondaryText)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(isDarkSurface ? Color.white.opacity(0.14) : AppColors.accentBlue.opacity(0.12))
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .background(chromeSurface, in: Capsule())
+            .overlay(Capsule().stroke(chromeBorder, lineWidth: 0.75))
+
+            Spacer(minLength: 4)
+
+            if browserServer.currentFlipMode != BrowserRemoteFlipMode.keys.rawValue {
+                let isFineStep = browserServer.currentScrollRatio < 0.65
+                Button {
+                    let nextRatio = isFineStep ? 0.85 : 0.45
+                    triggerBrowserAction(.setMode, params: ["scrollRatio": nextRatio])
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.and.down.text.horizontal")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(NSLocalizedString(
+                            isFineStep ? "browser_remote_step_half" : "browser_remote_step_full",
+                            comment: ""
+                        ))
+                        .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(chromePrimaryText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(chromeSurface, in: Capsule())
+                    .overlay(Capsule().stroke(chromeBorder, lineWidth: 0.75))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button {
+                triggerBrowserAction(.scrollTop)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.up.to.line")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(NSLocalizedString("browser_remote_action_top", comment: ""))
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                .foregroundStyle(chromePrimaryText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(chromeSurface, in: Capsule())
+                .overlay(Capsule().stroke(chromeBorder, lineWidth: 0.75))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(NSLocalizedString("browser_remote_action_top", comment: ""))
+        }
+    }
+
+    private func flipModeLabel(_ mode: BrowserRemoteFlipMode) -> String {
+        switch mode {
+        case .auto: return NSLocalizedString("browser_remote_flip_auto", comment: "")
+        case .scroll: return NSLocalizedString("browser_remote_flip_scroll", comment: "")
+        case .keys: return NSLocalizedString("browser_remote_flip_keys", comment: "")
+        }
+    }
+
+    private var canTriggerTapAfterDrag: Bool {
+        !isTrackpadScrolling && Date().timeIntervalSince(lastTrackpadDragEndTime) > 0.22
+    }
+
+    private func handleTrackpadDragChanged(_ value: DragGesture.Value) {
+        guard browserServer.isConnected else { return }
+        guard canControlRemote else { return }
+
+        let dx = abs(value.translation.width)
+        let dy = abs(value.translation.height)
+        guard isTrackpadScrolling || (dy > dx && dy >= 14) else { return }
+
+        if !isTrackpadScrolling {
+            withAnimation(.easeOut(duration: 0.14)) {
+                isTrackpadScrolling = true
+            }
+            lastTrackpadDragY = value.translation.height
+            accumulatedTrackpadDeltaY = 0
+            hapticTravelAccumulator = 0
+            return
+        }
+
+        let stepPt = value.translation.height - lastTrackpadDragY
+        lastTrackpadDragY = value.translation.height
+        // Natural scrolling: finger drags UP (stepPt < 0) -> webpage scrolls DOWN (+deltaY).
+        let pixelDelta = Double(-stepPt) * 1.9
+        guard abs(pixelDelta) >= 0.5 else { return }
+
+        trackpadScrollDown = pixelDelta > 0
+        accumulatedTrackpadDeltaY += pixelDelta
+        hapticTravelAccumulator += abs(stepPt)
+
+        if hapticTravelAccumulator >= 52 {
+            UISelectionFeedbackGenerator().selectionChanged()
+            hapticTravelAccumulator = 0
+        }
+
+        let now = Date()
+        if now.timeIntervalSince(lastScrollFlushTime) >= 0.032 || abs(accumulatedTrackpadDeltaY) >= 24 {
+            browserServer.sendScrollDelta(accumulatedTrackpadDeltaY, smooth: false, source: "iphone")
+            accumulatedTrackpadDeltaY = 0
+            lastScrollFlushTime = now
+        }
+    }
+
+    private func handleTrackpadDragEnded(_ value: DragGesture.Value) {
+        if isTrackpadScrolling {
+            if abs(accumulatedTrackpadDeltaY) >= 1 {
+                browserServer.sendScrollDelta(accumulatedTrackpadDeltaY, smooth: false, source: "iphone")
+                accumulatedTrackpadDeltaY = 0
+            }
+            // Add a gentle smooth coast if user flicked quickly.
+            let predictedResidual = value.predictedEndTranslation.height - value.translation.height
+            if abs(predictedResidual) > 55 {
+                let coastPx = min(280, max(-280, Double(-predictedResidual) * 0.55))
+                browserServer.sendScrollDelta(coastPx, smooth: true, source: "iphone")
+            }
+            lastTrackpadDragEndTime = Date()
+            withAnimation(.easeOut(duration: 0.16)) {
+                isTrackpadScrolling = false
+            }
+            return
+        }
+
+        // Horizontal swipe switches pages.
+        guard abs(value.translation.width) > abs(value.translation.height) else { return }
+        if value.translation.width < -52 {
+            lastTrackpadDragEndTime = Date()
+            trigger(.next, inputMethod: .swipe)
+        } else if value.translation.width > 52 {
+            lastTrackpadDragEndTime = Date()
+            trigger(.prev, inputMethod: .swipe)
+        }
+    }
+
+    private func triggerBrowserAction(_ action: BrowserRemoteAction, params: [String: Any] = [:]) {
+        guard browserServer.isConnected else {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            return
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        browserServer.sendAction(action, params: params, source: "iphone")
+        PostHogAnalytics.shared.capture("browser_remote_action", properties: [
+            "action": action.rawValue,
+        ])
     }
 
     // MARK: - Pro Gate Banner

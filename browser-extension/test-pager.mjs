@@ -67,4 +67,20 @@ const cleaned = engine.sanitizeCapturedHTML(bigHTML, 80);
 assert.equal(cleaned.includes("<script>"), false);
 assert.equal(cleaned.includes("<p>Hello</p>"), true);
 
+// 6. Zoom stepping, auto-scroll speeds, and tab wrap-around
+assert.equal(engine.computeNextZoom(1.0, "zoom_in"), 1.1);
+assert.equal(engine.computeNextZoom(1.1, "zoom_in"), 1.25);
+assert.equal(engine.computeNextZoom(1.25, "zoom_out"), 1.1);
+assert.equal(engine.computeNextZoom(1.5, "zoom_reset"), 1.0);
+assert.equal(engine.computeNextZoom(2.0, "zoom_in"), 2.0);
+assert.equal(engine.computeNextZoom(0.75, "zoom_out"), 0.75);
+
+assert.deepEqual(engine.resolveAutoScrollSpeed(0), { level: 0, pxPerSec: 0 });
+assert.deepEqual(engine.resolveAutoScrollSpeed(2), { level: 2, pxPerSec: 58 });
+assert.deepEqual(engine.resolveAutoScrollSpeed(9), { level: 3, pxPerSec: 105 });
+
+assert.equal(engine.computeAdjacentTabIndex(0, 4, "prev"), 3);
+assert.equal(engine.computeAdjacentTabIndex(3, 4, "next"), 0);
+assert.equal(engine.computeAdjacentTabIndex(1, 4, "next"), 2);
+
 console.log("browser-extension pager-engine tests passed!");

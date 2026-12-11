@@ -17,7 +17,13 @@ final class BrowserRemoteServerTests: XCTestCase {
             "clientName": "Chrome · macOS",
             "pageTitle": "How to Do Great Work",
             "pageUrl": "https://paulgraham.com/greatwork.html",
-            "progress": 1.4
+            "progress": 1.4,
+            "mode": "scroll",
+            "scrollRatio": 0.45,
+            "zoom": 1.25,
+            "tabIndex": 2,
+            "tabCount": 5,
+            "autoScrollSpeed": 2
         ])
         XCTAssertEqual(
             BrowserRemoteProtocol.parseIncoming(helloJSON),
@@ -26,7 +32,15 @@ final class BrowserRemoteServerTests: XCTestCase {
                 clientName: "Chrome · macOS",
                 pageTitle: "How to Do Great Work",
                 pageURL: "https://paulgraham.com/greatwork.html",
-                progress: 1.0
+                progress: 1.0,
+                meta: BrowserRemoteTabMetadata(
+                    mode: "scroll",
+                    scrollRatio: 0.45,
+                    zoom: 1.25,
+                    tabIndex: 2,
+                    tabCount: 5,
+                    autoScrollSpeed: 2
+                )
             )
         )
 
@@ -47,7 +61,15 @@ final class BrowserRemoteServerTests: XCTestCase {
                 pageTitle: "Page 2",
                 pageURL: "https://example.com/article",
                 progress: 0.0,
-                mode: "scroll"
+                mode: "scroll",
+                meta: BrowserRemoteTabMetadata(
+                    mode: "scroll",
+                    scrollRatio: 0.85,
+                    zoom: 1.0,
+                    tabIndex: 0,
+                    tabCount: 0,
+                    autoScrollSpeed: 0
+                )
             )
         )
 
@@ -164,6 +186,47 @@ final class BrowserRemoteServerTests: XCTestCase {
         XCTAssertEqual(capturedPageURL?.absoluteString, "https://example.com/art")
         XCTAssertTrue(capturedHTML?.contains("Long paragraph content") == true)
         try await waitUntil { server.lastImportedPageTitle == "The Art of Reading" }
+
+        // 4. Stream continuous scroll delta & browser utility actions (zoom + auto-scroll)
+        server.sendScrollDelta(145.4, smooth: false, source: "iphone")
+        let scrollMsg = try await receiveJSON(from: ws)
+        XCTAssertEqual(scrollMsg["type"] as? String, "scroll")
+        XCTAssertEqual(scrollMsg["deltaY"] as? Int, 145)
+        XCTAssertEqual(scrollMsg["smooth"] as? Bool, false)
+
+        let zoomExp = expectation(description: "zoom action completion")
+        server.sendAction(.zoomIn, source: "iphone") { snapshot in
+            XCTAssertTrue(snapshot.ok)
+            zoomExp.fulfill()
+        }
+        let zoomMsg = try await receiveJSON(from: ws)
+        XCTAssertEqual(zoomMsg["type"] as? String, "action")
+        XCTAssertEqual(zoomMsg["action"] as? String, "zoom_in")
+        let zoomCmdID = try XCTUnwrap(zoomMsg["id"] as? String)
+
+        let zoomReply = try JSONSerialization.data(withJSONObject: [
+            "type": "status",
+            "replyTo": zoomCmdID,
+            "ok": true,
+            "pageTitle": "The Art of Reading",
+            "pageUrl": "https://example.com/art",
+            "progress": 0.62,
+            "mode": "scroll",
+            "scrollRatio": 0.45,
+            "zoom": 1.25,
+            "tabIndex": 2,
+            "tabCount": 4,
+            "autoScrollSpeed": 1
+        ])
+        try await ws.send(.string(String(decoding: zoomReply, as: UTF8.self)))
+        await fulfillment(of: [zoomExp], timeout: 3.0)
+        try await waitUntil {
+            abs(server.currentZoom - 1.25) < 0.001
+                && server.currentTabIndex == 2
+                && server.currentTabCount == 4
+                && server.autoScrollSpeed == 1
+                && abs(server.currentScrollRatio - 0.45) < 0.001
+        }
     }
 
     func testConvertPreFetchedHTMLProducesOfflineEPUB() async throws {
@@ -205,7 +268,25 @@ final class BrowserRemoteServerTests: XCTestCase {
             "browser_remote_pin_label",
             "browser_remote_setup_hint",
             "browser_remote_ready_title",
-            "browser_remote_imported_toast_format"
+            "browser_remote_imported_toast_format",
+            "browser_remote_zoom_reset",
+            "browser_remote_action_back",
+            "browser_remote_action_prev_tab",
+            "browser_remote_action_next_tab",
+            "browser_remote_action_zoom_out",
+            "browser_remote_action_zoom_in",
+            "browser_remote_action_auto_scroll",
+            "browser_remote_action_save_book",
+            "browser_remote_action_top",
+            "browser_remote_action_stop",
+            "browser_remote_auto_scroll_running",
+            "browser_remote_trackpad_hint",
+            "browser_remote_fine_scrolling_format",
+            "browser_remote_flip_auto",
+            "browser_remote_flip_scroll",
+            "browser_remote_flip_keys",
+            "browser_remote_step_half",
+            "browser_remote_step_full"
         ]
         let bundle = Bundle(for: BrowserRemoteServer.self)
         for locale in ["en", "zh-Hans", "de", "es", "fr"] {

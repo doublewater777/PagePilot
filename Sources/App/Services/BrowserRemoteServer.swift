@@ -9,13 +9,52 @@ import Foundation
 import Network
 import UIKit
 
+enum BrowserRemoteAction: String {
+    case tabPrev = "tab_prev"
+    case tabNext = "tab_next"
+    case historyBack = "history_back"
+    case historyForward = "history_forward"
+    case zoomIn = "zoom_in"
+    case zoomOut = "zoom_out"
+    case zoomReset = "zoom_reset"
+    case scrollTop = "scroll_top"
+    case scrollBottom = "scroll_bottom"
+    case autoScroll = "auto_scroll"
+    case setMode = "set_mode"
+    case requestSendPage = "request_send_page"
+}
+
+enum BrowserRemoteFlipMode: String, CaseIterable {
+    case auto
+    case scroll
+    case keys
+}
+
+struct BrowserRemoteTabMetadata: Equatable {
+    let mode: String
+    let scrollRatio: Double
+    let zoom: Double
+    let tabIndex: Int
+    let tabCount: Int
+    let autoScrollSpeed: Int
+
+    static let `default` = BrowserRemoteTabMetadata(
+        mode: "auto",
+        scrollRatio: 0.85,
+        zoom: 1.0,
+        tabIndex: 0,
+        tabCount: 0,
+        autoScrollSpeed: 0
+    )
+}
+
 /// Wire protocol messages exchanged between iPhone PagePilot and the desktop browser extension.
 enum BrowserRemoteProtocol {
     static let defaultPort: UInt16 = 8765
 
     enum IncomingMessage: Equatable {
-        case hello(pin: String, clientName: String, pageTitle: String, pageURL: String, progress: Double)
-        case status(replyTo: String?, ok: Bool, pageTitle: String, pageURL: String, progress: Double, mode: String)
+        case hello(pin: String, clientName: String, pageTitle: String, pageURL: String, progress: Double, meta: BrowserRemoteTabMetadata)
+        case status(replyTo: String?, ok: Bool, pageTitle: String, pageURL: String, progress: Double, mode: String, meta: BrowserRemoteTabMetadata)
         case sendPage(url: String, title: String, html: String?)
         case ping
     }
@@ -33,7 +72,8 @@ enum BrowserRemoteProtocol {
             let pageTitle = (obj["pageTitle"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let pageURL = (obj["pageUrl"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let progress = clampProgress(obj["progress"] as? Double ?? 0)
-            return .hello(pin: pin, clientName: clientName, pageTitle: pageTitle, pageURL: pageURL, progress: progress)
+            let meta = parseMetadata(obj)
+            return .hello(pin: pin, clientName: clientName, pageTitle: pageTitle, pageURL: pageURL, progress: progress, meta: meta)
 
         case "status":
             let replyTo = obj["replyTo"] as? String
@@ -41,8 +81,8 @@ enum BrowserRemoteProtocol {
             let pageTitle = (obj["pageTitle"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let pageURL = (obj["pageUrl"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let progress = clampProgress(obj["progress"] as? Double ?? 0)
-            let mode = obj["mode"] as? String ?? "auto"
-            return .status(replyTo: replyTo, ok: ok, pageTitle: pageTitle, pageURL: pageURL, progress: progress, mode: mode)
+            let meta = parseMetadata(obj)
+            return .status(replyTo: replyTo, ok: ok, pageTitle: pageTitle, pageURL: pageURL, progress: progress, mode: meta.mode, meta: meta)
 
         case "send_page":
             let url = (obj["url"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,6 +99,25 @@ enum BrowserRemoteProtocol {
         }
     }
 
+    private static func parseMetadata(_ obj: [String: Any]) -> BrowserRemoteTabMetadata {
+        let mode = (obj["mode"] as? String ?? "auto").lowercased()
+        let rawRatio = (obj["scrollRatio"] as? Double) ?? 0.85
+        let ratio = rawRatio.isFinite ? min(1.0, max(0.25, rawRatio)) : 0.85
+        let rawZoom = (obj["zoom"] as? Double) ?? 1.0
+        let zoom = rawZoom.isFinite ? min(3.0, max(0.5, rawZoom)) : 1.0
+        let tabIndex = max(0, obj["tabIndex"] as? Int ?? 0)
+        let tabCount = max(0, obj["tabCount"] as? Int ?? 0)
+        let autoSpeed = min(3, max(0, obj["autoScrollSpeed"] as? Int ?? 0))
+        return BrowserRemoteTabMetadata(
+            mode: mode,
+            scrollRatio: ratio,
+            zoom: zoom,
+            tabIndex: tabIndex,
+            tabCount: tabCount,
+            autoScrollSpeed: autoSpeed
+        )
+    }
+
     static func encodeJSON(_ object: [String: Any]) -> Data? {
         guard JSONSerialization.isValidJSONObject(object) else { return nil }
         return try? JSONSerialization.data(withJSONObject: object)
@@ -71,6 +130,30 @@ enum BrowserRemoteProtocol {
             "direction": direction.rawValue,
             "source": source,
         ])
+    }
+
+    static func scrollDeltaPayload(deltaY: Double, smooth: Bool, source: String) -> Data? {
+        let clamped = deltaY.isFinite ? min(2400, max(-2400, deltaY)) : 0
+        return encodeJSON([
+            "type": "scroll",
+            "deltaY": Int(clamped.rounded()),
+            "smooth": smooth,
+            "source": source,
+        ])
+    }
+
+    static func actionCommandPayload(
+        id: String,
+        action: BrowserRemoteAction,
+        params: [String: Any] = [:],
+        source: String
+    ) -> Data? {
+        var obj = params
+        obj["type"] = "action"
+        obj["id"] = id
+        obj["action"] = action.rawValue
+        obj["source"] = source
+        return encodeJSON(obj)
     }
 
     static func welcomePayload(deviceName: String) -> Data? {
@@ -142,7 +225,15 @@ final class BrowserRemoteServer: ObservableObject {
     @Published private(set) var currentPageTitle: String = ""
     @Published private(set) var currentPageURL: String = ""
     @Published private(set) var currentProgress: Double = 0
+    @Published private(set) var currentZoom: Double = 1.0
+    @Published private(set) var currentTabIndex: Int = 0
+    @Published private(set) var currentTabCount: Int = 0
+    @Published private(set) var autoScrollSpeed: Int = 0
+    @Published private(set) var currentFlipMode: String = "auto"
+    @Published private(set) var currentScrollRatio: Double = 0.85
+    @Published private(set) var isPullingPage: Bool = false
     @Published private(set) var lastImportedPageTitle: String?
+    @Published private(set) var lastActionError: String?
 
     var connectionAddressDisplay: String {
         guard port > 0 else { return "" }
@@ -227,6 +318,11 @@ final class BrowserRemoteServer: ObservableObject {
                 self.currentPageTitle = ""
                 self.currentPageURL = ""
                 self.currentProgress = 0
+                self.currentZoom = 1.0
+                self.currentTabIndex = 0
+                self.currentTabCount = 0
+                self.autoScrollSpeed = 0
+                self.isPullingPage = false
             }
         }
     }
@@ -246,6 +342,101 @@ final class BrowserRemoteServer: ObservableObject {
     func clearLastImportedPageTitle() {
         DispatchQueue.main.async {
             self.lastImportedPageTitle = nil
+            self.lastActionError = nil
+        }
+    }
+
+    /// Streams fine pixel scroll deltas from the iPhone touchpad directly to the active browser scroll container.
+    func sendScrollDelta(_ deltaY: Double, smooth: Bool = false, source: String = "iphone") {
+        guard deltaY.isFinite, abs(deltaY) >= 1 else { return }
+        queue.async { [weak self] in
+            guard let self, let client = self.activeClient, client.isAuthenticated else { return }
+            guard let payload = BrowserRemoteProtocol.scrollDeltaPayload(
+                deltaY: deltaY,
+                smooth: smooth,
+                source: source
+            ) else {
+                return
+            }
+            self.sendWebSocketText(payload, on: client.connection)
+        }
+    }
+
+    /// Sends a browser utility action (tab switch, history back, zoom, auto-scroll, mode sync, pull page).
+    func sendAction(
+        _ action: BrowserRemoteAction,
+        params: [String: Any] = [:],
+        source: String = "iphone",
+        timeout: TimeInterval = 4.0,
+        completion: ((BrowserRemoteSnapshot) -> Void)? = nil
+    ) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            guard let client = self.activeClient, client.isAuthenticated else {
+                if let completion {
+                    DispatchQueue.main.async {
+                        completion(BrowserRemoteSnapshot(
+                            ok: false,
+                            pageTitle: "",
+                            pageURL: "",
+                            progress: 0,
+                            clientName: "",
+                            errorCode: "BROWSER_NOT_CONNECTED"
+                        ))
+                    }
+                }
+                return
+            }
+
+            let commandID = UUID().uuidString
+            guard let payload = BrowserRemoteProtocol.actionCommandPayload(
+                id: commandID,
+                action: action,
+                params: params,
+                source: source
+            ) else {
+                return
+            }
+
+            if let completion {
+                self.pendingReplies[commandID] = completion
+                self.queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                    guard let self, let cb = self.pendingReplies.removeValue(forKey: commandID) else { return }
+                    let snapshot = BrowserRemoteSnapshot(
+                        ok: true,
+                        pageTitle: self.cachedPageTitle,
+                        pageURL: self.cachedPageURL,
+                        progress: self.cachedProgress,
+                        clientName: self.cachedClientName,
+                        errorCode: nil
+                    )
+                    DispatchQueue.main.async { cb(snapshot) }
+                }
+            }
+            self.sendWebSocketText(payload, on: client.connection)
+        }
+    }
+
+    /// Pulls the active desktop browser webpage directly into the PagePilot bookshelf from iPhone.
+    func requestCurrentPageFromBrowser() {
+        DispatchQueue.main.async {
+            self.isPullingPage = true
+            self.lastActionError = nil
+        }
+        sendAction(.requestSendPage, timeout: 12.0) { [weak self] snapshot in
+            guard let self else { return }
+            if !snapshot.ok {
+                DispatchQueue.main.async {
+                    self.isPullingPage = false
+                    self.lastActionError = snapshot.errorCode ?? "SEND_FAILED"
+                }
+            }
+        }
+        // Fallback timeout to avoid stuck spinner if browser drops mid-import.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20.0) { [weak self] in
+            if self?.isPullingPage == true {
+                self?.isPullingPage = false
+            }
         }
     }
 
@@ -421,7 +612,7 @@ final class BrowserRemoteServer: ObservableObject {
         guard let message = BrowserRemoteProtocol.parseIncoming(data) else { return }
 
         switch message {
-        case let .hello(pin, clientName, pageTitle, pageURL, progress):
+        case let .hello(pin, clientName, pageTitle, pageURL, progress, meta):
             guard pin == activePIN else {
                 if let err = BrowserRemoteProtocol.errorPayload(code: "INVALID_PIN", message: "Incorrect pairing code") {
                     sendWebSocketText(err, on: client.connection)
@@ -452,9 +643,10 @@ final class BrowserRemoteServer: ObservableObject {
                 self.currentPageTitle = pageTitle
                 self.currentPageURL = pageURL
                 self.currentProgress = progress
+                self.applyMetadataOnMain(meta)
             }
 
-        case let .status(replyTo, ok, pageTitle, pageURL, progress, _):
+        case let .status(replyTo, ok, pageTitle, pageURL, progress, _, meta):
             guard client.isAuthenticated, activeClient?.id == client.id else { return }
             cachedPageTitle = pageTitle
             cachedPageURL = pageURL
@@ -464,6 +656,7 @@ final class BrowserRemoteServer: ObservableObject {
                 self.currentPageTitle = pageTitle
                 self.currentPageURL = pageURL
                 self.currentProgress = progress
+                self.applyMetadataOnMain(meta)
             }
             if let replyTo, let cb = pendingReplies.removeValue(forKey: replyTo) {
                 let snapshot = BrowserRemoteSnapshot(
@@ -493,9 +686,13 @@ final class BrowserRemoteServer: ObservableObject {
                         self.sendWebSocketText(ack, on: client.connection)
                     }
                 }
-                if ok, let importedTitle {
-                    DispatchQueue.main.async {
+                DispatchQueue.main.async {
+                    self.isPullingPage = false
+                    if ok, let importedTitle {
                         self.lastImportedPageTitle = importedTitle
+                        self.lastActionError = nil
+                    } else if !ok, let message, !message.isEmpty {
+                        self.lastActionError = message
                     }
                 }
             }
@@ -548,7 +745,21 @@ final class BrowserRemoteServer: ObservableObject {
             self.currentPageTitle = ""
             self.currentPageURL = ""
             self.currentProgress = 0
+            self.currentZoom = 1.0
+            self.currentTabIndex = 0
+            self.currentTabCount = 0
+            self.autoScrollSpeed = 0
+            self.isPullingPage = false
         }
+    }
+
+    private func applyMetadataOnMain(_ meta: BrowserRemoteTabMetadata) {
+        self.currentFlipMode = meta.mode
+        self.currentScrollRatio = meta.scrollRatio
+        self.currentZoom = meta.zoom
+        self.currentTabIndex = meta.tabIndex
+        self.currentTabCount = meta.tabCount
+        self.autoScrollSpeed = meta.autoScrollSpeed
     }
 
     private func failAllPending(code: String) {

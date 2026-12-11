@@ -6,6 +6,8 @@
   "use strict";
 
   const DEFAULT_PORT = 8765;
+  const ZOOM_STEPS = [0.75, 0.85, 0.9, 1.0, 1.1, 1.25, 1.4, 1.5, 1.75, 2.0];
+  const AUTO_SCROLL_PX_PER_SEC = { 0: 0, 1: 30, 2: 58, 3: 105 };
 
   const KEY_TURN_HOST_PATTERNS = [
     /(^|\.)weread\.qq\.com$/i,
@@ -137,13 +139,51 @@
     return html.length <= limit ? html : html.slice(0, limit);
   }
 
+  function computeNextZoom(currentZoom, action) {
+    if (action === "zoom_reset") return 1.0;
+    const cur = Number.isFinite(currentZoom) ? currentZoom : 1.0;
+    if (action === "zoom_in") {
+      for (const step of ZOOM_STEPS) {
+        if (step > cur + 0.02) return step;
+      }
+      return ZOOM_STEPS[ZOOM_STEPS.length - 1];
+    }
+    if (action === "zoom_out") {
+      for (let i = ZOOM_STEPS.length - 1; i >= 0; i--) {
+        if (ZOOM_STEPS[i] < cur - 0.02) return ZOOM_STEPS[i];
+      }
+      return ZOOM_STEPS[0];
+    }
+    return cur;
+  }
+
+  function resolveAutoScrollSpeed(level) {
+    const clamped = Math.min(3, Math.max(0, Math.round(Number(level) || 0)));
+    return {
+      level: clamped,
+      pxPerSec: AUTO_SCROLL_PX_PER_SEC[clamped] || 0
+    };
+  }
+
+  function computeAdjacentTabIndex(currentIndex, count, direction) {
+    if (!Number.isInteger(count) || count <= 1) return 0;
+    const safeCurrent = Math.min(count - 1, Math.max(0, Number(currentIndex) || 0));
+    const offset = direction === "prev" ? -1 : 1;
+    return (safeCurrent + offset + count) % count;
+  }
+
   const api = {
     DEFAULT_PORT,
+    ZOOM_STEPS,
+    AUTO_SCROLL_PX_PER_SEC,
     normalizeWebSocketURL,
     resolveFlipStrategy,
     clampProgress,
     computeScrollProgress,
     computeScrollTarget,
+    computeNextZoom,
+    resolveAutoScrollSpeed,
+    computeAdjacentTabIndex,
     detectClientName,
     sanitizeCapturedHTML
   };

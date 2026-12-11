@@ -1,7 +1,8 @@
 /*
  * PagePilot Remote — Manifest V3 Background Service Worker
  * Maintains a local-Wi-Fi WebSocket connection to PagePilot on iPhone,
- * routes incoming turn commands to the active tab, and relays web pages to PagePilot's bookshelf.
+ * routes precision scroll, page turns, tab/history/zoom/auto-scroll actions to the active tab,
+ * and relays webpages to PagePilot's offline bookshelf.
  */
 importScripts("pager-engine.js");
 
@@ -26,7 +27,11 @@ const state = {
   lastError: "",
   lastPageTitle: "",
   lastPageUrl: "",
-  lastProgress: 0
+  lastProgress: 0,
+  lastZoom: 1.0,
+  tabIndex: 0,
+  tabCount: 0,
+  autoScrollSpeed: 0
 };
 
 async function loadSettings() {
@@ -89,7 +94,11 @@ function publicState() {
     lastError: state.lastError,
     lastPageTitle: state.lastPageTitle,
     lastPageUrl: state.lastPageUrl,
-    lastProgress: state.lastProgress
+    lastProgress: state.lastProgress,
+    lastZoom: state.lastZoom,
+    tabIndex: state.tabIndex,
+    tabCount: state.tabCount,
+    autoScrollSpeed: state.autoScrollSpeed
   };
 }
 
@@ -114,6 +123,23 @@ function sendJSON(obj) {
   }
 }
 
+function buildStatusPayload(replyTo, ok) {
+  return {
+    type: "status",
+    replyTo: replyTo || undefined,
+    ok: ok !== false,
+    pageTitle: state.lastPageTitle,
+    pageUrl: state.lastPageUrl,
+    progress: state.lastProgress,
+    mode: state.mode,
+    scrollRatio: state.scrollRatio,
+    zoom: state.lastZoom,
+    tabIndex: state.tabIndex,
+    tabCount: state.tabCount,
+    autoScrollSpeed: state.autoScrollSpeed
+  };
+}
+
 async function getActiveWebTab() {
   const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const tab = tabs && tabs[0];
@@ -132,6 +158,7 @@ async function sendToTabWithInjection(tab, message) {
       pageTitle: (tab && tab.title) || "",
       pageUrl: (tab && tab.url) || "",
       progress: 0,
+      autoScrollSpeed: 0,
       error: "Current tab is not a standard web page"
     };
   }
@@ -139,7 +166,6 @@ async function sendToTabWithInjection(tab, message) {
   try {
     return await chrome.tabs.sendMessage(tab.id, message);
   } catch {
-    // Content script wasn't loaded yet (e.g. tab existed before extension installed). Inject now.
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
@@ -152,9 +178,31 @@ async function sendToTabWithInjection(tab, message) {
         pageTitle: tab.title || "",
         pageUrl: tab.url || "",
         progress: 0,
+        autoScrollSpeed: 0,
         error: String(err && err.message ? err.message : err)
       };
     }
+  }
+}
+
+async function refreshTabWindowMetadata(tab) {
+  if (!tab || !tab.id) {
+    state.tabIndex = 0;
+    state.tabCount = 0;
+    state.lastZoom = 1.0;
+    return;
+  }
+  try {
+    const [windowTabs, zoom] = await Promise.all([
+      chrome.tabs.query({ windowId: tab.windowId }),
+      chrome.tabs.getZoom(tab.id).catch(() => 1.0)
+    ]);
+    state.tabCount = windowTabs.length;
+    const idx = windowTabs.findIndex((t) => t.id === tab.id);
+    state.tabIndex = idx >= 0 ? idx + 1 : 0;
+    state.lastZoom = typeof zoom === "number" && Number.isFinite(zoom) ? zoom : 1.0;
+  } catch {
+    // Keep existing metadata.
   }
 }
 
@@ -163,38 +211,36 @@ async function readActiveTabStatus() {
   if (!tab) {
     return { pageTitle: "", pageUrl: "", progress: 0 };
   }
+  await refreshTabWindowMetadata(tab);
   if (!isScriptableURL(tab.url)) {
-    return { pageTitle: tab.title || "", pageUrl: tab.url || "", progress: 0 };
+    state.lastPageTitle = tab.title || "";
+    state.lastPageUrl = tab.url || "";
+    state.lastProgress = 0;
+    state.autoScrollSpeed = 0;
+    return { pageTitle: state.lastPageTitle, pageUrl: state.lastPageUrl, progress: 0 };
   }
   const resp = await sendToTabWithInjection(tab, { type: "GET_STATUS" });
-  const result = {
-    pageTitle: (resp && resp.pageTitle) || tab.title || "",
-    pageUrl: (resp && resp.pageUrl) || tab.url || "",
-    progress: typeof (resp && resp.progress) === "number" ? resp.progress : 0
+  state.lastPageTitle = (resp && resp.pageTitle) || tab.title || "";
+  state.lastPageUrl = (resp && resp.pageUrl) || tab.url || "";
+  state.lastProgress = typeof (resp && resp.progress) === "number" ? resp.progress : 0;
+  state.autoScrollSpeed = typeof (resp && resp.autoScrollSpeed) === "number" ? resp.autoScrollSpeed : 0;
+  return {
+    pageTitle: state.lastPageTitle,
+    pageUrl: state.lastPageUrl,
+    progress: state.lastProgress
   };
-  state.lastPageTitle = result.pageTitle;
-  state.lastPageUrl = result.pageUrl;
-  state.lastProgress = result.progress;
-  return result;
 }
 
-async function pushActiveTabStatus(replyTo) {
+async function pushActiveTabStatus(replyTo, ok) {
   if (state.status !== "connected") return;
-  const info = await readActiveTabStatus();
-  sendJSON({
-    type: "status",
-    replyTo: replyTo || undefined,
-    ok: true,
-    pageTitle: info.pageTitle,
-    pageUrl: info.pageUrl,
-    progress: info.progress,
-    mode: state.mode
-  });
+  await readActiveTabStatus();
+  sendJSON(buildStatusPayload(replyTo, ok));
   broadcastState();
 }
 
 async function handleIncomingTurn(msg) {
   const tab = await getActiveWebTab();
+  await refreshTabWindowMetadata(tab);
   const res = await sendToTabWithInjection(tab, {
     type: "TURN_PAGE",
     direction: msg.direction === "prev" ? "prev" : "next",
@@ -206,18 +252,137 @@ async function handleIncomingTurn(msg) {
   state.lastPageTitle = res.pageTitle || state.lastPageTitle;
   state.lastPageUrl = res.pageUrl || state.lastPageUrl;
   state.lastProgress = typeof res.progress === "number" ? res.progress : state.lastProgress;
+  state.autoScrollSpeed = typeof res.autoScrollSpeed === "number" ? res.autoScrollSpeed : 0;
 
-  sendJSON({
-    type: "status",
-    replyTo: msg.id,
-    ok: Boolean(res.ok),
-    pageTitle: state.lastPageTitle,
-    pageUrl: state.lastPageUrl,
-    progress: state.lastProgress,
-    mode: state.mode
-  });
+  sendJSON(buildStatusPayload(msg.id, Boolean(res.ok)));
   broadcastState();
   return res;
+}
+
+async function handleIncomingScroll(msg) {
+  const tab = await getActiveWebTab();
+  if (!tab || !isScriptableURL(tab.url)) return;
+  const res = await sendToTabWithInjection(tab, {
+    type: "SCROLL_DELTA",
+    deltaY: Number(msg.deltaY) || 0,
+    smooth: Boolean(msg.smooth)
+  });
+  if (res && res.ok) {
+    state.lastProgress = typeof res.progress === "number" ? res.progress : state.lastProgress;
+    state.autoScrollSpeed = 0;
+  }
+}
+
+async function handleIncomingAction(msg) {
+  const action = String(msg.action || "");
+  const tab = await getActiveWebTab();
+
+  if (action === "tab_prev" || action === "tab_next") {
+    if (!tab) {
+      sendJSON(buildStatusPayload(msg.id, false));
+      return;
+    }
+    const windowTabs = await chrome.tabs.query({ windowId: tab.windowId });
+    if (windowTabs.length > 1) {
+      const currentIdx = windowTabs.findIndex((t) => t.id === tab.id);
+      const nextIdx = Engine.computeAdjacentTabIndex(
+        currentIdx,
+        windowTabs.length,
+        action === "tab_prev" ? "prev" : "next"
+      );
+      const targetTab = windowTabs[nextIdx];
+      if (targetTab && targetTab.id) {
+        await chrome.tabs.update(targetTab.id, { active: true });
+        await new Promise((r) => setTimeout(r, 120));
+      }
+    }
+    await pushActiveTabStatus(msg.id, true);
+    return;
+  }
+
+  if (action === "history_back" || action === "history_forward") {
+    if (!tab || !tab.id) {
+      sendJSON(buildStatusPayload(msg.id, false));
+      return;
+    }
+    let ok = true;
+    try {
+      if (action === "history_back") await chrome.tabs.goBack(tab.id);
+      else await chrome.tabs.goForward(tab.id);
+      await new Promise((r) => setTimeout(r, 250));
+    } catch {
+      ok = false;
+    }
+    await pushActiveTabStatus(msg.id, ok);
+    return;
+  }
+
+  if (action === "zoom_in" || action === "zoom_out" || action === "zoom_reset") {
+    if (!tab || !tab.id) {
+      sendJSON(buildStatusPayload(msg.id, false));
+      return;
+    }
+    try {
+      const currentZoom = await chrome.tabs.getZoom(tab.id);
+      const nextZoom = Engine.computeNextZoom(currentZoom, action);
+      await chrome.tabs.setZoom(tab.id, nextZoom);
+      state.lastZoom = nextZoom;
+      sendJSON(buildStatusPayload(msg.id, true));
+      broadcastState();
+    } catch {
+      sendJSON(buildStatusPayload(msg.id, false));
+    }
+    return;
+  }
+
+  if (action === "scroll_top" || action === "scroll_bottom") {
+    const res = await sendToTabWithInjection(tab, {
+      type: "SCROLL_EDGE",
+      edge: action === "scroll_bottom" ? "bottom" : "top"
+    });
+    if (res && res.ok) {
+      state.lastProgress = typeof res.progress === "number" ? res.progress : state.lastProgress;
+      state.autoScrollSpeed = 0;
+    }
+    sendJSON(buildStatusPayload(msg.id, Boolean(res && res.ok)));
+    broadcastState();
+    return;
+  }
+
+  if (action === "auto_scroll") {
+    const res = await sendToTabWithInjection(tab, {
+      type: "SET_AUTO_SCROLL",
+      speed: Number(msg.speed) || 0
+    });
+    if (res && res.ok) {
+      state.autoScrollSpeed = typeof res.autoScrollSpeed === "number" ? res.autoScrollSpeed : 0;
+      state.lastProgress = typeof res.progress === "number" ? res.progress : state.lastProgress;
+    }
+    sendJSON(buildStatusPayload(msg.id, Boolean(res && res.ok)));
+    broadcastState();
+    return;
+  }
+
+  if (action === "set_mode") {
+    if (typeof msg.mode === "string" && ["auto", "scroll", "keys"].includes(msg.mode)) {
+      state.mode = msg.mode;
+    }
+    if (typeof msg.scrollRatio === "number" && Number.isFinite(msg.scrollRatio)) {
+      state.scrollRatio = Math.min(1.0, Math.max(0.25, msg.scrollRatio));
+    }
+    await saveSettings();
+    sendJSON(buildStatusPayload(msg.id, true));
+    broadcastState();
+    return;
+  }
+
+  if (action === "request_send_page") {
+    const res = await sendCurrentPageToPagePilot();
+    sendJSON(buildStatusPayload(msg.id, Boolean(res && res.ok)));
+    return;
+  }
+
+  sendJSON(buildStatusPayload(msg.id, false));
 }
 
 function scheduleReconnect() {
@@ -271,7 +436,13 @@ async function connect(rawAddress, rawPin) {
         clientName: Engine.detectClientName(navigator.userAgent),
         pageTitle: tabInfo.pageTitle,
         pageUrl: tabInfo.pageUrl,
-        progress: tabInfo.progress
+        progress: tabInfo.progress,
+        mode: state.mode,
+        scrollRatio: state.scrollRatio,
+        zoom: state.lastZoom,
+        tabIndex: state.tabIndex,
+        tabCount: state.tabCount,
+        autoScrollSpeed: state.autoScrollSpeed
       });
     };
 
@@ -310,6 +481,16 @@ async function connect(rawAddress, rawPin) {
 
       if (msg.type === "turn") {
         await handleIncomingTurn(msg);
+        return;
+      }
+
+      if (msg.type === "scroll") {
+        await handleIncomingScroll(msg);
+        return;
+      }
+
+      if (msg.type === "action") {
+        await handleIncomingAction(msg);
         return;
       }
 
@@ -424,7 +605,7 @@ async function sendCurrentPageToPagePilot() {
   });
 }
 
-// Keep status fresh when switching tabs or finishing navigation.
+// Keep status fresh on tab switch, page load, tab close/create, and zoom change.
 chrome.tabs.onActivated.addListener(() => {
   if (state.status === "connected") {
     pushActiveTabStatus();
@@ -432,12 +613,19 @@ chrome.tabs.onActivated.addListener(() => {
 });
 
 chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
-  if (state.status === "connected" && tab.active && changeInfo.status === "complete") {
+  if (state.status === "connected" && tab.active && (changeInfo.status === "complete" || changeInfo.title)) {
     pushActiveTabStatus();
   }
 });
 
-// Watchdog alarm restores connection if Chrome ever wakes the service worker from sleep.
+chrome.tabs.onZoomChange.addListener((zoomChangeInfo) => {
+  if (state.status === "connected") {
+    state.lastZoom = zoomChangeInfo.newZoomFactor;
+    sendJSON(buildStatusPayload(undefined, true));
+    broadcastState();
+  }
+});
+
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== KEEPALIVE_ALARM) return;
   await loadSettings();
@@ -462,13 +650,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === "DISCONNECT") {
     disconnectInternal(true);
     sendResponse({ ok: true, state: publicState() });
-    return;
+    return true;
   }
 
   if (message.type === "UPDATE_SETTINGS") {
     if (typeof message.mode === "string") state.mode = message.mode;
     if (typeof message.scrollRatio === "number") state.scrollRatio = message.scrollRatio;
     saveSettings().then(() => {
+      if (state.status === "connected") {
+        sendJSON(buildStatusPayload(undefined, true));
+      }
       broadcastState();
       sendResponse({ ok: true, state: publicState() });
     });
@@ -491,20 +682,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       state.lastPageTitle = message.pageTitle || state.lastPageTitle;
       state.lastPageUrl = message.pageUrl || state.lastPageUrl;
       state.lastProgress = typeof message.progress === "number" ? message.progress : state.lastProgress;
-      sendJSON({
-        type: "status",
-        ok: true,
-        pageTitle: state.lastPageTitle,
-        pageUrl: state.lastPageUrl,
-        progress: state.lastProgress,
-        mode: state.mode
-      });
+      if (typeof message.autoScrollSpeed === "number") {
+        state.autoScrollSpeed = message.autoScrollSpeed;
+      }
+      sendJSON(buildStatusPayload(undefined, true));
     }
     return;
   }
 });
 
-// Restore saved settings on service worker startup.
 loadSettings().then(() => {
   updateBadge();
   if (state.shouldAutoReconnect && state.address && state.pin) {
