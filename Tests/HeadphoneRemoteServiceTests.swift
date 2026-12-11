@@ -24,12 +24,12 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
         // Turning head right yields negative yaw -> triggers .next once threshold (~0.35 rad) is crossed.
         let rightOut = detector.process(yaw: -0.42, pitch: 0.02, angularSpeed: 1.2, timestamp: 1.2, axis: .yawTurn, sensitivity: .standard)
         XCTAssertEqual(rightOut.triggeredCommand, .next)
-        XCTAssertEqual(detector.state, .waitingReturn(triggered: .next))
+        XCTAssertEqual(detector.state, .waitingReturn(triggered: .pageTurn(.next)))
 
         // Holding head turned right does NOT re-trigger.
         let holdOut = detector.process(yaw: -0.45, pitch: 0.01, angularSpeed: 0.1, timestamp: 2.5, axis: .yawTurn, sensitivity: .standard)
         XCTAssertNil(holdOut.triggeredCommand)
-        XCTAssertEqual(detector.state, .waitingReturn(triggered: .next))
+        XCTAssertEqual(detector.state, .waitingReturn(triggered: .pageTurn(.next)))
 
         // Returning back through center re-arms WITHOUT firing .prev.
         let returnOut = detector.process(yaw: -0.05, pitch: 0.0, angularSpeed: 0.8, timestamp: 2.8, axis: .yawTurn, sensitivity: .standard)
@@ -39,7 +39,38 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
         // Turning head left yields positive yaw -> triggers .prev after cooldown.
         let leftOut = detector.process(yaw: 0.42, pitch: 0.0, angularSpeed: 1.1, timestamp: 3.1, axis: .yawTurn, sensitivity: .standard)
         XCTAssertEqual(leftOut.triggeredCommand, .prev)
-        XCTAssertEqual(detector.state, .waitingReturn(triggered: .prev))
+        XCTAssertEqual(detector.state, .waitingReturn(triggered: .pageTurn(.prev)))
+    }
+
+    func testHeadMotionDualAxisNodAndTiltRespectsEnableFlagAndCrossAxisGuard() {
+        var detector = HeadMotionGestureDetector()
+        _ = detector.process(yaw: 0, pitch: 0, angularSpeed: 0.02, timestamp: 1.0, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: false)
+
+        // Disabled by default: nodding down does NOT trigger anything.
+        let ignoredNod = detector.process(yaw: 0.02, pitch: -0.45, angularSpeed: 0.9, timestamp: 1.3, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: false)
+        XCTAssertNil(ignoredNod.triggeredGesture)
+        XCTAssertEqual(detector.state, .armed)
+
+        // Diagonal movement (similar yaw and pitch) is rejected by cross-axis dominance guard.
+        let diagonal = detector.process(yaw: -0.38, pitch: -0.36, angularSpeed: 1.0, timestamp: 1.5, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: true)
+        XCTAssertNil(diagonal.triggeredGesture)
+        XCTAssertEqual(detector.state, .armed)
+
+        // Clean downward nod with secondary enabled -> fires .nodDown.
+        let nod = detector.process(yaw: 0.03, pitch: -0.42, angularSpeed: 1.0, timestamp: 1.7, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: true)
+        XCTAssertEqual(nod.triggeredGesture, .nodDown)
+        XCTAssertNil(nod.triggeredCommand)
+        XCTAssertEqual(detector.state, .waitingReturn(triggered: .nodDown))
+
+        // Return to neutral -> re-arms without bounce.
+        let recentered = detector.process(yaw: 0.0, pitch: -0.04, angularSpeed: 0.5, timestamp: 2.0, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: true)
+        XCTAssertNil(recentered.triggeredGesture)
+        XCTAssertEqual(detector.state, .armed)
+
+        // Clean upward tilt after cooldown -> fires .tiltUp.
+        let tilt = detector.process(yaw: 0.02, pitch: 0.42, angularSpeed: 1.0, timestamp: 3.1, axis: .yawTurn, sensitivity: .standard, enableVerticalSecondary: true)
+        XCTAssertEqual(tilt.triggeredGesture, .tiltUp)
+        XCTAssertEqual(detector.state, .waitingReturn(triggered: .tiltUp))
     }
 
     func testHeadMotionPitchNodTriggersNextAndPrev() {
@@ -94,11 +125,11 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
             .turn(.next)
         )
         XCTAssertEqual(
-            HeadphoneRemotePolicy.resolveAction(for: .doublePress, mapping: .systemConsistent, destination: .desktopBrowser),
+            HeadphoneRemotePolicy.resolveAction(for: .doublePress, mapping: .systemConsistent, destination: .nearbyDevice),
             .turn(.next)
         )
         XCTAssertEqual(
-            HeadphoneRemotePolicy.resolveAction(for: .triplePress, mapping: .systemConsistent, destination: .desktopBrowser),
+            HeadphoneRemotePolicy.resolveAction(for: .triplePress, mapping: .systemConsistent, destination: .nearbyDevice),
             .turn(.prev)
         )
     }
@@ -113,40 +144,40 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
             .turn(.prev)
         )
         XCTAssertEqual(
-            HeadphoneRemotePolicy.resolveAction(for: .triplePress, mapping: .singlePressNext, destination: .desktopBrowser),
+            HeadphoneRemotePolicy.resolveAction(for: .triplePress, mapping: .singlePressNext, destination: .nearbyDevice),
             .turn(.prev)
         )
     }
 
-    func testTrackSkipMappingResolvesCorrectlyAcrossTargets() {
+    func testTrackSkipMappingResolvesReadingActionsAcrossTargets() {
         XCTAssertEqual(
-            HeadphoneRemotePolicy.resolveAction(for: .singlePress, mapping: .trackSkip, destination: .desktopBrowser),
-            .toggleBrowserAutoScroll
+            HeadphoneRemotePolicy.resolveAction(for: .singlePress, mapping: .trackSkip, destination: .localReader),
+            .toggleTTS
         )
         XCTAssertEqual(
             HeadphoneRemotePolicy.resolveAction(for: .singlePress, mapping: .trackSkip, destination: .nearbyDevice),
             .turn(.next)
         )
         XCTAssertEqual(
-            HeadphoneRemotePolicy.resolveAction(for: .doublePress, mapping: .trackSkip, destination: .desktopBrowser),
+            HeadphoneRemotePolicy.resolveAction(for: .doublePress, mapping: .trackSkip, destination: .localReader),
             .turn(.next)
         )
         XCTAssertEqual(
-            HeadphoneRemotePolicy.resolveAction(for: .triplePress, mapping: .trackSkip, destination: .desktopBrowser),
+            HeadphoneRemotePolicy.resolveAction(for: .triplePress, mapping: .trackSkip, destination: .localReader),
             .turn(.prev)
         )
     }
 
-    func testDestinationRoutingPriorityRespectsPhoneControlReaderBrowserAndNearbyDevice() {
+    func testDestinationRoutingIsStrictlyScopedToReadingAndNeverBrowser() {
+        // Even if PhoneControlView is open on the Browser tab, AirPods stays focused on reading (local reader or nearby iPad).
         XCTAssertEqual(
             HeadphoneRemotePolicy.resolveDestination(
                 isPhoneControlVisible: true,
                 phoneControlDestination: .desktopBrowser,
                 isLocalReaderReady: true,
-                isBrowserConnected: true,
                 hasNearbyDevice: true
             ),
-            .desktopBrowser
+            .localReader
         )
 
         XCTAssertEqual(
@@ -154,7 +185,6 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
                 isPhoneControlVisible: true,
                 phoneControlDestination: .nearbyDevice,
                 isLocalReaderReady: true,
-                isBrowserConnected: true,
                 hasNearbyDevice: true
             ),
             .nearbyDevice
@@ -165,7 +195,6 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
                 isPhoneControlVisible: false,
                 phoneControlDestination: .desktopBrowser,
                 isLocalReaderReady: true,
-                isBrowserConnected: true,
                 hasNearbyDevice: true
             ),
             .localReader
@@ -176,18 +205,6 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
                 isPhoneControlVisible: false,
                 phoneControlDestination: .nearbyDevice,
                 isLocalReaderReady: false,
-                isBrowserConnected: true,
-                hasNearbyDevice: true
-            ),
-            .desktopBrowser
-        )
-
-        XCTAssertEqual(
-            HeadphoneRemotePolicy.resolveDestination(
-                isPhoneControlVisible: false,
-                phoneControlDestination: .nearbyDevice,
-                isLocalReaderReady: false,
-                isBrowserConnected: false,
                 hasNearbyDevice: true
             ),
             .nearbyDevice
@@ -198,7 +215,6 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
                 isPhoneControlVisible: false,
                 phoneControlDestination: .nearbyDevice,
                 isLocalReaderReady: false,
-                isBrowserConnected: false,
                 hasNearbyDevice: false
             ),
             .none
@@ -274,7 +290,24 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
             "headphone_remote_compatibility_note",
             "headphone_remote_toast_next",
             "headphone_remote_toast_prev",
-            "headphone_remote_reader_turned_pill"
+            "headphone_remote_reader_turned_pill",
+            "headphone_vertical_section_title",
+            "headphone_vertical_section_footer",
+            "headphone_vertical_nod_down_label",
+            "headphone_vertical_tilt_up_label",
+            "headphone_vertical_action_off",
+            "headphone_vertical_action_bookmark",
+            "headphone_vertical_action_tts",
+            "headphone_vertical_action_theme",
+            "headphone_vertical_action_next_chapter",
+            "headphone_reading_action_local_only",
+            "headphone_reading_action_unavailable",
+            "headphone_action_bookmark_added",
+            "headphone_action_bookmark_removed",
+            "headphone_action_tts_started",
+            "headphone_action_tts_paused",
+            "headphone_action_theme_switched_format",
+            "headphone_action_next_chapter"
         ]
         let bundle = Bundle(for: HeadphoneRemoteService.self)
         for locale in ["en", "zh-Hans", "de", "es", "fr"] {

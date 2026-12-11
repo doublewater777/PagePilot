@@ -8,17 +8,20 @@ import SwiftUI
 import UIKit
 
 /// Settings & interactive test screen for AirPods Head Motion (primary, zero audio hijack)
-/// and optional Headphone Stem Button remote across iPhone, iPad / Mac, and Desktop Chrome / Edge.
+/// and optional Headphone Stem Button remote — strictly focused on reading (local Reader & nearby iPad / Mac).
 struct HeadphoneRemoteSettingsView: View {
     @ObservedObject private var headphone = HeadphoneRemoteService.shared
-    @ObservedObject private var browserServer = BrowserRemoteServer.shared
     @State private var lastMotionFeedback: String?
+    @State private var lastVerticalFeedback: String?
     @State private var lastButtonFeedback: String?
 
     var body: some View {
         List {
             statusCardSection
             headMotionSection
+            if headphone.headMotionAxis == .yawTurn {
+                verticalReadingActionsSection
+            }
             buttonRemoteSection
         }
         .listStyle(.insetGrouped)
@@ -111,8 +114,6 @@ struct HeadphoneRemoteSettingsView: View {
             return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         case .nearbyDevice:
             return "laptopcomputer.and.ipad"
-        case .desktopBrowser:
-            return "globe"
         case .none:
             return "circle.dashed"
         }
@@ -120,11 +121,6 @@ struct HeadphoneRemoteSettingsView: View {
 
     private var activeTargetSubtitle: String {
         switch headphone.activeDestination {
-        case .desktopBrowser:
-            let title = browserServer.currentPageTitle.isEmpty
-                ? NSLocalizedString("phone_control_mode_browser", comment: "")
-                : browserServer.currentPageTitle
-            return String(format: NSLocalizedString("headphone_remote_active_target_format", comment: ""), title)
         case .localReader:
             return String(
                 format: NSLocalizedString("headphone_remote_active_target_format", comment: ""),
@@ -332,6 +328,121 @@ struct HeadphoneRemoteSettingsView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    // MARK: - Section 1B: Optional Dual-Axis Reading Gestures (Nod Down / Tilt Up — Off by Default)
+
+    private var verticalReadingActionsSection: some View {
+        Section {
+            Picker(selection: $headphone.nodDownAction) {
+                ForEach(HeadMotionVerticalAction.allCases) { action in
+                    Text(verticalActionTitle(action)).tag(action)
+                }
+            } label: {
+                Label {
+                    Text(NSLocalizedString("headphone_vertical_nod_down_label", comment: ""))
+                        .font(.system(size: 14.5, weight: .semibold))
+                } icon: {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .foregroundStyle(AppColors.accentTeal)
+                }
+            }
+            .opacity(headphone.isHeadMotionEnabled ? 1.0 : 0.45)
+            .disabled(!headphone.isHeadMotionEnabled)
+
+            Picker(selection: $headphone.tiltUpAction) {
+                ForEach(HeadMotionVerticalAction.allCases) { action in
+                    Text(verticalActionTitle(action)).tag(action)
+                }
+            } label: {
+                Label {
+                    Text(NSLocalizedString("headphone_vertical_tilt_up_label", comment: ""))
+                        .font(.system(size: 14.5, weight: .semibold))
+                } icon: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .foregroundStyle(AppColors.accentBlue)
+                }
+            }
+            .opacity(headphone.isHeadMotionEnabled ? 1.0 : 0.45)
+            .disabled(!headphone.isHeadMotionEnabled)
+
+            if headphone.isHeadMotionEnabled && (headphone.nodDownAction != .off || headphone.tiltUpAction != .off) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        if headphone.nodDownAction != .off {
+                            Button {
+                                lastVerticalFeedback = headphone.triggerReadingAction(headphone.nodDownAction)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: headphone.nodDownAction.iconName)
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(verticalActionTitle(headphone.nodDownAction))
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                }
+                                .foregroundStyle(AppColors.accentTeal)
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 38)
+                                .background(AppColors.accentTeal.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if headphone.tiltUpAction != .off {
+                            Button {
+                                lastVerticalFeedback = headphone.triggerReadingAction(headphone.tiltUpAction)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: headphone.tiltUpAction.iconName)
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(verticalActionTitle(headphone.tiltUpAction))
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                }
+                                .foregroundStyle(AppColors.accentBlue)
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: 38)
+                                .background(AppColors.accentBlue.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if let feedback = lastVerticalFeedback, !feedback.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(AppColors.accentTeal)
+                            Text(feedback)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(AppColors.primaryText)
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            Text(NSLocalizedString("headphone_vertical_section_title", comment: ""))
+        } footer: {
+            Text(NSLocalizedString("headphone_vertical_section_footer", comment: ""))
+        }
+    }
+
+    private func verticalActionTitle(_ action: HeadMotionVerticalAction) -> String {
+        switch action {
+        case .off:
+            return NSLocalizedString("headphone_vertical_action_off", comment: "")
+        case .toggleBookmark:
+            return NSLocalizedString("headphone_vertical_action_bookmark", comment: "")
+        case .toggleTTS:
+            return NSLocalizedString("headphone_vertical_action_tts", comment: "")
+        case .cyclePaperTheme:
+            return NSLocalizedString("headphone_vertical_action_theme", comment: "")
+        case .nextChapter:
+            return NSLocalizedString("headphone_vertical_action_next_chapter", comment: "")
+        }
     }
 
     // MARK: - Section 2: Optional Headphone Stem Buttons

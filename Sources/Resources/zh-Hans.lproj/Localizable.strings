@@ -1504,7 +1504,7 @@
 "headphone_remote_target_local" = "本机阅读";
 "headphone_remote_target_nearby" = "附近 iPad / Mac";
 "headphone_remote_target_browser" = "电脑浏览器";
-"headphone_remote_standby_hint" = "打开任意书籍，或连接附近 iPad / 电脑浏览器后即可用耳机翻页。";
+"headphone_remote_standby_hint" = "打开任意书籍，或连接附近 iPad / Mac 阅读器后即可用耳机零手读书。";
 "headphone_remote_enable_toggle" = "耳机按键翻页";
 "headphone_remote_enable_subtitle" = "捏一下 AirPods 耳机柄或按蓝牙/有线耳机按键翻页";
 "headphone_remote_gesture_section" = "按键手势方案";
@@ -1512,7 +1512,7 @@
 "headphone_remote_preset_single_desc" = "1× = 下一页 · 2×/3× = 上一页（锁屏 ⏭ 键会变为上一页）";
 "headphone_remote_preset_single_short" = "单按下一页 · 双击上一页";
 "headphone_remote_preset_skip_title" = "切歌键翻页（传统手势）";
-"headphone_remote_preset_skip_desc" = "双击 = 下一页 · 三击 = 上一页 · 单按 = Chrome 自动慢滚";
+"headphone_remote_preset_skip_desc" = "双击 = 下一页 · 三击 = 上一页 · 单按 = 开启或暂停语音朗读";
 "headphone_remote_preset_skip_short" = "双击下一页 · 三击上一页";
 "headphone_remote_test_section" = "模拟耳机按键测试";
 "headphone_remote_test_footer" = "无需真耳机也能直接测试当前目标（本机书籍 / iPad / Chrome）的翻页与慢滚响应。";
@@ -1632,7 +1632,7 @@
 "guide_head_motion_step2_title" = "2. 轻向右转头翻下页，向左回上页";
 "guide_head_motion_step2_detail" = "自然转动约 20° 触发，回正后才允许下一次翻页，不会连翻；也可在设置里切换成点头模式。";
 "guide_head_motion_step3_title" = "3. 听歌看书互不打扰，全端生效";
-"guide_head_motion_step3_detail" = "纯体感识别不占用音频通道，边听白噪音或播客边翻书，同样可控制 iPad 与 Chrome 浏览器。";
+"guide_head_motion_step3_detail" = "纯体感识别不占用音频通道，边听白噪音或播客边翻书；还可在设置里按需开启「点头加书签 / 抬头切听书」，专注本机与附近 iPad 阅读。";
 "guide_head_motion_enable_now" = "立即开启头部动作翻页";
 "guide_head_motion_tune_cta" = "已开启 · 调整灵敏度与点头模式";
 "guide_remote_title" = "手机变身大屏盲操翻页器";
@@ -1660,3 +1660,22 @@
 "guide_gestures_step2_detail" = "可快速切换目录、纸张主题、语音朗读，并随时点右上角「?」回看本翻页指南。";
 "guide_gestures_step3_title" = "3. 开启「解放双手」防误触常亮";
 "guide_gestures_step3_detail" = "底部工具栏点「解放双手」后屏幕锁定防误触并保持常亮，搭配 Watch 或 AirPods 躺读最省心。";
+
+/* AirPods Dual-Axis Reading Actions (Optional, Off by Default) */
+"headphone_vertical_section_title" = "进阶读书手势（选配）";
+"headphone_vertical_section_footer" = "左右转头翻页时，可按需为点头 / 抬头绑定本机读书动作（默认关闭防误触，仅在本机阅读器内生效）。";
+"headphone_vertical_nod_down_label" = "轻点一下头";
+"headphone_vertical_tilt_up_label" = "轻轻抬头";
+"headphone_vertical_action_off" = "关闭";
+"headphone_vertical_action_bookmark" = "添加或取消书签";
+"headphone_vertical_action_tts" = "开始或暂停朗读";
+"headphone_vertical_action_theme" = "切换纸张主题";
+"headphone_vertical_action_next_chapter" = "跳到下一章";
+"headphone_reading_action_local_only" = "请先在本机打开一本书，即可使用该读书动作";
+"headphone_reading_action_unavailable" = "当前书籍暂不支持此动作";
+"headphone_action_bookmark_added" = "AirPods 已收藏本页书签";
+"headphone_action_bookmark_removed" = "AirPods 已取消本页书签";
+"headphone_action_tts_started" = "AirPods 已开始语音朗读";
+"headphone_action_tts_paused" = "AirPods 已暂停语音朗读";
+"headphone_action_theme_switched_format" = "AirPods 已切至「%@」";
+"headphone_action_next_chapter" = "AirPods 已跳至下一章";

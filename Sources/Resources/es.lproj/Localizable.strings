@@ -1504,7 +1504,7 @@
 "headphone_remote_target_local" = "Este dispositivo";
 "headphone_remote_target_nearby" = "iPad / Mac cercano";
 "headphone_remote_target_browser" = "Navegador";
-"headphone_remote_standby_hint" = "Abre un libro o conecta un iPad / Chrome para pasar páginas con auriculares.";
+"headphone_remote_standby_hint" = "Abre un libro en este dispositivo o conecta un iPad / Mac cercano para leer sin manos.";
 "headphone_remote_enable_toggle" = "Control con botones";
 "headphone_remote_enable_subtitle" = "Pulsa el vástago de los AirPods o botones Bluetooth para pasar página";
 "headphone_remote_gesture_section" = "Asignación de botones";
@@ -1512,7 +1512,7 @@
 "headphone_remote_preset_single_desc" = "1× = Siguiente · 2×/3× = Anterior (Nota: ⏭ en pantalla bloqueada retrocede)";
 "headphone_remote_preset_single_short" = "1× Sig. · 2× Ant.";
 "headphone_remote_preset_skip_title" = "Controles de pista";
-"headphone_remote_preset_skip_desc" = "2× = Siguiente · 3× = Anterior · 1× = Auto-scroll en Chrome";
+"headphone_remote_preset_skip_desc" = "2× = Siguiente · 3× = Anterior · 1× = Iniciar / pausar lectura en voz alta";
 "headphone_remote_preset_skip_short" = "2× Sig. · 3× Ant.";
 "headphone_remote_test_section" = "Probar acciones de auriculares";
 "headphone_remote_test_footer" = "Simula pulsaciones de AirPods sobre el objetivo activo (libro, iPad o Chrome).";
@@ -1632,7 +1632,7 @@
 "guide_head_motion_step2_title" = "2. Derecha: siguiente · Izquierda: anterior";
 "guide_head_motion_step2_detail" = "Un giro suave de ~20° pasa una página y espera a centrar. También puedes elegir modo Asentir.";
 "guide_head_motion_step3_title" = "3. Música y podcasts siguen sonando";
-"guide_head_motion_step3_detail" = "Usa solo sensores de movimiento sin interferir con el audio en iPhone, iPad y Chrome.";
+"guide_head_motion_step3_detail" = "Sensores de movimiento puros para leer en iPhone y iPad sin pausar tu música — opcionalmente asigna Asentir para marcador o Elevar mirada para lectura en voz alta.";
 "guide_head_motion_enable_now" = "Activar giro de cabeza";
 "guide_head_motion_tune_cta" = "Activado · Ajustar sensibilidad y gesto";
 "guide_remote_title" = "Controla iPad y navegadores de PC";
@@ -1660,3 +1660,22 @@
 "guide_gestures_step2_detail" = "Abre el índice, temas de papel, voz y vuelve a ver esta guía cuando quieras en el botón ?.";
 "guide_gestures_step3_title" = "3. Activa Manos libres contra toques";
 "guide_gestures_step3_detail" = "Bloquea toques accidentales y mantiene la pantalla encendida mientras lees con Watch o AirPods.";
+
+/* AirPods Dual-Axis Reading Actions (Optional, Off by Default) */
+"headphone_vertical_section_title" = "Gestos extra de lectura (Opcional)";
+"headphone_vertical_section_footer" = "Mientras girar a izquierda/derecha pasa páginas, puedes asignar Asentir o Elevar mirada a acciones locales de lectura (desactivado por defecto).";
+"headphone_vertical_nod_down_label" = "Asentir hacia abajo";
+"headphone_vertical_tilt_up_label" = "Elevar la mirada";
+"headphone_vertical_action_off" = "Desactivado";
+"headphone_vertical_action_bookmark" = "Añadir / quitar marcador";
+"headphone_vertical_action_tts" = "Iniciar / pausar voz";
+"headphone_vertical_action_theme" = "Cambiar tema de papel";
+"headphone_vertical_action_next_chapter" = "Capítulo siguiente";
+"headphone_reading_action_local_only" = "Abre un libro en este dispositivo para usar esta acción";
+"headphone_reading_action_unavailable" = "Esta acción no está disponible en el libro actual";
+"headphone_action_bookmark_added" = "Marcador guardado con AirPods";
+"headphone_action_bookmark_removed" = "Marcador eliminado con AirPods";
+"headphone_action_tts_started" = "Lectura en voz alta iniciada";
+"headphone_action_tts_paused" = "Lectura en voz alta pausada";
+"headphone_action_theme_switched_format" = "Tema cambiado a %@";
+"headphone_action_next_chapter" = "Saltaste al siguiente capítulo";

@@ -1504,7 +1504,7 @@
 "headphone_remote_target_local" = "Dieses Gerät";
 "headphone_remote_target_nearby" = "iPad / Mac in der Nähe";
 "headphone_remote_target_browser" = "Desktop-Browser";
-"headphone_remote_standby_hint" = "Öffne ein Buch oder verbinde iPad / Chrome, um per Kopfhörer umzublättern.";
+"headphone_remote_standby_hint" = "Öffne ein Buch auf diesem Gerät oder verbinde ein iPad / einen Mac zum freihändigen Lesen.";
 "headphone_remote_enable_toggle" = "Kopfhörer-Tastensteuerung";
 "headphone_remote_enable_subtitle" = "AirPods-Stiel oder Kopfhörertasten zum Umblättern nutzen";
 "headphone_remote_gesture_section" = "Tastenbelegung";
@@ -1512,7 +1512,7 @@
 "headphone_remote_preset_single_desc" = "1× = Weiter · 2×/3× = Zurück (Hinweis: Sperrbildschirm ⏭ blättert zurück)";
 "headphone_remote_preset_single_short" = "1× Weiter · 2× Zurück";
 "headphone_remote_preset_skip_title" = "Medientasten-Modus";
-"headphone_remote_preset_skip_desc" = "2× = Nächste Seite · 3× = Vorherige Seite · 1× = Chrome Auto-Scroll";
+"headphone_remote_preset_skip_desc" = "2× = Nächste Seite · 3× = Vorherige Seite · 1× = Vorlesen starten / pausieren";
 "headphone_remote_preset_skip_short" = "2× Weiter · 3× Zurück";
 "headphone_remote_test_section" = "Kopfhörer-Aktionen testen";
 "headphone_remote_test_footer" = "Tippe oben, um AirPods-Gesten direkt am aktiven Ziel (Buch, iPad oder Chrome) zu testen.";
@@ -1632,7 +1632,7 @@
 "guide_head_motion_step2_title" = "2. Rechts drehen = Weiter, Links = Zurück";
 "guide_head_motion_step2_detail" = "Etwa 20° Drehung lösen eine Seite aus; danach erst wieder mittig halten. Auch als Nicken verfügbar.";
 "guide_head_motion_step3_title" = "3. Musik & Podcasts laufen weiter";
-"guide_head_motion_step3_detail" = "Nutzt reine Bewegungssensoren ohne Audio-Unterbrechung — für iPhone, iPad und Chrome.";
+"guide_head_motion_step3_detail" = "Reine Bewegungssensoren ohne Audio-Unterbrechung fürs Lesen auf iPhone & iPad — optional Nicken für Lesezeichen oder Hochblicken fürs Vorlesen aktivieren.";
 "guide_head_motion_enable_now" = "Kopfbewegung jetzt aktivieren";
 "guide_head_motion_tune_cta" = "Aktiv · Empfindlichkeit & Geste anpassen";
 "guide_remote_title" = "iPad & Desktop-Browser steuern";
@@ -1660,3 +1660,22 @@
 "guide_gestures_step2_detail" = "Öffne Inhalt, Themen, Vorlesen und rufe diese Anleitung jederzeit oben rechts über „?“ auf.";
 "guide_gestures_step3_title" = "3. Freihandmodus gegen Fehleingaben";
 "guide_gestures_step3_detail" = "Sperrt versehentliche Berührungen und hält das Display wach — ideal zusammen mit Watch oder AirPods.";
+
+/* AirPods Dual-Axis Reading Actions (Optional, Off by Default) */
+"headphone_vertical_section_title" = "Zusätzliche Lesegesten (Optional)";
+"headphone_vertical_section_footer" = "Während Links/Rechts-Drehen umblättert, kannst du Nicken oder Hochblicken optional lokalen Leseaktionen zuweisen (standardmäßig aus).";
+"headphone_vertical_nod_down_label" = "Kurz nicken";
+"headphone_vertical_tilt_up_label" = "Kurz hochblicken";
+"headphone_vertical_action_off" = "Aus";
+"headphone_vertical_action_bookmark" = "Lesezeichen umschalten";
+"headphone_vertical_action_tts" = "Vorlesen starten / pausieren";
+"headphone_vertical_action_theme" = "Papierthema wechseln";
+"headphone_vertical_action_next_chapter" = "Nächstes Kapitel";
+"headphone_reading_action_local_only" = "Öffne zuerst ein Buch auf diesem Gerät";
+"headphone_reading_action_unavailable" = "Diese Aktion ist für das aktuelle Buch nicht verfügbar";
+"headphone_action_bookmark_added" = "Lesezeichen per AirPods gesetzt";
+"headphone_action_bookmark_removed" = "Lesezeichen per AirPods entfernt";
+"headphone_action_tts_started" = "Vorlesen per AirPods gestartet";
+"headphone_action_tts_paused" = "Vorlesen per AirPods pausiert";
+"headphone_action_theme_switched_format" = "Papierthema auf „%@“ gewechselt";
+"headphone_action_next_chapter" = "Zum nächsten Kapitel per AirPods";

@@ -46,18 +46,67 @@ enum HeadMotionSensitivity: String, CaseIterable, Identifiable {
     }
 }
 
-/// Pure, unit-testable IMU gesture state machine with slow-drift posture adaptation
-/// and return-to-neutral hysteresis (eliminates return-bounce double triggers).
+enum HeadMotionVerticalAction: String, CaseIterable, Identifiable {
+    /// Disabled by default to prevent accidental triggers until opted in.
+    case off
+    /// Add or remove a bookmark on the current page.
+    case toggleBookmark
+    /// Start or pause TTS read-aloud.
+    case toggleTTS
+    /// Cycle through curated paper themes (Morning / Sepia / E-Ink / Midnight).
+    case cyclePaperTheme
+    /// Jump to the next chapter.
+    case nextChapter
+
+    var id: String { rawValue }
+
+    var iconName: String {
+        switch self {
+        case .off: return "nosign"
+        case .toggleBookmark: return "bookmark.fill"
+        case .toggleTTS: return "speaker.wave.2.fill"
+        case .cyclePaperTheme: return "paintpalette.fill"
+        case .nextChapter: return "forward.end.fill"
+        }
+    }
+
+    var resolvedAction: HeadphoneResolvedAction? {
+        switch self {
+        case .off: return nil
+        case .toggleBookmark: return .toggleBookmark
+        case .toggleTTS: return .toggleTTS
+        case .cyclePaperTheme: return .cyclePaperTheme
+        case .nextChapter: return .nextChapter
+        }
+    }
+}
+
+enum HeadMotionGesture: Equatable {
+    case pageTurn(PageCommand)
+    case nodDown
+    case tiltUp
+}
+
+/// Pure, unit-testable dual-axis IMU gesture state machine with slow-drift posture adaptation,
+/// cross-axis dominance isolation, and return-to-neutral hysteresis (eliminates return-bounce double triggers).
 struct HeadMotionGestureDetector {
     enum State: Equatable {
         case armed
-        case waitingReturn(triggered: PageCommand)
+        case waitingReturn(triggered: HeadMotionGesture)
     }
 
     struct SampleOutput: Equatable {
         let relativeYawDegrees: Double
         let relativePitchDegrees: Double
-        let triggeredCommand: PageCommand?
+        let triggeredGesture: HeadMotionGesture?
+
+        /// Convenience accessor when a primary page turn fired.
+        var triggeredCommand: PageCommand? {
+            if case let .pageTurn(cmd) = triggeredGesture {
+                return cmd
+            }
+            return nil
+        }
     }
 
     private(set) var state: State = .armed
@@ -77,16 +126,17 @@ struct HeadMotionGestureDetector {
         angularSpeed: Double,
         timestamp: TimeInterval,
         axis: HeadMotionAxis,
-        sensitivity: HeadMotionSensitivity
+        sensitivity: HeadMotionSensitivity,
+        enableVerticalSecondary: Bool = false
     ) -> SampleOutput {
         guard yaw.isFinite, pitch.isFinite, angularSpeed.isFinite else {
-            return SampleOutput(relativeYawDegrees: 0, relativePitchDegrees: 0, triggeredCommand: nil)
+            return SampleOutput(relativeYawDegrees: 0, relativePitchDegrees: 0, triggeredGesture: nil)
         }
 
         if neutralYaw == nil || neutralPitch == nil {
             neutralYaw = yaw
             neutralPitch = pitch
-            return SampleOutput(relativeYawDegrees: 0, relativePitchDegrees: 0, triggeredCommand: nil)
+            return SampleOutput(relativeYawDegrees: 0, relativePitchDegrees: 0, triggeredGesture: nil)
         }
 
         var baseYaw = neutralYaw!
@@ -95,6 +145,7 @@ struct HeadMotionGestureDetector {
         let deltaPitch = Self.wrappedAngleDelta(pitch - basePitch)
 
         let threshold = sensitivity.thresholdRadians
+        let verticalThreshold = threshold * 1.05
         let returnThreshold = threshold * 0.45
 
         // Slowly adapt neutral posture only when head is near rest & armed.
@@ -106,33 +157,54 @@ struct HeadMotionGestureDetector {
             neutralPitch = basePitch
         }
 
-        let activeDelta: Double
-        switch axis {
-        case .yawTurn:
-            // In Apple AirPods reference frame, turning head right yields negative yaw; turning left yields positive yaw.
-            activeDelta = -deltaYaw
-        case .pitchNod:
-            // Nodding chin down yields negative pitch; tilting up yields positive pitch.
-            activeDelta = -deltaPitch
-        }
+        // Apple AirPods frame: turning head right yields negative yaw; nodding chin down yields negative pitch.
+        let rightTurnDelta = -deltaYaw
+        let nodDownDelta = -deltaPitch
 
-        var command: PageCommand?
+        var gesture: HeadMotionGesture?
         switch state {
         case .armed:
             let cooldownElapsed = (timestamp - lastTriggerTimestamp) >= sensitivity.cooldownSeconds
             if cooldownElapsed {
-                if activeDelta >= threshold {
-                    command = .next
+                switch axis {
+                case .yawTurn:
+                    let yawDominates = abs(deltaYaw) >= abs(deltaPitch) * 1.25
+                    let pitchDominates = abs(deltaPitch) >= abs(deltaYaw) * 1.45
+
+                    if yawDominates && rightTurnDelta >= threshold {
+                        gesture = .pageTurn(.next)
+                    } else if yawDominates && rightTurnDelta <= -threshold {
+                        gesture = .pageTurn(.prev)
+                    } else if enableVerticalSecondary && pitchDominates && nodDownDelta >= verticalThreshold {
+                        gesture = .nodDown
+                    } else if enableVerticalSecondary && pitchDominates && nodDownDelta <= -verticalThreshold {
+                        gesture = .tiltUp
+                    }
+
+                case .pitchNod:
+                    let pitchDominates = abs(deltaPitch) >= abs(deltaYaw) * 1.25
+                    if pitchDominates && nodDownDelta >= threshold {
+                        gesture = .pageTurn(.next)
+                    } else if pitchDominates && nodDownDelta <= -threshold {
+                        gesture = .pageTurn(.prev)
+                    }
+                }
+
+                if let triggered = gesture {
                     lastTriggerTimestamp = timestamp
-                    state = .waitingReturn(triggered: .next)
-                } else if activeDelta <= -threshold {
-                    command = .prev
-                    lastTriggerTimestamp = timestamp
-                    state = .waitingReturn(triggered: .prev)
+                    state = .waitingReturn(triggered: triggered)
                 }
             }
-        case .waitingReturn:
-            if abs(activeDelta) <= returnThreshold {
+
+        case .waitingReturn(let triggered):
+            let activeReturnDelta: Double
+            switch triggered {
+            case .pageTurn:
+                activeReturnDelta = (axis == .yawTurn) ? abs(rightTurnDelta) : abs(nodDownDelta)
+            case .nodDown, .tiltUp:
+                activeReturnDelta = abs(nodDownDelta)
+            }
+            if activeReturnDelta <= returnThreshold {
                 state = .armed
             }
         }
@@ -140,7 +212,7 @@ struct HeadMotionGestureDetector {
         return SampleOutput(
             relativeYawDegrees: deltaYaw * 180.0 / .pi,
             relativePitchDegrees: deltaPitch * 180.0 / .pi,
-            triggeredCommand: command
+            triggeredGesture: gesture
         )
     }
 
@@ -152,7 +224,7 @@ struct HeadMotionGestureDetector {
     }
 }
 
-// MARK: - Optional Headphone Stem Button Mapping
+// MARK: - Optional Headphone Stem Button Mapping (Reading-Only)
 
 /// User-selectable mapping from AirPods / Bluetooth headphone button presses to reading actions.
 enum HeadphoneGestureMapping: String, CaseIterable, Identifiable {
@@ -160,7 +232,7 @@ enum HeadphoneGestureMapping: String, CaseIterable, Identifiable {
     case systemConsistent
     /// Ergonomic single-hand preset: 1× = Next, 2× (⏭) = Prev, 3× (⏮) = Prev.
     case singlePressNext
-    /// Media-track preset: 2× (⏭) = Next, 3× (⏮) = Prev, 1× = Chrome Auto-Scroll / Next.
+    /// Reading-assistant preset: 1× = Toggle Read-Aloud TTS (local reader) / Next, 2× = Next, 3× = Prev.
     case trackSkip
 
     var id: String { rawValue }
@@ -174,14 +246,24 @@ enum HeadphoneButtonEvent: String, Equatable {
 
 enum HeadphoneResolvedAction: Equatable {
     case turn(PageCommand)
-    case toggleBrowserAutoScroll
+    case toggleBookmark
+    case toggleTTS
+    case cyclePaperTheme
+    case nextChapter
 }
 
 enum HeadphoneRemoteDestination: Equatable {
     case localReader
-    case desktopBrowser
     case nearbyDevice
     case none
+}
+
+struct LocalReaderHeadphoneHandlers {
+    let onPageTurn: (PageCommand) -> Void
+    let onToggleBookmark: () -> Bool?
+    let onToggleTTS: () -> Bool?
+    let onCyclePaperTheme: () -> String?
+    let onNextChapter: () -> Bool
 }
 
 enum HeadphoneRemoteDisplayState: Equatable {
@@ -197,7 +279,7 @@ enum HeadphoneEarconKind {
     case fail
 }
 
-/// Pure, unit-testable mapping, routing, and PCM audio synthesis helpers.
+/// Pure, unit-testable mapping, routing, and PCM audio synthesis helpers (strictly scoped to reading).
 enum HeadphoneRemotePolicy {
     static func resolveAction(
         for event: HeadphoneButtonEvent,
@@ -222,7 +304,7 @@ enum HeadphoneRemotePolicy {
         case .trackSkip:
             switch event {
             case .singlePress:
-                return destination == .desktopBrowser ? .toggleBrowserAutoScroll : .turn(.next)
+                return destination == .localReader ? .toggleTTS : .turn(.next)
             case .doublePress:
                 return .turn(.next)
             case .triplePress:
@@ -235,22 +317,13 @@ enum HeadphoneRemotePolicy {
         isPhoneControlVisible: Bool,
         phoneControlDestination: PhoneControlDestination,
         isLocalReaderReady: Bool,
-        isBrowserConnected: Bool,
         hasNearbyDevice: Bool
     ) -> HeadphoneRemoteDestination {
-        if isPhoneControlVisible {
-            switch phoneControlDestination {
-            case .desktopBrowser:
-                if isBrowserConnected { return .desktopBrowser }
-            case .nearbyDevice:
-                if hasNearbyDevice { return .nearbyDevice }
-            }
+        if isPhoneControlVisible && phoneControlDestination == .nearbyDevice && hasNearbyDevice {
+            return .nearbyDevice
         }
         if isLocalReaderReady {
             return .localReader
-        }
-        if isBrowserConnected {
-            return .desktopBrowser
         }
         if hasNearbyDevice {
             return .nearbyDevice
@@ -333,17 +406,19 @@ extension Notification.Name {
 }
 
 /// Unified AirPods Head Motion (`CMHeadphoneMotionManager`) + optional Headphone Button Remote.
-/// Controls local Reader (iPhone / iPad), nearby iPad / Mac relay, and Desktop Chrome / Edge browser.
+/// Strictly focused on reading: local Reader (iPhone / iPad) and nearby iPad / Mac reader relay.
 final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotionManagerDelegate {
     static let shared = HeadphoneRemoteService()
 
     static let headMotionEnabledKey = "pagepilot.headphone_motion.enabled"
     static let headMotionAxisKey = "pagepilot.headphone_motion.axis"
     static let headMotionSensitivityKey = "pagepilot.headphone_motion.sensitivity"
+    static let nodDownActionKey = "pagepilot.headphone_motion.nod_down_action"
+    static let tiltUpActionKey = "pagepilot.headphone_motion.tilt_up_action"
     static let enabledKey = "pagepilot.headphone_remote.enabled"
     static let mappingKey = "pagepilot.headphone_remote.mapping"
 
-    /// Primary zero-hands control: AirPods Pro / Max / 3 / 4 head turns & nods (zero audio hijacking!).
+    /// Primary zero-hands reading control: AirPods Pro / Max / 3 / 4 head turns & optional vertical reading gestures.
     @Published var isHeadMotionEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isHeadMotionEnabled, forKey: Self.headMotionEnabledKey)
@@ -361,6 +436,20 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     @Published var headMotionSensitivity: HeadMotionSensitivity {
         didSet {
             UserDefaults.standard.set(headMotionSensitivity.rawValue, forKey: Self.headMotionSensitivityKey)
+        }
+    }
+
+    /// Optional vertical reading action when nodding chin down (default: `.off`).
+    @Published var nodDownAction: HeadMotionVerticalAction {
+        didSet {
+            UserDefaults.standard.set(nodDownAction.rawValue, forKey: Self.nodDownActionKey)
+        }
+    }
+
+    /// Optional vertical reading action when tilting chin up (default: `.off`).
+    @Published var tiltUpAction: HeadMotionVerticalAction {
+        didSet {
+            UserDefaults.standard.set(tiltUpAction.rawValue, forKey: Self.tiltUpActionKey)
         }
     }
 
@@ -400,7 +489,10 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     }
 
     var phoneControlDestination: PhoneControlDestination = .nearbyDevice {
-        didSet { updateNowPlayingMetadataIfActive() }
+        didSet {
+            reconcileAllSessions()
+            updateNowPlayingMetadataIfActive()
+        }
     }
 
     var isLocalReaderVisible: Bool {
@@ -428,14 +520,13 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
             isPhoneControlVisible: isPhoneControlVisible,
             phoneControlDestination: phoneControlDestination,
             isLocalReaderReady: isLocalReaderVisible || WatchPageTurnService.shared.isReaderReady,
-            isBrowserConnected: BrowserRemoteServer.shared.isConnected,
             hasNearbyDevice: PagePilotNearbySelectionStore.selectedTarget() != nil
         )
     }
 
     // Local reader owner-scoped registration (safe for multi-window iPad).
     private var activeLocalReaderOwnerID: UUID?
-    private var localReaderHandlers: [UUID: (PageCommand) -> Void] = [:]
+    private var localReaderHandlers: [UUID: LocalReaderHeadphoneHandlers] = [:]
 
     // CoreMotion head tracking
     private let motionManager = CMHeadphoneMotionManager()
@@ -468,6 +559,10 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
             .flatMap(HeadMotionAxis.init(rawValue:)) ?? .yawTurn
         let savedSens = UserDefaults.standard.string(forKey: Self.headMotionSensitivityKey)
             .flatMap(HeadMotionSensitivity.init(rawValue:)) ?? .standard
+        let savedNodDown = UserDefaults.standard.string(forKey: Self.nodDownActionKey)
+            .flatMap(HeadMotionVerticalAction.init(rawValue:)) ?? .off
+        let savedTiltUp = UserDefaults.standard.string(forKey: Self.tiltUpActionKey)
+            .flatMap(HeadMotionVerticalAction.init(rawValue:)) ?? .off
         let savedButton = UserDefaults.standard.bool(forKey: Self.enabledKey)
         let savedMapping = UserDefaults.standard.string(forKey: Self.mappingKey)
             .flatMap(HeadphoneGestureMapping.init(rawValue:)) ?? .systemConsistent
@@ -475,6 +570,8 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         self.isHeadMotionEnabled = savedMotion
         self.headMotionAxis = savedAxis
         self.headMotionSensitivity = savedSens
+        self.nodDownAction = savedNodDown
+        self.tiltUpAction = savedTiltUp
         self.isButtonRemoteEnabled = savedButton
         self.mapping = savedMapping
         self.isHeadMotionAvailable = motionManager.isDeviceMotionAvailable
@@ -495,9 +592,9 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
 
     // MARK: - Local Reader Registration (Multi-Window Safe)
 
-    func registerLocalReader(ownerID: UUID, handler: @escaping (PageCommand) -> Void) {
+    func registerLocalReader(ownerID: UUID, handlers: LocalReaderHeadphoneHandlers) {
         let apply = {
-            self.localReaderHandlers[ownerID] = handler
+            self.localReaderHandlers[ownerID] = handlers
             self.activeLocalReaderOwnerID = ownerID
             self.reconcileAllSessions()
         }
@@ -589,6 +686,12 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     /// Fires a head-motion turn directly (used by live AirPods IMU detector and simulator gesture test).
     @discardableResult
     func triggerHeadMotionCommand(_ command: PageCommand, source: String = "head_motion") -> String {
+        triggerHeadMotionGesture(.pageTurn(command), source: source)
+    }
+
+    /// Fires any dual-axis reading gesture (page turn, nod-down, or tilt-up reading action).
+    @discardableResult
+    func triggerHeadMotionGesture(_ gesture: HeadMotionGesture, source: String = "head_motion") -> String {
         assertMainOrDispatchSync {
             let destination = self.activeDestination
             guard destination != .none else {
@@ -596,7 +699,31 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
                 self.lastTriggeredSummary = msg
                 return msg
             }
-            return self.executeTurn(command, destination: destination, source: source, playEarcon: false)
+            switch gesture {
+            case .pageTurn(let command):
+                return self.executeTurn(command, destination: destination, source: source, playEarcon: false)
+            case .nodDown:
+                guard let action = self.nodDownAction.resolvedAction else { return "" }
+                return self.executeReadingAction(action, destination: destination, source: source, playEarcon: false)
+            case .tiltUp:
+                guard let action = self.tiltUpAction.resolvedAction else { return "" }
+                return self.executeReadingAction(action, destination: destination, source: source, playEarcon: false)
+            }
+        }
+    }
+
+    /// Fires a specific reading action directly (used by interactive Settings test buttons).
+    @discardableResult
+    func triggerReadingAction(_ action: HeadMotionVerticalAction, source: String = "head_motion_test") -> String {
+        assertMainOrDispatchSync {
+            guard let resolved = action.resolvedAction else { return "" }
+            let destination = self.activeDestination
+            guard destination != .none else {
+                let msg = NSLocalizedString("headphone_remote_test_no_target", comment: "")
+                self.lastTriggeredSummary = msg
+                return msg
+            }
+            return self.executeReadingAction(resolved, destination: destination, source: source, playEarcon: false)
         }
     }
 
@@ -625,12 +752,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
                 destination: destination
             )
 
-            switch resolvedAction {
-            case .turn(let command):
-                return self.executeTurn(command, destination: destination, source: source, playEarcon: self.isButtonSessionActive)
-            case .toggleBrowserAutoScroll:
-                return self.executeToggleBrowserAutoScroll(source: source, playEarcon: self.isButtonSessionActive)
-            }
+            return self.executeReadingAction(resolvedAction, destination: destination, source: source, playEarcon: self.isButtonSessionActive)
         }
     }
 
@@ -650,20 +772,22 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
             let angularSpeed = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)
             let axis = self.headMotionAxis
             let sensitivity = self.headMotionSensitivity
+            let enableVerticalSecondary = axis == .yawTurn && (self.nodDownAction != .off || self.tiltUpAction != .off)
             let output = self.gestureDetector.process(
                 yaw: yaw,
                 pitch: pitch,
                 angularSpeed: angularSpeed,
                 timestamp: motion.timestamp,
                 axis: axis,
-                sensitivity: sensitivity
+                sensitivity: sensitivity,
+                enableVerticalSecondary: enableVerticalSecondary
             )
 
             DispatchQueue.main.async {
                 self.liveHeadYawDegrees = output.relativeYawDegrees
                 self.liveHeadPitchDegrees = output.relativePitchDegrees
-                if let command = output.triggeredCommand {
-                    _ = self.triggerHeadMotionCommand(command, source: "airpods_head_motion")
+                if let gesture = output.triggeredGesture {
+                    _ = self.triggerHeadMotionGesture(gesture, source: "airpods_head_motion")
                 }
             }
         }
@@ -693,7 +817,91 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         }
     }
 
-    // MARK: - Destination Execution
+    // MARK: - Destination Execution (Reading-Only)
+
+    private func executeReadingAction(
+        _ action: HeadphoneResolvedAction,
+        destination: HeadphoneRemoteDestination,
+        source: String,
+        playEarcon shouldPlayEarcon: Bool
+    ) -> String {
+        switch action {
+        case .turn(let command):
+            return executeTurn(command, destination: destination, source: source, playEarcon: shouldPlayEarcon)
+
+        case .toggleBookmark, .toggleTTS, .cyclePaperTheme, .nextChapter:
+            guard destination == .localReader,
+                  let ownerID = activeLocalReaderOwnerID,
+                  let handlers = localReaderHandlers[ownerID] else {
+                if shouldPlayEarcon { playEarcon(.fail) }
+                let msg = NSLocalizedString("headphone_reading_action_local_only", comment: "")
+                self.lastTriggeredSummary = msg
+                return msg
+            }
+
+            let summary: String
+            let actionName: String
+            switch action {
+            case .toggleBookmark:
+                actionName = "toggle_bookmark"
+                if let added = handlers.onToggleBookmark() {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    if shouldPlayEarcon { playEarcon(added ? .next : .prev) }
+                    summary = added
+                        ? NSLocalizedString("headphone_action_bookmark_added", comment: "")
+                        : NSLocalizedString("headphone_action_bookmark_removed", comment: "")
+                } else {
+                    if shouldPlayEarcon { playEarcon(.fail) }
+                    summary = NSLocalizedString("headphone_reading_action_unavailable", comment: "")
+                }
+
+            case .toggleTTS:
+                actionName = "toggle_tts"
+                if let started = handlers.onToggleTTS() {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    summary = started
+                        ? NSLocalizedString("headphone_action_tts_started", comment: "")
+                        : NSLocalizedString("headphone_action_tts_paused", comment: "")
+                } else {
+                    if shouldPlayEarcon { playEarcon(.fail) }
+                    summary = NSLocalizedString("headphone_reading_action_unavailable", comment: "")
+                }
+
+            case .cyclePaperTheme:
+                actionName = "cycle_paper_theme"
+                if let themeTitle = handlers.onCyclePaperTheme() {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    if shouldPlayEarcon { playEarcon(.next) }
+                    summary = String(format: NSLocalizedString("headphone_action_theme_switched_format", comment: ""), themeTitle)
+                } else {
+                    if shouldPlayEarcon { playEarcon(.fail) }
+                    summary = NSLocalizedString("headphone_reading_action_unavailable", comment: "")
+                }
+
+            case .nextChapter:
+                actionName = "next_chapter"
+                if handlers.onNextChapter() {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    if shouldPlayEarcon { playEarcon(.next) }
+                    summary = NSLocalizedString("headphone_action_next_chapter", comment: "")
+                } else {
+                    if shouldPlayEarcon { playEarcon(.fail) }
+                    summary = NSLocalizedString("headphone_reading_action_unavailable", comment: "")
+                }
+
+            case .turn:
+                return ""
+            }
+
+            self.lastTriggeredSummary = summary
+            PostHogAnalytics.shared.capture("headphone_remote_action", properties: [
+                "destination": "local_reader",
+                "action": actionName,
+                "source": source,
+            ])
+            return summary
+        }
+    }
 
     private func executeTurn(
         _ command: PageCommand,
@@ -701,8 +909,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         source: String,
         playEarcon shouldPlayEarcon: Bool
     ) -> String {
-        let isRemoteDestination = destination == .desktopBrowser || destination == .nearbyDevice
-        if isRemoteDestination {
+        if destination == .nearbyDevice {
             let hasPro = ProPurchaseManager.shared.hasProAccess
             guard RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: hasPro) else {
                 if shouldPlayEarcon { playEarcon(.fail) }
@@ -733,8 +940,8 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
 
         switch destination {
         case .localReader:
-            if let ownerID = activeLocalReaderOwnerID, let localTurn = localReaderHandlers[ownerID] {
-                localTurn(command)
+            if let ownerID = activeLocalReaderOwnerID, let handlers = localReaderHandlers[ownerID] {
+                handlers.onPageTurn(command)
             } else if let navigator = WatchPageTurnService.shared.activeNavigator {
                 Task { @MainActor in
                     _ = await PageTurnAnimator.turn(
@@ -753,23 +960,6 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
                 "direction": command.rawValue,
                 "source": source,
             ])
-
-        case .desktopBrowser:
-            BrowserRemoteServer.shared.sendTurnCommand(command, source: source) { [weak self] snapshot in
-                if snapshot.ok && snapshot.didTurnPage {
-                    RemoteControlTrialQuota.recordSuccessfulFreeTurn(hasProAccess: ProPurchaseManager.shared.hasProAccess)
-                    self?.updateNowPlayingMetadataIfActive()
-                } else if !snapshot.ok, shouldPlayEarcon {
-                    self?.playEarcon(.fail)
-                }
-                PostHogAnalytics.shared.capture("headphone_remote_action", properties: [
-                    "destination": "desktop_browser",
-                    "direction": command.rawValue,
-                    "ok": snapshot.ok,
-                    "did_turn_page": snapshot.didTurnPage,
-                    "source": source,
-                ])
-            }
 
         case .nearbyDevice:
             WatchPageTurnService.shared.sendPhoneControlCommand(command) { [weak self] snapshot in
@@ -793,47 +983,13 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         return summary
     }
 
-    private func executeToggleBrowserAutoScroll(source: String, playEarcon shouldPlayEarcon: Bool) -> String {
-        guard BrowserRemoteServer.shared.isConnected else {
-            if shouldPlayEarcon { playEarcon(.fail) }
-            let msg = NSLocalizedString("headphone_remote_test_no_target", comment: "")
-            lastTriggeredSummary = msg
-            return msg
-        }
-        let nextSpeed = BrowserRemoteServer.shared.autoScrollSpeed > 0 ? 0 : 1
-        if nextSpeed > 0 && !RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: ProPurchaseManager.shared.hasProAccess) {
-            if shouldPlayEarcon { playEarcon(.fail) }
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            let msg = NSLocalizedString("page_turn_outcome_pro_required", comment: "")
-            lastTriggeredSummary = msg
-            return msg
-        }
-
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        if shouldPlayEarcon { playEarcon(nextSpeed > 0 ? .next : .prev) }
-        let msg = nextSpeed > 0
-            ? NSLocalizedString("browser_remote_auto_scroll_running", comment: "")
-            : NSLocalizedString("browser_remote_action_stop", comment: "")
-        lastTriggeredSummary = msg
-
-        BrowserRemoteServer.shared.sendAction(.autoScroll, params: ["speed": nextSpeed], source: source)
-        PostHogAnalytics.shared.capture("headphone_remote_action", properties: [
-            "destination": "desktop_browser",
-            "action": "auto_scroll",
-            "speed": nextSpeed,
-            "source": source,
-        ])
-        return msg
-    }
-
     // MARK: - Optional Button Session (AVAudioSession + Now Playing)
 
-    /// Only activate when an active reading or remote session is actually in use.
+    /// Only activate when an active reading session (local book or nearby iPad/Mac reader) is in use.
     private func hasActiveControllableContext() -> Bool {
-        isPhoneControlVisible
+        (isPhoneControlVisible && phoneControlDestination == .nearbyDevice)
             || isLocalReaderVisible
             || WatchPageTurnService.shared.isReaderReady
-            || BrowserRemoteServer.shared.isConnected
     }
 
     private func activateButtonSession() {
@@ -951,13 +1107,6 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         let subtitle: String
 
         switch destination {
-        case .desktopBrowser:
-            let browser = BrowserRemoteServer.shared
-            title = browser.currentPageTitle.isEmpty
-                ? NSLocalizedString("phone_control_mode_browser", comment: "")
-                : browser.currentPageTitle
-            let pct = Int((browser.currentProgress * 100).rounded())
-            subtitle = "PagePilot · \(NSLocalizedString("headphone_remote_target_browser", comment: "")) · \(pct)%"
         case .localReader:
             let watch = WatchPageTurnService.shared
             title = watch.currentBookTitle.isEmpty ? "PagePilot" : watch.currentBookTitle
@@ -1034,21 +1183,6 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
                 self.updateNowPlayingMetadataIfActive()
             }
         })
-
-        BrowserRemoteServer.shared.$isConnected
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.reconcileAllSessions() }
-            .store(in: &cancellables)
-
-        BrowserRemoteServer.shared.$currentPageTitle
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateNowPlayingMetadataIfActive() }
-            .store(in: &cancellables)
-
-        BrowserRemoteServer.shared.$currentProgress
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateNowPlayingMetadataIfActive() }
-            .store(in: &cancellables)
 
         WatchPageTurnService.shared.$currentBookTitle
             .receive(on: DispatchQueue.main)

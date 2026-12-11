@@ -1504,7 +1504,7 @@
 "headphone_remote_target_local" = "This Device";
 "headphone_remote_target_nearby" = "Nearby iPad / Mac";
 "headphone_remote_target_browser" = "Desktop Browser";
-"headphone_remote_standby_hint" = "Open a book or connect iPad / Chrome to start flipping with headphones.";
+"headphone_remote_standby_hint" = "Open a book on this device or connect a nearby iPad / Mac reader to start reading hands-free.";
 "headphone_remote_enable_toggle" = "Headphone Button Control";
 "headphone_remote_enable_subtitle" = "Press AirPods stem or Bluetooth / wired buttons to flip pages";
 "headphone_remote_gesture_section" = "Button Mapping";
@@ -1512,7 +1512,7 @@
 "headphone_remote_preset_single_desc" = "1× Press = Next · 2×/3× = Previous (Note: Lock Screen ⏭ acts as Previous)";
 "headphone_remote_preset_single_short" = "1× Next · 2× Prev";
 "headphone_remote_preset_skip_title" = "Media Track Keys";
-"headphone_remote_preset_skip_desc" = "2× Press = Next Page · 3× Press = Previous Page · 1× Press = Chrome Auto-Scroll";
+"headphone_remote_preset_skip_desc" = "2× Press = Next Page · 3× Press = Previous Page · 1× Press = Start / Pause Read-Aloud";
 "headphone_remote_preset_skip_short" = "2× Next · 3× Prev";
 "headphone_remote_test_section" = "Test Headphone Actions";
 "headphone_remote_test_footer" = "Tap above to simulate AirPods presses against your currently active target (Book, iPad, or Chrome).";
@@ -1632,7 +1632,7 @@
 "guide_head_motion_step2_title" = "2. Turn Right for Next, Left for Previous";
 "guide_head_motion_step2_detail" = "A gentle ~20° turn triggers one page turn and waits until you re-center. You can also switch to Nod mode.";
 "guide_head_motion_step3_title" = "3. Music & Podcasts Keep Playing";
-"guide_head_motion_step3_detail" = "Uses pure motion sensors without taking over audio — works across iPhone, iPad, and Chrome.";
+"guide_head_motion_step3_detail" = "Uses pure motion sensors without pausing music, built strictly for reading on iPhone & iPad — optionally bind Nod to bookmark or Tilt Up to toggle Read-Aloud in Settings.";
 "guide_head_motion_enable_now" = "Enable Head-Motion Turning";
 "guide_head_motion_tune_cta" = "Enabled · Adjust Sensitivity & Gesture";
 "guide_remote_title" = "Control iPad & Desktop Browsers";
@@ -1660,3 +1660,22 @@
 "guide_gestures_step2_detail" = "Access contents, paper themes, Listen mode, and reopen this guide anytime via the top-right ? button.";
 "guide_gestures_step3_title" = "3. Lock Screen with Hands-Free Mode";
 "guide_gestures_step3_detail" = "Enable Hands-Free in the bottom bar to prevent accidental touches and keep the display awake while using Watch or AirPods.";
+
+/* AirPods Dual-Axis Reading Actions (Optional, Off by Default) */
+"headphone_vertical_section_title" = "Extra Reading Gestures (Optional)";
+"headphone_vertical_section_footer" = "While turning left/right flips pages, you can optionally bind Nod Down or Tilt Up to local reading actions. Off by default to avoid accidental triggers.";
+"headphone_vertical_nod_down_label" = "Nod Down";
+"headphone_vertical_tilt_up_label" = "Tilt Up";
+"headphone_vertical_action_off" = "Off";
+"headphone_vertical_action_bookmark" = "Toggle Bookmark";
+"headphone_vertical_action_tts" = "Start / Pause Read-Aloud";
+"headphone_vertical_action_theme" = "Cycle Paper Theme";
+"headphone_vertical_action_next_chapter" = "Next Chapter";
+"headphone_reading_action_local_only" = "Open a book on this device to use reading actions";
+"headphone_reading_action_unavailable" = "This action is unavailable for the current book";
+"headphone_action_bookmark_added" = "Bookmarked via AirPods";
+"headphone_action_bookmark_removed" = "Bookmark removed via AirPods";
+"headphone_action_tts_started" = "Read-Aloud started via AirPods";
+"headphone_action_tts_paused" = "Read-Aloud paused via AirPods";
+"headphone_action_theme_switched_format" = "Switched paper theme to %@";
+"headphone_action_next_chapter" = "Jumped to next chapter via AirPods";

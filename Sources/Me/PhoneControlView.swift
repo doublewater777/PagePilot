@@ -204,7 +204,7 @@ struct PhoneControlView: View {
                 browserServer.start()
             }
             headphoneRemote.phoneControlDestination = destination
-            headphoneRemote.isPhoneControlVisible = true
+            headphoneRemote.isPhoneControlVisible = !isBrowserMode
             PostHogAnalytics.shared.screen("phone_control")
             PostHogAnalytics.shared.capture("phone_control_opened", properties: [
                 "destination": destination.rawValue,
@@ -220,7 +220,7 @@ struct PhoneControlView: View {
             pendingTurnCommands.removeAll()
             restoreIdleTimerState()
             headphoneRemote.isPhoneControlVisible = false
-            // Keep the server alive if a browser is actively connected so Watch & AirPods keep flipping.
+            // Keep the server alive if a browser is actively connected so Watch keeps flipping.
             if !browserServer.isConnected {
                 browserServer.stop()
             }
@@ -229,6 +229,7 @@ struct PhoneControlView: View {
             resetTrackpadGestureState()
             pendingTurnCommands.removeAll()
             headphoneRemote.phoneControlDestination = destination
+            headphoneRemote.isPhoneControlVisible = !isBrowserMode
             if isBrowserMode {
                 browserServer.start()
             } else {
@@ -314,7 +315,9 @@ struct PhoneControlView: View {
 
             Spacer(minLength: 4)
 
-            headphoneQuickMenu
+            if !isBrowserMode {
+                headphoneQuickMenu
+            }
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -1009,21 +1012,6 @@ struct PhoneControlView: View {
                     .allowsHitTesting(false)
                 }
 
-                // Live AirPods Head-Motion posture horizon bar inside top of Trackpad (zero external height)
-                if headphoneRemote.isHeadMotionEnabled {
-                    VStack {
-                        Button {
-                            showHeadphoneSettings = true
-                        } label: {
-                            trackpadHeadMotionStrip
-                        }
-                        .buttonStyle(.plain)
-                        Spacer()
-                    }
-                    .padding(.top, 10)
-                    .padding(.horizontal, 14)
-                }
-
                 // Fine-scroll live pill
                 if isTrackpadScrolling {
                     HStack(spacing: 6) {
@@ -1573,11 +1561,21 @@ struct PhoneControlView: View {
     private func remotePad(isCompactHeight: Bool) -> some View {
         GeometryReader { geo in
             let spacing: CGFloat = isCompactHeight ? 10 : 14
-            let available = max(isCompactHeight ? 140 : 220, geo.size.height - spacing)
+            let motionStripReserve: CGFloat = headphoneRemote.isHeadMotionEnabled ? (34 + spacing) : 0
+            let available = max(isCompactHeight ? 140 : 200, geo.size.height - spacing - motionStripReserve)
             let prevHeight = available * 0.34
             let nextHeight = available * 0.66
 
             VStack(spacing: spacing) {
+                if headphoneRemote.isHeadMotionEnabled {
+                    Button {
+                        showHeadphoneSettings = true
+                    } label: {
+                        trackpadHeadMotionStrip
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 remoteButton(
                     command: .prev,
                     title: NSLocalizedString("nearby_ipad_prev", comment: ""),

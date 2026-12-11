@@ -1497,6 +1497,10 @@ class ReaderViewController<N: Navigator>: UIViewController,
         bookmarkBarButtonItem.tintColor = isBookmarked ? AppColors.uiAccentBlue : nil
     }
 
+    var isCurrentPositionBookmarked: Bool {
+        matchingCurrentBookmark() != nil
+    }
+
     private func matchingCurrentBookmark() -> Bookmark? {
         guard let current = navigator.currentLocation else { return nil }
         return bookBookmarks.first { bookmark in

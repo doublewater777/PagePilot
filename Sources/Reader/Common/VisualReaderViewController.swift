@@ -827,24 +827,81 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     private func registerHeadphoneLocalReader() {
-        HeadphoneRemoteService.shared.registerLocalReader(ownerID: headphoneReaderOwnerID) { [weak self] command in
-            guard let self,
-                  self.quickPositionJumpController?.isActive != true,
-                  let navigator = self.navigator as? VisualNavigator else { return }
-            Task { @MainActor in
-                let turned = await PageTurnAnimator.turn(
-                    navigator: navigator,
-                    direction: command == .next ? .forward : .backward
+        let handlers = LocalReaderHeadphoneHandlers(
+            onPageTurn: { [weak self] command in
+                guard let self,
+                      self.quickPositionJumpController?.isActive != true,
+                      let navigator = self.navigator as? VisualNavigator else { return }
+                Task { @MainActor in
+                    let turned = await PageTurnAnimator.turn(
+                        navigator: navigator,
+                        direction: command == .next ? .forward : .backward
+                    )
+                    if turned {
+                        toast(
+                            NSLocalizedString("headphone_remote_reader_turned_pill", comment: ""),
+                            on: self.view,
+                            duration: 1.0
+                        )
+                    }
+                }
+            },
+            onToggleBookmark: { [weak self] in
+                guard let self, self.navigator.currentLocation != nil else { return nil }
+                let wasBookmarked = self.isCurrentPositionBookmarked
+                self.bookmarkCurrentPosition()
+                return !wasBookmarked
+            },
+            onToggleTTS: { [weak self] in
+                guard let self, let ttsViewModel = self.ttsViewModel else { return nil }
+                let willStart = !ttsViewModel.state.isPlaying
+                self.toggleTTS()
+                toast(
+                    NSLocalizedString(
+                        willStart ? "headphone_action_tts_started" : "headphone_action_tts_paused",
+                        comment: ""
+                    ),
+                    on: self.view,
+                    duration: 1.2
                 )
-                if turned {
+                return willStart
+            },
+            onCyclePaperTheme: { [weak self] in
+                guard let self, self.supportsQuickThemeCycle else { return nil }
+                self.cycleQuickReaderTheme()
+                let title = self.bottomBarModel.activePaperPreset?.localizedTitle
+                    ?? NSLocalizedString("reader_prefs_theme_section", comment: "")
+                toast(
+                    String(format: NSLocalizedString("headphone_action_theme_switched_format", comment: ""), title),
+                    on: self.view,
+                    duration: 1.1
+                )
+                return title
+            },
+            onNextChapter: { [weak self] in
+                guard let self,
+                      self.quickPositionJumpController?.isActive != true,
+                      let currentHref = self.navigator.currentLocation?.href else {
+                    return false
+                }
+                let readingOrder = self.publication.readingOrder
+                guard let currentIndex = readingOrder.firstIndex(where: { $0.url().string == currentHref.string || $0.href == currentHref.string }),
+                      currentIndex + 1 < readingOrder.count else {
+                    return false
+                }
+                let nextLink = readingOrder[currentIndex + 1]
+                Task { @MainActor in
+                    _ = await self.navigator.go(to: nextLink, options: NavigatorGoOptions(animated: true))
                     toast(
-                        NSLocalizedString("headphone_remote_reader_turned_pill", comment: ""),
+                        NSLocalizedString("headphone_action_next_chapter", comment: ""),
                         on: self.view,
-                        duration: 1.0
+                        duration: 1.1
                     )
                 }
+                return true
             }
-        }
+        )
+        HeadphoneRemoteService.shared.registerLocalReader(ownerID: headphoneReaderOwnerID, handlers: handlers)
     }
 
     override func viewDidAppear(_ animated: Bool) {
