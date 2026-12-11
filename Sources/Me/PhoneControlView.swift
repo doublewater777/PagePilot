@@ -28,6 +28,7 @@ struct PhoneControlView: View {
     @State private var showPaywall: Bool = false
     @State private var paywallSource: String = "phone_control_mode"
     @State private var previousIdleTimerDisabled: Bool = false
+    @State private var volumeKeyBridge = PhoneControlVolumeKeyBridge()
 
     private var isDarkSurface: Bool {
         colorScheme == .dark
@@ -95,19 +96,31 @@ struct PhoneControlView: View {
             UIApplication.shared.isIdleTimerDisabled = true
             watchService.activate()
             refreshSelectedDeviceAndStatus()
+            registerVolumeKeyControl()
         }
         .onDisappear {
+            VolumeKeyService.shared.unregister(volumeKeyBridge)
             restoreIdleTimerState()
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 refreshSelectedDeviceAndStatus()
             }
+            syncVolumeKeyBehavior()
         }
         .onChange(of: watchService.isIPadLinkConnected) { _, connected in
             if connected {
                 fetchRemoteStatus()
             }
+        }
+        .onChange(of: showDevicePicker) { _, _ in
+            syncVolumeKeyBehavior()
+        }
+        .onChange(of: showPaywall) { _, _ in
+            syncVolumeKeyBehavior()
+        }
+        .onChange(of: proPurchase.hasProAccess) { _, _ in
+            syncVolumeKeyBehavior()
         }
     }
 
@@ -457,6 +470,27 @@ struct PhoneControlView: View {
             statusMessage = nil
             fetchRemoteStatus()
         }
+        syncVolumeKeyBehavior()
+    }
+
+    private func registerVolumeKeyControl() {
+        syncVolumeKeyBehavior()
+        VolumeKeyService.shared.register(volumeKeyBridge)
+        VolumeKeyService.shared.onPageForward = {
+            trigger(.next)
+        }
+        VolumeKeyService.shared.onPageBackward = {
+            trigger(.prev)
+        }
+    }
+
+    private func syncVolumeKeyBehavior() {
+        volumeKeyBridge.volumeKeyBehavior = PhoneControlVolumeKeyBridge.behavior(
+            isActive: scenePhase == .active,
+            hasProAccess: proPurchase.hasProAccess,
+            hasSelectedTarget: selectedTarget != nil,
+            isPresentingModal: showDevicePicker || showPaywall
+        )
     }
 
     private func fetchRemoteStatus() {
@@ -493,5 +527,31 @@ struct PhoneControlView: View {
 
     private func restoreIdleTimerState() {
         UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
+    }
+}
+
+final class PhoneControlVolumeKeyBridge: VolumeKeyBehaviorProvider {
+    var volumeKeyBehavior: VolumeKeyBehavior = .controlVolume
+
+    var bypassesGlobalVolumeKeyPreference: Bool {
+        true
+    }
+
+    var isVolumeKeyHostKeyWindow: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .contains { $0.activationState == .foregroundActive && $0.windows.contains(where: \.isKeyWindow) }
+    }
+
+    static func behavior(
+        isActive: Bool,
+        hasProAccess: Bool,
+        hasSelectedTarget: Bool,
+        isPresentingModal: Bool
+    ) -> VolumeKeyBehavior {
+        guard isActive, hasProAccess, hasSelectedTarget, !isPresentingModal else {
+            return .controlVolume
+        }
+        return .turnPage
     }
 }

@@ -39,4 +39,52 @@ final class PhoneControlStateTests: XCTestCase {
         XCTAssertEqual(proRequired.errorCode, WatchPageTurnErrorCode.proRequired)
         XCTAssertEqual(proRequired.bookTitle, "")
     }
+
+    func testVolumeKeyBehaviorTurnsPageOnlyWhenReadyAndForeground() {
+        XCTAssertEqual(
+            PhoneControlVolumeKeyBridge.behavior(
+                isActive: true,
+                hasProAccess: true,
+                hasSelectedTarget: true,
+                isPresentingModal: false
+            ),
+            .turnPage
+        )
+        XCTAssertEqual(
+            PhoneControlVolumeKeyBridge.behavior(
+                isActive: false,
+                hasProAccess: true,
+                hasSelectedTarget: true,
+                isPresentingModal: false
+            ),
+            .controlVolume
+        )
+        XCTAssertEqual(
+            PhoneControlVolumeKeyBridge.behavior(
+                isActive: true,
+                hasProAccess: false,
+                hasSelectedTarget: true,
+                isPresentingModal: false
+            ),
+            .controlVolume
+        )
+        XCTAssertEqual(
+            PhoneControlVolumeKeyBridge.behavior(
+                isActive: true,
+                hasProAccess: true,
+                hasSelectedTarget: false,
+                isPresentingModal: false
+            ),
+            .controlVolume
+        )
+        XCTAssertEqual(
+            PhoneControlVolumeKeyBridge.behavior(
+                isActive: true,
+                hasProAccess: true,
+                hasSelectedTarget: true,
+                isPresentingModal: true
+            ),
+            .controlVolume
+        )
+    }
 }
