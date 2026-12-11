@@ -10,6 +10,12 @@ import UIKit
 /// Full-screen remote allowing iPhone / iPad to turn pages on a nearby iPad / Mac
 /// or a desktop Chrome / Edge browser over same-Wi-Fi LAN.
 struct PhoneControlView: View {
+    let initialDestination: PhoneControlDestination?
+
+    init(initialDestination: PhoneControlDestination? = nil) {
+        self.initialDestination = initialDestination
+    }
+
     private enum TrackpadGesturePhase {
         case idle
         case undecided
@@ -17,10 +23,18 @@ struct PhoneControlView: View {
         case swiping
     }
 
+    private struct TrackpadRipple: Identifiable {
+        let id = UUID()
+        let location: CGPoint
+        let isNext: Bool
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var switcherNamespace
 
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
@@ -54,6 +68,8 @@ struct PhoneControlView: View {
     @State private var hapticTravelAccumulator: CGFloat = 0
     @State private var hasSentScrollInCurrentGesture: Bool = false
     @State private var trackpadScrollDown: Bool = true
+    @State private var activeRipples: [TrackpadRipple] = []
+    @State private var waitingPulse: Bool = false
 
     @State private var remainingFreeTurns: Int = RemoteControlTrialQuota.remainingFreeTurns(
         hasProAccess: ProPurchaseManager.shared.hasProAccess
@@ -177,6 +193,9 @@ struct PhoneControlView: View {
             Text(NSLocalizedString("browser_remote_rotate_pin_confirm_message", comment: ""))
         }
         .onAppear {
+            if let initialDestination {
+                destinationRawValue = initialDestination.rawValue
+            }
             previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
             UIApplication.shared.isIdleTimerDisabled = true
             watchService.activate()
@@ -423,7 +442,7 @@ struct PhoneControlView: View {
                 return
             }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(.easeInOut(duration: 0.18)) {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
                 destinationRawValue = item.rawValue
             }
         } label: {
@@ -445,6 +464,7 @@ struct PhoneControlView: View {
                 if isSelected {
                     Capsule()
                         .fill(isDarkSurface ? Color.white.opacity(0.14) : AppColors.accentBlue.opacity(0.12))
+                        .matchedGeometryEffect(id: "destinationPill", in: switcherNamespace)
                 }
             }
         }
@@ -563,6 +583,8 @@ struct PhoneControlView: View {
                     Text("\(Int((browserServer.currentProgress * 100).rounded()))%")
                         .font(.system(size: 14, weight: .semibold).monospacedDigit())
                         .foregroundStyle(AppColors.accentTeal)
+                        .contentTransition(.numericText())
+                        .animation(.easeOut(duration: 0.2), value: browserServer.currentProgress)
 
                     browserOverflowMenu
                 }
@@ -571,13 +593,33 @@ struct PhoneControlView: View {
                     .font(.system(size: 15.5, weight: .semibold))
                     .foregroundStyle(AppColors.primaryText)
                     .lineLimit(1)
+                    .contentTransition(.opacity)
+                    .animation(.easeOut(duration: 0.2), value: browserDisplayedTitle)
 
                 progressBar(progress: browserServer.currentProgress)
             } else {
                 HStack(spacing: 8) {
-                    Circle()
-                        .fill(browserServer.isListening ? Color.orange : Color.gray)
-                        .frame(width: 8, height: 8)
+                    ZStack {
+                        if browserServer.isListening && !reduceMotion {
+                            Circle()
+                                .fill(Color.orange.opacity(0.28))
+                                .frame(width: 14, height: 14)
+                                .scaleEffect(waitingPulse ? 1.45 : 0.75)
+                                .opacity(waitingPulse ? 0.0 : 0.85)
+                                .onAppear {
+                                    withAnimation(.easeOut(duration: 1.5).repeatForever(autoreverses: false)) {
+                                        waitingPulse = true
+                                    }
+                                }
+                                .onDisappear {
+                                    waitingPulse = false
+                                }
+                        }
+                        Circle()
+                            .fill(browserServer.isListening ? Color.orange : Color.gray)
+                            .frame(width: 8, height: 8)
+                    }
+                    .frame(width: 14, height: 14)
                     Text(NSLocalizedString("browser_remote_waiting_title", comment: ""))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(AppColors.primaryText)
@@ -746,6 +788,7 @@ struct PhoneControlView: View {
                         )
                     )
                     .frame(width: max(6, geo.size.width * min(1, max(0, progress))))
+                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: progress)
             }
         }
         .frame(height: 4)
@@ -847,10 +890,13 @@ struct PhoneControlView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 20, weight: .semibold))
+                            .offset(x: isPrevHighlighted ? -3 : 0)
                         Text(NSLocalizedString("nearby_ipad_prev", comment: ""))
                             .font(.system(size: 16.5, weight: .semibold))
                     }
                     .foregroundStyle(isPrevHighlighted ? AppColors.accentTeal : prevButtonAccentColor)
+                    .scaleEffect(isPrevHighlighted ? 0.96 : 1.0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isPrevHighlighted)
                     .frame(maxWidth: .infinity)
                     .frame(height: prevHeight)
                     .background(
@@ -868,6 +914,7 @@ struct PhoneControlView: View {
                         Spacer(minLength: 6)
                         Image(systemName: "chevron.right")
                             .font(.system(size: isCompactHeight ? 30 : 40, weight: .semibold))
+                            .offset(x: isNextHighlighted ? 4 : 0)
                         Text(NSLocalizedString("nearby_ipad_next", comment: ""))
                             .font(.system(size: isCompactHeight ? 18 : 21, weight: .semibold))
                         HStack(spacing: 5) {
@@ -881,6 +928,8 @@ struct PhoneControlView: View {
                         Spacer(minLength: 8)
                     }
                     .foregroundStyle(isNextHighlighted ? AppColors.accentTeal : nextButtonAccentColor)
+                    .scaleEffect(isNextHighlighted ? 0.97 : 1.0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isNextHighlighted)
                     .frame(maxWidth: .infinity)
                     .frame(height: max(90, nextHeight - 1))
                 }
@@ -946,33 +995,33 @@ struct PhoneControlView: View {
                     trigger(.prev, inputMethod: .tap)
                 }
 
-                // Subtle AirPods Head-Motion indicator pill inside Trackpad corner (zero external height)
+                // Tactile touch ripples radiating from exact finger tap point
+                if !reduceMotion {
+                    ZStack {
+                        ForEach(activeRipples) { ripple in
+                            TrackpadRippleRing(
+                                tint: ripple.isNext ? AppColors.accentTeal : AppColors.accentBlue
+                            )
+                            .position(ripple.location)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .allowsHitTesting(false)
+                }
+
+                // Live AirPods Head-Motion posture horizon bar inside top of Trackpad (zero external height)
                 if headphoneRemote.isHeadMotionEnabled {
                     VStack {
-                        HStack {
-                            Spacer()
-                            Button {
-                                showHeadphoneSettings = true
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "airpodspro")
-                                        .font(.system(size: 11, weight: .semibold))
-                                    Text(NSLocalizedString("headphone_motion_active_badge", comment: ""))
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                                .foregroundStyle(AppColors.accentTeal)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
-                                .background(
-                                    AppColors.accentTeal.opacity(isDarkSurface ? 0.18 : 0.11),
-                                    in: Capsule()
-                                )
-                            }
-                            .buttonStyle(.plain)
+                        Button {
+                            showHeadphoneSettings = true
+                        } label: {
+                            trackpadHeadMotionStrip
                         }
+                        .buttonStyle(.plain)
                         Spacer()
                     }
-                    .padding(12)
+                    .padding(.top, 10)
+                    .padding(.horizontal, 14)
                 }
 
                 // Fine-scroll live pill
@@ -1090,6 +1139,8 @@ struct PhoneControlView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(minWidth: 26)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.18), value: tabStepperLabel)
 
                 Button {
                     triggerBrowserAction(.tabNext)
@@ -1129,6 +1180,8 @@ struct PhoneControlView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(minWidth: 34, minHeight: 44)
+                        .contentTransition(.numericText())
+                        .animation(.easeOut(duration: 0.18), value: browserServer.currentZoom)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1353,9 +1406,88 @@ struct PhoneControlView: View {
             let distance = hypot(value.translation.width, value.translation.height)
             if distance < 12 {
                 let command: PageCommand = value.startLocation.y < totalHeight * 0.30 ? .prev : .next
+                spawnTrackpadRipple(at: value.startLocation, isNext: command == .next)
                 trigger(command, inputMethod: .tap)
             }
         }
+    }
+
+    private func spawnTrackpadRipple(at location: CGPoint, isNext: Bool) {
+        guard !reduceMotion else { return }
+        let ripple = TrackpadRipple(location: location, isNext: isNext)
+        activeRipples.append(ripple)
+        if activeRipples.count > 4 {
+            activeRipples.removeFirst()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            activeRipples.removeAll { $0.id == ripple.id }
+        }
+    }
+
+    private var trackpadHeadMotionStrip: some View {
+        let activeDeg = headphoneRemote.headMotionAxis == .yawTurn
+            ? -headphoneRemote.liveHeadYawDegrees
+            : -headphoneRemote.liveHeadPitchDegrees
+        let displayDeg = abs(activeDeg) < 0.5 ? 0.0 : activeDeg
+        let thresholdDeg = headphoneRemote.headMotionSensitivity.thresholdRadians * 180.0 / .pi
+        let normalized = max(-1.0, min(1.0, activeDeg / max(1.0, thresholdDeg * 1.4)))
+        let isNearTrigger = abs(activeDeg) >= thresholdDeg * 0.85
+
+        return HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                Image(systemName: "airpodspro")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(NSLocalizedString("headphone_motion_active_badge", comment: ""))
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(AppColors.accentTeal)
+
+            GeometryReader { barGeo in
+                let w = barGeo.size.width
+                let center = w * 0.5
+                let dotX = center + CGFloat(normalized) * (w * 0.42)
+                let tickOffset = CGFloat(1.0 / 1.4) * (w * 0.42)
+
+                ZStack {
+                    Capsule()
+                        .fill(Color.primary.opacity(isDarkSurface ? 0.14 : 0.08))
+                        .frame(height: 3)
+
+                    Rectangle()
+                        .fill(AppColors.accentTeal.opacity(0.45))
+                        .frame(width: 1.5, height: 8)
+                        .position(x: center - tickOffset, y: barGeo.size.height / 2)
+                    Rectangle()
+                        .fill(AppColors.accentTeal.opacity(0.45))
+                        .frame(width: 1.5, height: 8)
+                        .position(x: center + tickOffset, y: barGeo.size.height / 2)
+                    Rectangle()
+                        .fill(chromeSecondaryText.opacity(0.35))
+                        .frame(width: 1, height: 7)
+                        .position(x: center, y: barGeo.size.height / 2)
+
+                    Circle()
+                        .fill(isNearTrigger ? AppColors.accentTeal : AppColors.accentBlue)
+                        .frame(width: 7, height: 7)
+                        .shadow(color: AppColors.accentTeal.opacity(isNearTrigger ? 0.6 : 0.2), radius: 4)
+                        .position(x: dotX, y: barGeo.size.height / 2)
+                        .animation(.easeOut(duration: 0.08), value: dotX)
+                }
+            }
+            .frame(height: 12)
+
+            Text(displayDeg == 0 ? "0°" : String(format: "%+.0f°", displayDeg))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(isNearTrigger ? AppColors.accentTeal : chromeSecondaryText)
+                .frame(minWidth: 26, alignment: .trailing)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            AppColors.accentTeal.opacity(isDarkSurface ? 0.14 : 0.08),
+            in: Capsule()
+        )
+        .overlay(Capsule().stroke(AppColors.accentTeal.opacity(0.22), lineWidth: 0.6))
     }
 
     private func resetTrackpadGestureState() {
@@ -1762,4 +1894,23 @@ enum PhoneControlInputMethod: String {
 enum PhoneControlDestination: String, CaseIterable {
     case nearbyDevice
     case desktopBrowser
+}
+
+/// Tactile ripple ring radiating smoothly from finger tap coordinates on the browser trackpad.
+private struct TrackpadRippleRing: View {
+    let tint: Color
+    @State private var expanded = false
+
+    var body: some View {
+        Circle()
+            .stroke(tint.opacity(expanded ? 0 : 0.48), lineWidth: expanded ? 1 : 2.5)
+            .background(Circle().fill(tint.opacity(expanded ? 0 : 0.12)))
+            .frame(width: 24, height: 24)
+            .scaleEffect(expanded ? 4.4 : 0.55)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.44)) {
+                    expanded = true
+                }
+            }
+    }
 }

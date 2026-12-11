@@ -12,6 +12,7 @@ import UIKit
 
 private enum MainTabIdentifier {
     static let desk = "desk"
+    static let remote = "remote"
     static let journal = "journal"
 }
 
@@ -30,9 +31,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
                 modifierFlags: .command
             ),
             UIKeyCommand(
+                title: NSLocalizedString("remote_tab", comment: "Keyboard shortcut: go to Remote tab"),
+                action: #selector(selectRemoteTab),
+                input: "2",
+                modifierFlags: .command
+            ),
+            UIKeyCommand(
                 title: NSLocalizedString("sc_go_journal", comment: "Keyboard shortcut: go to Journal tab"),
                 action: #selector(selectJournalTab),
-                input: "2",
+                input: "3",
                 modifierFlags: .command
             ),
             UIKeyCommand(
@@ -58,7 +65,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
 
     func selectMainTab(_ index: Int) {
         guard let tabBar = app?.tabBarController else { return }
-        let tabNames = ["desk", "journal"]
+        let tabNames = ["desk", "remote", "journal"]
         guard tabNames.indices.contains(index) else { return }
         tabBar.selectedIndex = index
         PostHogAnalytics.shared.screen(tabNames[index])
@@ -70,7 +77,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     }
 
     @objc private func selectHomeTab() { selectMainTab(0) }
-    @objc private func selectJournalTab() { selectMainTab(1) }
+    @objc private func selectRemoteTab() { selectMainTab(1) }
+    @objc private func selectJournalTab() { selectMainTab(2) }
     @objc private func openSettingsDrawer() {
         Task { @MainActor in
             app?.presentSettings()
@@ -208,6 +216,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         if #available(iOS 18.0, *) {
             tabBarController = makeModernTabBarController(
                 deskViewController: deskViewController,
+                remoteProvider: { [weak app] in
+                    app?.remoteRootViewController ?? UIViewController()
+                },
                 journalProvider: { [weak app] in
                     app?.journalRootViewController ?? UIViewController()
                 }
@@ -215,6 +226,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         } else {
             tabBarController = makeLegacyTabBarController(
                 deskViewController: deskViewController,
+                remoteViewController: app.remoteRootViewController,
                 journalViewController: app.journalRootViewController
             )
         }
@@ -227,6 +239,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     @available(iOS 18.0, *)
     private func makeModernTabBarController(
         deskViewController: UIViewController,
+        remoteProvider: @escaping () -> UIViewController,
         journalProvider: @escaping () -> UIViewController
     ) -> UITabBarController {
         func makeTab(
@@ -245,10 +258,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
 
         let tabBarController = UITabBarController(tabs: [
             makeTab(titleKey: "desk_tab", systemImage: "books.vertical", identifier: MainTabIdentifier.desk, provider: { deskViewController }),
+            makeTab(titleKey: "remote_tab", systemImage: "ipad.and.iphone", identifier: MainTabIdentifier.remote, provider: remoteProvider),
             makeTab(titleKey: "journal_tab", systemImage: "sparkles", identifier: MainTabIdentifier.journal, provider: journalProvider),
         ])
         tabBarController.delegate = self
-        tabBarController.customizationIdentifier = "com.panyang.PagePilot.main.v2"
+        tabBarController.customizationIdentifier = "com.panyang.PagePilot.main.v3"
 
         if PagePilotReaderHost.isSupported {
             tabBarController.mode = .tabSidebar
@@ -270,7 +284,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
         let index = tabBarController.selectedIndex
-        let tabNames = ["desk", "journal"]
+        let tabNames = ["desk", "remote", "journal"]
         if tabNames.indices.contains(index) {
             PostHogAnalytics.shared.screen(tabNames[index])
         }
@@ -283,6 +297,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
 
     private func makeLegacyTabBarController(
         deskViewController: UIViewController,
+        remoteViewController: UIViewController,
         journalViewController: UIViewController
     ) -> UITabBarController {
         func makeItem(title: String, systemImage: String) -> UITabBarItem {
@@ -294,11 +309,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         }
 
         deskViewController.tabBarItem = makeItem(title: "desk_tab", systemImage: "books.vertical")
+        remoteViewController.tabBarItem = makeItem(title: "remote_tab", systemImage: "ipad.and.iphone")
         journalViewController.tabBarItem = makeItem(title: "journal_tab", systemImage: "sparkles")
 
         let tabBarController = UITabBarController()
         tabBarController.viewControllers = [
             deskViewController,
+            remoteViewController,
             journalViewController,
         ]
         tabBarController.delegate = self
@@ -346,15 +363,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         if #available(iOS 18.0, *) {
             tabBarController.tab(forIdentifier: MainTabIdentifier.desk)?.title =
                 NSLocalizedString("desk_tab", comment: "Tab bar item")
+            tabBarController.tab(forIdentifier: MainTabIdentifier.remote)?.title =
+                NSLocalizedString("remote_tab", comment: "Tab bar item")
             tabBarController.tab(forIdentifier: MainTabIdentifier.journal)?.title =
                 NSLocalizedString("journal_tab", comment: "Tab bar item")
             return
         }
 
-        guard let tabBarItems = tabBarController.tabBar.items, tabBarItems.count >= 2 else { return }
+        guard let tabBarItems = tabBarController.tabBar.items, tabBarItems.count >= 3 else { return }
 
         tabBarItems[0].title = NSLocalizedString("desk_tab", comment: "Tab bar item")
-        tabBarItems[1].title = NSLocalizedString("journal_tab", comment: "Tab bar item")
+        tabBarItems[1].title = NSLocalizedString("remote_tab", comment: "Tab bar item")
+        tabBarItems[2].title = NSLocalizedString("journal_tab", comment: "Tab bar item")
     }
 
     private func observeAppearancePreferences() {
@@ -664,10 +684,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         let args = ProcessInfo.processInfo.arguments
         let wantsSettings = args.contains("-SelectMeTab") || args.contains("-SelectSettingsTab")
+        let wantsRemote = args.contains("-SelectRemoteTab")
         let wantsJournal = args.contains("-SelectJournalTab")
         let wantsLibrary = args.contains("-SelectLibraryTab")
 
         if wantsJournal, let tabBar = rootViewController as? UITabBarController {
+            tabBar.selectedIndex = 2
+        } else if wantsRemote, let tabBar = rootViewController as? UITabBarController {
             tabBar.selectedIndex = 1
         } else if wantsLibrary, let tabBar = rootViewController as? UITabBarController {
             tabBar.selectedIndex = 0

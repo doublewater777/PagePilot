@@ -17,16 +17,13 @@ struct MeView: View {
     @AppStorage(ReadingPreferences.Keys.dailyGoalMinutes) private var dailyGoalMinutes = ReadingPreferences.defaultDailyGoalMinutes
     @AppStorage(ReadingPreferences.Keys.reminderEnabled) private var reminderEnabled = ReadingPreferences.defaultReminderEnabled
     @AppStorage(ReadingPreferences.Keys.launchDirectlyToReader) private var launchDirectlyToReader = ReadingPreferences.defaultLaunchDirectlyToReader
-    @AppStorage(VolumeKeyService.volumeKeyEnabledKey) private var volumeKeyEnabled = false
     @Environment(\.colorScheme) private var colorScheme
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var showPaywall = false
+    @State private var showPageTurnGuide = false
     @State private var paywallContext: PaywallContext = .general
     @State private var paywallSource = "settings_upgrade_row"
-    @State private var showPhoneControl = false
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
-    @ObservedObject private var watchService = WatchPageTurnService.shared
-    @ObservedObject private var headphoneRemote = HeadphoneRemoteService.shared
     @ObservedObject private var intelligenceEngine = ReadingIntelligenceEngine.shared
     private static var hasAutoShownPaywall = false
 
@@ -82,8 +79,9 @@ struct MeView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView(context: paywallContext, analyticsSource: paywallSource)
         }
-        .fullScreenCover(isPresented: $showPhoneControl) {
-            PhoneControlView()
+        .sheet(isPresented: $showPageTurnGuide) {
+            PageTurnGuideView(initialTopic: .watch)
+                .appSheetStyle(.content)
         }
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-ShowPaywall") && !Self.hasAutoShownPaywall {
@@ -123,83 +121,6 @@ struct MeView: View {
                     iconColor: AppColors.accentBlue,
                     title: NSLocalizedString("settings_goal_reminder", comment: ""),
                     trailingText: goalSummaryText
-                )
-            }
-
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                NavigationLink {
-                    LazyView(WatchSettingsView())
-                        .navigationBarTitleDisplayMode(.inline)
-                } label: {
-                    MeRow(
-                        icon: "applewatch",
-                        iconColor: Color(uiColor: .label),
-                        title: NSLocalizedString("watch_settings_title", comment: ""),
-                        trailingText: watchService.watchAvailability == .ready
-                            ? NSLocalizedString("settings_watch_connected", comment: "")
-                            : nil,
-                        trailingTint: AppColors.accentTeal
-                    )
-                }
-
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    showPhoneControl = true
-                } label: {
-                    MeRow(
-                        icon: "ipad.and.iphone",
-                        iconColor: AppColors.accentTeal,
-                        title: NSLocalizedString("phone_control_title", comment: ""),
-                        subtitle: NSLocalizedString("phone_control_settings_subtitle", comment: ""),
-                        trailingText: proPurchase.hasProAccess
-                            ? PagePilotNearbySelectionStore.selectedTarget()?.name
-                            : "Pro",
-                        trailingTint: proPurchase.hasProAccess ? AppColors.accentTeal : AppColors.accentBlue
-                    )
-                }
-                .foregroundStyle(.primary)
-
-                NavigationLink {
-                    LazyView(VolumeKeySettingsView())
-                        .navigationBarTitleDisplayMode(.inline)
-                } label: {
-                    MeRow(
-                        icon: "speaker.wave.2",
-                        iconColor: .orange,
-                        title: NSLocalizedString("settings_volume_key_turn_page", comment: ""),
-                        trailingText: NSLocalizedString(volumeKeyEnabled ? "settings_status_on" : "settings_status_off", comment: ""),
-                        trailingTint: volumeKeyEnabled ? AppColors.accentTeal : nil
-                    )
-                }
-            } else {
-                // iPad / Mac receives Watch page turns through the iPhone; same entry name as on iPhone.
-                NavigationLink {
-                    LazyView(IPadWatchConnectionView())
-                        .navigationBarTitleDisplayMode(.inline)
-                } label: {
-                    MeRow(
-                        icon: "applewatch",
-                        iconColor: Color(uiColor: .label),
-                        title: NSLocalizedString("watch_settings_title", comment: ""),
-                        trailingText: watchService.peerHostState.connectedPeerCount > 0
-                            ? NSLocalizedString("settings_watch_connected", comment: "")
-                            : nil,
-                        trailingTint: AppColors.accentTeal
-                    )
-                }
-            }
-
-            NavigationLink {
-                LazyView(HeadphoneRemoteSettingsView())
-                    .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                MeRow(
-                    icon: "airpodspro",
-                    iconColor: AppColors.accentTeal,
-                    title: NSLocalizedString("headphone_remote_title", comment: ""),
-                    subtitle: NSLocalizedString("headphone_remote_settings_subtitle", comment: ""),
-                    trailingText: NSLocalizedString(headphoneRemote.isAnyHeadphoneModeEnabled ? "settings_status_on" : "settings_status_off", comment: ""),
-                    trailingTint: headphoneRemote.isAnyHeadphoneModeEnabled ? AppColors.accentTeal : nil
                 )
             }
 
@@ -441,6 +362,26 @@ struct MeView: View {
 
     private var supportAndAboutSection: some View {
         Section {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                showPageTurnGuide = true
+            } label: {
+                HStack(spacing: 12) {
+                    MeRow(
+                        icon: "sparkles",
+                        iconColor: AppColors.accentBlue,
+                        title: NSLocalizedString("guide_sheet_title", comment: ""),
+                        subtitle: NSLocalizedString("guide_settings_row_subtitle", comment: "")
+                    )
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppColors.tertiaryText)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
             NavigationLink {
                 FeedbackView()
                     .navigationBarTitleDisplayMode(.inline)

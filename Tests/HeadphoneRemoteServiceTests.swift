@@ -289,4 +289,92 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
             }
         }
     }
+
+    func testPageTurnGuideAndRemoteHubLocalizationKeysExistAcrossAllLocales() {
+        let requiredKeys = [
+            "remote_tab",
+            "remote_hub_subtitle",
+            "remote_hub_targets_section",
+            "remote_hub_accessories_section",
+            "add_content_sheet_title",
+            "add_content_section_quick",
+            "add_content_section_cloud",
+            "guide_sheet_title",
+            "guide_settings_row_subtitle",
+            "guide_banner_title",
+            "guide_banner_subtitle",
+            "guide_banner_cta",
+            "guide_reader_floating_hint",
+            "guide_got_it",
+            "guide_tab_watch",
+            "guide_tab_head_motion",
+            "guide_tab_remote",
+            "guide_tab_gestures",
+            "guide_watch_next_label",
+            "guide_watch_status_ready",
+            "guide_watch_status_open_app",
+            "guide_watch_status_install",
+            "guide_watch_status_unpaired",
+            "guide_watch_title",
+            "guide_watch_subtitle",
+            "guide_watch_step1_title",
+            "guide_watch_step1_detail",
+            "guide_watch_step2_title",
+            "guide_watch_step2_detail",
+            "guide_watch_step3_title",
+            "guide_watch_step3_detail",
+            "guide_watch_cta",
+            "guide_head_motion_title",
+            "guide_head_motion_subtitle",
+            "guide_head_motion_left_label",
+            "guide_head_motion_right_label",
+            "guide_head_motion_live_badge",
+            "guide_head_motion_demo_badge",
+            "guide_head_motion_step1_title",
+            "guide_head_motion_step1_detail",
+            "guide_head_motion_step2_title",
+            "guide_head_motion_step2_detail",
+            "guide_head_motion_step3_title",
+            "guide_head_motion_step3_detail",
+            "guide_head_motion_enable_now",
+            "guide_head_motion_tune_cta",
+            "guide_remote_title",
+            "guide_remote_subtitle",
+            "guide_remote_step1_title",
+            "guide_remote_step1_detail",
+            "guide_remote_step2_title",
+            "guide_remote_step2_detail",
+            "guide_remote_step3_title",
+            "guide_remote_step3_detail",
+            "guide_remote_cta",
+            "guide_gestures_title",
+            "guide_gestures_subtitle",
+            "guide_gestures_demo_page",
+            "guide_gestures_zone_prev",
+            "guide_gestures_zone_menu",
+            "guide_gestures_zone_next",
+            "guide_gestures_try_hint",
+            "guide_gestures_excerpt_1",
+            "guide_gestures_excerpt_2",
+            "guide_gestures_excerpt_3",
+            "guide_gestures_step1_title",
+            "guide_gestures_step1_detail",
+            "guide_gestures_step2_title",
+            "guide_gestures_step2_detail",
+            "guide_gestures_step3_title",
+            "guide_gestures_step3_detail"
+        ]
+        let bundle = Bundle(for: HeadphoneRemoteService.self)
+        for locale in ["en", "zh-Hans", "de", "es", "fr"] {
+            guard let path = bundle.path(forResource: "Localizable", ofType: "strings", inDirectory: "\(locale).lproj"),
+                  let dict = NSDictionary(contentsOfFile: path) as? [String: String] else {
+                XCTFail("Missing Localizable.strings for \(locale)")
+                continue
+            }
+            for key in requiredKeys {
+                XCTAssertNotNil(dict[key], "Missing key \(key) in \(locale)")
+                XCTAssertFalse(dict[key]?.isEmpty ?? true, "Empty value for \(key) in \(locale)")
+            }
+        }
+    }
 }

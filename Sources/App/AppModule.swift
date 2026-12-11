@@ -30,6 +30,15 @@ final class AppModule {
     var reader: ReaderModuleAPI!
     var home: HomeModuleAPI!
 
+    /// Root navigation controller for the unified Remote ("遥控") tab.
+    private(set) lazy var remoteRootViewController: UINavigationController = {
+        let hostingController = UIHostingController(rootView: RemoteHubView())
+        hostingController.view.backgroundColor = AppColors.uiBackground
+        let nav = JournalNavigationController(rootViewController: hostingController)
+        nav.view.backgroundColor = AppColors.uiBackground
+        return nav
+    }()
+
     /// Root navigation controller for the unified Journal ("印记") tab.
     private(set) lazy var journalRootViewController: UINavigationController = {
         let hostingController = UIHostingController(rootView: JournalView())
@@ -496,7 +505,7 @@ extension AppModule: HomeModuleDelegate {
 
     func homeDidRequestJournal() {
         Task { @MainActor in
-            tabBarController?.selectedIndex = 1
+            tabBarController?.selectedIndex = 2
         }
     }
 

@@ -20,6 +20,11 @@ enum PaywallContext {
 struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var hasAppeared = false
+    @State private var glowBreathing = false
+    @State private var shimmerPhase: CGFloat = -1.2
 
     @State private var isPurchasing = false
     @State private var purchaseError: Error?
@@ -138,13 +143,32 @@ struct PaywallView: View {
                     Color.clear.frame(height: 24)
 
                     hero
+                        .opacity(hasAppeared || reduceMotion ? 1 : 0)
+                        .offset(y: hasAppeared || reduceMotion ? 0 : 12)
+                        .animation(.spring(response: 0.48, dampingFraction: 0.86), value: hasAppeared)
+
                     if let selectedProduct, let period = selectedTrialPeriod {
                         trialTimelineCard(for: selectedProduct, trialPeriod: period)
+                            .opacity(hasAppeared || reduceMotion ? 1 : 0)
+                            .offset(y: hasAppeared || reduceMotion ? 0 : 14)
+                            .animation(.spring(response: 0.50, dampingFraction: 0.86).delay(0.06), value: hasAppeared)
                     } else {
                         featureList
+                            .opacity(hasAppeared || reduceMotion ? 1 : 0)
+                            .offset(y: hasAppeared || reduceMotion ? 0 : 14)
+                            .animation(.spring(response: 0.50, dampingFraction: 0.86).delay(0.06), value: hasAppeared)
                     }
+
                     optionList
+                        .opacity(hasAppeared || reduceMotion ? 1 : 0)
+                        .offset(y: hasAppeared || reduceMotion ? 0 : 16)
+                        .animation(.spring(response: 0.52, dampingFraction: 0.86).delay(0.11), value: hasAppeared)
+
                     purchasePanel
+                        .opacity(hasAppeared || reduceMotion ? 1 : 0)
+                        .offset(y: hasAppeared || reduceMotion ? 0 : 14)
+                        .animation(.spring(response: 0.52, dampingFraction: 0.86).delay(0.16), value: hasAppeared)
+
                     linksView
                 }
                 .frame(maxWidth: isPad ? 520 : 440)
@@ -169,6 +193,15 @@ struct PaywallView: View {
         .appSheetStyle(.content)
         .onAppear {
             Analytics.shared.log(.paywallViewed(source: analyticsSource))
+            hasAppeared = true
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 3.0).repeatForever(autoreverses: true)) {
+                    glowBreathing = true
+                }
+                withAnimation(.easeInOut(duration: 1.4).delay(0.9).repeatForever(autoreverses: false)) {
+                    shimmerPhase = 1.6
+                }
+            }
             Task {
                 await loadProductsIfNeeded()
             }
@@ -224,10 +257,10 @@ struct PaywallView: View {
                 )
 
                 RadialGradient(
-                    colors: [Color.white.opacity(0.22), Color.clear],
+                    colors: [Color.white.opacity(glowBreathing ? 0.30 : 0.18), Color.clear],
                     center: .center,
-                    startRadius: 10,
-                    endRadius: 135
+                    startRadius: 8,
+                    endRadius: glowBreathing ? 152 : 124
                 )
 
                 PilotOwlMascotView(
@@ -670,6 +703,8 @@ struct PaywallView: View {
                             .progressViewStyle(CircularProgressViewStyle(tint: .white))
                     } else {
                         Text(buyButtonText)
+                            .contentTransition(.numericText())
+                            .animation(.easeOut(duration: 0.2), value: buyButtonText)
                     }
                 }
                 .font(.system(size: 16, weight: .semibold))
@@ -683,7 +718,25 @@ struct PaywallView: View {
                         endPoint: .trailing
                     )
                 )
-                .cornerRadius(15)
+                .overlay {
+                    if !reduceMotion && !isPurchasing {
+                        GeometryReader { geo in
+                            LinearGradient(
+                                colors: [
+                                    Color.clear,
+                                    Color.white.opacity(0.22),
+                                    Color.clear,
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            .frame(width: geo.size.width * 0.42)
+                            .offset(x: shimmerPhase * geo.size.width)
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
             }
             .buttonStyle(ScaleButtonStyle())
             .disabled(isPurchasing || selectedProductID.isEmpty)

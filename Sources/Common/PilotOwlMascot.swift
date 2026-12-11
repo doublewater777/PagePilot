@@ -226,6 +226,12 @@ struct DeskMascotCompanionBar: View {
     @State private var tapCount = 0
     @State private var customGreeting: String?
     @State private var hopOffset: CGFloat = 0
+    @State private var ringAnimated = false
+
+    private var dailyProgress: Double {
+        guard dailyGoalMinutes > 0 else { return 0 }
+        return min(1.0, max(0, Double(todayMinutes) / Double(dailyGoalMinutes)))
+    }
 
     private var mood: MascotMood {
         MascotMoodPolicy.resolve(
@@ -298,16 +304,34 @@ struct DeskMascotCompanionBar: View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     onOpenJournal()
                 } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(AppColors.tertiaryText)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045),
-                            in: Circle()
-                        )
+                    let displayProgress = (ringAnimated || reduceMotion) ? dailyProgress : 0
+                    let isComplete = dailyProgress >= 1.0
+                    ZStack {
+                        Circle()
+                            .stroke(AppColors.progressTrack, lineWidth: 3.5)
+                        Circle()
+                            .trim(from: 0, to: CGFloat(displayProgress))
+                            .stroke(
+                                AppColors.accentGradient,
+                                style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+
+                        if isComplete {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(AppColors.accentTeal)
+                        } else {
+                            Text("\(Int((dailyProgress * 100).rounded()))%")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(AppColors.primaryText)
+                                .contentTransition(.numericText())
+                        }
+                    }
+                    .frame(width: 38, height: 38)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PremiumButtonStyle())
                 .accessibilityLabel(NSLocalizedString("journal_title", comment: ""))
             }
         }
@@ -324,6 +348,12 @@ struct DeskMascotCompanionBar: View {
                 )
         )
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.04), radius: 10, y: 4)
+        .onAppear {
+            guard !ringAnimated else { return }
+            withAnimation(.spring(response: 0.78, dampingFraction: 0.84).delay(0.12)) {
+                ringAnimated = true
+            }
+        }
     }
 
     private func triggerOwlHop() {

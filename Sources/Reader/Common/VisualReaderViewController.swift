@@ -169,6 +169,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private var handsFreeFilamentWidthConstraint: NSLayoutConstraint?
     private var watchFeedbackPill: UIView?
     private var watchFeedbackHideWorkItem: DispatchWorkItem?
+    private var readerGuideHintPill: UIView?
+    private var readerGuideHintHideWorkItem: DispatchWorkItem?
+    private static var readerPageTurnHintShownKey: String { "pagepilot.reader.pageTurnHintShown" }
 
     init(
         navigator: N,
@@ -271,7 +274,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             case ("t", [.command, .shift]): self.toggleTTS()
             case ("k", [.command, .shift]): self.cycleQuickReaderTheme()
             case ("l", [.command, .shift]): self.toggleHandsFreeMode()
-            case ("1", .command), ("2", .command):
+            case ("1", .command), ("2", .command), ("3", .command):
                 guard let tab = Int(key) else { return false }
                 (UIApplication.shared.delegate as? AppDelegate)?.selectMainTab(tab - 1)
             default: return false
@@ -473,6 +476,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         WatchPageTurnService.shared.activate()
         showOnboardingWatchGuideIfNeeded()
         showOnboardingIPadHintIfNeeded()
+        showFirstTimeReaderPageTurnHintIfNeeded()
         observeHandsFreeApplicationState()
 
         // Refine position from external trigger (e.g. MyNotes) once the navigator is ready.
@@ -1401,7 +1405,180 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             }
         }
 
+        // Page-turn & hands-free quick guide button ("?")
+        let guideTitle = NSLocalizedString("guide_sheet_title", comment: "")
+        let guideButton = UIBarButtonItem(
+            image: UIImage(systemName: "questionmark.circle"),
+            style: .plain,
+            target: self,
+            action: #selector(presentPageTurnGuide)
+        )
+        guideButton.title = guideTitle
+        guideButton.accessibilityLabel = guideTitle
+        buttons.append(guideButton)
+
         return buttons
+    }
+
+    @objc private func presentPageTurnGuide() {
+        dismissReaderGuideHintPill(animated: true)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let guideView = PageTurnGuideView(
+            initialTopic: .watch,
+            onOpenWatchSettings: { [weak self] in
+                guard let self else { return }
+                let host = UIHostingController(
+                    rootView: NavigationStack {
+                        Group {
+                            if UIDevice.current.userInterfaceIdiom == .phone {
+                                WatchSettingsView()
+                            } else {
+                                IPadWatchConnectionView()
+                            }
+                        }
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button(NSLocalizedString("done_button", comment: "")) { [weak self] in
+                                    self?.presentedViewController?.dismiss(animated: true)
+                                }
+                            }
+                        }
+                    }
+                    .appSheetStyle(.content)
+                )
+                self.present(host, animated: true)
+            },
+            onOpenHeadphoneSettings: { [weak self] in
+                guard let self else { return }
+                let host = UIHostingController(
+                    rootView: NavigationStack {
+                        HeadphoneRemoteSettingsView()
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button(NSLocalizedString("done_button", comment: "")) { [weak self] in
+                                        self?.presentedViewController?.dismiss(animated: true)
+                                    }
+                                }
+                            }
+                    }
+                    .appSheetStyle(.content)
+                )
+                self.present(host, animated: true)
+            }
+        )
+        let hostingController = UIHostingController(rootView: guideView.appSheetStyle(.content))
+        present(hostingController, animated: true)
+    }
+
+    private func showFirstTimeReaderPageTurnHintIfNeeded() {
+        let args = ProcessInfo.processInfo.arguments
+        guard !args.contains("-AutoDismissOnboarding"),
+              onboardingWatchGuideViewController == nil,
+              onboardingIPadHintViewController == nil,
+              !UserDefaults.standard.bool(forKey: Self.readerPageTurnHintShownKey) else {
+            return
+        }
+        UserDefaults.standard.set(true, forKey: Self.readerPageTurnHintShownKey)
+
+        let container = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+        container.layer.cornerRadius = 22
+        container.layer.masksToBounds = true
+        container.layer.borderWidth = 0.75
+        container.layer.borderColor = AppColors.uiAccentBlue.withAlphaComponent(0.22).cgColor
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.alpha = 0
+        container.transform = CGAffineTransform(translationX: 0, y: 12)
+
+        let iconView = UIImageView(image: UIImage(systemName: "sparkles"))
+        iconView.tintColor = AppColors.uiAccentBlue
+        iconView.contentMode = .scaleAspectFit
+        iconView.setContentHuggingPriority(.required, for: .horizontal)
+
+        let label = UILabel()
+        label.text = NSLocalizedString("guide_reader_floating_hint", comment: "")
+        label.font = .systemFont(ofSize: 12.5, weight: .medium)
+        label.textColor = .label
+        label.numberOfLines = 2
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        var actionConfig = UIButton.Configuration.filled()
+        actionConfig.title = NSLocalizedString("guide_banner_cta", comment: "")
+        actionConfig.baseBackgroundColor = AppColors.uiAccentBlue
+        actionConfig.baseForegroundColor = .white
+        actionConfig.cornerStyle = .capsule
+        actionConfig.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10)
+        actionConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var out = incoming
+            out.font = .systemFont(ofSize: 12, weight: .bold)
+            return out
+        }
+        let openButton = UIButton(configuration: actionConfig)
+        openButton.addTarget(self, action: #selector(presentPageTurnGuide), for: .touchUpInside)
+        openButton.setContentHuggingPriority(.required, for: .horizontal)
+        openButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let closeButton = UIButton(type: .system)
+        closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)), for: .normal)
+        closeButton.tintColor = .secondaryLabel
+        closeButton.addTarget(self, action: #selector(handleDismissReaderGuideHint), for: .touchUpInside)
+        closeButton.setContentHuggingPriority(.required, for: .horizontal)
+
+        let stack = UIStackView(arrangedSubviews: [iconView, label, openButton, closeButton])
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.spacing = 8
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        container.contentView.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.contentView.leadingAnchor, constant: 14),
+            stack.trailingAnchor.constraint(equalTo: container.contentView.trailingAnchor, constant: -10),
+            stack.topAnchor.constraint(equalTo: container.contentView.topAnchor, constant: 9),
+            stack.bottomAnchor.constraint(equalTo: container.contentView.bottomAnchor, constant: -9),
+            closeButton.widthAnchor.constraint(equalToConstant: 26),
+            closeButton.heightAnchor.constraint(equalToConstant: 26),
+        ])
+
+        view.addSubview(container)
+        NSLayoutConstraint.activate([
+            container.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            container.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 18),
+            container.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -18),
+            container.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -38),
+        ])
+
+        readerGuideHintPill = container
+        UIView.animate(withDuration: 0.35, delay: 0.5, options: [.curveEaseOut, .allowUserInteraction]) {
+            container.alpha = 1
+            container.transform = .identity
+        }
+
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.dismissReaderGuideHintPill(animated: true)
+        }
+        readerGuideHintHideWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7.5, execute: workItem)
+    }
+
+    @objc private func handleDismissReaderGuideHint() {
+        dismissReaderGuideHintPill(animated: true)
+    }
+
+    private func dismissReaderGuideHintPill(animated: Bool) {
+        readerGuideHintHideWorkItem?.cancel()
+        readerGuideHintHideWorkItem = nil
+        guard let pill = readerGuideHintPill else { return }
+        readerGuideHintPill = nil
+        if animated {
+            UIView.animate(withDuration: 0.22, animations: {
+                pill.alpha = 0
+                pill.transform = CGAffineTransform(translationX: 0, y: 8)
+            }, completion: { _ in
+                pill.removeFromSuperview()
+            })
+        } else {
+            pill.removeFromSuperview()
+        }
     }
 
     @objc private func toggleHandsFreeFromToolbar() {

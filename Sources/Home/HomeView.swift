@@ -471,6 +471,8 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var shelfFilterNamespace
 
     @State private var progressAnimated = false
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
@@ -490,7 +492,7 @@ struct HomeView: View {
     @State private var booksPendingDeletion: [Book] = []
     @State private var showDeleteAlert = false
     @State private var showSettingsSheet = false
-    @State private var showPhoneControl = false
+    @State private var showAddContentSheet = false
     @State private var showClipboardWebBanner = false
     @State private var dismissedPasteboardChangeCount: Int = -1
 
@@ -647,17 +649,37 @@ struct HomeView: View {
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { sizeWithoutKeyboard = $0 }
                     .ignoresSafeArea(.keyboard)
             }
-            .fullScreenCover(isPresented: $showPhoneControl) {
-                PhoneControlView()
+            .sheet(isPresented: $showAddContentSheet) {
+                AddContentSheet(
+                    onImportWebArticle: {
+                        delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
+                    },
+                    onImportLocalFiles: {
+                        delegate?.homeDidRequestImportLocalFiles()
+                    },
+                    onOpenWebDAV: {
+                        delegate?.homeDidRequestWebDAV()
+                    },
+                    onOpenWiFiTransfer: {
+                        delegate?.homeDidRequestWiFiTransfer()
+                    },
+                    onOpenDeviceTransfer: {
+                        delegate?.homeDidRequestDeviceTransfer(books: viewModel.allBooks)
+                    },
+                    onOpenOPDS: {
+                        delegate?.homeDidRequestOPDSFeeds()
+                    }
+                )
+                .presentationDetents([.fraction(0.76), .large])
+                .presentationDragIndicator(.visible)
             }
             .toolbar {
                 if hasVerticalBar {
                     if #available(iOS 27.0, *) {
                         ToolbarItemGroup(placement: .topBarTrailing) {
-                            Menu {
-                                importBooksMenuContent
-                            } label: {
-                                Label(NSLocalizedString("library_import_local", comment: ""), systemImage: "plus")
+                            Button(NSLocalizedString("add_content_sheet_title", comment: ""), systemImage: "plus") {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                showAddContentSheet = true
                             }
 
                             Button(NSLocalizedString("settings_title", comment: ""), systemImage: "gearshape") {
@@ -753,7 +775,7 @@ struct HomeView: View {
     private func maybePresentPostReadingTrialOffer() {
         guard paywallPresentation == nil,
               !showSettingsSheet,
-              !showPhoneControl,
+              !showAddContentSheet,
               microReadingBook == nil else {
             return
         }
@@ -842,91 +864,11 @@ struct HomeView: View {
 
                 Spacer(minLength: 8)
 
-                HStack(spacing: 8) {
-                    if !proPurchase.hasProAccess {
+                if showsInlineActions {
+                    HStack(spacing: 8) {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            paywallPresentation = DeskPaywallPresentation(
-                                context: .general,
-                                source: "desk_header_pro_pill"
-                            )
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "crown.fill")
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(.orange)
-                                Text(NSLocalizedString("desk_pro_trial_pill", comment: ""))
-                                    .font(.system(size: 11.5, weight: .bold))
-                                    .foregroundStyle(AppColors.primaryText)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(height: 34)
-                            .background(AppColors.cardBackground, in: Capsule())
-                            .overlay(
-                                Capsule()
-                                    .stroke(
-                                        LinearGradient(
-                                            colors: [AppColors.accentBlue.opacity(0.45), AppColors.accentTeal.opacity(0.45)],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        ),
-                                        lineWidth: 1
-                                    )
-                            )
-                        }
-                        .buttonStyle(PremiumButtonStyle())
-                        .accessibilityLabel(NSLocalizedString("settings_upgrade_pro", comment: ""))
-                    }
-
-                    if UIDevice.current.userInterfaceIdiom == .phone {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            showPhoneControl = true
-                        } label: {
-                            Image(systemName: "ipad.and.iphone")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(AppColors.accentTeal)
-                                .frame(width: 34, height: 34)
-                                .background(
-                                    AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.11),
-                                    in: Circle()
-                                )
-                        }
-                        .buttonStyle(PremiumButtonStyle())
-                        .accessibilityLabel(NSLocalizedString("phone_control_title", comment: ""))
-                    }
-
-                    if isWatchConnected {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            delegate?.homeDidRequestWatchSettings()
-                        } label: {
-                            HStack(spacing: 5) {
-                                Circle()
-                                    .fill(AppColors.accentTeal)
-                                    .frame(width: 6, height: 6)
-                                Image(systemName: "applewatch")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                Text(NSLocalizedString("desk_watch_pill", comment: ""))
-                                    .font(.system(size: 11.5, weight: .bold))
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .foregroundStyle(AppColors.accentTeal)
-                            .padding(.horizontal, 10)
-                            .frame(height: 34)
-                            .background(
-                                AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.11),
-                                in: Capsule()
-                            )
-                        }
-                        .buttonStyle(PremiumButtonStyle())
-                    }
-
-                    if showsInlineActions {
-                        Menu {
-                            importBooksMenuContent
+                            showAddContentSheet = true
                         } label: {
                             Image(systemName: "plus")
                                 .font(.system(size: 15, weight: .semibold))
@@ -938,7 +880,8 @@ struct HomeView: View {
                                         .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
                                 )
                         }
-                        .accessibilityLabel(NSLocalizedString("library_import_local", comment: ""))
+                        .buttonStyle(PremiumButtonStyle())
+                        .accessibilityLabel(NSLocalizedString("add_content_sheet_title", comment: ""))
 
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -967,14 +910,7 @@ struct HomeView: View {
                 HStack(spacing: 5) {
                     Text(viewModel.dateText)
                     Text("·")
-                    Text(
-                        String(
-                            format: NSLocalizedString("desk_today_progress_format", comment: ""),
-                            viewModel.todayReadingMinutes,
-                            viewModel.dailyReadingGoalMinutes
-                        )
-                    )
-                    .monospacedDigit()
+                    Text(viewModel.greetingText)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9.5, weight: .bold))
                         .opacity(0.65)
@@ -1068,11 +1004,13 @@ struct HomeView: View {
                                 Capsule()
                                     .fill(AppColors.progressTrack)
 
-                                let fillWidth = geo.size.width * book.displayProgression
+                                let animatedRatio = (progressAnimated || reduceMotion) ? book.displayProgression : 0
+                                let fillWidth = geo.size.width * animatedRatio
                                 if fillWidth > 0 {
                                     Capsule()
                                         .fill(AppColors.horizontalGradient)
                                         .frame(width: max(6, fillWidth))
+                                        .animation(.spring(response: 0.65, dampingFraction: 0.85), value: animatedRatio)
                                 }
                             }
                         }
@@ -1082,6 +1020,7 @@ struct HomeView: View {
                             .font(.system(size: 12, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(AppColors.accentBlue)
+                            .contentTransition(.numericText())
                     }
                 }
                 .frame(minHeight: 132)
@@ -1443,7 +1382,7 @@ struct HomeView: View {
 
                         Button {
                             UISelectionFeedbackGenerator().selectionChanged()
-                            withAnimation(.easeOut(duration: 0.2)) {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
                                 viewModel.shelfFilter = filter
                             }
                         } label: {
@@ -1457,14 +1396,20 @@ struct HomeView: View {
                                 )
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
-                                .background(
-                                    isSelected
-                                        ? (colorScheme == .dark
-                                            ? Color(red: 244 / 255, green: 242 / 255, blue: 236 / 255)
-                                            : Color(red: 27 / 255, green: 28 / 255, blue: 30 / 255))
-                                        : AppColors.cardBackground,
-                                    in: Capsule()
-                                )
+                                .background {
+                                    if isSelected {
+                                        Capsule()
+                                            .fill(
+                                                colorScheme == .dark
+                                                    ? Color(red: 244 / 255, green: 242 / 255, blue: 236 / 255)
+                                                    : Color(red: 27 / 255, green: 28 / 255, blue: 30 / 255)
+                                            )
+                                            .matchedGeometryEffect(id: "shelfFilterPill", in: shelfFilterNamespace)
+                                    } else {
+                                        Capsule()
+                                            .fill(AppColors.cardBackground)
+                                    }
+                                }
                                 .overlay(
                                     Capsule()
                                         .stroke(
@@ -1493,8 +1438,10 @@ struct HomeView: View {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                     ForEach(books, id: \.url) { book in
                         shelfBookGridCell(book)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
                 }
+                .animation(.spring(response: 0.36, dampingFraction: 0.86), value: viewModel.shelfFilter)
             }
         }
     }

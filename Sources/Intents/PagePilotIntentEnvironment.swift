@@ -237,7 +237,7 @@ final class AppIntentNavigationCoordinator {
             }
 
         case .openJournal:
-            app.tabBarController?.selectedIndex = 1
+            app.tabBarController?.selectedIndex = 2
             PostHogAnalytics.shared.screen("journal")
             #if targetEnvironment(macCatalyst)
             if let scene = app.tabBarController?.viewIfLoaded?.window?.windowScene {
