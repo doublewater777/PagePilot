@@ -59,7 +59,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .brand {
@@ -70,7 +70,7 @@ body {
   flex: 1;
 }
 
-.brand > div {
+.brand-copy {
   min-width: 0;
 }
 
@@ -92,22 +92,16 @@ body {
   margin: 0;
   font-size: 11px;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .status-pill {
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
   background: var(--pill-bg);
   color: var(--pill-text);
   white-space: nowrap;
-  max-width: 124px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   flex-shrink: 0;
 }
 
@@ -135,6 +129,54 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.connected-bar {
+  padding: 10px 12px;
+}
+
+.connected-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.connected-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.connected-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--teal);
+  flex-shrink: 0;
+}
+
+.connected-device {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-link:hover {
+  color: var(--danger);
 }
 
 .field-row {
@@ -165,7 +207,7 @@ body {
 
 input {
   width: 100%;
-  height: 34px;
+  height: 36px;
   padding: 0 10px;
   border-radius: 9px;
   border: 1px solid var(--border);
@@ -194,7 +236,7 @@ input:focus {
 
 .btn {
   flex: 1;
-  height: 36px;
+  height: 38px;
   border-radius: 10px;
   border: none;
   font-size: 13px;
@@ -224,17 +266,11 @@ input:focus {
 }
 
 .btn-ghost {
-  height: 32px;
+  height: 30px;
   background: var(--input-bg);
-  color: var(--text);
+  color: var(--muted);
   border: 1px solid var(--border);
-  font-size: 12.5px;
-}
-
-.btn-teal {
-  background: rgba(13, 148, 136, 0.14);
-  color: var(--teal);
-  border: 1px solid rgba(13, 148, 136, 0.28);
+  font-size: 12px;
 }
 
 .control-group {

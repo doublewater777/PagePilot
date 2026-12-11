@@ -14,8 +14,14 @@
   window.__pagePilotRemoteContentLoaded = true;
 
   const Engine = globalThis.PagePilotPagerEngine;
+  const isZH = /^zh/i.test(navigator.language || "");
   let hudTimer = null;
+  let hudCompactTimer = null;
   let scrollReportTimer = null;
+
+  function formatAutoHUD(level) {
+    return isZH ? `自动慢滚 ${level}×` : `Auto ${level}×`;
+  }
 
   // Auto-scroll state
   let autoScrollLevel = 0;
@@ -157,6 +163,8 @@
   function showHUD(text, persistent) {
     const el = ensureHUDElement();
     el.textContent = text;
+    el.style.padding = "7px 14px";
+    el.style.fontSize = "12.5px";
     requestAnimationFrame(() => {
       el.style.opacity = "1";
       el.style.transform = "translateY(0)";
@@ -165,10 +173,26 @@
       clearTimeout(hudTimer);
       hudTimer = null;
     }
-    if (!persistent) {
+    if (hudCompactTimer) {
+      clearTimeout(hudCompactTimer);
+      hudCompactTimer = null;
+    }
+    if (persistent) {
+      hudCompactTimer = setTimeout(() => {
+        if (autoScrollLevel > 0) {
+          el.textContent = `${autoScrollLevel}×`;
+          el.style.padding = "4px 9px";
+          el.style.fontSize = "11px";
+          el.style.opacity = "0.62";
+        }
+      }, 2000);
+    } else {
       hudTimer = setTimeout(() => {
         if (autoScrollLevel > 0) {
-          el.textContent = `PagePilot · Auto ${autoScrollLevel}×`;
+          el.textContent = `${autoScrollLevel}×`;
+          el.style.padding = "4px 9px";
+          el.style.fontSize = "11px";
+          el.style.opacity = "0.62";
           return;
         }
         el.style.opacity = "0";
@@ -209,7 +233,7 @@
     autoScrollLevel = spec.level;
     autoScrollResidualPx = 0;
     autoScrollLastTs = performance.now();
-    showHUD(`PagePilot · Auto ${spec.level}×`, true);
+    showHUD(formatAutoHUD(spec.level), true);
 
     if (autoScrollRafId === null) {
       const tick = (now) => {
@@ -325,10 +349,9 @@
 
     const downEvent = new KeyboardEvent("keydown", eventInit);
     const upEvent = new KeyboardEvent("keyup", eventInit);
+    // Dispatch once on target; bubbles: true propagates cleanly to document and window without double-firing.
     target.dispatchEvent(downEvent);
-    window.dispatchEvent(new KeyboardEvent("keydown", eventInit));
     target.dispatchEvent(upEvent);
-    window.dispatchEvent(new KeyboardEvent("keyup", eventInit));
 
     if (/weread\.qq\.com$/i.test(location.hostname)) {
       const btnSelector = isNext
@@ -349,6 +372,7 @@
     const strategy = Engine.resolveFlipStrategy(location.href, mode, { hasRevealPresentation });
 
     let progress = currentProgress();
+    let didTurnPage = true;
 
     if (strategy === "keys") {
       if (hasRevealPresentation) {
@@ -368,10 +392,13 @@
         direction,
         stepRatio: scrollRatio
       });
-      if (metrics.isDocument) {
-        window.scrollTo({ top: calc.nextTop, behavior: "smooth" });
-      } else {
-        container.scrollTo({ top: calc.nextTop, behavior: "smooth" });
+      didTurnPage = calc.moved;
+      if (calc.moved) {
+        if (metrics.isDocument) {
+          window.scrollTo({ top: calc.nextTop, behavior: "smooth" });
+        } else {
+          container.scrollTo({ top: calc.nextTop, behavior: "smooth" });
+        }
       }
       progress = calc.progress;
     }
@@ -380,6 +407,7 @@
     showHUD(label + (strategy === "keys" ? " · Key" : ""), false);
     return {
       ok: true,
+      didTurnPage,
       pageTitle: document.title || location.hostname,
       pageUrl: location.href,
       progress,

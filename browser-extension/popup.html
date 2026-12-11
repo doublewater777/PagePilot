@@ -11,14 +11,26 @@
     <header class="header">
       <div class="brand">
         <img src="icons/icon-32.png" alt="PagePilot" class="brand-icon" />
-        <div>
+        <div class="brand-copy">
           <h1 class="brand-title">PagePilot Remote</h1>
-          <p class="brand-sub" id="brandSub">Hands-free reading via iPhone &amp; Watch</p>
+          <p class="brand-sub" id="brandSub">Hands-free reading via iPhone, Watch &amp; AirPods</p>
         </div>
       </div>
       <span class="status-pill" id="statusPill">Offline</span>
     </header>
 
+    <!-- Connected compact banner (replaces editable inputs while linked) -->
+    <section class="card connected-bar hidden" id="connectedBar">
+      <div class="connected-row">
+        <div class="connected-meta">
+          <span class="connected-dot"></span>
+          <span class="connected-device" id="connectedDeviceName">iPhone</span>
+        </div>
+        <button id="disconnectLinkBtn" class="btn-link" type="button">Disconnect</button>
+      </div>
+    </section>
+
+    <!-- Disconnected / Pairing card -->
     <section class="card" id="connectCard">
       <div class="field-row">
         <label class="field flex-grow">
@@ -48,8 +60,16 @@
 
       <div class="actions-row">
         <button id="connectBtn" class="btn btn-primary" type="button">Connect</button>
-        <button id="disconnectBtn" class="btn btn-secondary hidden" type="button">Disconnect</button>
+        <button id="disconnectBtn" class="btn btn-secondary hidden" type="button">Cancel</button>
       </div>
+    </section>
+
+    <!-- Primary Connected CTA: Save Webpage to PagePilot EPUB -->
+    <section class="card send-card hidden" id="sendCard">
+      <button id="sendPageBtn" class="btn btn-primary" type="button">
+        Send Current Page to PagePilot Shelf
+      </button>
+      <p class="send-status hidden" id="sendStatus"></p>
     </section>
 
     <section class="card" id="controlsCard">
@@ -81,13 +101,6 @@
         <button id="testPrevBtn" class="btn btn-ghost" type="button">‹ Prev</button>
         <button id="testNextBtn" class="btn btn-ghost" type="button">Next ›</button>
       </div>
-    </section>
-
-    <section class="card send-card" id="sendCard">
-      <button id="sendPageBtn" class="btn btn-teal" type="button" disabled>
-        Send Current Page to PagePilot Shelf
-      </button>
-      <p class="send-status hidden" id="sendStatus"></p>
     </section>
 
     <footer class="footer" id="footerHint">

@@ -26,6 +26,7 @@ struct MeView: View {
     @State private var showPhoneControl = false
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
+    @ObservedObject private var headphoneRemote = HeadphoneRemoteService.shared
     @ObservedObject private var intelligenceEngine = ReadingIntelligenceEngine.shared
     private static var hasAutoShownPaywall = false
 
@@ -186,6 +187,20 @@ struct MeView: View {
                         trailingTint: AppColors.accentTeal
                     )
                 }
+            }
+
+            NavigationLink {
+                LazyView(HeadphoneRemoteSettingsView())
+                    .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                MeRow(
+                    icon: "airpodspro",
+                    iconColor: AppColors.accentTeal,
+                    title: NSLocalizedString("headphone_remote_title", comment: ""),
+                    subtitle: NSLocalizedString("headphone_remote_settings_subtitle", comment: ""),
+                    trailingText: NSLocalizedString(headphoneRemote.isAnyHeadphoneModeEnabled ? "settings_status_on" : "settings_status_off", comment: ""),
+                    trailingTint: headphoneRemote.isAnyHeadphoneModeEnabled ? AppColors.accentTeal : nil
+                )
             }
 
             NavigationLink {

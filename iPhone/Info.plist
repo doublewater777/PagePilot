@@ -333,6 +333,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSMotionUsageDescription</key>
+	<string>PagePilot uses AirPods head motion sensors to detect gentle head turns or nods for hands-free page turning.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

@@ -593,6 +593,16 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         ]
     }
 
+    private func isDuplicateBrowserCommand(_ commandID: String) -> Bool {
+        let now = Date()
+        recentCommandIDs = recentCommandIDs.filter { now.timeIntervalSince($0.value) <= commandDedupWindow }
+        if recentCommandIDs[commandID] != nil {
+            return true
+        }
+        recentCommandIDs[commandID] = now
+        return false
+    }
+
     private func browserRemoteStatusPayload() -> [String: Any] {
         let browser = BrowserRemoteServer.shared
         let title = browser.currentPageTitle.isEmpty
@@ -633,7 +643,9 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             guard let self else { return }
             let payload: [String: Any]
             if snapshot.ok {
-                RemoteControlTrialQuota.recordSuccessfulFreeTurn(hasProAccess: ProPurchaseManager.shared.hasProAccess)
+                if snapshot.didTurnPage {
+                    RemoteControlTrialQuota.recordSuccessfulFreeTurn(hasProAccess: ProPurchaseManager.shared.hasProAccess)
+                }
                 let title = snapshot.pageTitle.isEmpty
                     ? (URL(string: snapshot.pageURL)?.host ?? snapshot.clientName)
                     : snapshot.pageTitle
@@ -646,7 +658,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
                     "bookTitle": title,
                     "bookProgress": snapshot.progress,
                     "pageDirection": command.rawValue,
-                    "didTurnPage": true,
+                    "didTurnPage": snapshot.didTurnPage,
                     "crownSensitivity": WatchPageTurnSettings().crownSensitivity
                 ]
             } else {
@@ -753,12 +765,7 @@ extension WatchPageTurnService: WCSessionDelegate {
         case "status":
             switch target {
             case .iPad where UIDevice.current.userInterfaceIdiom == .phone:
-                if PagePilotNearbySelectionStore.selectedTarget() == nil,
-                   BrowserRemoteServer.shared.isConnected {
-                    replyHandler?(browserRemoteStatusPayload())
-                } else {
-                    relayToSelectedIPad(.status, replyHandler: replyHandler)
-                }
+                relayToSelectedIPad(.status, replyHandler: replyHandler)
             case .iPhone where UIDevice.current.userInterfaceIdiom == .phone:
                 if !isReaderReady, BrowserRemoteServer.shared.isConnected {
                     replyHandler?(browserRemoteStatusPayload())
@@ -783,21 +790,22 @@ extension WatchPageTurnService: WCSessionDelegate {
 
             switch target {
             case .iPad where UIDevice.current.userInterfaceIdiom == .phone:
-                if PagePilotNearbySelectionStore.selectedTarget() == nil,
-                   BrowserRemoteServer.shared.isConnected {
-                    relayToBrowserRemote(command: command, commandID: commandID, replyHandler: replyHandler)
-                } else {
-                    relayToSelectedIPad(.command, action: command, commandID: commandID) { [weak self] payload in
-                        MainActor.assumeIsolated {
-                            self?.recordActivity(
-                                command, commandID: commandID, source: .watch, destination: .iPad, payload: payload
-                            )
-                        }
-                        replyHandler?(payload)
+                // Browser fallback lives exclusively on the `.iPhone` route so dual-target Watch commands
+                // never fire two browser page turns for the same Watch action.
+                relayToSelectedIPad(.command, action: command, commandID: commandID) { [weak self] payload in
+                    MainActor.assumeIsolated {
+                        self?.recordActivity(
+                            command, commandID: commandID, source: .watch, destination: .iPad, payload: payload
+                        )
                     }
+                    replyHandler?(payload)
                 }
             case .iPhone where UIDevice.current.userInterfaceIdiom == .phone:
                 if !isReaderReady, BrowserRemoteServer.shared.isConnected {
+                    if let commandID, isDuplicateBrowserCommand(commandID) {
+                        replyHandler?(browserRemoteStatusPayload())
+                        return
+                    }
                     relayToBrowserRemote(command: command, commandID: commandID, replyHandler: replyHandler)
                     return
                 }

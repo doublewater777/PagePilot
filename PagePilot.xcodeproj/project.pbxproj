@@ -41,6 +41,7 @@
 		2014AE08B3CA61C9A465499D /* LCPModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 498B0C1C2A5BBB4635DB9205 /* LCPModule.swift */; };
 		22840EACD39FC157B5217F99 /* WatchCommandOutcomeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BC0A1B066A7E177AC73760 /* WatchCommandOutcomeStateTests.swift */; };
 		228DAF8BD55D37AE4A79761B /* VolumeKeySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E6F1DD380B9E864C81ACDA /* VolumeKeySettingsView.swift */; };
+		B405E1001122334455667793 /* HeadphoneRemoteSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667792 /* HeadphoneRemoteSettingsView.swift */; };
 		22CC8F3524C1E94A10708878 /* ContextualProConversionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 609CB59BB68F7D4B2E76E073 /* ContextualProConversionTests.swift */; };
 		23F6333C8704E4ED52731B78 /* HighlightNoteEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9BE090D11709317E8544B91 /* HighlightNoteEditor.swift */; };
 		2406FA5B79F4561461DEE877 /* ContinueReadingSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01AEEB20DEA6BB82824F5D61 /* ContinueReadingSelector.swift */; };
@@ -71,6 +72,7 @@
 		3A65C9113E02475410641FC4 /* OrphanedFilePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E604ABFA67DE4A13C9382ADC /* OrphanedFilePolicy.swift */; };
 		3E9A3105F5FEF1F9D6308C34 /* PhoneControlStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 103535D4869F828BBD4D9808 /* PhoneControlStateTests.swift */; };
 		B405E100112233445566778B /* BrowserRemoteServerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E100112233445566778A /* BrowserRemoteServerTests.swift */; };
+		B405E1001122334455667795 /* HeadphoneRemoteServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667794 /* HeadphoneRemoteServiceTests.swift */; };
 		3F2637C3951644076155DE86 /* AppModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D45A11ECCDC450EA04E7FEFF /* AppModule.swift */; };
 		42CBB58D1961BEE54CCBFB67 /* PublicationCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ECF764398E6E471DE035246 /* PublicationCollectionViewCell.swift */; };
 		44B6D070E6DF1C00E48B9275 /* PilotOwlMascotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 582B1CF7226742E0CCC7BC8C /* PilotOwlMascotTests.swift */; };
@@ -144,6 +146,7 @@
 		81E58F5FD6182D46FA3FFD8F /* OutlineViewModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C02ED776EAD698A1FC04AF3 /* OutlineViewModels.swift */; };
 		8440CF6FEDA066FD767E01D2 /* ReadiumOPDS in Frameworks */ = {isa = PBXBuildFile; productRef = 3625E51E58424FCC5DD3B97F /* ReadiumOPDS */; };
 		84B65648B7F06A369E1A6BC2 /* VolumeKeyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59635CD5805663FF13835E49 /* VolumeKeyService.swift */; };
+		B405E1001122334455667791 /* HeadphoneRemoteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667790 /* HeadphoneRemoteService.swift */; };
 		855E2D2F18B0F4B632409D4A /* BarButtonItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = D585255A46999C8768D3CBC2 /* BarButtonItem.swift */; };
 		886813E2DCE6F09130BACE45 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 097C17A5C6AB1632EC8261DF /* AppShortcuts.strings */; };
 		88C3E4CF3E9500EC57A7CD47 /* Onboarding.strings in Resources */ = {isa = PBXBuildFile; fileRef = A3DFD7692F2B9D3A2DCFC173 /* Onboarding.strings */; };
@@ -328,6 +331,7 @@
 		0EE7D21BE8D9D2F6D1CA7724 /* QuickPositionJumpInteractionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPositionJumpInteractionController.swift; sourceTree = "<group>"; };
 		103535D4869F828BBD4D9808 /* PhoneControlStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneControlStateTests.swift; sourceTree = "<group>"; };
 		B405E100112233445566778A /* BrowserRemoteServerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRemoteServerTests.swift; sourceTree = "<group>"; };
+		B405E1001122334455667794 /* HeadphoneRemoteServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadphoneRemoteServiceTests.swift; sourceTree = "<group>"; };
 		11345C7061034A4DDDF3CADA /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
 		1142EC57A83A3BFF2530508A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		131E7CACE1290AE0E3E01703 /* HighlightCellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightCellView.swift; sourceTree = "<group>"; };
@@ -340,6 +344,7 @@
 		18DB662F70546B4C5382B557 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		18E47B50CA8A985AC011685C /* OutlineTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlineTableView.swift; sourceTree = "<group>"; };
 		19E6F1DD380B9E864C81ACDA /* VolumeKeySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeKeySettingsView.swift; sourceTree = "<group>"; };
+		B405E1001122334455667792 /* HeadphoneRemoteSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadphoneRemoteSettingsView.swift; sourceTree = "<group>"; };
 		1B93DE773184ADC4D17DAF4E /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/CloudSync.strings; sourceTree = "<group>"; };
 		1DBE2B591D55C8D121DF545D /* JournalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalView.swift; sourceTree = "<group>"; };
 		2164EAB3E6F3A2D52B056164 /* OPDSFeedListViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OPDSFeedListViewController.swift; sourceTree = "<group>"; };
@@ -405,6 +410,7 @@
 		B405E1001122334455667788 /* BrowserRemoteServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRemoteServer.swift; sourceTree = "<group>"; };
 		582B1CF7226742E0CCC7BC8C /* PilotOwlMascotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotOwlMascotTests.swift; sourceTree = "<group>"; };
 		59635CD5805663FF13835E49 /* VolumeKeyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeKeyService.swift; sourceTree = "<group>"; };
+		B405E1001122334455667790 /* HeadphoneRemoteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadphoneRemoteService.swift; sourceTree = "<group>"; };
 		5A2B024C6E0C203340406810 /* VolumeKeyDecisionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeKeyDecisionPolicyTests.swift; sourceTree = "<group>"; };
 		5A60E50BAA359799EAA57CB6 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		8E3418E1FCEB40A8BAA46CAC /* WebArticleImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebArticleImportSheet.swift; sourceTree = "<group>"; };
@@ -710,6 +716,7 @@
 				C0555904922A94376FE794CB /* UserError.swift */,
 				E1B31C7D21A4E5E27CFDC60B /* VolumeKeyDecisionPolicy.swift */,
 				59635CD5805663FF13835E49 /* VolumeKeyService.swift */,
+				B405E1001122334455667790 /* HeadphoneRemoteService.swift */,
 				0D95D9F43EDCF19F73B5EAF9 /* Toolkit */,
 				4CF6848505EC2159BFCA834B /* UX */,
 			);
@@ -793,6 +800,7 @@
 				E62F2C72AD065FEFFE6F49F4 /* TTSPreferences.swift */,
 				87B1DD6F61F44BE9CEFCD1EA /* TTSSettingsView.swift */,
 				19E6F1DD380B9E864C81ACDA /* VolumeKeySettingsView.swift */,
+				B405E1001122334455667792 /* HeadphoneRemoteSettingsView.swift */,
 				07D9761108B2662BB994CF41 /* WatchPageTurnSettings.swift */,
 				9F92F5C28724E791247D6C82 /* WatchReadingSessionContext.swift */,
 				CAB423D8755B14CA2E44D3C3 /* WatchSettingsView.swift */,
@@ -880,6 +888,7 @@
 				564A1C630A9418621236167B /* PaywallSubscriptionCopyTests.swift */,
 				103535D4869F828BBD4D9808 /* PhoneControlStateTests.swift */,
 				B405E100112233445566778A /* BrowserRemoteServerTests.swift */,
+				B405E1001122334455667794 /* HeadphoneRemoteServiceTests.swift */,
 				582B1CF7226742E0CCC7BC8C /* PilotOwlMascotTests.swift */,
 				79C0CE630C6304291A3B6DCC /* PostHogAnalyticsTests.swift */,
 				8B9E5E12E904B51C5B8B0CCC /* ProPurchaseManagerTests.swift */,
@@ -1486,7 +1495,9 @@
 				8B829D2A9A112BCFF248E32F /* VisualReaderViewController.swift in Sources */,
 				0ED6F683EC27AD1153669A6C /* VolumeKeyDecisionPolicy.swift in Sources */,
 				84B65648B7F06A369E1A6BC2 /* VolumeKeyService.swift in Sources */,
+				B405E1001122334455667791 /* HeadphoneRemoteService.swift in Sources */,
 				228DAF8BD55D37AE4A79761B /* VolumeKeySettingsView.swift in Sources */,
+				B405E1001122334455667793 /* HeadphoneRemoteSettingsView.swift in Sources */,
 				450AA3D8D9A4D24E7C08F5E7 /* WatchColdStartCommandBuffer.swift in Sources */,
 				324FDCD1DB4DE1A37420D11A /* WatchCommandOutcomeState.swift in Sources */,
 				25A911CD513DF83067B56E1E /* WatchPageTurnActivity.swift in Sources */,
@@ -1548,6 +1559,7 @@
 				8F82458161412F42DFC03785 /* PaywallSubscriptionCopyTests.swift in Sources */,
 				3E9A3105F5FEF1F9D6308C34 /* PhoneControlStateTests.swift in Sources */,
 				B405E100112233445566778B /* BrowserRemoteServerTests.swift in Sources */,
+				B405E1001122334455667795 /* HeadphoneRemoteServiceTests.swift in Sources */,
 				44B6D070E6DF1C00E48B9275 /* PilotOwlMascotTests.swift in Sources */,
 				7A6CF6B68FD00F1737C260D4 /* PostHogAnalyticsTests.swift in Sources */,
 				BD7269AACCF75DE88ABD70C6 /* ProPurchaseManagerTests.swift in Sources */,

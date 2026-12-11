@@ -164,6 +164,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private var handsFreeShieldView: UIView?
     private var handsFreeUnlockButton: UIButton?
     private var handsFreeFilamentTrack: UIView?
+    private let headphoneReaderOwnerID = UUID()
     private var handsFreeFilamentFill: UIView?
     private var handsFreeFilamentWidthConstraint: NSLayoutConstraint?
     private var watchFeedbackPill: UIView?
@@ -815,6 +816,31 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                 ])
             }
         }
+
+        if isReadingWindowActiveForAppearance {
+            registerHeadphoneLocalReader()
+        }
+    }
+
+    private func registerHeadphoneLocalReader() {
+        HeadphoneRemoteService.shared.registerLocalReader(ownerID: headphoneReaderOwnerID) { [weak self] command in
+            guard let self,
+                  self.quickPositionJumpController?.isActive != true,
+                  let navigator = self.navigator as? VisualNavigator else { return }
+            Task { @MainActor in
+                let turned = await PageTurnAnimator.turn(
+                    navigator: navigator,
+                    direction: command == .next ? .forward : .backward
+                )
+                if turned {
+                    toast(
+                        NSLocalizedString("headphone_remote_reader_turned_pill", comment: ""),
+                        on: self.view,
+                        duration: 1.0
+                    )
+                }
+            }
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -827,6 +853,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     override func readingWindowDidActivate() {
         if isReadingWindowActive, let visualNavigator = navigator as? VisualNavigator {
             WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)
+            registerHeadphoneLocalReader()
         }
         super.readingWindowDidActivate()
     }
@@ -846,6 +873,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         if let visualNavigator = navigator as? VisualNavigator {
             WatchPageTurnService.shared.unregisterNavigator(visualNavigator)
         }
+        HeadphoneRemoteService.shared.unregisterLocalReader(ownerID: headphoneReaderOwnerID)
     }
 
     deinit {

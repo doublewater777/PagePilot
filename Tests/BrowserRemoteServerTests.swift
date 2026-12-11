@@ -48,6 +48,7 @@ final class BrowserRemoteServerTests: XCTestCase {
             "type": "status",
             "replyTo": "cmd-1",
             "ok": true,
+            "didTurnPage": false,
             "pageTitle": "Page 2",
             "pageUrl": "https://example.com/article",
             "progress": -0.2,
@@ -58,6 +59,7 @@ final class BrowserRemoteServerTests: XCTestCase {
             .status(
                 replyTo: "cmd-1",
                 ok: true,
+                didTurnPage: false,
                 pageTitle: "Page 2",
                 pageURL: "https://example.com/article",
                 progress: 0.0,
@@ -75,6 +77,7 @@ final class BrowserRemoteServerTests: XCTestCase {
 
         let sendPageJSON = try JSONSerialization.data(withJSONObject: [
             "type": "send_page",
+            "requestId": "req-42",
             "url": "https://example.com/post",
             "title": "Sample Post",
             "html": "<html><body><article><p>Body</p></article></body></html>"
@@ -82,6 +85,7 @@ final class BrowserRemoteServerTests: XCTestCase {
         XCTAssertEqual(
             BrowserRemoteProtocol.parseIncoming(sendPageJSON),
             .sendPage(
+                requestId: "req-42",
                 url: "https://example.com/post",
                 title: "Sample Post",
                 html: "<html><body><article><p>Body</p></article></body></html>"
@@ -92,7 +96,34 @@ final class BrowserRemoteServerTests: XCTestCase {
         XCTAssertEqual(BrowserRemoteProtocol.parseIncoming(pingJSON), .ping)
     }
 
-    func testLiveLoopbackWebSocketRejectsInvalidPIN() async throws {
+    func testLiveLoopbackWebSocketRejectsInvalidPINAndRateLimitsBruteForce() async throws {
+        let server = BrowserRemoteServer(preferredPort: 0, fixedPIN: "2468")
+        server.start()
+        defer { server.stop() }
+
+        let port = try await waitForListeningPort(server: server)
+
+        // 5 failed attempts trigger RATE_LIMITED on the 6th.
+        for attempt in 1...6 {
+            let ws = URLSession.shared.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)")!)
+            ws.resume()
+            defer { ws.cancel(with: .normalClosure, reason: nil) }
+
+            let badHello = #"{"type":"hello","pin":"9999","clientName":"Chrome · macOS","pageTitle":"Test","pageUrl":"https://example.com","progress":0}"#
+            try await ws.send(.string(badHello))
+
+            let reply = try await receiveJSON(from: ws)
+            XCTAssertEqual(reply["type"] as? String, "error")
+            if attempt < 6 {
+                XCTAssertEqual(reply["code"] as? String, "INVALID_PIN")
+            } else {
+                XCTAssertEqual(reply["code"] as? String, "RATE_LIMITED")
+            }
+            XCTAssertFalse(server.isConnected)
+        }
+    }
+
+    func testLiveLoopbackWebSocketTurnTimeoutReturnsFalseAndDoesNotClaimTurn() async throws {
         let server = BrowserRemoteServer(preferredPort: 0, fixedPIN: "2468")
         server.start()
         defer { server.stop() }
@@ -102,13 +133,24 @@ final class BrowserRemoteServerTests: XCTestCase {
         ws.resume()
         defer { ws.cancel(with: .normalClosure, reason: nil) }
 
-        let badHello = #"{"type":"hello","pin":"9999","clientName":"Chrome · macOS","pageTitle":"Test","pageUrl":"https://example.com","progress":0}"#
-        try await ws.send(.string(badHello))
+        let hello = #"{"type":"hello","pin":"2468","clientName":"Chrome · macOS","pageTitle":"Timeout Test","pageUrl":"https://example.com/t","progress":0.1}"#
+        try await ws.send(.string(hello))
+        _ = try await receiveJSON(from: ws)
+        try await waitUntil { server.isConnected }
 
-        let reply = try await receiveJSON(from: ws)
-        XCTAssertEqual(reply["type"] as? String, "error")
-        XCTAssertEqual(reply["code"] as? String, "INVALID_PIN")
-        XCTAssertFalse(server.isConnected)
+        let exp = expectation(description: "turn timeout")
+        var snapshotResult: BrowserRemoteSnapshot?
+        // Client intentionally never sends status reply -> must time out with ok=false, didTurnPage=false.
+        server.sendTurnCommand(.next, source: "iphone", timeout: 0.35) { snapshot in
+            snapshotResult = snapshot
+            exp.fulfill()
+        }
+        _ = try await receiveJSON(from: ws) // consume outgoing turn command
+
+        await fulfillment(of: [exp], timeout: 2.0)
+        XCTAssertEqual(snapshotResult?.ok, false)
+        XCTAssertEqual(snapshotResult?.didTurnPage, false)
+        XCTAssertEqual(snapshotResult?.errorCode, "RELAY_TIMEOUT")
     }
 
     func testLiveLoopbackWebSocketTurnAndSendPageFlow() async throws {
@@ -140,7 +182,7 @@ final class BrowserRemoteServerTests: XCTestCase {
         XCTAssertEqual(server.connectedClientName, "Chrome · macOS")
         XCTAssertEqual(server.currentProgress, 0.25, accuracy: 0.001)
 
-        // 2. Send a turn command from iPhone -> verify browser receives it and replies with updated progress
+        // 2. Send a turn command from iPhone -> verify browser receives it and replies with didTurnPage=true
         let turnExp = expectation(description: "turn completion")
         var receivedSnapshot: BrowserRemoteSnapshot?
         server.sendTurnCommand(.next, source: "iphone", timeout: 4.0) { snapshot in
@@ -158,6 +200,7 @@ final class BrowserRemoteServerTests: XCTestCase {
             "type": "status",
             "replyTo": cmdID,
             "ok": true,
+            "didTurnPage": true,
             "pageTitle": "The Art of Reading",
             "pageUrl": "https://example.com/art",
             "progress": 0.55,
@@ -167,12 +210,14 @@ final class BrowserRemoteServerTests: XCTestCase {
 
         await fulfillment(of: [turnExp], timeout: 3.0)
         XCTAssertEqual(receivedSnapshot?.ok, true)
+        XCTAssertEqual(receivedSnapshot?.didTurnPage, true)
         XCTAssertEqual(receivedSnapshot?.progress ?? 0, 0.55, accuracy: 0.001)
         try await waitUntil { abs(server.currentProgress - 0.55) < 0.001 }
 
-        // 3. Push a web page from browser -> iPhone receives callback & replies send_page_ack
+        // 3. Push a web page from browser with requestId -> verify requestId echoed in send_page_ack
         let sendPagePayload = try JSONSerialization.data(withJSONObject: [
             "type": "send_page",
+            "requestId": "import-req-77",
             "url": "https://example.com/art",
             "title": "The Art of Reading",
             "html": "<html><body><article><h1>The Art of Reading</h1><p>Long paragraph content here for testing.</p></article></body></html>"
@@ -181,6 +226,7 @@ final class BrowserRemoteServerTests: XCTestCase {
 
         let ack = try await receiveJSON(from: ws)
         XCTAssertEqual(ack["type"] as? String, "send_page_ack")
+        XCTAssertEqual(ack["requestId"] as? String, "import-req-77")
         XCTAssertEqual(ack["ok"] as? Bool, true)
         XCTAssertEqual(ack["title"] as? String, "The Art of Reading")
         XCTAssertEqual(capturedPageURL?.absoluteString, "https://example.com/art")
@@ -208,6 +254,7 @@ final class BrowserRemoteServerTests: XCTestCase {
             "type": "status",
             "replyTo": zoomCmdID,
             "ok": true,
+            "didTurnPage": false,
             "pageTitle": "The Art of Reading",
             "pageUrl": "https://example.com/art",
             "progress": 0.62,
@@ -229,7 +276,7 @@ final class BrowserRemoteServerTests: XCTestCase {
         }
     }
 
-    func testConvertPreFetchedHTMLProducesOfflineEPUB() async throws {
+    func testConvertPreFetchedHTMLProducesOfflineEPUBAndRespectsFallbackTitle() async throws {
         let html = """
         <!doctype html>
         <html lang="en">
@@ -254,12 +301,35 @@ final class BrowserRemoteServerTests: XCTestCase {
         XCTAssertEqual(result.title, "Authenticated Member Essay")
         XCTAssertEqual(result.sourceHost, "members.example.com")
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.epubURL.path))
+
+        // When page HTML has no <title> or <h1>, browser fallbackTitle must beat bare hostname.
+        let untitledHTML = """
+        <!doctype html>
+        <html lang="en">
+        <body>
+          <article>
+            <p>This single-page app article sets its title dynamically in the browser tab instead of inside static HTML tags.</p>
+            <p>Second paragraph ensures readability extraction succeeds reliably with substantial body copy.</p>
+          </article>
+        </body>
+        </html>
+        """
+        let fallbackResult = try await WebArticleToEPUBConverter.convertPreFetchedHTML(
+            untitledHTML,
+            url: sourceURL,
+            fallbackTitle: "Dynamic Tab Title"
+        )
+        defer { try? FileManager.default.removeItem(at: fallbackResult.epubURL) }
+        XCTAssertEqual(fallbackResult.title, "Dynamic Tab Title")
     }
 
     func testBrowserRemoteLocalizationKeysExistAcrossAllLocales() throws {
         let requiredKeys = [
+            "done_button",
             "phone_control_mode_device",
             "phone_control_mode_browser",
+            "phone_control_mode_device_short",
+            "phone_control_mode_browser_short",
             "browser_remote_connected_default",
             "browser_remote_disconnect",
             "browser_remote_waiting_title",
@@ -277,16 +347,27 @@ final class BrowserRemoteServerTests: XCTestCase {
             "browser_remote_action_zoom_in",
             "browser_remote_action_auto_scroll",
             "browser_remote_action_save_book",
+            "browser_remote_action_save_shelf",
+            "browser_remote_action_tabs",
             "browser_remote_action_top",
             "browser_remote_action_stop",
             "browser_remote_auto_scroll_running",
             "browser_remote_trackpad_hint",
+            "browser_remote_trackpad_a11y_label",
             "browser_remote_fine_scrolling_format",
             "browser_remote_flip_auto",
             "browser_remote_flip_scroll",
             "browser_remote_flip_keys",
             "browser_remote_step_half",
-            "browser_remote_step_full"
+            "browser_remote_step_full",
+            "browser_remote_free_pill_format",
+            "browser_remote_menu_more",
+            "browser_remote_menu_flip_mode",
+            "browser_remote_menu_scroll_step",
+            "browser_remote_menu_disconnect",
+            "browser_remote_menu_refresh_pin",
+            "browser_remote_rotate_pin_confirm_title",
+            "browser_remote_rotate_pin_confirm_message"
         ]
         let bundle = Bundle(for: BrowserRemoteServer.self)
         for locale in ["en", "zh-Hans", "de", "es", "fr"] {

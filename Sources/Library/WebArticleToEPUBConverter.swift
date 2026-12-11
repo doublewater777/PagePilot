@@ -199,28 +199,38 @@ enum WebArticleToEPUBConverter {
         )
     }
 
+    private static let ephemeralImageSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 10
+        return URLSession(configuration: config)
+    }()
+
     /// Converts already-rendered HTML pushed from a desktop browser tab (including pages
     /// behind login walls or JS-rendered views) directly into a clean offline EPUB 3 book.
     static func convertPreFetchedHTML(
         _ html: String,
         url rawURL: URL,
         fallbackTitle: String? = nil,
-        session: URLSession = .shared,
+        session: URLSession? = nil,
         onProgress: (@MainActor (WebArticleImportProgress) -> Void)? = nil
     ) async throws -> WebArticleConversionResult {
         guard isSupportedWebURL(rawURL) else {
             throw ConversionError.invalidURL
         }
+        let imageSession = session ?? ephemeralImageSession
         let trimmedHTML = html.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedHTML.isEmpty else {
-            return try await convert(url: rawURL, session: session, onProgress: onProgress)
+            return try await convert(url: rawURL, session: imageSession, onProgress: onProgress)
         }
         let targetURL = canonicalizeURL(rawURL)
         return try await packagePreFetchedHTML(
             trimmedHTML,
             resolvedURL: targetURL,
             fallbackTitle: fallbackTitle,
-            session: session,
+            session: imageSession,
             onProgress: onProgress
         )
     }
@@ -233,11 +243,8 @@ enum WebArticleToEPUBConverter {
         onProgress: (@MainActor (WebArticleImportProgress) -> Void)?
     ) async throws -> WebArticleConversionResult {
         await onProgress?(.extractingContent)
-        let extracted = try extractArticle(fromHTML: html, baseURL: resolvedURL)
-        let cleanedFallback = fallbackTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalTitle = extracted.title.isEmpty
-            ? (cleanedFallback?.isEmpty == false ? cleanedFallback! : (resolvedURL.host ?? "Web Article"))
-            : extracted.title
+        let extracted = try extractArticle(fromHTML: html, baseURL: resolvedURL, fallbackTitle: fallbackTitle)
+        let finalTitle = extracted.title
 
         await onProgress?(.downloadingImages)
         let downloadedImages = await downloadImages(
@@ -372,7 +379,7 @@ enum WebArticleToEPUBConverter {
 
     // MARK: - HTML Extraction (Pure & Unit-Testable)
 
-    static func extractArticle(fromHTML html: String, baseURL: URL) throws -> ExtractedWebArticle {
+    static func extractArticle(fromHTML html: String, baseURL: URL, fallbackTitle: String? = nil) throws -> ExtractedWebArticle {
         let document: Document
         do {
             document = try SwiftSoup.parse(html, baseURL.absoluteString)
@@ -382,7 +389,13 @@ enum WebArticleToEPUBConverter {
 
         let siteName = extractSiteName(from: document, baseURL: baseURL)
         let jsonLD = extractJSONLDMetadata(from: document)
-        let title = extractTitle(from: document, jsonLDTitle: jsonLD.title, siteName: siteName, baseURL: baseURL)
+        let title = extractTitle(
+            from: document,
+            jsonLDTitle: jsonLD.title,
+            siteName: siteName,
+            fallbackTitle: fallbackTitle,
+            baseURL: baseURL
+        )
         let author = extractAuthor(from: document, jsonLDAuthor: jsonLD.author)
         let coverImageURL = extractMetaImageURL(from: document, baseURL: baseURL)
 
@@ -484,6 +497,7 @@ enum WebArticleToEPUBConverter {
         from doc: Document,
         jsonLDTitle: String?,
         siteName: String?,
+        fallbackTitle: String?,
         baseURL: URL
     ) -> String {
         let candidates: [String?] = [
@@ -496,6 +510,7 @@ enum WebArticleToEPUBConverter {
             try? doc.select("main h1").first()?.text(),
             try? doc.select("h1").first()?.text(),
             try? doc.title(),
+            fallbackTitle,
         ]
 
         for raw in candidates {
@@ -1013,8 +1028,17 @@ enum WebArticleToEPUBConverter {
     }
 
     private static func downloadImageAsJPEG(from url: URL, referer: URL, session: URLSession) async -> Data? {
+        guard isSupportedWebURL(url) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 10)
-        request.setValue(referer.absoluteString, forHTTPHeaderField: "Referer")
+        // Only send origin (scheme + host) on cross-origin image fetches to avoid leaking article query params.
+        if url.host?.lowercased() == referer.host?.lowercased() {
+            var clean = URLComponents(url: referer, resolvingAgainstBaseURL: false)
+            clean?.query = nil
+            clean?.fragment = nil
+            request.setValue(clean?.url?.absoluteString ?? referer.absoluteString, forHTTPHeaderField: "Referer")
+        } else if let scheme = referer.scheme, let host = referer.host {
+            request.setValue("\(scheme)://\(host)/", forHTTPHeaderField: "Referer")
+        }
         request.setValue(
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
             forHTTPHeaderField: "User-Agent"

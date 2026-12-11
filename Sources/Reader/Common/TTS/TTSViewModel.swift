@@ -61,6 +61,7 @@ final class TTSViewModel: ObservableObject, Loggable {
     private var isNavigationSuspended = false
     private var navigationTask: Task<Void, Never>?
     private var remoteCommandTarget: Any?
+    private var isHoldingHeadphoneYield = false
 
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -169,10 +170,13 @@ final class TTSViewModel: ObservableObject, Loggable {
         activateAudioSession()
 
         if let navigator = navigator as? VisualNavigator {
-            Task {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
                 // Gets the locator of the element at the top of the page.
                 if let locator = await navigator.firstVisibleElementLocator() {
-                    synthesizer.start(from: locator)
+                    self.synthesizer.start(from: locator)
+                } else {
+                    self.clearNowPlaying()
                 }
             }
         } else {
@@ -223,6 +227,10 @@ final class TTSViewModel: ObservableObject, Loggable {
     }
 
     private func activateAudioSession() {
+        if !isHoldingHeadphoneYield {
+            isHoldingHeadphoneYield = true
+            HeadphoneRemoteService.shared.beginAudioPlaybackYield()
+        }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio)
         if #available(iOS 27.0, *) {
@@ -240,7 +248,10 @@ final class TTSViewModel: ObservableObject, Loggable {
     private func setupNowPlaying() {
         let commandCenter = MPRemoteCommandCenter.shared()
         remoteCommandTarget = commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
-            self?.pauseOrResume()
+            guard let self, self.state.showControls else {
+                return .noActionableNowPlayingItem
+            }
+            self.pauseOrResume()
             return .success
         }
     }
@@ -257,9 +268,16 @@ final class TTSViewModel: ObservableObject, Loggable {
 
     private func clearNowPlaying() {
         NowPlayingInfo.shared.clear()
+        if isHoldingHeadphoneYield {
+            isHoldingHeadphoneYield = false
+            HeadphoneRemoteService.shared.endAudioPlaybackYield()
+        }
     }
 
     deinit {
+        if isHoldingHeadphoneYield {
+            HeadphoneRemoteService.shared.endAudioPlaybackYield()
+        }
         if let target = remoteCommandTarget {
             MPRemoteCommandCenter.shared().togglePlayPauseCommand.removeTarget(target)
         }

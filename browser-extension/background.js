@@ -11,10 +11,11 @@ const KEEPALIVE_ALARM = "pagepilot-ws-watchdog";
 const HEARTBEAT_MS = 20000;
 
 let ws = null;
+let connectionSeq = 0;
 let heartbeatTimer = null;
 let reconnectTimer = null;
 let reconnectDelayMs = 2000;
-let pendingSendPageResolve = null;
+const pendingSendPageRequests = new Map();
 
 const state = {
   status: "disconnected", // disconnected | connecting | connected | error
@@ -113,21 +114,23 @@ function clearTimers() {
   }
 }
 
-function sendJSON(obj) {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+function sendJSON(obj, targetSocket) {
+  const socket = targetSocket || ws;
+  if (!socket || socket.readyState !== WebSocket.OPEN) return false;
   try {
-    ws.send(JSON.stringify(obj));
+    socket.send(JSON.stringify(obj));
     return true;
   } catch {
     return false;
   }
 }
 
-function buildStatusPayload(replyTo, ok) {
+function buildStatusPayload(replyTo, ok, didTurnPage) {
   return {
     type: "status",
     replyTo: replyTo || undefined,
     ok: ok !== false,
+    didTurnPage: typeof didTurnPage === "boolean" ? didTurnPage : (ok !== false),
     pageTitle: state.lastPageTitle,
     pageUrl: state.lastPageUrl,
     progress: state.lastProgress,
@@ -254,7 +257,7 @@ async function handleIncomingTurn(msg) {
   state.lastProgress = typeof res.progress === "number" ? res.progress : state.lastProgress;
   state.autoScrollSpeed = typeof res.autoScrollSpeed === "number" ? res.autoScrollSpeed : 0;
 
-  sendJSON(buildStatusPayload(msg.id, Boolean(res.ok)));
+  sendJSON(buildStatusPayload(msg.id, Boolean(res.ok), Boolean(res.didTurnPage)));
   broadcastState();
   return res;
 }
@@ -424,12 +427,14 @@ async function connect(rawAddress, rawPin) {
   broadcastState();
 
   try {
+    const seq = ++connectionSeq;
     const socket = new WebSocket(wsURL);
     ws = socket;
 
     socket.onopen = async () => {
-      if (ws !== socket) return;
+      if (ws !== socket || seq !== connectionSeq) return;
       const tabInfo = await readActiveTabStatus();
+      if (ws !== socket || seq !== connectionSeq) return;
       sendJSON({
         type: "hello",
         pin: state.pin,
@@ -443,11 +448,11 @@ async function connect(rawAddress, rawPin) {
         tabIndex: state.tabIndex,
         tabCount: state.tabCount,
         autoScrollSpeed: state.autoScrollSpeed
-      });
+      }, socket);
     };
 
     socket.onmessage = async (event) => {
-      if (ws !== socket) return;
+      if (ws !== socket || seq !== connectionSeq) return;
       let msg;
       try {
         msg = JSON.parse(String(event.data || ""));
@@ -462,7 +467,7 @@ async function connect(rawAddress, rawPin) {
         reconnectDelayMs = 2000;
         chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 1 });
         heartbeatTimer = setInterval(() => {
-          sendJSON({ type: "ping" });
+          sendJSON({ type: "ping" }, socket);
         }, HEARTBEAT_MS);
         broadcastState();
         return;
@@ -471,11 +476,16 @@ async function connect(rawAddress, rawPin) {
       if (msg.type === "error") {
         state.status = "error";
         state.lastError = msg.code || msg.message || "CONNECTION_ERROR";
-        if (msg.code === "INVALID_PIN") {
+        if (msg.code === "INVALID_PIN" || msg.code === "RATE_LIMITED") {
           state.shouldAutoReconnect = false;
           await saveSettings();
         }
         broadcastState();
+        return;
+      }
+
+      // Security gate: ignore all control / page commands until handshake welcome completes.
+      if (state.status !== "connected") {
         return;
       }
 
@@ -495,34 +505,41 @@ async function connect(rawAddress, rawPin) {
       }
 
       if (msg.type === "send_page_ack") {
-        if (pendingSendPageResolve) {
-          const resolve = pendingSendPageResolve;
-          pendingSendPageResolve = null;
-          resolve({
-            ok: Boolean(msg.ok),
-            title: msg.title || "",
-            message: msg.message || ""
-          });
+        const ackPayload = {
+          ok: Boolean(msg.ok),
+          title: msg.title || "",
+          message: msg.message || ""
+        };
+        if (msg.requestId && pendingSendPageRequests.has(msg.requestId)) {
+          const entry = pendingSendPageRequests.get(msg.requestId);
+          pendingSendPageRequests.delete(msg.requestId);
+          clearTimeout(entry.timeout);
+          entry.resolve(ackPayload);
+        } else if (pendingSendPageRequests.size === 1) {
+          const [onlyKey, entry] = pendingSendPageRequests.entries().next().value;
+          pendingSendPageRequests.delete(onlyKey);
+          clearTimeout(entry.timeout);
+          entry.resolve(ackPayload);
         }
         return;
       }
     };
 
     socket.onerror = () => {
-      if (ws !== socket) return;
+      if (ws !== socket || seq !== connectionSeq) return;
       if (state.status !== "error") {
         state.lastError = "UNREACHABLE";
       }
     };
 
     socket.onclose = () => {
-      if (ws !== socket) return;
+      if (ws !== socket || seq !== connectionSeq) return;
       ws = null;
       clearTimers();
-      if (pendingSendPageResolve) {
-        const resolve = pendingSendPageResolve;
-        pendingSendPageResolve = null;
-        resolve({ ok: false, message: "Connection closed" });
+      for (const [reqId, entry] of pendingSendPageRequests.entries()) {
+        clearTimeout(entry.timeout);
+        entry.resolve({ ok: false, message: "Connection closed" });
+        pendingSendPageRequests.delete(reqId);
       }
       if (state.status !== "error" || state.lastError === "UNREACHABLE") {
         state.status = state.shouldAutoReconnect ? "connecting" : "disconnected";
@@ -580,8 +597,10 @@ async function sendCurrentPageToPagePilot() {
     return { ok: false, message: (captured && captured.error) || "CAPTURE_FAILED" };
   }
 
+  const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const sent = sendJSON({
     type: "send_page",
+    requestId,
     url: captured.url,
     title: captured.title,
     html: captured.html
@@ -592,16 +611,13 @@ async function sendCurrentPageToPagePilot() {
 
   return new Promise((resolve) => {
     const timeout = setTimeout(() => {
-      if (pendingSendPageResolve) {
-        pendingSendPageResolve = null;
+      if (pendingSendPageRequests.has(requestId)) {
+        pendingSendPageRequests.delete(requestId);
         resolve({ ok: false, message: "TIMEOUT" });
       }
     }, 25000);
 
-    pendingSendPageResolve = (ack) => {
-      clearTimeout(timeout);
-      resolve(ack);
-    };
+    pendingSendPageRequests.set(requestId, { resolve, timeout });
   });
 }
 
@@ -678,7 +694,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === "CONTENT_PROGRESS_UPDATE") {
-    if (state.status === "connected") {
+    // Only accept progress reports from the active top-level document so background tabs never clobber state.
+    if (
+      state.status === "connected" &&
+      _sender &&
+      _sender.tab &&
+      _sender.tab.active &&
+      (_sender.frameId === undefined || _sender.frameId === 0)
+    ) {
       state.lastPageTitle = message.pageTitle || state.lastPageTitle;
       state.lastPageUrl = message.pageUrl || state.lastPageUrl;
       state.lastProgress = typeof message.progress === "number" ? message.progress : state.lastProgress;

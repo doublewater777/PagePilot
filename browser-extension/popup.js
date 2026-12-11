@@ -1,5 +1,5 @@
 /*
- * PagePilot Remote — Popup Controller (Bilingual ZH/EN)
+ * PagePilot Remote — Popup Controller (Bilingual ZH/EN, 2-State Connected/Disconnected)
  */
 (function () {
   "use strict";
@@ -8,15 +8,16 @@
 
   const I18N = isZH
     ? {
-        brandSub: "用 iPhone 与 Apple Watch 隔空翻页",
+        brandSub: "iPhone · Watch · AirPods 隔空翻页",
         statusDisconnected: "未连接",
         statusConnecting: "连接中…",
-        statusConnected: (dev) => (dev ? `已连 ${dev}` : "已连接"),
+        statusConnected: "已连接",
         statusError: "连接失败",
         addressLabel: "iPhone 连接地址",
         pinLabel: "配对码",
         connect: "连接",
         reconnect: "重新连接",
+        cancel: "取消连接",
         disconnect: "断开",
         modeLabel: "翻页方式",
         modeHint: "智能识别微信读书、Kindle、幻灯片与长文滚动",
@@ -24,32 +25,35 @@
         modeScroll: "滚动",
         modeKeys: "方向键",
         ratioLabel: "每次滚动幅度",
-        testPrev: "‹ 测试上一页",
-        testNext: "测试下一页 ›",
+        testPrev: "‹ 试翻上页",
+        testNext: "试翻下页 ›",
         sendPage: "一键将当前网页送进 PagePilot 书架",
         sendingPage: "正在转换并发送到 iPhone…",
         sentSuccess: (title) => `已收进书架：《${title}》`,
-        footer: "在 iPhone 打开 PagePilot → 手机遥控 → 电脑浏览器",
+        footer: "在 iPhone 打开 PagePilot → 手机遥控 → 浏览器",
         errors: {
           INVALID_ADDRESS: "请输入正确的 IP 地址，例如 192.168.1.23:8765",
           INVALID_PIN_FORMAT: "请输入 4 位数字配对码",
           INVALID_PIN: "配对码不正确，请对照 iPhone 屏幕重新输入",
-          UNREACHABLE: "连不上 iPhone：请确认在同一 Wi-Fi 且手机处于「电脑浏览器」遥控页",
+          RATE_LIMITED: "错误次数过多，请 30 秒后再试或刷新配对码",
+          UNREACHABLE: "连不上 iPhone：请确认在同一 Wi-Fi 且手机停留在浏览器遥控页",
           NOT_CONNECTED: "请先连接 iPhone",
           UNSUPPORTED_PAGE: "当前标签页不是普通网页，无法发送",
+          IMPORT_IN_PROGRESS: "上一篇文章正在转换中，请稍候片刻",
           TIMEOUT: "发送超时，请保持 iPhone 屏幕点亮后重试"
         }
       }
     : {
-        brandSub: "Hands-free reading via iPhone & Watch",
+        brandSub: "Hands-free via iPhone, Watch & AirPods",
         statusDisconnected: "Offline",
         statusConnecting: "Connecting…",
-        statusConnected: (dev) => (dev ? `Linked · ${dev}` : "Connected"),
+        statusConnected: "Connected",
         statusError: "Error",
         addressLabel: "iPhone Address",
         pinLabel: "PIN",
         connect: "Connect",
         reconnect: "Reconnect",
+        cancel: "Cancel",
         disconnect: "Disconnect",
         modeLabel: "Flip Mode",
         modeHint: "Auto detects WeRead, Kindle, Slides & articles",
@@ -67,9 +71,11 @@
           INVALID_ADDRESS: "Enter a valid local address, e.g. 192.168.1.23:8765",
           INVALID_PIN_FORMAT: "Enter the 4-digit pairing PIN",
           INVALID_PIN: "Incorrect PIN. Check the code on your iPhone.",
+          RATE_LIMITED: "Too many incorrect PIN attempts. Wait 30s or refresh PIN.",
           UNREACHABLE: "Could not reach iPhone. Check same Wi-Fi & Browser remote screen.",
           NOT_CONNECTED: "Connect to your iPhone first.",
           UNSUPPORTED_PAGE: "Open a regular http/https webpage first.",
+          IMPORT_IN_PROGRESS: "Another page is already importing. Please wait.",
           TIMEOUT: "Timed out waiting for iPhone. Keep PagePilot open and retry."
         }
       };
@@ -77,6 +83,11 @@
   const els = {
     brandSub: document.getElementById("brandSub"),
     statusPill: document.getElementById("statusPill"),
+    connectedBar: document.getElementById("connectedBar"),
+    connectedDeviceName: document.getElementById("connectedDeviceName"),
+    disconnectLinkBtn: document.getElementById("disconnectLinkBtn"),
+    connectCard: document.getElementById("connectCard"),
+    sendCard: document.getElementById("sendCard"),
     addressLabel: document.getElementById("addressLabel"),
     pinLabel: document.getElementById("pinLabel"),
     addressInput: document.getElementById("addressInput"),
@@ -103,7 +114,8 @@
     els.addressLabel.textContent = I18N.addressLabel;
     els.pinLabel.textContent = I18N.pinLabel;
     els.connectBtn.textContent = I18N.connect;
-    els.disconnectBtn.textContent = I18N.disconnect;
+    els.disconnectBtn.textContent = I18N.cancel;
+    els.disconnectLinkBtn.textContent = I18N.disconnect;
     els.modeLabel.textContent = I18N.modeLabel;
     els.modeHint.textContent = I18N.modeHint;
     els.modeAuto.textContent = I18N.modeAuto;
@@ -131,32 +143,35 @@
       els.pinInput.value = s.pin;
     }
 
+    const isConnected = s.status === "connected";
     els.statusPill.className = "status-pill";
-    if (s.status === "connected") {
+    els.connectedBar.classList.toggle("hidden", !isConnected);
+    els.connectCard.classList.toggle("hidden", isConnected);
+    els.sendCard.classList.toggle("hidden", !isConnected);
+    els.brandSub.classList.toggle("hidden", isConnected);
+    els.footerHint.classList.toggle("hidden", isConnected);
+
+    if (isConnected) {
       els.statusPill.classList.add("connected");
-      els.statusPill.textContent = I18N.statusConnected(s.deviceName);
-      els.connectBtn.classList.add("hidden");
-      els.disconnectBtn.classList.remove("hidden");
+      els.statusPill.textContent = I18N.statusConnected;
+      els.connectedDeviceName.textContent = s.deviceName || "iPhone";
       els.sendPageBtn.disabled = false;
     } else if (s.status === "connecting") {
       els.statusPill.classList.add("connecting");
       els.statusPill.textContent = I18N.statusConnecting;
       els.connectBtn.classList.add("hidden");
       els.disconnectBtn.classList.remove("hidden");
-      els.sendPageBtn.disabled = true;
     } else if (s.status === "error") {
       els.statusPill.classList.add("error");
       els.statusPill.textContent = I18N.statusError;
       els.connectBtn.textContent = I18N.reconnect;
       els.connectBtn.classList.remove("hidden");
       els.disconnectBtn.classList.add("hidden");
-      els.sendPageBtn.disabled = true;
     } else {
       els.statusPill.textContent = I18N.statusDisconnected;
       els.connectBtn.textContent = I18N.connect;
       els.connectBtn.classList.remove("hidden");
       els.disconnectBtn.classList.add("hidden");
-      els.sendPageBtn.disabled = true;
     }
 
     if (s.lastError) {
@@ -193,6 +208,12 @@
     );
   }
 
+  function triggerDisconnect() {
+    chrome.runtime.sendMessage({ type: "DISCONNECT" }, (res) => {
+      if (res && res.state) renderState(res.state);
+    });
+  }
+
   els.connectBtn.addEventListener("click", triggerConnect);
   els.pinInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") triggerConnect();
@@ -204,11 +225,8 @@
     }
   });
 
-  els.disconnectBtn.addEventListener("click", () => {
-    chrome.runtime.sendMessage({ type: "DISCONNECT" }, (res) => {
-      if (res && res.state) renderState(res.state);
-    });
-  });
+  els.disconnectBtn.addEventListener("click", triggerDisconnect);
+  els.disconnectLinkBtn.addEventListener("click", triggerDisconnect);
 
   document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {

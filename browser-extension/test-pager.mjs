@@ -61,11 +61,15 @@ assert.equal(
   "Edge · Windows"
 );
 
-// 5. Large HTML sanitization cap
+// 5. Large HTML sanitization enforces UTF-8 byte budget (even for 3-byte CJK chars)
 const bigHTML = "<html><script>" + "x".repeat(200) + "</script><body><p>Hello</p></body></html>";
 const cleaned = engine.sanitizeCapturedHTML(bigHTML, 80);
 assert.equal(cleaned.includes("<script>"), false);
 assert.equal(cleaned.includes("<p>Hello</p>"), true);
+
+const cjkHTML = "<p>" + "汉".repeat(500) + "</p>";
+const cjkCapped = engine.sanitizeCapturedHTML(cjkHTML, 300);
+assert.ok(new TextEncoder().encode(cjkCapped).length <= 300);
 
 // 6. Zoom stepping, auto-scroll speeds, and tab wrap-around
 assert.equal(engine.computeNextZoom(1.0, "zoom_in"), 1.1);

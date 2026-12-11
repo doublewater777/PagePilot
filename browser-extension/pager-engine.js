@@ -127,16 +127,38 @@
     return os ? `${browser} · ${os}` : browser;
   }
 
-  function sanitizeCapturedHTML(rawHTML, maxChars) {
-    const limit = maxChars || 1_400_000;
+  function utf8ByteLength(str) {
+    if (typeof TextEncoder !== "undefined") {
+      return new TextEncoder().encode(str).length;
+    }
+    return unescape(encodeURIComponent(str)).length;
+  }
+
+  function truncateToUTF8Bytes(str, maxBytes) {
+    if (utf8ByteLength(str) <= maxBytes) return str;
+    let low = 0;
+    let high = str.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (utf8ByteLength(str.slice(0, mid)) <= maxBytes) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return str.slice(0, low);
+  }
+
+  function sanitizeCapturedHTML(rawHTML, maxBytes) {
+    const limit = maxBytes || 2_400_000;
     let html = String(rawHTML || "");
-    if (html.length <= limit) return html;
-    // Strip heavy inline scripts/styles/svgs before truncating to keep article DOM intact.
+    if (utf8ByteLength(html) <= limit) return html;
+    // Strip heavy inline scripts/styles/svgs first to preserve article prose.
     html = html
       .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
       .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "");
-    return html.length <= limit ? html : html.slice(0, limit);
+    return truncateToUTF8Bytes(html, limit);
   }
 
   function computeNextZoom(currentZoom, action) {

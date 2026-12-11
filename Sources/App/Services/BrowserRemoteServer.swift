@@ -51,11 +51,14 @@ struct BrowserRemoteTabMetadata: Equatable {
 /// Wire protocol messages exchanged between iPhone PagePilot and the desktop browser extension.
 enum BrowserRemoteProtocol {
     static let defaultPort: UInt16 = 8765
+    static let maxFailedPINAttempts = 5
+    static let pinLockoutSeconds: TimeInterval = 30
+    static let handshakeTimeoutSeconds: TimeInterval = 6
 
     enum IncomingMessage: Equatable {
         case hello(pin: String, clientName: String, pageTitle: String, pageURL: String, progress: Double, meta: BrowserRemoteTabMetadata)
-        case status(replyTo: String?, ok: Bool, pageTitle: String, pageURL: String, progress: Double, mode: String, meta: BrowserRemoteTabMetadata)
-        case sendPage(url: String, title: String, html: String?)
+        case status(replyTo: String?, ok: Bool, didTurnPage: Bool, pageTitle: String, pageURL: String, progress: Double, mode: String, meta: BrowserRemoteTabMetadata)
+        case sendPage(requestId: String?, url: String, title: String, html: String?)
         case ping
     }
 
@@ -78,18 +81,29 @@ enum BrowserRemoteProtocol {
         case "status":
             let replyTo = obj["replyTo"] as? String
             let ok = obj["ok"] as? Bool ?? true
+            let didTurnPage = obj["didTurnPage"] as? Bool ?? ok
             let pageTitle = (obj["pageTitle"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let pageURL = (obj["pageUrl"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let progress = clampProgress(obj["progress"] as? Double ?? 0)
             let meta = parseMetadata(obj)
-            return .status(replyTo: replyTo, ok: ok, pageTitle: pageTitle, pageURL: pageURL, progress: progress, mode: meta.mode, meta: meta)
+            return .status(
+                replyTo: replyTo,
+                ok: ok,
+                didTurnPage: didTurnPage,
+                pageTitle: pageTitle,
+                pageURL: pageURL,
+                progress: progress,
+                mode: meta.mode,
+                meta: meta
+            )
 
         case "send_page":
+            let requestId = obj["requestId"] as? String
             let url = (obj["url"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let title = (obj["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let html = obj["html"] as? String
             guard !url.isEmpty else { return nil }
-            return .sendPage(url: url, title: title, html: html)
+            return .sendPage(requestId: requestId, url: url, title: title, html: html)
 
         case "ping":
             return .ping
@@ -173,11 +187,12 @@ enum BrowserRemoteProtocol {
         ])
     }
 
-    static func sendPageAckPayload(ok: Bool, title: String?, message: String?) -> Data? {
+    static func sendPageAckPayload(requestId: String?, ok: Bool, title: String?, message: String?) -> Data? {
         var obj: [String: Any] = [
             "type": "send_page_ack",
             "ok": ok,
         ]
+        if let requestId { obj["requestId"] = requestId }
         if let title { obj["title"] = title }
         if let message { obj["message"] = message }
         return encodeJSON(obj)
@@ -199,6 +214,7 @@ enum BrowserRemoteProtocol {
 
 struct BrowserRemoteSnapshot: Equatable {
     let ok: Bool
+    let didTurnPage: Bool
     let pageTitle: String
     let pageURL: String
     let progress: Double
@@ -212,7 +228,7 @@ extension Notification.Name {
 
 /// Lightweight local-network RFC 6455 WebSocket server hosted by PagePilot on iPhone.
 /// Allows a desktop Chrome/Edge extension on the same Wi-Fi to connect with a 4-digit PIN
-/// so users can flip web pages hands-free from Phone Control or Apple Watch.
+/// so users can flip/scroll webpages hands-free from Phone Control, Apple Watch, or AirPods.
 final class BrowserRemoteServer: ObservableObject {
     static let shared = BrowserRemoteServer()
 
@@ -242,13 +258,18 @@ final class BrowserRemoteServer: ObservableObject {
     }
 
     /// Optional hook for importing a page sent from the desktop browser extension.
-    /// Defaults to posting `.browserRemotePageReceived` for AppModule to consume.
+    /// Always invoked on the main queue.
     var onReceivePageFromBrowser: ((_ url: URL, _ title: String, _ html: String?, _ ack: @escaping (Bool, String?, String?) -> Void) -> Void)?
 
     private let queue = DispatchQueue(label: "com.pagepilot.browser-remote.server", qos: .userInteractive)
     private var listener: NWListener?
+    private var listenerGeneration: UInt64 = 0
+    private var allClients: [UUID: ClientConnection] = [:]
     private var activeClient: ClientConnection?
     private var pendingReplies: [String: (BrowserRemoteSnapshot) -> Void] = [:]
+    private var failedPINCount: Int = 0
+    private var pinLockoutUntil: Date = .distantPast
+    private var isImportingPageOnServer: Bool = false
     private let preferredPort: UInt16
     private let fixedPIN: String?
     private var activePIN: String
@@ -299,16 +320,29 @@ final class BrowserRemoteServer: ObservableObject {
                 DispatchQueue.main.async { self.pairingPIN = pin }
             }
             self.refreshLocalHostAddress()
-            self.startListener(port: self.preferredPort, allowFallback: true)
+            self.listenerGeneration &+= 1
+            self.startListener(port: self.preferredPort, allowFallback: true, generation: self.listenerGeneration)
         }
     }
 
     func stop() {
         queue.async { [weak self] in
             guard let self else { return }
+            self.listenerGeneration &+= 1
+            self.listener?.stateUpdateHandler = nil
+            self.listener?.newConnectionHandler = nil
             self.listener?.cancel()
             self.listener = nil
-            self.dropActiveClient(notify: false)
+            for client in self.allClients.values {
+                client.connection.stateUpdateHandler = nil
+                client.connection.cancel()
+            }
+            self.allClients.removeAll()
+            self.activeClient = nil
+            self.cachedClientName = ""
+            self.cachedPageTitle = ""
+            self.cachedPageURL = ""
+            self.cachedProgress = 0
             self.failAllPending(code: "DISCONNECTED")
             DispatchQueue.main.async {
                 self.isListening = false
@@ -327,11 +361,21 @@ final class BrowserRemoteServer: ObservableObject {
         }
     }
 
+    /// Disconnects the current browser session without changing the pairing PIN.
+    func disconnectCurrentClient() {
+        queue.async { [weak self] in
+            self?.dropActiveClient(notify: true)
+        }
+    }
+
+    /// Rotates the 4-digit pairing PIN and drops any connected browser.
     func regeneratePIN() {
         let newPIN = fixedPIN ?? BrowserRemoteProtocol.generatePIN()
         queue.async { [weak self] in
             guard let self else { return }
             self.activePIN = newPIN
+            self.failedPINCount = 0
+            self.pinLockoutUntil = .distantPast
             self.dropActiveClient(notify: true)
             DispatchQueue.main.async {
                 self.pairingPIN = newPIN
@@ -343,6 +387,60 @@ final class BrowserRemoteServer: ObservableObject {
         DispatchQueue.main.async {
             self.lastImportedPageTitle = nil
             self.lastActionError = nil
+        }
+    }
+
+    /// Sends a next/prev page command to the connected desktop browser extension.
+    func sendTurnCommand(
+        _ direction: PageCommand,
+        source: String = "iphone",
+        timeout: TimeInterval = 4.0,
+        completion: @escaping (BrowserRemoteSnapshot) -> Void
+    ) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            guard let client = self.activeClient, client.isAuthenticated else {
+                DispatchQueue.main.async {
+                    completion(BrowserRemoteSnapshot(
+                        ok: false,
+                        didTurnPage: false,
+                        pageTitle: "",
+                        pageURL: "",
+                        progress: 0,
+                        clientName: "",
+                        errorCode: "BROWSER_NOT_CONNECTED"
+                    ))
+                }
+                return
+            }
+
+            let commandID = UUID().uuidString
+            guard let payload = BrowserRemoteProtocol.turnCommandPayload(
+                id: commandID,
+                direction: direction,
+                source: source
+            ) else {
+                return
+            }
+
+            self.pendingReplies[commandID] = completion
+            self.sendWebSocketText(payload, on: client.connection)
+
+            self.queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                guard let self, let cb = self.pendingReplies.removeValue(forKey: commandID) else { return }
+                let snapshot = BrowserRemoteSnapshot(
+                    ok: false,
+                    didTurnPage: false,
+                    pageTitle: self.cachedPageTitle,
+                    pageURL: self.cachedPageURL,
+                    progress: self.cachedProgress,
+                    clientName: self.cachedClientName,
+                    errorCode: WatchPageTurnErrorCode.relayTimeout
+                )
+                DispatchQueue.main.async {
+                    cb(snapshot)
+                }
+            }
         }
     }
 
@@ -377,6 +475,7 @@ final class BrowserRemoteServer: ObservableObject {
                     DispatchQueue.main.async {
                         completion(BrowserRemoteSnapshot(
                             ok: false,
+                            didTurnPage: false,
                             pageTitle: "",
                             pageURL: "",
                             progress: 0,
@@ -403,12 +502,13 @@ final class BrowserRemoteServer: ObservableObject {
                 self.queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
                     guard let self, let cb = self.pendingReplies.removeValue(forKey: commandID) else { return }
                     let snapshot = BrowserRemoteSnapshot(
-                        ok: true,
+                        ok: false,
+                        didTurnPage: false,
                         pageTitle: self.cachedPageTitle,
                         pageURL: self.cachedPageURL,
                         progress: self.cachedProgress,
                         clientName: self.cachedClientName,
-                        errorCode: nil
+                        errorCode: WatchPageTurnErrorCode.relayTimeout
                     )
                     DispatchQueue.main.async { cb(snapshot) }
                 }
@@ -420,10 +520,11 @@ final class BrowserRemoteServer: ObservableObject {
     /// Pulls the active desktop browser webpage directly into the PagePilot bookshelf from iPhone.
     func requestCurrentPageFromBrowser() {
         DispatchQueue.main.async {
+            guard !self.isPullingPage else { return }
             self.isPullingPage = true
             self.lastActionError = nil
         }
-        sendAction(.requestSendPage, timeout: 12.0) { [weak self] snapshot in
+        sendAction(.requestSendPage, timeout: 15.0) { [weak self] snapshot in
             guard let self else { return }
             if !snapshot.ok {
                 DispatchQueue.main.async {
@@ -432,69 +533,16 @@ final class BrowserRemoteServer: ObservableObject {
                 }
             }
         }
-        // Fallback timeout to avoid stuck spinner if browser drops mid-import.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20.0) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25.0) { [weak self] in
             if self?.isPullingPage == true {
                 self?.isPullingPage = false
             }
         }
     }
 
-    /// Sends a next/prev page command to the connected desktop browser extension.
-    func sendTurnCommand(
-        _ direction: PageCommand,
-        source: String = "iphone",
-        timeout: TimeInterval = 4.0,
-        completion: @escaping (BrowserRemoteSnapshot) -> Void
-    ) {
-        queue.async { [weak self] in
-            guard let self else { return }
-            guard let client = self.activeClient, client.isAuthenticated else {
-                DispatchQueue.main.async {
-                    completion(BrowserRemoteSnapshot(
-                        ok: false,
-                        pageTitle: "",
-                        pageURL: "",
-                        progress: 0,
-                        clientName: "",
-                        errorCode: "BROWSER_NOT_CONNECTED"
-                    ))
-                }
-                return
-            }
-
-            let commandID = UUID().uuidString
-            guard let payload = BrowserRemoteProtocol.turnCommandPayload(
-                id: commandID,
-                direction: direction,
-                source: source
-            ) else {
-                return
-            }
-
-            self.pendingReplies[commandID] = completion
-            self.sendWebSocketText(payload, on: client.connection)
-
-            self.queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
-                guard let self, let cb = self.pendingReplies.removeValue(forKey: commandID) else { return }
-                let snapshot = BrowserRemoteSnapshot(
-                    ok: true,
-                    pageTitle: self.cachedPageTitle,
-                    pageURL: self.cachedPageURL,
-                    progress: self.cachedProgress,
-                    clientName: self.cachedClientName,
-                    errorCode: nil
-                )
-                DispatchQueue.main.async {
-                    cb(snapshot)
-                }
-            }
-        }
-    }
-
     // MARK: - Listener Lifecycle
 
-    private func startListener(port requestedPort: UInt16, allowFallback: Bool) {
+    private func startListener(port requestedPort: UInt16, allowFallback: Bool, generation: UInt64) {
         let wsOptions = NWProtocolWebSocket.Options()
         wsOptions.autoReplyPing = true
         wsOptions.maximumMessageSize = 4 * 1024 * 1024
@@ -511,13 +559,13 @@ final class BrowserRemoteServer: ObservableObject {
             }
         } catch {
             if allowFallback {
-                startListener(port: 0, allowFallback: false)
+                startListener(port: 0, allowFallback: false, generation: generation)
             }
             return
         }
 
         newListener.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
+            guard let self, self.listenerGeneration == generation else { return }
             switch state {
             case .ready:
                 let boundPort = newListener.port?.rawValue ?? requestedPort
@@ -527,12 +575,14 @@ final class BrowserRemoteServer: ObservableObject {
                     self.isListening = true
                 }
             case .failed:
+                newListener.stateUpdateHandler = nil
+                newListener.newConnectionHandler = nil
                 newListener.cancel()
                 if self.listener === newListener {
                     self.listener = nil
                 }
                 if allowFallback && requestedPort != 0 {
-                    self.startListener(port: 0, allowFallback: false)
+                    self.startListener(port: 0, allowFallback: false, generation: generation)
                 } else {
                     DispatchQueue.main.async {
                         self.isListening = false
@@ -549,7 +599,11 @@ final class BrowserRemoteServer: ObservableObject {
         }
 
         newListener.newConnectionHandler = { [weak self] connection in
-            self?.accept(connection)
+            guard let self, self.listenerGeneration == generation else {
+                connection.cancel()
+                return
+            }
+            self.accept(connection)
         }
 
         self.listener = newListener
@@ -558,15 +612,21 @@ final class BrowserRemoteServer: ObservableObject {
 
     private func accept(_ connection: NWConnection) {
         let client = ClientConnection(connection: connection)
-        connection.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
+        allClients[client.id] = client
+
+        // Drop unauthenticated sockets that fail to complete handshake within 6s.
+        queue.asyncAfter(deadline: .now() + BrowserRemoteProtocol.handshakeTimeoutSeconds) { [weak self, weak client] in
+            guard let self, let client, !client.isAuthenticated else { return }
+            self.removeClient(client)
+        }
+
+        connection.stateUpdateHandler = { [weak self, weak client] state in
+            guard let self, let client else { return }
             switch state {
             case .ready:
                 self.receiveNextMessage(from: client)
             case .failed, .cancelled:
-                if self.activeClient?.id == client.id {
-                    self.dropActiveClient(notify: true)
-                }
+                self.removeClient(client)
             default:
                 break
             }
@@ -574,31 +634,32 @@ final class BrowserRemoteServer: ObservableObject {
         connection.start(queue: queue)
     }
 
+    private func removeClient(_ client: ClientConnection) {
+        allClients.removeValue(forKey: client.id)
+        client.connection.stateUpdateHandler = nil
+        client.connection.cancel()
+        if activeClient?.id == client.id {
+            dropActiveClient(notify: true)
+        }
+    }
+
     private func receiveNextMessage(from client: ClientConnection) {
-        client.connection.receiveMessage { [weak self] content, context, isComplete, error in
-            guard let self else { return }
-            if let error {
-                _ = error
-                if self.activeClient?.id == client.id {
-                    self.dropActiveClient(notify: true)
-                } else {
-                    client.connection.cancel()
-                }
+        client.connection.receiveMessage { [weak self, weak client] content, context, isComplete, error in
+            guard let self, let client else { return }
+            if error != nil {
+                self.removeClient(client)
                 return
             }
 
             if let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata {
                 if metadata.opcode == .close {
-                    if self.activeClient?.id == client.id {
-                        self.dropActiveClient(notify: true)
-                    } else {
-                        client.connection.cancel()
-                    }
+                    self.removeClient(client)
                     return
                 }
-            }
-
-            if let content, !content.isEmpty {
+                if metadata.opcode == .text, isComplete, let content, !content.isEmpty {
+                    self.handleIncoming(content, from: client)
+                }
+            } else if isComplete, let content, !content.isEmpty {
                 self.handleIncoming(content, from: client)
             }
 
@@ -613,17 +674,38 @@ final class BrowserRemoteServer: ObservableObject {
 
         switch message {
         case let .hello(pin, clientName, pageTitle, pageURL, progress, meta):
-            guard pin == activePIN else {
-                if let err = BrowserRemoteProtocol.errorPayload(code: "INVALID_PIN", message: "Incorrect pairing code") {
+            let now = Date()
+            if now < pinLockoutUntil {
+                if let err = BrowserRemoteProtocol.errorPayload(code: "RATE_LIMITED", message: "Too many failed pairing attempts. Try again shortly.") {
                     sendWebSocketText(err, on: client.connection)
                 }
-                queue.asyncAfter(deadline: .now() + 0.15) {
-                    client.connection.cancel()
+                queue.asyncAfter(deadline: .now() + 0.15) { [weak self, weak client] in
+                    if let client { self?.removeClient(client) }
                 }
                 return
             }
 
+            guard pin == activePIN else {
+                failedPINCount += 1
+                if failedPINCount >= BrowserRemoteProtocol.maxFailedPINAttempts {
+                    pinLockoutUntil = now.addingTimeInterval(BrowserRemoteProtocol.pinLockoutSeconds)
+                    failedPINCount = 0
+                }
+                if let err = BrowserRemoteProtocol.errorPayload(code: "INVALID_PIN", message: "Incorrect pairing code") {
+                    sendWebSocketText(err, on: client.connection)
+                }
+                queue.asyncAfter(deadline: .now() + 0.15) { [weak self, weak client] in
+                    if let client { self?.removeClient(client) }
+                }
+                return
+            }
+
+            failedPINCount = 0
+            pinLockoutUntil = .distantPast
+
             if let existing = activeClient, existing.id != client.id {
+                allClients.removeValue(forKey: existing.id)
+                existing.connection.stateUpdateHandler = nil
                 existing.connection.cancel()
             }
             client.isAuthenticated = true
@@ -646,7 +728,7 @@ final class BrowserRemoteServer: ObservableObject {
                 self.applyMetadataOnMain(meta)
             }
 
-        case let .status(replyTo, ok, pageTitle, pageURL, progress, _, meta):
+        case let .status(replyTo, ok, didTurnPage, pageTitle, pageURL, progress, _, meta):
             guard client.isAuthenticated, activeClient?.id == client.id else { return }
             cachedPageTitle = pageTitle
             cachedPageURL = pageURL
@@ -661,6 +743,7 @@ final class BrowserRemoteServer: ObservableObject {
             if let replyTo, let cb = pendingReplies.removeValue(forKey: replyTo) {
                 let snapshot = BrowserRemoteSnapshot(
                     ok: ok,
+                    didTurnPage: didTurnPage,
                     pageTitle: pageTitle,
                     pageURL: pageURL,
                     progress: progress,
@@ -670,19 +753,29 @@ final class BrowserRemoteServer: ObservableObject {
                 DispatchQueue.main.async { cb(snapshot) }
             }
 
-        case let .sendPage(urlString, title, html):
+        case let .sendPage(requestId, urlString, title, html):
             guard client.isAuthenticated, activeClient?.id == client.id else { return }
             guard let url = WebArticleToEPUBConverter.normalizeWebURL(urlString) else {
-                if let ack = BrowserRemoteProtocol.sendPageAckPayload(ok: false, title: nil, message: "Invalid URL") {
+                if let ack = BrowserRemoteProtocol.sendPageAckPayload(requestId: requestId, ok: false, title: nil, message: "Invalid URL") {
                     sendWebSocketText(ack, on: client.connection)
                 }
                 return
             }
 
+            if isImportingPageOnServer {
+                if let ack = BrowserRemoteProtocol.sendPageAckPayload(requestId: requestId, ok: false, title: nil, message: "IMPORT_IN_PROGRESS") {
+                    sendWebSocketText(ack, on: client.connection)
+                }
+                return
+            }
+            isImportingPageOnServer = true
+
             let ackClosure: (Bool, String?, String?) -> Void = { [weak self, weak client] ok, importedTitle, message in
-                guard let self, let client else { return }
+                guard let self else { return }
                 self.queue.async {
-                    if let ack = BrowserRemoteProtocol.sendPageAckPayload(ok: ok, title: importedTitle, message: message) {
+                    self.isImportingPageOnServer = false
+                    if let client, client.connection.state == .ready,
+                       let ack = BrowserRemoteProtocol.sendPageAckPayload(requestId: requestId, ok: ok, title: importedTitle, message: message) {
                         self.sendWebSocketText(ack, on: client.connection)
                     }
                 }
@@ -697,12 +790,11 @@ final class BrowserRemoteServer: ObservableObject {
                 }
             }
 
-            if let handler = onReceivePageFromBrowser {
-                DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if let handler = self.onReceivePageFromBrowser {
                     handler(url, title, html, ackClosure)
-                }
-            } else {
-                DispatchQueue.main.async {
+                } else {
                     NotificationCenter.default.post(
                         name: .browserRemotePageReceived,
                         object: nil,
@@ -731,7 +823,11 @@ final class BrowserRemoteServer: ObservableObject {
     }
 
     private func dropActiveClient(notify: Bool) {
-        activeClient?.connection.cancel()
+        if let existing = activeClient {
+            allClients.removeValue(forKey: existing.id)
+            existing.connection.stateUpdateHandler = nil
+            existing.connection.cancel()
+        }
         activeClient = nil
         cachedClientName = ""
         cachedPageTitle = ""
@@ -769,6 +865,7 @@ final class BrowserRemoteServer: ObservableObject {
             DispatchQueue.main.async {
                 cb(BrowserRemoteSnapshot(
                     ok: false,
+                    didTurnPage: false,
                     pageTitle: "",
                     pageURL: "",
                     progress: 0,
