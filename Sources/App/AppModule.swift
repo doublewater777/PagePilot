@@ -345,6 +345,24 @@ extension AppModule: HomeModuleDelegate {
         }
     }
 
+    func homeDidRequestWebDAV() {
+        DispatchQueue.main.async {
+            let webdavView = WebDAVLibraryView(
+                library: self.library.service,
+                onOpenBook: { [weak self] book in
+                    guard let self, let bookId = book.id else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        self.openBookFromHome(bookId: bookId)
+                    }
+                }
+            )
+            let controller = UIHostingController(rootView: webdavView)
+            controller.modalPresentationStyle = .formSheet
+            let presenter = self.home.rootViewController.presentedViewController ?? self.home.rootViewController
+            presenter.present(controller, animated: true)
+        }
+    }
+
     func homeDidRequestWiFiTransfer() {
         DispatchQueue.main.async {
             PostHogAnalytics.shared.screen("wifi_transfer")

@@ -31,6 +31,9 @@ protocol HomeModuleDelegate: ModuleDelegate {
     /// Presents the web article / long-text to EPUB importer sheet.
     func homeDidRequestWebArticleImport(initialURL: String?, autoStart: Bool)
 
+    /// Presents the WebDAV / NAS cloud library browser sheet.
+    func homeDidRequestWebDAV()
+
     /// Presents Wi-Fi transfer sheet.
     func homeDidRequestWiFiTransfer()
 

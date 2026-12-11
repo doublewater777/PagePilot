@@ -808,6 +808,11 @@ struct HomeView: View {
             Label(NSLocalizedString("library_import_local", comment: ""), systemImage: "folder")
         }
         Button {
+            delegate?.homeDidRequestWebDAV()
+        } label: {
+            Label(NSLocalizedString("library_webdav_cloud", comment: ""), systemImage: "externaldrive.connected.to.line.below")
+        }
+        Button {
             delegate?.homeDidRequestWiFiTransfer()
         } label: {
             Label(NSLocalizedString("library_wifi_transfer", comment: ""), systemImage: "wifi")
