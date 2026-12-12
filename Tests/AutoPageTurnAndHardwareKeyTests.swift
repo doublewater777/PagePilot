@@ -99,6 +99,46 @@ final class AutoPageTurnAndHardwareKeyTests: XCTestCase {
         XCTAssertEqual(machine.intervalSeconds, AutoPageTurnStateMachine.maxInterval)
     }
 
+    @MainActor
+    func testAutoTurnControllerPreservesUserIntervalAndSystemSuspendState() {
+        let defaults = UserDefaults.standard
+        let savedInterval = defaults.object(forKey: AutoPageTurnPreferences.intervalKey)
+        let savedSleep = defaults.object(forKey: AutoPageTurnPreferences.sleepTimerKey)
+        defer {
+            if let savedInterval { defaults.set(savedInterval, forKey: AutoPageTurnPreferences.intervalKey) }
+            else { defaults.removeObject(forKey: AutoPageTurnPreferences.intervalKey) }
+            if let savedSleep { defaults.set(savedSleep, forKey: AutoPageTurnPreferences.sleepTimerKey) }
+            else { defaults.removeObject(forKey: AutoPageTurnPreferences.sleepTimerKey) }
+        }
+
+        // User explicitly sets 12s interval.
+        let controller = AutoPageTurnController()
+        controller.setInterval(12.0)
+
+        // Learning a slower manual pace (30s) should NOT overwrite the explicit 12s setting on start.
+        controller.recordManualPageTurn(at: Date(timeIntervalSince1970: 1000))
+        controller.recordManualPageTurn(at: Date(timeIntervalSince1970: 1030))
+        XCTAssertEqual(controller.suggestedPaceSeconds, 30.0)
+
+        controller.start()
+        XCTAssertEqual(controller.intervalSeconds, 12.0)
+        XCTAssertTrue(controller.shouldKeepScreenAwake)
+
+        // Opening chrome/sheet suspends screen-awake & ticker without altering user's pause toggle.
+        controller.setSystemSuspended(true)
+        XCTAssertTrue(controller.isActive)
+        XCTAssertFalse(controller.isPaused)
+        XCTAssertFalse(controller.shouldKeepScreenAwake)
+
+        controller.setSystemSuspended(false)
+        XCTAssertTrue(controller.shouldKeepScreenAwake)
+
+        // Explicitly applying learned pace updates interval to 30s.
+        controller.applyLearnedPace()
+        XCTAssertEqual(controller.intervalSeconds, 30.0)
+        controller.stop()
+    }
+
     // MARK: - Bluetooth Ring & Keyboard Key Mapping Policy
 
     func testHardwareKeyStandardPresetResolvesAllSupportedKeys() {

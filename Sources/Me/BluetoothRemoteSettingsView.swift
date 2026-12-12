@@ -308,8 +308,10 @@ private struct HardwareKeyCaptureRepresentable: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: HardwareKeyCaptureViewController, context: Context) {
         uiViewController.onDetected = onDetected
         if isActive {
-            uiViewController.becomeFirstResponder()
-        } else {
+            if !uiViewController.isFirstResponder {
+                uiViewController.becomeFirstResponder()
+            }
+        } else if uiViewController.isFirstResponder {
             uiViewController.resignFirstResponder()
         }
     }
@@ -322,7 +324,16 @@ private final class HardwareKeyCaptureViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        becomeFirstResponder()
+        if !isFirstResponder {
+            becomeFirstResponder()
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isFirstResponder {
+            resignFirstResponder()
+        }
     }
 
     override var keyCommands: [UIKeyCommand]? {

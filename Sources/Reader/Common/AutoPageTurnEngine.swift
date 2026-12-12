@@ -208,6 +208,10 @@ enum AutoPageTurnPreferences {
     static let intervalKey = "pagepilot.auto_turn.interval_seconds"
     static let sleepTimerKey = "pagepilot.auto_turn.sleep_timer_minutes"
 
+    static var hasUserCustomizedInterval: Bool {
+        UserDefaults.standard.object(forKey: intervalKey) != nil
+    }
+
     static var savedIntervalSeconds: TimeInterval {
         get {
             let raw = UserDefaults.standard.double(forKey: intervalKey)
@@ -229,13 +233,20 @@ enum AutoPageTurnPreferences {
     }
 }
 
+/// Distinguishes a temporary UI obstruction (e.g. menu or sheet open) from genuinely reaching the end of a book.
+enum AutoPageTurnStepOutcome: Equatable {
+    case turned
+    case temporarilyBlocked
+    case reachedEnd
+}
+
 /// Observable controller driving smooth filament progress and automatic page turns in the active Reader.
 @MainActor
 final class AutoPageTurnController: ObservableObject {
     @Published private(set) var state: AutoPageTurnStateMachine
     @Published private(set) var suggestedPaceSeconds: TimeInterval?
 
-    var onRequestNextPage: (() async -> Bool)?
+    var onRequestNextPage: (() async -> AutoPageTurnStepOutcome)?
     var onSleepTimerExpired: (() -> Void)?
     var onActiveStateChanged: ((Bool) -> Void)?
 
@@ -243,6 +254,7 @@ final class AutoPageTurnController: ObservableObject {
     private var tickTimer: Timer?
     private var lastTickDate: Date?
     private var isTurningInFlight: Bool = false
+    private var isSystemSuspended: Bool = false
 
     init() {
         self.state = AutoPageTurnStateMachine(
@@ -257,7 +269,7 @@ final class AutoPageTurnController: ObservableObject {
 
     var isActive: Bool { state.isActive }
     var isPaused: Bool { state.isPaused }
-    var shouldKeepScreenAwake: Bool { state.shouldKeepScreenAwake }
+    var shouldKeepScreenAwake: Bool { state.shouldKeepScreenAwake && !isSystemSuspended }
     var intervalSeconds: TimeInterval { state.intervalSeconds }
     var progress: Double { state.progress }
     var sleepTimer: AutoPageTurnSleepTimer { state.sleepTimer }
@@ -279,19 +291,29 @@ final class AutoPageTurnController: ObservableObject {
     }
 
     func start() {
-        let initialInterval = suggestedPaceSeconds ?? AutoPageTurnPreferences.savedIntervalSeconds
+        let usedAdaptive: Bool
+        let initialInterval: TimeInterval
+        if !AutoPageTurnPreferences.hasUserCustomizedInterval, let suggested = suggestedPaceSeconds {
+            initialInterval = suggested
+            usedAdaptive = true
+        } else {
+            initialInterval = AutoPageTurnPreferences.savedIntervalSeconds
+            usedAdaptive = false
+        }
+        isSystemSuspended = false
         state.start(intervalSeconds: initialInterval, sleepTimer: AutoPageTurnPreferences.savedSleepTimer)
-        startTicker()
+        reconcileTicker()
         onActiveStateChanged?(true)
         PostHogAnalytics.shared.capture("auto_turn_started", properties: [
             "interval_seconds": Int(state.intervalSeconds),
             "sleep_timer_minutes": state.sleepTimer.rawValue,
-            "used_adaptive_pace": suggestedPaceSeconds != nil
+            "used_adaptive_pace": usedAdaptive
         ])
     }
 
     func stop() {
         let wasActive = state.isActive
+        isSystemSuspended = false
         stopTicker()
         state.stop()
         if wasActive {
@@ -310,15 +332,26 @@ final class AutoPageTurnController: ObservableObject {
     func togglePause() {
         guard state.isActive else { return }
         state.togglePause()
-        lastTickDate = Date()
-        onActiveStateChanged?(state.shouldKeepScreenAwake)
+        reconcileTicker()
+        onActiveStateChanged?(shouldKeepScreenAwake)
     }
 
     func setPaused(_ paused: Bool) {
         guard state.isActive, state.isPaused != paused else { return }
         state.setPaused(paused)
-        lastTickDate = Date()
-        onActiveStateChanged?(state.shouldKeepScreenAwake)
+        reconcileTicker()
+        onActiveStateChanged?(shouldKeepScreenAwake)
+    }
+
+    /// Temporarily suspends countdown while reader chrome or a modal sheet covers the book,
+    /// without altering the user's explicit pause toggle or losing Auto-Turn state.
+    func setSystemSuspended(_ suspended: Bool) {
+        guard isSystemSuspended != suspended else { return }
+        isSystemSuspended = suspended
+        reconcileTicker()
+        if state.isActive {
+            onActiveStateChanged?(shouldKeepScreenAwake)
+        }
     }
 
     func adjustInterval(by delta: TimeInterval) {
@@ -337,6 +370,18 @@ final class AutoPageTurnController: ObservableObject {
     func setSleepTimer(_ timer: AutoPageTurnSleepTimer) {
         state.setSleepTimer(timer)
         AutoPageTurnPreferences.savedSleepTimer = timer
+    }
+
+    private func reconcileTicker() {
+        if state.isActive && !state.isPaused && !isSystemSuspended {
+            if tickTimer == nil {
+                startTicker()
+            } else {
+                lastTickDate = Date()
+            }
+        } else {
+            stopTicker()
+        }
     }
 
     private func startTicker() {
@@ -358,6 +403,11 @@ final class AutoPageTurnController: ObservableObject {
     }
 
     private func handleTick() {
+        guard state.isActive, !state.isPaused, !isSystemSuspended else {
+            stopTicker()
+            return
+        }
+
         let now = Date()
         let dt = lastTickDate.map { min(0.5, max(0, now.timeIntervalSince($0))) } ?? 0.05
         lastTickDate = now
@@ -376,11 +426,13 @@ final class AutoPageTurnController: ObservableObject {
             isTurningInFlight = true
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                let turned = await onRequestNextPage()
+                let outcome = await onRequestNextPage()
                 self.isTurningInFlight = false
                 self.lastTickDate = Date()
-                if !turned {
-                    // Reached end of book or navigator unavailable — stop cleanly.
+                switch outcome {
+                case .turned, .temporarilyBlocked:
+                    break
+                case .reachedEnd:
                     self.stop()
                 }
             }
@@ -393,10 +445,14 @@ final class AutoPageTurnController: ObservableObject {
 /// Ultra-subtle bottom 2.5pt glowing progress filament paired with a compact frosted control pill.
 struct AutoPageTurnFloatingHUD: View {
     @ObservedObject var controller: AutoPageTurnController
-    let isDarkChrome: Bool
+    @ObservedObject var bottomBarModel: ReaderBottomBarModel
     let onClose: () -> Void
 
     @State private var isExpandedControls: Bool = true
+
+    private var isDarkChrome: Bool {
+        bottomBarModel.isDarkChrome
+    }
 
     private var sleepBadgeText: String? {
         guard let remaining = controller.sleepRemainingSeconds, remaining > 0 else { return nil }
@@ -538,6 +594,8 @@ struct AutoPageTurnFloatingHUD: View {
                 Text(String(format: NSLocalizedString("auto_turn_seconds_per_page_format", comment: ""), Int(controller.intervalSeconds)))
                     .font(.system(size: 12.5, weight: .bold).monospacedDigit())
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
                     .frame(minWidth: 54)
 
                 // Slower (+2s)

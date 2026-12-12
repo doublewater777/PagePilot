@@ -646,17 +646,19 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         let savedMotion = UserDefaults.standard.bool(forKey: Self.headMotionEnabledKey)
         let savedAxis = UserDefaults.standard.string(forKey: Self.headMotionAxisKey)
             .flatMap(HeadMotionAxis.init(rawValue:)) ?? .yawTurn
-        let savedSens = UserDefaults.standard.string(forKey: Self.headMotionSensitivityKey)
-            .flatMap(HeadMotionSensitivity.init(rawValue:)) ?? .gentle
         let savedThresholdDegrees: Double
+        let savedSens: HeadMotionSensitivity
         if UserDefaults.standard.object(forKey: Self.headMotionThresholdDegreesKey) != nil {
             let raw = UserDefaults.standard.double(forKey: Self.headMotionThresholdDegreesKey)
             savedThresholdDegrees = min(
                 Self.headMotionThresholdRange.upperBound,
                 max(Self.headMotionThresholdRange.lowerBound, raw.rounded())
             )
+            savedSens = UserDefaults.standard.string(forKey: Self.headMotionSensitivityKey)
+                .flatMap(HeadMotionSensitivity.init(rawValue:)) ?? .gentle
         } else {
             savedThresholdDegrees = Self.defaultHeadMotionThresholdDegrees
+            savedSens = .gentle
         }
         let savedNodDown = UserDefaults.standard.string(forKey: Self.nodDownActionKey)
             .flatMap(HeadMotionVerticalAction.init(rawValue:)) ?? .off

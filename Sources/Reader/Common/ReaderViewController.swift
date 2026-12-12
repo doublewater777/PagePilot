@@ -1040,7 +1040,7 @@ class ReaderViewController<N: Navigator>: UIViewController,
     }
 
     @objc private func handleHardwarePageTurnKey(_ keyCommand: UIKeyCommand) {
-        guard presentedViewController == nil, let input = keyCommand.input else { return }
+        guard presentedViewController == nil, !isTextInputFirstResponder, let input = keyCommand.input else { return }
         if let mapped = HardwareKeyTurnSettings.shared.resolve(input: input, modifiers: keyCommand.modifierFlags) {
             performKeyboardPageTurn(mapped)
         } else if !HardwareKeyTurnSettings.shared.isEnabled {
@@ -1051,6 +1051,21 @@ class ReaderViewController<N: Navigator>: UIViewController,
                 performKeyboardPageTurn(.next)
             }
         }
+    }
+
+    var isTextInputFirstResponder: Bool {
+        func findFirstResponder(in view: UIView) -> UIResponder? {
+            if view.isFirstResponder { return view }
+            for subview in view.subviews {
+                if let found = findFirstResponder(in: subview) { return found }
+            }
+            return nil
+        }
+        guard let window = viewIfLoaded?.window,
+              let responder = findFirstResponder(in: window) else {
+            return false
+        }
+        return responder is UITextField || responder is UITextView || responder is UISearchBar
     }
 
     @MainActor
