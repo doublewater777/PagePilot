@@ -882,20 +882,23 @@ struct HomeView: View {
                 Spacer(minLength: 8)
 
                 if showsInlineActions {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 2) {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             showAddContentSheet = true
                         } label: {
                             Image(systemName: "plus")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: 15.5, weight: .semibold))
                                 .foregroundStyle(AppColors.primaryText)
-                                .frame(width: 34, height: 34)
+                                .frame(width: 36, height: 36)
                                 .background(AppColors.cardBackground, in: Circle())
                                 .overlay(
                                     Circle()
                                         .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
                                 )
+                                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.04), radius: 6, y: 2)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PremiumButtonStyle())
                         .accessibilityLabel(NSLocalizedString("add_content_sheet_title", comment: ""))
@@ -905,14 +908,17 @@ struct HomeView: View {
                             showSettingsSheet = true
                         } label: {
                             Image(systemName: "gearshape")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: 15.5, weight: .semibold))
                                 .foregroundStyle(AppColors.primaryText)
-                                .frame(width: 34, height: 34)
+                                .frame(width: 36, height: 36)
                                 .background(AppColors.cardBackground, in: Circle())
                                 .overlay(
                                     Circle()
                                         .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
                                 )
+                                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.04), radius: 6, y: 2)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PremiumButtonStyle())
                         .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
@@ -1404,23 +1410,17 @@ struct HomeView: View {
                             }
                         } label: {
                             Text(label)
-                                .font(.system(size: 12.5, weight: isSelected ? .bold : .semibold))
+                                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(
-                                    isSelected
-                                        ? (colorScheme == .dark ? Color.black : Color.white)
-                                        : AppColors.secondaryText
+                                    isSelected ? Color.white : AppColors.secondaryText
                                 )
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
                                 .background {
                                     if isSelected {
                                         Capsule()
-                                            .fill(
-                                                colorScheme == .dark
-                                                    ? Color(red: 244 / 255, green: 242 / 255, blue: 236 / 255)
-                                                    : Color(red: 27 / 255, green: 28 / 255, blue: 30 / 255)
-                                            )
+                                            .fill(AppColors.accentBlue)
                                             .matchedGeometryEffect(id: "shelfFilterPill", in: shelfFilterNamespace)
                                     } else {
                                         Capsule()

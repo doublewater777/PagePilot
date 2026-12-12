@@ -231,22 +231,24 @@ struct RemoteHubView: View {
             Spacer(minLength: 8)
 
             if showsInlineSettings {
-                HStack(spacing: 8) {
+                HStack(spacing: 2) {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         guideInitialTopic = .watch
                         showPageTurnGuide = true
                     } label: {
                         Image(systemName: "questionmark")
-                            .font(.system(size: 14.5, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(AppColors.primaryText)
-                            .frame(width: 34, height: 34)
+                            .frame(width: 36, height: 36)
                             .background(AppColors.cardBackground, in: Circle())
                             .overlay(
                                 Circle()
                                     .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
                             )
                             .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.04), radius: 6, y: 2)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PremiumButtonStyle())
                     .accessibilityLabel(NSLocalizedString("guide_sheet_title", comment: ""))
@@ -256,15 +258,17 @@ struct RemoteHubView: View {
                         showSettingsSheet = true
                     } label: {
                         Image(systemName: "gearshape")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 15.5, weight: .semibold))
                             .foregroundStyle(AppColors.primaryText)
-                            .frame(width: 34, height: 34)
+                            .frame(width: 36, height: 36)
                             .background(AppColors.cardBackground, in: Circle())
                             .overlay(
                                 Circle()
                                     .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
                             )
                             .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.04), radius: 6, y: 2)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PremiumButtonStyle())
                     .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))

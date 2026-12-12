@@ -105,11 +105,12 @@ struct AddContentSheet: View {
             VStack(spacing: 0) {
                 content()
             }
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05), lineWidth: 0.75)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
             )
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
         }
     }
 

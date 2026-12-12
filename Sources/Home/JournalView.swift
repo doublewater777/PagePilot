@@ -317,28 +317,17 @@ struct JournalView: View {
     // MARK: - Header
 
     private func journalHeader(showsInlineSettings: Bool) -> some View {
-        let todaySeconds = statsStore.todayReadingSeconds()
-        let goalMinutes = ReadingPreferences.dailyGoalMinutes
-        let streakDays = statsStore.snapshot(for: .summary).currentStreakDays
-        let mascotMood = MascotMoodPolicy.resolve(
-            todaySeconds: todaySeconds,
-            dailyGoalMinutes: goalMinutes,
-            streakDays: streakDays,
-            hour: MascotMoodPolicy.currentHour(),
-            hasBooks: true
-        )
-
-        return HStack(alignment: .center, spacing: 10) {
-            PilotOwlMascotView(mood: mascotMood, size: 46, animated: true, showSoftGlow: true)
-
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(NSLocalizedString("journal_title", comment: ""))
                     .font(.system(size: 31, weight: .bold, design: .serif))
                     .foregroundStyle(AppColors.primaryText)
+                    .lineLimit(1)
 
                 Text(NSLocalizedString("journal_subtitle", comment: ""))
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(AppColors.secondaryText)
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 8)
@@ -349,14 +338,17 @@ struct JournalView: View {
                     showSettingsSheet = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15.5, weight: .semibold))
                         .foregroundStyle(AppColors.primaryText)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 36, height: 36)
                         .background(AppColors.cardBackground, in: Circle())
                         .overlay(
                             Circle()
                                 .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
                         )
+                        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.04), radius: 6, y: 2)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PremiumButtonStyle())
                 .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
@@ -376,25 +368,38 @@ struct JournalView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 showFullStats = true
             } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(todayMinutes)")
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(AppColors.primaryText)
-                        Text(NSLocalizedString("stats_minutes_unit", comment: ""))
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(AppColors.secondaryText)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("\(todayMinutes)")
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(AppColors.primaryText)
+                            Text(NSLocalizedString("stats_minutes_unit", comment: ""))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(AppColors.secondaryText)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "clock.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(AppColors.accentTeal)
+                            .frame(width: 28, height: 28)
+                            .background(AppColors.accentTeal.opacity(colorScheme == .dark ? 0.20 : 0.11), in: Circle())
                     }
                     Text(String(format: NSLocalizedString("journal_today_goal_format", comment: ""), goalMinutes))
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(AppColors.secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .cardStyle()
+                .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
+                )
+                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
             }
             .buttonStyle(PremiumButtonStyle())
 
@@ -402,25 +407,38 @@ struct JournalView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 showFullStats = true
             } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(streakDays)")
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(streakDays > 0 ? Color.orange : AppColors.primaryText)
-                        Text(NSLocalizedString("share_card_days", comment: ""))
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(AppColors.secondaryText)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("\(streakDays)")
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(streakDays > 0 ? Color.orange : AppColors.primaryText)
+                            Text(NSLocalizedString("share_card_days", comment: ""))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(AppColors.secondaryText)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.orange)
+                            .frame(width: 28, height: 28)
+                            .background(Color.orange.opacity(colorScheme == .dark ? 0.20 : 0.12), in: Circle())
                     }
                     Text(String(format: NSLocalizedString("journal_streak_quotes_format", comment: ""), highlightCount))
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(AppColors.secondaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .cardStyle()
+                .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
+                )
+                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
             }
             .buttonStyle(PremiumButtonStyle())
         }
@@ -610,27 +628,21 @@ struct JournalView: View {
                             }
                         } label: {
                             Text(title)
-                                .font(.system(size: 12.5, weight: isSelected ? .bold : .semibold))
+                                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(
-                                    isSelected
-                                        ? (colorScheme == .dark ? Color.black : Color.white)
-                                        : AppColors.secondaryText
+                                    isSelected ? Color.white : AppColors.secondaryText
                                 )
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
                                 .background(
-                                    isSelected
-                                        ? (colorScheme == .dark
-                                            ? Color(red: 244 / 255, green: 242 / 255, blue: 236 / 255)
-                                            : Color(red: 27 / 255, green: 28 / 255, blue: 30 / 255))
-                                        : AppColors.cardBackground,
+                                    isSelected ? AppColors.accentBlue : AppColors.cardBackground,
                                     in: Capsule()
                                 )
                                 .overlay(
                                     Capsule()
                                         .stroke(
-                                            isSelected ? .clear : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06),
+                                            isSelected ? .clear : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.06),
                                             lineWidth: 0.75
                                         )
                                 )

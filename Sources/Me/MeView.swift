@@ -232,23 +232,11 @@ struct MeView: View {
                         )
 
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 7) {
-                                Text(NSLocalizedString("settings_upgrade_pro", comment: ""))
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.9)
-                                Text("PRO")
-                                    .font(.system(size: 10, weight: .heavy))
-                                    .tracking(0.5)
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2.5)
-                                    .background(Color.white.opacity(0.22), in: Capsule())
-                                    .overlay(
-                                        Capsule().stroke(Color.white.opacity(0.32), lineWidth: 0.6)
-                                    )
-                            }
+                            Text(NSLocalizedString("settings_upgrade_pro", comment: ""))
+                                .font(.system(size: 16.5, weight: .bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.9)
                             Text(CloudSyncL10n.text("pro_settings_upgrade_body"))
                                 .font(.system(size: 12.5, weight: .regular))
                                 .foregroundStyle(Color.white.opacity(0.84))
