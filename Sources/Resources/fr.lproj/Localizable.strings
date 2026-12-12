@@ -1672,7 +1672,10 @@
 "guide_head_motion_step1_title" = "1. Portez des écouteurs avec capteur";
 "guide_head_motion_step1_detail" = "Compatible avec AirPods Pro, AirPods Max, AirPods 3 / 4 et Beats Fit Pro.";
 "guide_head_motion_step2_title" = "2. Droite : suivante · Gauche : précédente";
-"guide_head_motion_step2_detail" = "Un léger mouvement d’environ 9° tourne une page puis attend le retour au centre. Mode hochement disponible.";
+"guide_head_motion_step2_detail" = "Par défaut, un micro-mouvement de ~3° suffit ; ajustez l’angle de déclenchement (3°–25°) à tout moment dans les réglages.";
+"headphone_motion_angle_badge_format" = "Seuil %d°";
+"headphone_motion_slider_min" = "3° très sensible";
+"headphone_motion_slider_max" = "25° ferme";
 "guide_head_motion_step3_title" = "3. Musique et podcasts continuent";
 "guide_head_motion_step3_detail" = "Capteurs inertiels dédiés à la lecture sur iPhone et iPad sans couper la musique — ajoutez en option un hochement pour les signets ou lever la tête pour la lecture audio.";
 "guide_head_motion_enable_now" = "Activer le mouvement de tête";

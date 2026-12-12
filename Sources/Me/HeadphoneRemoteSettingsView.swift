@@ -226,19 +226,54 @@ struct HeadphoneRemoteSettingsView: View {
                         .pickerStyle(.segmented)
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(NSLocalizedString("headphone_motion_sensitivity_label", comment: ""))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(AppColors.secondaryText)
-                        Picker(NSLocalizedString("headphone_motion_sensitivity_label", comment: ""), selection: $headphone.headMotionSensitivity) {
-                            Text(NSLocalizedString("headphone_motion_sensitivity_gentle", comment: ""))
-                                .tag(HeadMotionSensitivity.gentle)
-                            Text(NSLocalizedString("headphone_motion_sensitivity_standard", comment: ""))
-                                .tag(HeadMotionSensitivity.standard)
-                            Text(NSLocalizedString("headphone_motion_sensitivity_firm", comment: ""))
-                                .tag(HeadMotionSensitivity.firm)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .center) {
+                            Text(NSLocalizedString("headphone_motion_sensitivity_label", comment: ""))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(AppColors.secondaryText)
+                            Spacer()
+                            Text(
+                                String(
+                                    format: NSLocalizedString("headphone_motion_angle_badge_format", comment: ""),
+                                    Int(headphone.headMotionThresholdDegrees.rounded())
+                                )
+                            )
+                            .font(.system(size: 12.5, weight: .bold).monospacedDigit())
+                            .foregroundStyle(AppColors.accentTeal)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(AppColors.accentTeal.opacity(colorScheme == .dark ? 0.20 : 0.11), in: Capsule())
                         }
-                        .pickerStyle(.segmented)
+
+                        // Quick presets: 3° (default), 8°, 15°
+                        HStack(spacing: 8) {
+                            sensitivityPresetButton(.gentle, titleKey: "headphone_motion_sensitivity_gentle")
+                            sensitivityPresetButton(.standard, titleKey: "headphone_motion_sensitivity_standard")
+                            sensitivityPresetButton(.firm, titleKey: "headphone_motion_sensitivity_firm")
+                        }
+
+                        // Continuous custom fine-tuning slider (3° – 25°)
+                        VStack(spacing: 4) {
+                            Slider(
+                                value: $headphone.headMotionThresholdDegrees,
+                                in: HeadphoneRemoteService.headMotionThresholdRange,
+                                step: 1
+                            )
+                            .tint(AppColors.accentTeal)
+                            .onChange(of: headphone.headMotionThresholdDegrees) { _, _ in
+                                UISelectionFeedbackGenerator().selectionChanged()
+                            }
+
+                            HStack {
+                                Text(NSLocalizedString("headphone_motion_slider_min", comment: ""))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(AppColors.tertiaryText)
+                                Spacer()
+                                Text(NSLocalizedString("headphone_motion_slider_max", comment: ""))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(AppColors.tertiaryText)
+                            }
+                        }
                     }
 
                     cardDivider
@@ -327,12 +362,36 @@ struct HeadphoneRemoteSettingsView: View {
         }
     }
 
+    private func sensitivityPresetButton(_ preset: HeadMotionSensitivity, titleKey: String) -> some View {
+        let isSelected = abs(headphone.headMotionThresholdDegrees - preset.thresholdDegrees) < 0.5
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            headphone.headMotionSensitivity = preset
+            headphone.headMotionThresholdDegrees = preset.thresholdDegrees
+        } label: {
+            Text("\(NSLocalizedString(titleKey, comment: "")) · \(Int(preset.thresholdDegrees))°")
+                .font(.system(size: 12.5, weight: isSelected ? .bold : .medium).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .foregroundStyle(isSelected ? Color.white : AppColors.primaryText)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 36)
+                .background(
+                    isSelected
+                        ? AppColors.accentTeal
+                        : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
+        }
+        .buttonStyle(PremiumButtonStyle())
+    }
+
     private var headMotionLiveGauge: some View {
         let activeDeg = headphone.headMotionAxis == .yawTurn
             ? -headphone.liveHeadYawDegrees
             : -headphone.liveHeadPitchDegrees
         let displayDeg = abs(activeDeg) < 0.5 ? 0.0 : activeDeg
-        let thresholdDeg = headphone.headMotionSensitivity.thresholdRadians * 180.0 / .pi
+        let thresholdDeg = max(3.0, headphone.headMotionThresholdDegrees)
         let normalized = max(-1.0, min(1.0, activeDeg / max(1.0, thresholdDeg * 1.4)))
 
         return VStack(alignment: .leading, spacing: 8) {

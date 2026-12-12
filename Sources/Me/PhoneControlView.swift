@@ -1486,7 +1486,7 @@ struct PhoneControlView: View {
             ? -headphoneRemote.liveHeadYawDegrees
             : -headphoneRemote.liveHeadPitchDegrees
         let displayDeg = abs(activeDeg) < 0.5 ? 0.0 : activeDeg
-        let thresholdDeg = headphoneRemote.headMotionSensitivity.thresholdRadians * 180.0 / .pi
+        let thresholdDeg = max(3.0, headphoneRemote.headMotionThresholdDegrees)
         let normalized = max(-1.0, min(1.0, activeDeg / max(1.0, thresholdDeg * 1.4)))
         let isNearTrigger = abs(activeDeg) >= thresholdDeg * 0.85
 

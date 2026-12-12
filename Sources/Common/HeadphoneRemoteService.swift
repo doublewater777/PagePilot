@@ -29,20 +29,26 @@ enum HeadMotionSensitivity: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var thresholdRadians: Double {
+    var thresholdDegrees: Double {
         switch self {
-        case .gentle: return 0.105  // ~6 deg (effortless micro-flick)
-        case .standard: return 0.155 // ~9 deg (slight natural head shift, eyes locked on text)
-        case .firm: return 0.24     // ~14 deg (commute / anti-accidental)
+        case .gentle: return 3.0    // ~3 deg (ultra-responsive micro-shift, new default)
+        case .standard: return 8.0  // ~8 deg (comfortable slight turn)
+        case .firm: return 15.0     // ~15 deg (commute / anti-accidental)
         }
     }
 
+    var thresholdRadians: Double {
+        thresholdDegrees * .pi / 180.0
+    }
+
     var cooldownSeconds: TimeInterval {
-        switch self {
-        case .gentle: return 0.42
-        case .standard: return 0.52
-        case .firm: return 0.72
-        }
+        Self.cooldownSeconds(forThresholdDegrees: thresholdDegrees)
+    }
+
+    static func cooldownSeconds(forThresholdDegrees degrees: Double) -> TimeInterval {
+        if degrees <= 5.0 { return 0.42 }
+        if degrees <= 10.0 { return 0.52 }
+        return 0.70
     }
 }
 
@@ -128,7 +134,9 @@ struct HeadMotionGestureDetector {
         axis: HeadMotionAxis,
         sensitivity: HeadMotionSensitivity,
         enableNodDown: Bool = false,
-        enableTiltUp: Bool = false
+        enableTiltUp: Bool = false,
+        thresholdRadiansOverride: Double? = nil,
+        cooldownOverride: TimeInterval? = nil
     ) -> SampleOutput {
         guard yaw.isFinite, pitch.isFinite, angularSpeed.isFinite else {
             return SampleOutput(relativeYawDegrees: 0, relativePitchDegrees: 0, triggeredGesture: nil)
@@ -145,13 +153,14 @@ struct HeadMotionGestureDetector {
         let deltaYaw = Self.wrappedAngleDelta(yaw - baseYaw)
         let deltaPitch = Self.wrappedAngleDelta(pitch - basePitch)
 
-        let threshold = sensitivity.thresholdRadians
-        let verticalThreshold = threshold * 1.0
-        let returnThreshold = threshold * 0.48
+        let threshold = max(0.035, thresholdRadiansOverride ?? sensitivity.thresholdRadians)
+        let verticalThreshold = axis == .yawTurn ? max(threshold, 0.12) : threshold
+        let returnThreshold = threshold * 0.45
+        let cooldown = cooldownOverride ?? sensitivity.cooldownSeconds
 
         // Slowly adapt neutral posture only when head is genuinely still & armed
         // so even relaxed, slight intentional head turns keep 100% of their angle.
-        if case .armed = state, angularSpeed < 0.14, abs(deltaYaw) < threshold * 0.7, abs(deltaPitch) < threshold * 0.7 {
+        if case .armed = state, angularSpeed < 0.12, abs(deltaYaw) < threshold * 0.65, abs(deltaPitch) < threshold * 0.65 {
             let alpha = 0.06
             baseYaw = Self.wrappedAngleDelta(baseYaw + deltaYaw * alpha)
             basePitch = Self.wrappedAngleDelta(basePitch + deltaPitch * alpha)
@@ -166,7 +175,7 @@ struct HeadMotionGestureDetector {
         var gesture: HeadMotionGesture?
         switch state {
         case .armed:
-            let cooldownElapsed = (timestamp - lastTriggerTimestamp) >= sensitivity.cooldownSeconds
+            let cooldownElapsed = (timestamp - lastTriggerTimestamp) >= cooldown
             if cooldownElapsed {
                 switch axis {
                 case .yawTurn:
@@ -434,6 +443,9 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     static let headMotionEnabledKey = "pagepilot.headphone_motion.enabled"
     static let headMotionAxisKey = "pagepilot.headphone_motion.axis"
     static let headMotionSensitivityKey = "pagepilot.headphone_motion.sensitivity"
+    static let headMotionThresholdDegreesKey = "pagepilot.headphone_motion.threshold_degrees"
+    static let defaultHeadMotionThresholdDegrees: Double = 3.0
+    static let headMotionThresholdRange: ClosedRange<Double> = 3.0...25.0
     static let nodDownActionKey = "pagepilot.headphone_motion.nod_down_action"
     static let tiltUpActionKey = "pagepilot.headphone_motion.tilt_up_action"
     static let enabledKey = "pagepilot.headphone_remote.enabled"
@@ -459,6 +471,26 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     @Published var headMotionSensitivity: HeadMotionSensitivity {
         didSet {
             UserDefaults.standard.set(headMotionSensitivity.rawValue, forKey: Self.headMotionSensitivityKey)
+            if abs(headMotionThresholdDegrees - headMotionSensitivity.thresholdDegrees) > 0.1 {
+                headMotionThresholdDegrees = headMotionSensitivity.thresholdDegrees
+            } else {
+                syncMotionConfigToQueue()
+            }
+        }
+    }
+
+    /// Fine-grained user-adjustable trigger angle in degrees (default: 3° for effortless micro-turns).
+    @Published var headMotionThresholdDegrees: Double {
+        didSet {
+            let clamped = min(
+                Self.headMotionThresholdRange.upperBound,
+                max(Self.headMotionThresholdRange.lowerBound, headMotionThresholdDegrees.rounded())
+            )
+            if clamped != headMotionThresholdDegrees {
+                headMotionThresholdDegrees = clamped
+                return
+            }
+            UserDefaults.standard.set(clamped, forKey: Self.headMotionThresholdDegreesKey)
             syncMotionConfigToQueue()
         }
     }
@@ -577,12 +609,21 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     private struct MotionConfigSnapshot {
         var axis: HeadMotionAxis
         var sensitivity: HeadMotionSensitivity
+        var thresholdRadians: Double
+        var cooldownSeconds: TimeInterval
         var enableNodDown: Bool
         var enableTiltUp: Bool
     }
 
     private var gestureDetector = HeadMotionGestureDetector()
-    private var motionConfigSnapshot = MotionConfigSnapshot(axis: .yawTurn, sensitivity: .standard, enableNodDown: false, enableTiltUp: false)
+    private var motionConfigSnapshot = MotionConfigSnapshot(
+        axis: .yawTurn,
+        sensitivity: .gentle,
+        thresholdRadians: HeadphoneRemoteService.defaultHeadMotionThresholdDegrees * .pi / 180.0,
+        cooldownSeconds: HeadMotionSensitivity.cooldownSeconds(forThresholdDegrees: HeadphoneRemoteService.defaultHeadMotionThresholdDegrees),
+        enableNodDown: false,
+        enableTiltUp: false
+    )
     private var activeMotionSessionToken: UUID = UUID()
     private var isMonitoringConnectionStatus: Bool = false
     private var headMotionPreviewCount: Int = 0
@@ -606,7 +647,17 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         let savedAxis = UserDefaults.standard.string(forKey: Self.headMotionAxisKey)
             .flatMap(HeadMotionAxis.init(rawValue:)) ?? .yawTurn
         let savedSens = UserDefaults.standard.string(forKey: Self.headMotionSensitivityKey)
-            .flatMap(HeadMotionSensitivity.init(rawValue:)) ?? .standard
+            .flatMap(HeadMotionSensitivity.init(rawValue:)) ?? .gentle
+        let savedThresholdDegrees: Double
+        if UserDefaults.standard.object(forKey: Self.headMotionThresholdDegreesKey) != nil {
+            let raw = UserDefaults.standard.double(forKey: Self.headMotionThresholdDegreesKey)
+            savedThresholdDegrees = min(
+                Self.headMotionThresholdRange.upperBound,
+                max(Self.headMotionThresholdRange.lowerBound, raw.rounded())
+            )
+        } else {
+            savedThresholdDegrees = Self.defaultHeadMotionThresholdDegrees
+        }
         let savedNodDown = UserDefaults.standard.string(forKey: Self.nodDownActionKey)
             .flatMap(HeadMotionVerticalAction.init(rawValue:)) ?? .off
         let savedTiltUp = UserDefaults.standard.string(forKey: Self.tiltUpActionKey)
@@ -620,6 +671,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         self.isHeadMotionEnabled = savedMotion
         self.headMotionAxis = savedAxis
         self.headMotionSensitivity = savedSens
+        self.headMotionThresholdDegrees = savedThresholdDegrees
         self.nodDownAction = savedNodDown
         self.tiltUpAction = savedTiltUp
         self.isButtonRemoteEnabled = savedButton
@@ -647,9 +699,12 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     }
 
     private func syncMotionConfigToQueue() {
+        let degrees = headMotionThresholdDegrees
         let snapshot = MotionConfigSnapshot(
             axis: headMotionAxis,
             sensitivity: headMotionSensitivity,
+            thresholdRadians: degrees * .pi / 180.0,
+            cooldownSeconds: HeadMotionSensitivity.cooldownSeconds(forThresholdDegrees: degrees),
             enableNodDown: headMotionAxis == .yawTurn && nodDownAction != .off,
             enableTiltUp: headMotionAxis == .yawTurn && tiltUpAction != .off
         )
@@ -896,7 +951,9 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
                 axis: config.axis,
                 sensitivity: config.sensitivity,
                 enableNodDown: config.enableNodDown,
-                enableTiltUp: config.enableTiltUp
+                enableTiltUp: config.enableTiltUp,
+                thresholdRadiansOverride: config.thresholdRadians,
+                cooldownOverride: config.cooldownSeconds
             )
 
             DispatchQueue.main.async {

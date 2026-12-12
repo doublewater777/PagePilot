@@ -1672,7 +1672,10 @@
 "guide_head_motion_step1_title" = "1. 佩戴支持空间音频的耳机";
 "guide_head_motion_step1_detail" = "支持 AirPods Pro、AirPods Max、AirPods 3 / 4 与 Beats Fit Pro 等带运动传感器的耳机。";
 "guide_head_motion_step2_title" = "2. 轻向右转头翻下页，向左回上页";
-"guide_head_motion_step2_detail" = "轻微转动约 9° 即可触发，回正后才允许下一次翻页，不会连翻；也可在设置里切换成点头模式。";
+"guide_head_motion_step2_detail" = "默认微动约 3° 即可翻页，回正后允许下一次触发；可在设置中自由拖动滑块微调灵敏度（3°–25°）。";
+"headphone_motion_angle_badge_format" = "%d° 触发";
+"headphone_motion_slider_min" = "3° 极敏";
+"headphone_motion_slider_max" = "25° 防误触";
 "guide_head_motion_step3_title" = "3. 听歌看书互不打扰，全端生效";
 "guide_head_motion_step3_detail" = "纯体感识别不占用音频通道，边听白噪音或播客边翻书；还可在设置里按需开启「点头加书签 / 抬头切听书」，专注本机与附近 iPad 阅读。";
 "guide_head_motion_enable_now" = "立即开启头部动作翻页";

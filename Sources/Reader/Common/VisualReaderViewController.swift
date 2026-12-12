@@ -858,17 +858,10 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                       self.quickPositionJumpController?.isActive != true,
                       let navigator = self.navigator as? VisualNavigator else { return }
                 Task { @MainActor in
-                    let turned = await PageTurnAnimator.turn(
+                    _ = await PageTurnAnimator.turn(
                         navigator: navigator,
                         direction: command == .next ? .forward : .backward
                     )
-                    if turned {
-                        toast(
-                            NSLocalizedString("headphone_remote_reader_turned_pill", comment: ""),
-                            on: self.view,
-                            duration: 1.0
-                        )
-                    }
                 }
             },
             onToggleBookmark: { [weak self] in

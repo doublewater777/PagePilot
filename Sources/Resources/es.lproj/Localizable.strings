@@ -1672,7 +1672,10 @@
 "guide_head_motion_step1_title" = "1. Usa auriculares con sensor de movimiento";
 "guide_head_motion_step1_detail" = "Compatible con AirPods Pro, AirPods Max, AirPods 3 / 4 y Beats Fit Pro.";
 "guide_head_motion_step2_title" = "2. Derecha: siguiente · Izquierda: anterior";
-"guide_head_motion_step2_detail" = "Un giro ligero de ~9° pasa una página y espera a centrar. También puedes elegir modo Asentir.";
+"guide_head_motion_step2_detail" = "Por defecto basta un giro mínimo de ~3°; puedes ajustar el ángulo exacto (3°–25°) en cualquier momento en Ajustes.";
+"headphone_motion_angle_badge_format" = "Disparo %d°";
+"headphone_motion_slider_min" = "3° muy sensible";
+"headphone_motion_slider_max" = "25° firme";
 "guide_head_motion_step3_title" = "3. Música y podcasts siguen sonando";
 "guide_head_motion_step3_detail" = "Sensores de movimiento puros para leer en iPhone y iPad sin pausar tu música — opcionalmente asigna Asentir para marcador o Elevar mirada para lectura en voz alta.";
 "guide_head_motion_enable_now" = "Activar giro de cabeza";

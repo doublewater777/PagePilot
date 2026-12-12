@@ -118,17 +118,26 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
     }
 
     func testHeadMotionMicroTurnTriggersEffortlesslyAcrossSensitivities() {
-        // Gentle (~6 deg = 0.105 rad): a subtle 7 deg (~0.122 rad) flick triggers immediately.
+        // Default ultra-sensitive (~3 deg = 0.0524 rad): a tiny 3.5 deg (~0.061 rad) shift triggers immediately.
         var gentleDetector = HeadMotionGestureDetector()
         _ = gentleDetector.process(yaw: 0, pitch: 0, angularSpeed: 0.02, timestamp: 1.0, axis: .yawTurn, sensitivity: .gentle)
-        let gentleMicroTurn = gentleDetector.process(yaw: -0.122, pitch: 0.01, angularSpeed: 0.45, timestamp: 1.25, axis: .yawTurn, sensitivity: .gentle)
+        let gentleMicroTurn = gentleDetector.process(yaw: -0.061, pitch: 0.005, angularSpeed: 0.35, timestamp: 1.25, axis: .yawTurn, sensitivity: .gentle)
         XCTAssertEqual(gentleMicroTurn.triggeredCommand, .next)
+        XCTAssertEqual(gentleDetector.state, .waitingReturn(triggered: .pageTurn(.next)))
 
-        // Standard (~9 deg = 0.155 rad): a slight 10 deg (~0.175 rad) turn triggers without eyes leaving screen.
-        var standardDetector = HeadMotionGestureDetector()
-        _ = standardDetector.process(yaw: 0, pitch: 0, angularSpeed: 0.02, timestamp: 1.0, axis: .yawTurn, sensitivity: .standard)
-        let standardSlightTurn = standardDetector.process(yaw: -0.175, pitch: 0.01, angularSpeed: 0.50, timestamp: 1.25, axis: .yawTurn, sensitivity: .standard)
-        XCTAssertEqual(standardSlightTurn.triggeredCommand, .next)
+        // Returning to center re-arms without bounce-back double trigger.
+        let recentered = gentleDetector.process(yaw: -0.01, pitch: 0.0, angularSpeed: 0.25, timestamp: 1.45, axis: .yawTurn, sensitivity: .gentle)
+        XCTAssertNil(recentered.triggeredCommand)
+        XCTAssertEqual(gentleDetector.state, .armed)
+
+        // Custom slider angle override (12 deg = ~0.209 rad): 8 deg does not trigger, 13 deg triggers.
+        var customDetector = HeadMotionGestureDetector()
+        let customRad = 12.0 * .pi / 180.0
+        _ = customDetector.process(yaw: 0, pitch: 0, angularSpeed: 0.02, timestamp: 1.0, axis: .yawTurn, sensitivity: .gentle, thresholdRadiansOverride: customRad)
+        let tooSmall = customDetector.process(yaw: -8.0 * .pi / 180.0, pitch: 0.0, angularSpeed: 0.45, timestamp: 1.25, axis: .yawTurn, sensitivity: .gentle, thresholdRadiansOverride: customRad)
+        XCTAssertNil(tooSmall.triggeredCommand)
+        let crossesCustom = customDetector.process(yaw: -13.0 * .pi / 180.0, pitch: 0.0, angularSpeed: 0.50, timestamp: 1.35, axis: .yawTurn, sensitivity: .gentle, thresholdRadiansOverride: customRad)
+        XCTAssertEqual(crossesCustom.triggeredCommand, .next)
     }
 
     // MARK: - Optional Button Mapping
