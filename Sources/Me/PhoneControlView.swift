@@ -253,7 +253,7 @@ struct PhoneControlView: View {
             }
         }
         .onChange(of: watchService.isIPadLinkConnected) { _, connected in
-            if connected {
+            if connected, !showDevicePicker {
                 fetchRemoteStatus()
             }
         }
@@ -311,21 +311,34 @@ struct PhoneControlView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 7) {
-                Circle()
-                    .fill(selectedTarget != nil ? AppColors.accentTeal : Color.secondary.opacity(0.45))
-                    .frame(width: 7, height: 7)
-                Image(systemName: "ipad.landscape")
-                    .font(.system(size: 12.5, weight: .semibold))
-                Text(NSLocalizedString("remote_hub_ipad_title", comment: ""))
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .lineLimit(1)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                showDevicePicker = true
+            } label: {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(
+                            watchService.isIPadLinkConnected
+                                ? AppColors.accentTeal
+                                : (selectedTarget != nil ? Color.orange : Color.secondary.opacity(0.45))
+                        )
+                        .frame(width: 7, height: 7)
+                    Image(systemName: "ipad.landscape")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text(selectedTarget?.name ?? NSLocalizedString("remote_hub_ipad_title", comment: ""))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(chromeSecondaryText)
+                }
+                .foregroundStyle(chromePrimaryText)
+                .padding(.horizontal, 13)
+                .frame(height: 38)
+                .background(chromeSurface, in: Capsule())
+                .overlay(Capsule().stroke(chromeBorder, lineWidth: 0.75))
             }
-            .foregroundStyle(chromePrimaryText)
-            .padding(.horizontal, 13)
-            .frame(height: 38)
-            .background(chromeSurface, in: Capsule())
-            .overlay(Capsule().stroke(chromeBorder, lineWidth: 0.75))
+            .buttonStyle(.plain)
 
             Spacer(minLength: 4)
 

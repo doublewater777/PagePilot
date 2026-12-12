@@ -259,6 +259,17 @@ enum HeadphoneRemoteDestination: Equatable {
     case none
 }
 
+/// User-selectable control scope for AirPods head-motion & button reading remote.
+enum HeadphoneTargetPreference: String, CaseIterable, Equatable {
+    /// Automatically controls local reader whenever a book is open on this device;
+    /// otherwise relays to a selected nearby iPad / Mac.
+    case auto = "auto"
+    /// Always controls only this device's reader (never relays to nearby iPad / Mac).
+    case localOnly = "local_only"
+    /// Always controls the selected nearby iPad / Mac reader.
+    case nearbyDevice = "nearby_device"
+}
+
 struct LocalReaderHeadphoneHandlers {
     let onPageTurn: (PageCommand) -> Void
     let onToggleBookmark: () -> Bool?
@@ -318,18 +329,26 @@ enum HeadphoneRemotePolicy {
         isPhoneControlVisible: Bool,
         phoneControlDestination: PhoneControlDestination,
         isLocalReaderReady: Bool,
-        hasNearbyDevice: Bool
+        hasNearbyDevice: Bool,
+        targetPreference: HeadphoneTargetPreference = .auto
     ) -> HeadphoneRemoteDestination {
-        if isPhoneControlVisible && phoneControlDestination == .nearbyDevice && hasNearbyDevice {
-            return .nearbyDevice
+        switch targetPreference {
+        case .localOnly:
+            return isLocalReaderReady ? .localReader : .none
+        case .nearbyDevice:
+            return hasNearbyDevice ? .nearbyDevice : .none
+        case .auto:
+            if isPhoneControlVisible && phoneControlDestination == .nearbyDevice && hasNearbyDevice {
+                return .nearbyDevice
+            }
+            if isLocalReaderReady {
+                return .localReader
+            }
+            if hasNearbyDevice {
+                return .nearbyDevice
+            }
+            return .none
         }
-        if isLocalReaderReady {
-            return .localReader
-        }
-        if hasNearbyDevice {
-            return .nearbyDevice
-        }
-        return .none
     }
 
     /// Generates a tiny 1-second 8kHz 16-bit mono silent WAV buffer in memory.
@@ -418,6 +437,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
     static let tiltUpActionKey = "pagepilot.headphone_motion.tilt_up_action"
     static let enabledKey = "pagepilot.headphone_remote.enabled"
     static let mappingKey = "pagepilot.headphone_remote.mapping"
+    static let targetPreferenceKey = "pagepilot.headphone_remote.target_preference"
 
     /// Primary zero-hands reading control: AirPods Pro / Max / 3 / 4 head turns & optional vertical reading gestures.
     @Published var isHeadMotionEnabled: Bool {
@@ -477,6 +497,14 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         }
     }
 
+    @Published var targetPreference: HeadphoneTargetPreference {
+        didSet {
+            UserDefaults.standard.set(targetPreference.rawValue, forKey: Self.targetPreferenceKey)
+            reconcileAllSessions()
+            updateNowPlayingMetadataIfActive()
+        }
+    }
+
     @Published private(set) var isHeadMotionAvailable: Bool = false
     @Published private(set) var isHeadMotionConnected: Bool = false
     @Published private(set) var isHeadMotionActive: Bool = false
@@ -527,7 +555,8 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
             isPhoneControlVisible: isPhoneControlVisible,
             phoneControlDestination: phoneControlDestination,
             isLocalReaderReady: isLocalReaderVisible || WatchPageTurnService.shared.isReaderReady,
-            hasNearbyDevice: PagePilotNearbySelectionStore.selectedTarget() != nil
+            hasNearbyDevice: PagePilotNearbySelectionStore.selectedTarget() != nil,
+            targetPreference: targetPreference
         )
     }
 
@@ -584,6 +613,8 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         let savedButton = UserDefaults.standard.bool(forKey: Self.enabledKey)
         let savedMapping = UserDefaults.standard.string(forKey: Self.mappingKey)
             .flatMap(HeadphoneGestureMapping.init(rawValue:)) ?? .systemConsistent
+        let savedTargetPref = UserDefaults.standard.string(forKey: Self.targetPreferenceKey)
+            .flatMap(HeadphoneTargetPreference.init(rawValue:)) ?? .auto
 
         self.isHeadMotionEnabled = savedMotion
         self.headMotionAxis = savedAxis
@@ -592,6 +623,7 @@ final class HeadphoneRemoteService: NSObject, ObservableObject, CMHeadphoneMotio
         self.tiltUpAction = savedTiltUp
         self.isButtonRemoteEnabled = savedButton
         self.mapping = savedMapping
+        self.targetPreference = savedTargetPref
         self.isHeadMotionAvailable = motionManager.isDeviceMotionAvailable
         super.init()
 

@@ -984,6 +984,7 @@
 // Nearby iPad selection
 "nearby_ipad_choose" = "iPad / Mac in der Nähe auswählen";
 "nearby_ipad_instructions" = "Öffne PagePilot auf dem iPad oder Mac im selben WLAN. Wähle hier dein Lesegerät und öffne ein Buch, um 15 Fern-Seitenwechsel kostenlos zu testen (Pro für unbegrenzt).";
+"nearby_ipad_instructions_pro" = "Öffne PagePilot auf dem iPad oder Mac im selben WLAN. Wähle hier dein Lesegerät und öffne ein Buch zum Fern-Umblättern.";
 "nearby_ipad_searching" = "iPad / Mac in der Nähe werden gesucht…";
 "nearby_ipad_empty" = "Keine iPad / Mac gefunden. Öffne PagePilot auf dem iPad oder Mac und suche erneut.";
 "nearby_ipad_refresh" = "Erneut suchen";
@@ -1022,6 +1023,7 @@
 "ipad_page_turn_phone_waiting" = "Noch kein iPhone verbunden";
 "ipad_page_turn_pro_required" = "Für Seitenwechsel von der Watch ist PagePilot Pro erforderlich.";
 "ipad_page_turn_hint" = "Öffne PagePilot auf dem iPad oder Mac im selben WLAN. Wähle auf dem iPhone unter Fernbedienung oder Watch-Umblättern dieses Gerät, um 15 Fern-Seitenwechsel kostenlos zu testen.";
+"ipad_page_turn_hint_pro" = "Öffne PagePilot auf dem iPad oder Mac im selben WLAN. Wähle auf dem iPhone unter Fernbedienung oder Watch-Umblättern dieses Gerät und öffne ein Buch zum Fern-Umblättern.";
 "feedback_email_button" = "Per E-Mail schreiben";
 "feedback_email_hint" = "Antwort gewünscht oder Screenshots anhängen? Schreib uns an %@.";
 
@@ -1505,6 +1507,12 @@
 "headphone_remote_target_nearby" = "iPad / Mac in der Nähe";
 "headphone_remote_target_browser" = "Desktop-Browser";
 "headphone_remote_standby_hint" = "Öffne ein Buch auf diesem Gerät oder verbinde ein iPad / einen Mac zum freihändigen Lesen.";
+"headphone_remote_scope_label" = "Zielgerät";
+"headphone_remote_scope_auto" = "Automatisch";
+"headphone_remote_scope_local" = "Dieses Gerät";
+"headphone_remote_scope_nearby" = "iPad in der Nähe";
+"headphone_remote_local_ready_hint" = "Bereit für dieses Gerät · Buch öffnen und per Kopfbewegung blättern";
+"headphone_remote_auto_both_hint_format" = "Automatisch: steuert dieses Gerät beim Lesen, sonst %@";
 "headphone_remote_enable_toggle" = "Kopfhörer-Tastensteuerung";
 "headphone_remote_enable_subtitle" = "AirPods-Stiel oder Kopfhörertasten zum Umblättern nutzen";
 "headphone_remote_gesture_section" = "Tastenbelegung";

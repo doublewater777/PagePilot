@@ -166,7 +166,7 @@ struct WatchSettingsView: View {
         } header: {
             Text(LocalizedStringKey("page_turn_ipad_section"))
         } footer: {
-            Text(LocalizedStringKey("nearby_ipad_instructions"))
+            Text(LocalizedStringKey(proPurchase.hasProAccess ? "nearby_ipad_instructions_pro" : "nearby_ipad_instructions"))
         }
     }
 
@@ -423,6 +423,7 @@ struct WatchPageTurnRecentSection: View {
 
 struct NearbyIPadSelectionView: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @State private var targets: [PagePilotNearbyTarget] = []
     @State private var isScanning = false
     @State private var connectingIdentifier: String?
@@ -469,7 +470,7 @@ struct NearbyIPadSelectionView: View {
                         .foregroundStyle(.secondary)
                 }
             } footer: {
-                Text(LocalizedStringKey("nearby_ipad_instructions"))
+                Text(LocalizedStringKey(proPurchase.hasProAccess ? "nearby_ipad_instructions_pro" : "nearby_ipad_instructions"))
             }
             Section {
                 Button(LocalizedStringKey("nearby_ipad_refresh"), action: scan)

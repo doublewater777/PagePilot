@@ -984,6 +984,7 @@
 // Nearby iPad selection
 "nearby_ipad_choose" = "Elegir un iPad / Mac cercano";
 "nearby_ipad_instructions" = "Abre PagePilot en el iPad o Mac en la misma red Wi-Fi. Selecciona aquí tu dispositivo y abre un libro para probar 15 pasos de página remotos gratis (Pro sin límites).";
+"nearby_ipad_instructions_pro" = "Abre PagePilot en el iPad o Mac en la misma red Wi-Fi. Selecciona aquí tu dispositivo y abre un libro para pasar páginas a distancia.";
 "nearby_ipad_searching" = "Buscando iPad / Mac cercanos…";
 "nearby_ipad_empty" = "No se encontraron iPad / Mac. Abre PagePilot en el iPad o Mac y vuelve a buscar.";
 "nearby_ipad_refresh" = "Buscar de nuevo";
@@ -1022,6 +1023,7 @@
 "ipad_page_turn_phone_waiting" = "Aún no hay ningún iPhone conectado";
 "ipad_page_turn_pro_required" = "Se necesita PagePilot Pro para recibir los pasos de página del Watch.";
 "ipad_page_turn_hint" = "Abre PagePilot en el iPad o Mac en la misma red Wi-Fi. En el iPhone, abre Control remoto o Pasar página con el Watch y elige este dispositivo para probar 15 pasos remotos gratis.";
+"ipad_page_turn_hint_pro" = "Abre PagePilot en el iPad o Mac en la misma red Wi-Fi. En el iPhone, abre Control remoto o Pasar página con el Watch, elige este dispositivo y abre un libro.";
 "feedback_email_button" = "Escríbenos por correo";
 "feedback_email_hint" = "¿Quieres respuesta o adjuntar capturas? Escríbenos a %@.";
 
@@ -1505,6 +1507,12 @@
 "headphone_remote_target_nearby" = "iPad / Mac cercano";
 "headphone_remote_target_browser" = "Navegador";
 "headphone_remote_standby_hint" = "Abre un libro en este dispositivo o conecta un iPad / Mac cercano para leer sin manos.";
+"headphone_remote_scope_label" = "Dispositivo objetivo";
+"headphone_remote_scope_auto" = "Automático";
+"headphone_remote_scope_local" = "Este dispositivo";
+"headphone_remote_scope_nearby" = "iPad cercano";
+"headphone_remote_local_ready_hint" = "Listo para este dispositivo · Abre un libro para pasar páginas";
+"headphone_remote_auto_both_hint_format" = "Auto: controla este dispositivo al leer, o %@ en otro caso";
 "headphone_remote_enable_toggle" = "Control con botones";
 "headphone_remote_enable_subtitle" = "Pulsa el vástago de los AirPods o botones Bluetooth para pasar página";
 "headphone_remote_gesture_section" = "Asignación de botones";

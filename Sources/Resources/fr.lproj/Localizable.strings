@@ -984,6 +984,7 @@
 // Nearby iPad selection
 "nearby_ipad_choose" = "Choisir un iPad / Mac à proximité";
 "nearby_ipad_instructions" = "Ouvrez PagePilot sur l’iPad ou le Mac sur le même réseau Wi-Fi. Sélectionnez votre appareil ici et ouvrez un livre pour essayer gratuitement 15 changements de page à distance (Pro illimité).";
+"nearby_ipad_instructions_pro" = "Ouvrez PagePilot sur l’iPad ou le Mac sur le même réseau Wi-Fi. Sélectionnez votre appareil ici et ouvrez un livre pour tourner les pages à distance.";
 "nearby_ipad_searching" = "Recherche d’iPad / Mac à proximité…";
 "nearby_ipad_empty" = "Aucun iPad / Mac trouvé. Ouvrez PagePilot sur l’iPad ou le Mac, puis relancez la recherche.";
 "nearby_ipad_refresh" = "Rechercher à nouveau";
@@ -1022,6 +1023,7 @@
 "ipad_page_turn_phone_waiting" = "Aucun iPhone connecté pour l’instant";
 "ipad_page_turn_pro_required" = "PagePilot Pro est nécessaire pour recevoir les pages tournées depuis la Watch.";
 "ipad_page_turn_hint" = "Ouvrez PagePilot sur l’iPad ou le Mac sur le même réseau Wi-Fi. Sur l’iPhone, ouvrez la télécommande ou Apple Watch et sélectionnez cet appareil pour essayer gratuitement 15 changements de page.";
+"ipad_page_turn_hint_pro" = "Ouvrez PagePilot sur l’iPad ou le Mac sur le même réseau Wi-Fi. Sur l’iPhone, ouvrez la télécommande ou Apple Watch, sélectionnez cet appareil puis ouvrez un livre.";
 "feedback_email_button" = "Nous écrire par e-mail";
 "feedback_email_hint" = "Besoin d’une réponse ou de joindre des captures ? Écrivez-nous à %@.";
 
@@ -1505,6 +1507,12 @@
 "headphone_remote_target_nearby" = "iPad / Mac proche";
 "headphone_remote_target_browser" = "Navigateur";
 "headphone_remote_standby_hint" = "Ouvrez un livre ici ou connectez un iPad / Mac proche pour lire sans les mains.";
+"headphone_remote_scope_label" = "Appareil contrôlé";
+"headphone_remote_scope_auto" = "Auto (cet appareil)";
+"headphone_remote_scope_local" = "Cet appareil";
+"headphone_remote_scope_nearby" = "iPad proche";
+"headphone_remote_local_ready_hint" = "Prêt sur cet appareil · Ouvrez un livre pour tourner les pages";
+"headphone_remote_auto_both_hint_format" = "Auto : contrôle cet appareil en lecture, sinon %@";
 "headphone_remote_enable_toggle" = "Contrôle par boutons";
 "headphone_remote_enable_subtitle" = "Pincez vos AirPods ou appuyez sur les boutons pour tourner les pages";
 "headphone_remote_gesture_section" = "Raccourcis des boutons";

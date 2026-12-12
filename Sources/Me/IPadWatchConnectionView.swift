@@ -97,7 +97,7 @@ struct IPadWatchConnectionView: View {
                 }
                 .padding(.vertical, 4)
             } else if !isPhoneLinked {
-                Text(LocalizedStringKey("ipad_page_turn_hint"))
+                Text(LocalizedStringKey(proPurchase.hasProAccess ? "ipad_page_turn_hint_pro" : "ipad_page_turn_hint"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

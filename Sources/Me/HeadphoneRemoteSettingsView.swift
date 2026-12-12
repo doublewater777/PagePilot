@@ -44,7 +44,7 @@ struct HeadphoneRemoteSettingsView: View {
 
     private var statusCardSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -68,11 +68,12 @@ struct HeadphoneRemoteSettingsView: View {
                         HStack(spacing: 5) {
                             Image(systemName: activeDestinationIcon)
                                 .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(headphone.activeDestination == .none ? AppColors.secondaryText : AppColors.accentTeal)
+                                .foregroundStyle(activeDestinationIconColor)
                             Text(activeTargetSubtitle)
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(AppColors.secondaryText)
                                 .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
@@ -81,6 +82,24 @@ struct HeadphoneRemoteSettingsView: View {
                     Circle()
                         .fill(statusDotColor)
                         .frame(width: 9, height: 9)
+                }
+
+                if PagePilotNearbySelectionStore.selectedTarget() != nil || headphone.targetPreference != .auto {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(NSLocalizedString("headphone_remote_scope_label", comment: ""))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(AppColors.secondaryText)
+                        Picker(NSLocalizedString("headphone_remote_scope_label", comment: ""), selection: $headphone.targetPreference) {
+                            Text(NSLocalizedString("headphone_remote_scope_auto", comment: ""))
+                                .tag(HeadphoneTargetPreference.auto)
+                            Text(NSLocalizedString("headphone_remote_scope_local", comment: ""))
+                                .tag(HeadphoneTargetPreference.localOnly)
+                            Text(NSLocalizedString("headphone_remote_scope_nearby", comment: ""))
+                                .tag(HeadphoneTargetPreference.nearbyDevice)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    .padding(.top, 2)
                 }
             }
             .padding(.vertical, 4)
@@ -111,30 +130,67 @@ struct HeadphoneRemoteSettingsView: View {
         }
     }
 
+    private var localDeviceIconName: String {
+        UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+    }
+
     private var activeDestinationIcon: String {
-        switch headphone.activeDestination {
-        case .localReader:
-            return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        switch headphone.targetPreference {
+        case .localOnly:
+            return localDeviceIconName
         case .nearbyDevice:
-            return "laptopcomputer.and.ipad"
-        case .none:
-            return "circle.dashed"
+            return PagePilotNearbySelectionStore.selectedTarget() != nil ? "laptopcomputer.and.ipad" : "circle.dashed"
+        case .auto:
+            if headphone.isPhoneControlVisible && headphone.phoneControlDestination == .nearbyDevice && PagePilotNearbySelectionStore.selectedTarget() != nil {
+                return "laptopcomputer.and.ipad"
+            }
+            return localDeviceIconName
+        }
+    }
+
+    private var activeDestinationIconColor: Color {
+        switch headphone.targetPreference {
+        case .nearbyDevice where PagePilotNearbySelectionStore.selectedTarget() == nil:
+            return AppColors.secondaryText
+        default:
+            return AppColors.accentTeal
         }
     }
 
     private var activeTargetSubtitle: String {
-        switch headphone.activeDestination {
-        case .localReader:
-            return String(
-                format: NSLocalizedString("headphone_remote_active_target_format", comment: ""),
-                NSLocalizedString("headphone_remote_target_local", comment: "")
-            )
+        let isLocalOpen = headphone.isLocalReaderVisible || WatchPageTurnService.shared.isReaderReady
+        let nearbyName = PagePilotNearbySelectionStore.selectedTarget()?.name
+
+        switch headphone.targetPreference {
+        case .localOnly:
+            if isLocalOpen {
+                return String(
+                    format: NSLocalizedString("headphone_remote_active_target_format", comment: ""),
+                    NSLocalizedString("headphone_remote_target_local", comment: "")
+                )
+            }
+            return NSLocalizedString("headphone_remote_local_ready_hint", comment: "")
+
         case .nearbyDevice:
-            let name = PagePilotNearbySelectionStore.selectedTarget()?.name
-                ?? NSLocalizedString("phone_control_mode_device", comment: "")
-            return String(format: NSLocalizedString("headphone_remote_active_target_format", comment: ""), name)
-        case .none:
+            if let nearbyName {
+                return String(format: NSLocalizedString("headphone_remote_active_target_format", comment: ""), nearbyName)
+            }
             return NSLocalizedString("headphone_remote_standby_hint", comment: "")
+
+        case .auto:
+            if headphone.isPhoneControlVisible && headphone.phoneControlDestination == .nearbyDevice, let nearbyName {
+                return String(format: NSLocalizedString("headphone_remote_active_target_format", comment: ""), nearbyName)
+            }
+            if isLocalOpen {
+                return String(
+                    format: NSLocalizedString("headphone_remote_active_target_format", comment: ""),
+                    NSLocalizedString("headphone_remote_target_local", comment: "")
+                )
+            }
+            if let nearbyName {
+                return String(format: NSLocalizedString("headphone_remote_auto_both_hint_format", comment: ""), nearbyName)
+            }
+            return NSLocalizedString("headphone_remote_local_ready_hint", comment: "")
         }
     }
 

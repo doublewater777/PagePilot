@@ -221,6 +221,52 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
         )
     }
 
+    func testTargetPreferenceOverridesAutomaticRouting() {
+        // `.localOnly` never relays to nearby iPad even when local reader isn't open.
+        XCTAssertEqual(
+            HeadphoneRemotePolicy.resolveDestination(
+                isPhoneControlVisible: true,
+                phoneControlDestination: .nearbyDevice,
+                isLocalReaderReady: false,
+                hasNearbyDevice: true,
+                targetPreference: .localOnly
+            ),
+            .none
+        )
+        XCTAssertEqual(
+            HeadphoneRemotePolicy.resolveDestination(
+                isPhoneControlVisible: false,
+                phoneControlDestination: .nearbyDevice,
+                isLocalReaderReady: true,
+                hasNearbyDevice: true,
+                targetPreference: .localOnly
+            ),
+            .localReader
+        )
+
+        // `.nearbyDevice` targets nearby iPad even when local reader is open.
+        XCTAssertEqual(
+            HeadphoneRemotePolicy.resolveDestination(
+                isPhoneControlVisible: false,
+                phoneControlDestination: .nearbyDevice,
+                isLocalReaderReady: true,
+                hasNearbyDevice: true,
+                targetPreference: .nearbyDevice
+            ),
+            .nearbyDevice
+        )
+        XCTAssertEqual(
+            HeadphoneRemotePolicy.resolveDestination(
+                isPhoneControlVisible: false,
+                phoneControlDestination: .nearbyDevice,
+                isLocalReaderReady: true,
+                hasNearbyDevice: false,
+                targetPreference: .nearbyDevice
+            ),
+            .none
+        )
+    }
+
     func testSilentAndEarconWAVBuffersAreValidPlayablePCM() throws {
         let silent = HeadphoneRemotePolicy.makeSilentWAVData(durationSeconds: 1, sampleRate: 8000)
         XCTAssertEqual(silent.count, 44 + 16000)
@@ -252,6 +298,12 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
             "headphone_remote_target_nearby",
             "headphone_remote_target_browser",
             "headphone_remote_standby_hint",
+            "headphone_remote_scope_label",
+            "headphone_remote_scope_auto",
+            "headphone_remote_scope_local",
+            "headphone_remote_scope_nearby",
+            "headphone_remote_local_ready_hint",
+            "headphone_remote_auto_both_hint_format",
             "headphone_motion_section_title",
             "headphone_motion_section_footer",
             "headphone_motion_enable_toggle",

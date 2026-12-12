@@ -157,14 +157,11 @@ final class ProPurchaseManager: ObservableObject {
         source: ProEntitlementSource,
         defaults: UserDefaults = .standard,
         automaticallyStart: Bool = true,
-        accessDidChange: @escaping @MainActor (Bool) -> Void = { hasAccess in
-            if hasAccess {
-                WatchPageTurnService.shared.enableIPadRelay()
-                WatchPageTurnService.shared.prepareIPadRelay()
-            } else {
-                WatchPageTurnService.shared.disableIPadRelay()
-                WatchPageTurnService.shared.stopIPadRelayDiscovery()
-            }
+        accessDidChange: @escaping @MainActor (Bool) -> Void = { _ in
+            // Keep nearby iPad/Mac discovery & advertising active for both Pro and free-trial users;
+            // command execution enforces Pro / free-trial quota at the action boundary.
+            WatchPageTurnService.shared.enableIPadRelay()
+            WatchPageTurnService.shared.prepareIPadRelay()
         }
     ) {
         self.source = source
