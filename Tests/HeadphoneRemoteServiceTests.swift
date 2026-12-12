@@ -117,6 +117,20 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
         XCTAssertEqual(detector.state, .armed)
     }
 
+    func testHeadMotionMicroTurnTriggersEffortlesslyAcrossSensitivities() {
+        // Gentle (~6 deg = 0.105 rad): a subtle 7 deg (~0.122 rad) flick triggers immediately.
+        var gentleDetector = HeadMotionGestureDetector()
+        _ = gentleDetector.process(yaw: 0, pitch: 0, angularSpeed: 0.02, timestamp: 1.0, axis: .yawTurn, sensitivity: .gentle)
+        let gentleMicroTurn = gentleDetector.process(yaw: -0.122, pitch: 0.01, angularSpeed: 0.45, timestamp: 1.25, axis: .yawTurn, sensitivity: .gentle)
+        XCTAssertEqual(gentleMicroTurn.triggeredCommand, .next)
+
+        // Standard (~9 deg = 0.155 rad): a slight 10 deg (~0.175 rad) turn triggers without eyes leaving screen.
+        var standardDetector = HeadMotionGestureDetector()
+        _ = standardDetector.process(yaw: 0, pitch: 0, angularSpeed: 0.02, timestamp: 1.0, axis: .yawTurn, sensitivity: .standard)
+        let standardSlightTurn = standardDetector.process(yaw: -0.175, pitch: 0.01, angularSpeed: 0.50, timestamp: 1.25, axis: .yawTurn, sensitivity: .standard)
+        XCTAssertEqual(standardSlightTurn.triggeredCommand, .next)
+    }
+
     // MARK: - Optional Button Mapping
 
     func testSystemConsistentMappingMatchesLockScreenIcons() {

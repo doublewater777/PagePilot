@@ -383,11 +383,11 @@ struct PageTurnGuideView: View {
     private var headMotionVisualStage: some View {
         let isReceivingLive = headphoneRemote.isHeadMotionEnabled && headphoneRemote.hasReceivedLiveMotionSample
         let isWaitingForAirPods = headphoneRemote.isHeadMotionEnabled && !headphoneRemote.hasReceivedLiveMotionSample
-        let threshold = max(10.0, headphoneRemote.headMotionSensitivity.thresholdRadians * 180.0 / .pi)
+        let threshold = max(5.0, headphoneRemote.headMotionSensitivity.thresholdRadians * 180.0 / .pi)
         let angle = headphoneRemote.headMotionAxis == .pitchNod
             ? -headphoneRemote.liveHeadPitchDegrees
             : -headphoneRemote.liveHeadYawDegrees
-        let normalized = max(-1.0, min(1.0, angle / max(threshold * 1.4, 24.0)))
+        let normalized = max(-1.0, min(1.0, angle / max(threshold * 1.4, 12.0)))
         let simulatedSwing: CGFloat = stagePhase ? 0.55 : -0.55
 
         return stageCard(tint: AppColors.accentTeal) {

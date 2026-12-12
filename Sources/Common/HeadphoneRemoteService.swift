@@ -31,17 +31,17 @@ enum HeadMotionSensitivity: String, CaseIterable, Identifiable {
 
     var thresholdRadians: Double {
         switch self {
-        case .gentle: return 0.19   // ~11 deg (effortless micro-turn)
-        case .standard: return 0.26 // ~15 deg (eyes stay comfortably on screen)
-        case .firm: return 0.38     // ~22 deg (commute / anti-accidental)
+        case .gentle: return 0.105  // ~6 deg (effortless micro-flick)
+        case .standard: return 0.155 // ~9 deg (slight natural head shift, eyes locked on text)
+        case .firm: return 0.24     // ~14 deg (commute / anti-accidental)
         }
     }
 
     var cooldownSeconds: TimeInterval {
         switch self {
-        case .gentle: return 0.60
-        case .standard: return 0.75
-        case .firm: return 0.95
+        case .gentle: return 0.42
+        case .standard: return 0.52
+        case .firm: return 0.72
         }
     }
 }
@@ -146,12 +146,13 @@ struct HeadMotionGestureDetector {
         let deltaPitch = Self.wrappedAngleDelta(pitch - basePitch)
 
         let threshold = sensitivity.thresholdRadians
-        let verticalThreshold = threshold * 1.05
-        let returnThreshold = threshold * 0.45
+        let verticalThreshold = threshold * 1.0
+        let returnThreshold = threshold * 0.48
 
-        // Slowly adapt neutral posture only when head is near rest & armed.
-        if case .armed = state, angularSpeed < 0.35, abs(deltaYaw) < threshold * 0.7, abs(deltaPitch) < threshold * 0.7 {
-            let alpha = 0.04
+        // Slowly adapt neutral posture only when head is genuinely still & armed
+        // so even relaxed, slight intentional head turns keep 100% of their angle.
+        if case .armed = state, angularSpeed < 0.14, abs(deltaYaw) < threshold * 0.7, abs(deltaPitch) < threshold * 0.7 {
+            let alpha = 0.06
             baseYaw = Self.wrappedAngleDelta(baseYaw + deltaYaw * alpha)
             basePitch = Self.wrappedAngleDelta(basePitch + deltaPitch * alpha)
             neutralYaw = baseYaw
@@ -170,7 +171,7 @@ struct HeadMotionGestureDetector {
                 switch axis {
                 case .yawTurn:
                     let yawDominates = abs(deltaYaw) >= abs(deltaPitch) * 1.25
-                    let pitchDominates = abs(deltaPitch) >= abs(deltaYaw) * 1.45
+                    let pitchDominates = abs(deltaPitch) >= abs(deltaYaw) * 1.35
 
                     if yawDominates && rightTurnDelta >= threshold {
                         gesture = .pageTurn(.next)
