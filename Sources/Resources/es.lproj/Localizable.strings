@@ -1591,7 +1591,10 @@
 "remote_hub_airpods_motion_sub" = "Gira o asiente suavemente sin pausar la música";
 "remote_hub_headphone_button_sub" = "Pulsa el vástago de AirPods o botones Bluetooth";
 "remote_hub_watch_sub" = "Conecta tu Apple Watch para pasar páginas desde la muñeca";
-"remote_hub_watch_ready_sub" = "Conectado · Pasa páginas desde tu muñeca";
+"remote_hub_watch_ready_sub" = "Conectado · Funciona aquí y en tu iPad cercano";
+"remote_hub_more_section" = "Más opciones";
+"remote_hub_open_pad_cta" = "Abrir control";
+"remote_hub_airpods_short_title" = "AirPods Cabeza";
 "remote_hub_volume_sub" = "Usa los botones de volumen al leer en este dispositivo";
 "add_content_sheet_title" = "Añadir a la biblioteca";
 "add_content_section_quick" = "Importación rápida";

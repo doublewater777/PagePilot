@@ -1591,7 +1591,10 @@
 "remote_hub_airpods_motion_sub" = "Tournez ou hochez la tête sans couper la musique";
 "remote_hub_headphone_button_sub" = "Pincez vos AirPods ou appuyez sur les boutons Bluetooth";
 "remote_hub_watch_sub" = "Associez l’Apple Watch pour tourner depuis le poignet";
-"remote_hub_watch_ready_sub" = "Connectée · Tournez les pages depuis votre poignet";
+"remote_hub_watch_ready_sub" = "Connectée · Fonctionne sur cet appareil et iPad proche";
+"remote_hub_more_section" = "Autres options";
+"remote_hub_open_pad_cta" = "Ouvrir";
+"remote_hub_airpods_short_title" = "AirPods Tête";
 "remote_hub_volume_sub" = "Utilisez les boutons de volume en lecture locale";
 "add_content_sheet_title" = "Ajouter à la bibliothèque";
 "add_content_section_quick" = "Import rapide";

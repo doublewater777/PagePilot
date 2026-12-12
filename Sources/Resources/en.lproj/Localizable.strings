@@ -1591,7 +1591,10 @@
 "remote_hub_airpods_motion_sub" = "Gently turn or nod your head — never pauses music";
 "remote_hub_headphone_button_sub" = "Press AirPods stem or Bluetooth headphone buttons";
 "remote_hub_watch_sub" = "Pair Apple Watch to turn pages from your wrist";
-"remote_hub_watch_ready_sub" = "Connected · Turn pages from your wrist anytime";
+"remote_hub_watch_ready_sub" = "Connected · Works on this device and nearby iPad";
+"remote_hub_more_section" = "More Ways";
+"remote_hub_open_pad_cta" = "Open Remote";
+"remote_hub_airpods_short_title" = "AirPods Head Turn";
 "remote_hub_volume_sub" = "Use side volume buttons while reading locally";
 "add_content_sheet_title" = "Add to Library";
 "add_content_section_quick" = "Quick Import";

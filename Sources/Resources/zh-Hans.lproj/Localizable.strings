@@ -1591,7 +1591,10 @@
 "remote_hub_airpods_motion_sub" = "戴 AirPods 轻转头或点头翻页，不打断听歌";
 "remote_hub_headphone_button_sub" = "捏一下耳机柄或按蓝牙线控键翻页";
 "remote_hub_watch_sub" = "连接 Apple Watch，抬腕即可翻页";
-"remote_hub_watch_ready_sub" = "已连接 · 随时抬腕控制本机或电脑";
+"remote_hub_watch_ready_sub" = "已连接 · 本机与附近 iPad 均可用";
+"remote_hub_more_section" = "更多方式";
+"remote_hub_open_pad_cta" = "打开遥控板";
+"remote_hub_airpods_short_title" = "AirPods 头部翻页";
 "remote_hub_volume_sub" = "在本机阅读时用侧边音量键翻页";
 "add_content_sheet_title" = "添加内容";
 "add_content_section_quick" = "快速导入";
