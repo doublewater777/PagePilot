@@ -1333,7 +1333,10 @@
 "phone_control_open_remote" = "Vollbild-Fernbedienung öffnen";
 "phone_control_choose_device" = "iPad oder Mac wählen";
 "phone_control_no_device_title" = "Kein Gerät ausgewählt";
-"phone_control_no_device_subtitle" = "Tippe oben, um ein iPad oder einen Mac in der Nähe zu wählen.";
+"phone_control_no_device_subtitle" = "Tippe auf die Taste, um ein Gerät mit geöffnetem PagePilot zu wählen.";
+"phone_control_no_ipad_subtitle" = "Tippe auf „iPad wählen“, um ein iPad in der Nähe zu verbinden.";
+"phone_control_no_mac_subtitle" = "Tippe auf „Mac wählen“, um einen Mac in der Nähe zu verbinden.";
+"drm_view_title" = "DRM-Lizenz";
 "phone_control_connecting" = "Verbindung zum Reader wird hergestellt…";
 "phone_control_ready_title" = "Verbunden · Bereit zum Umblättern";
 "phone_control_open_book_hint" = "Öffne ein Buch auf deinem iPad oder Mac, um umzublättern.";
@@ -1669,7 +1672,7 @@
 "guide_head_motion_step1_title" = "1. Kopfhörer mit Bewegungssensor tragen";
 "guide_head_motion_step1_detail" = "Funktioniert mit AirPods Pro, AirPods Max, AirPods 3 / 4 und Beats Fit Pro.";
 "guide_head_motion_step2_title" = "2. Rechts drehen = Weiter, Links = Zurück";
-"guide_head_motion_step2_detail" = "Etwa 20° Drehung lösen eine Seite aus; danach erst wieder mittig halten. Auch als Nicken verfügbar.";
+"guide_head_motion_step2_detail" = "Etwa 15° Drehung lösen eine Seite aus; danach erst wieder mittig halten. Auch als Nicken verfügbar.";
 "guide_head_motion_step3_title" = "3. Musik & Podcasts laufen weiter";
 "guide_head_motion_step3_detail" = "Reine Bewegungssensoren ohne Audio-Unterbrechung fürs Lesen auf iPhone & iPad — optional Nicken für Lesezeichen oder Hochblicken fürs Vorlesen aktivieren.";
 "guide_head_motion_enable_now" = "Kopfbewegung jetzt aktivieren";
@@ -1679,10 +1682,10 @@
 "guide_remote_step1_title" = "1. Buch auf iPad oder Mac öffnen";
 "guide_remote_step1_detail" = "Öffne ein Buch in PagePilot im selben WLAN oder mit aktiviertem Bluetooth.";
 "guide_remote_step2_title" = "2. Im Tab „Steuerung“ auswählen";
-"guide_remote_step2_detail" = "Tippe auf „iPad / Mac in der Nähe“, um dein Gerät automatisch zu verbinden.";
+"guide_remote_step2_detail" = "Tippe unter „Gerät verbinden“ auf „iPad verbinden“ oder „Mac verbinden“, um dein Gerät zu koppeln.";
 "guide_remote_step3_title" = "3. Blindes Umblättern + Watch & AirPods";
 "guide_remote_step3_detail" = "Tippe oder wische einhändig — auch Apple Watch und AirPods-Kopfbewegung funktionieren direkt mit.";
-"guide_remote_cta" = "iPad / Mac-Steuerung öffnen";
+"guide_remote_cta" = "Fernbedienung öffnen";
 "guide_gestures_title" = "Lesegesten & Freihandmodus";
 "guide_gestures_subtitle" = "Tippe direkt auf links, Mitte oder rechts der Mini-Seite oben, um die Gesten auszuprobieren.";
 "guide_gestures_demo_page" = "Interaktive Demo · Seite %d von 3";

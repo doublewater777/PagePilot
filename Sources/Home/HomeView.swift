@@ -1765,7 +1765,7 @@ struct HomeView: View {
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(NSLocalizedString("close", comment: ""))
+            .accessibilityLabel(NSLocalizedString("close_button", comment: ""))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

@@ -1333,7 +1333,10 @@
 "phone_control_open_remote" = "Abrir mando a pantalla completa";
 "phone_control_choose_device" = "Elegir iPad o Mac";
 "phone_control_no_device_title" = "Ningún dispositivo seleccionado";
-"phone_control_no_device_subtitle" = "Toca arriba para elegir un iPad o Mac cercano con PagePilot.";
+"phone_control_no_device_subtitle" = "Toca el botón para elegir un dispositivo cercano con PagePilot.";
+"phone_control_no_ipad_subtitle" = "Toca «Elegir iPad» para conectar un iPad cercano con PagePilot.";
+"phone_control_no_mac_subtitle" = "Toca «Elegir Mac» para conectar un Mac cercano con PagePilot.";
+"drm_view_title" = "Licencia DRM";
 "phone_control_connecting" = "Conectando con el lector…";
 "phone_control_ready_title" = "Conectado · Listo para pasar páginas";
 "phone_control_open_book_hint" = "Abre un libro en tu iPad o Mac para empezar a pasar páginas.";
@@ -1669,7 +1672,7 @@
 "guide_head_motion_step1_title" = "1. Usa auriculares con sensor de movimiento";
 "guide_head_motion_step1_detail" = "Compatible con AirPods Pro, AirPods Max, AirPods 3 / 4 y Beats Fit Pro.";
 "guide_head_motion_step2_title" = "2. Derecha: siguiente · Izquierda: anterior";
-"guide_head_motion_step2_detail" = "Un giro suave de ~20° pasa una página y espera a centrar. También puedes elegir modo Asentir.";
+"guide_head_motion_step2_detail" = "Un giro suave de ~15° pasa una página y espera a centrar. También puedes elegir modo Asentir.";
 "guide_head_motion_step3_title" = "3. Música y podcasts siguen sonando";
 "guide_head_motion_step3_detail" = "Sensores de movimiento puros para leer en iPhone y iPad sin pausar tu música — opcionalmente asigna Asentir para marcador o Elevar mirada para lectura en voz alta.";
 "guide_head_motion_enable_now" = "Activar giro de cabeza";
@@ -1679,10 +1682,10 @@
 "guide_remote_step1_title" = "1. Abre un libro en iPad o Mac";
 "guide_remote_step1_detail" = "Mantén PagePilot abierto en la misma red Wi-Fi o con Bluetooth activado.";
 "guide_remote_step2_title" = "2. Selecciónalo en la pestaña Remoto";
-"guide_remote_step2_detail" = "Entra en Remoto → iPad / Mac cercano para descubrir y conectar tu pantalla al instante.";
+"guide_remote_step2_detail" = "En Conectar dispositivo, toca Conectar iPad o Conectar Mac para enlazar tu pantalla al instante.";
 "guide_remote_step3_title" = "3. Control ciego + Watch y AirPods";
 "guide_remote_step3_detail" = "Toca o desliza con una mano, o pasa páginas con Apple Watch y giro de cabeza en AirPods.";
-"guide_remote_cta" = "Abrir control de iPad / Mac";
+"guide_remote_cta" = "Abrir control remoto";
 "guide_gestures_title" = "Gestos de lectura y Manos libres";
 "guide_gestures_subtitle" = "Prueba a tocar las zonas izquierda, central y derecha de la mini página de arriba ahora mismo.";
 "guide_gestures_demo_page" = "Demo interactiva · Página %d de 3";

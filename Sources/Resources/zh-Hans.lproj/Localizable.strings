@@ -1333,7 +1333,10 @@
 "phone_control_open_remote" = "打开全屏手机遥控器";
 "phone_control_choose_device" = "选择附近 iPad 或 Mac";
 "phone_control_no_device_title" = "未选择遥控设备";
-"phone_control_no_device_subtitle" = "轻点上方按钮，选择附近打开了 PagePilot 的 iPad 或 Mac。";
+"phone_control_no_device_subtitle" = "轻点按钮，选择附近打开了 PagePilot 的设备。";
+"phone_control_no_ipad_subtitle" = "轻点右侧按钮，选择附近打开了 PagePilot 的 iPad。";
+"phone_control_no_mac_subtitle" = "轻点右侧按钮，选择附近打开了 PagePilot 的 Mac。";
+"drm_view_title" = "DRM 许可";
 "phone_control_connecting" = "正在连接阅读设备…";
 "phone_control_ready_title" = "已连接 · 可随时翻页";
 "phone_control_open_book_hint" = "请在 iPad 或 Mac 上打开一本书即可开始翻页。";
@@ -1669,7 +1672,7 @@
 "guide_head_motion_step1_title" = "1. 佩戴支持空间音频的耳机";
 "guide_head_motion_step1_detail" = "支持 AirPods Pro、AirPods Max、AirPods 3 / 4 与 Beats Fit Pro 等带运动传感器的耳机。";
 "guide_head_motion_step2_title" = "2. 轻向右转头翻下页，向左回上页";
-"guide_head_motion_step2_detail" = "自然转动约 20° 触发，回正后才允许下一次翻页，不会连翻；也可在设置里切换成点头模式。";
+"guide_head_motion_step2_detail" = "自然转动约 15° 触发，回正后才允许下一次翻页，不会连翻；也可在设置里切换成点头模式。";
 "guide_head_motion_step3_title" = "3. 听歌看书互不打扰，全端生效";
 "guide_head_motion_step3_detail" = "纯体感识别不占用音频通道，边听白噪音或播客边翻书；还可在设置里按需开启「点头加书签 / 抬头切听书」，专注本机与附近 iPad 阅读。";
 "guide_head_motion_enable_now" = "立即开启头部动作翻页";
@@ -1679,10 +1682,10 @@
 "guide_remote_step1_title" = "1. 在大屏上打开 PagePilot 阅读";
 "guide_remote_step1_detail" = "确保 iPad 或 Mac 与 iPhone 处于同一 Wi-Fi（或开启蓝牙）并停留在阅读页。";
 "guide_remote_step2_title" = "2. 在手机「遥控」页选择设备";
-"guide_remote_step2_detail" = "打开「遥控 → 附近 iPad / Mac」，自动发现附近大屏，点一下即可免密直连。";
+"guide_remote_step2_detail" = "在「遥控 → 连接设备」里点「连接 iPad」或「连接 Mac」，自动发现大屏，点一下即可免密直连。";
 "guide_remote_step3_title" = "3. 大面积盲操区 + 耳机与手表联动";
 "guide_remote_step3_detail" = "单手轻点或滑动即可翻页，同样支持戴 AirPods 轻转头或用 Apple Watch 隔空翻大屏。";
-"guide_remote_cta" = "立即打开 iPad / Mac 遥控面板";
+"guide_remote_cta" = "立即打开遥控板";
 "guide_gestures_title" = "本机阅读手势与解放双手";
 "guide_gestures_subtitle" = "试试直接点一下上方迷你书页的左、中、右三个区域，3 秒记住全部手势。";
 "guide_gestures_demo_page" = "互动试翻 · 第 %d / 3 页";

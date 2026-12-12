@@ -1333,7 +1333,10 @@
 "phone_control_open_remote" = "Open Phone Control Remote";
 "phone_control_choose_device" = "Choose iPad or Mac";
 "phone_control_no_device_title" = "No device selected";
-"phone_control_no_device_subtitle" = "Tap above to choose a nearby iPad or Mac running PagePilot.";
+"phone_control_no_device_subtitle" = "Tap the button to choose a nearby device running PagePilot.";
+"phone_control_no_ipad_subtitle" = "Tap Choose iPad to connect a nearby iPad running PagePilot.";
+"phone_control_no_mac_subtitle" = "Tap Choose Mac to connect a nearby Mac running PagePilot.";
+"drm_view_title" = "DRM License";
 "phone_control_connecting" = "Connecting to reader…";
 "phone_control_ready_title" = "Connected · Ready to turn pages";
 "phone_control_open_book_hint" = "Open a book on your iPad or Mac to start turning pages.";
@@ -1669,7 +1672,7 @@
 "guide_head_motion_step1_title" = "1. Wear Motion-Capable Headphones";
 "guide_head_motion_step1_detail" = "Works with AirPods Pro, AirPods Max, AirPods 3 / 4, and Beats Fit Pro.";
 "guide_head_motion_step2_title" = "2. Turn Right for Next, Left for Previous";
-"guide_head_motion_step2_detail" = "A gentle ~20° turn triggers one page turn and waits until you re-center. You can also switch to Nod mode.";
+"guide_head_motion_step2_detail" = "A gentle ~15° turn triggers one page turn and waits until you re-center. You can also switch to Nod mode.";
 "guide_head_motion_step3_title" = "3. Music & Podcasts Keep Playing";
 "guide_head_motion_step3_detail" = "Uses pure motion sensors without pausing music, built strictly for reading on iPhone & iPad — optionally bind Nod to bookmark or Tilt Up to toggle Read-Aloud in Settings.";
 "guide_head_motion_enable_now" = "Enable Head-Motion Turning";
@@ -1679,10 +1682,10 @@
 "guide_remote_step1_title" = "1. Open a Book on iPad or Mac";
 "guide_remote_step1_detail" = "Keep PagePilot open on your iPad or Mac on the same Wi-Fi or with Bluetooth enabled.";
 "guide_remote_step2_title" = "2. Select It in the Remote Tab";
-"guide_remote_step2_detail" = "Open Remote → Nearby iPad / Mac to discover and link your big screen automatically.";
+"guide_remote_step2_detail" = "In Remote → Connect Device, tap Connect iPad or Connect Mac to discover and link your big screen.";
 "guide_remote_step3_title" = "3. Eyes-Free Pad + Watch & AirPods";
 "guide_remote_step3_detail" = "Tap or swipe effortlessly with one hand, or turn pages via Apple Watch and AirPods head motion.";
-"guide_remote_cta" = "Open iPad / Mac Remote Panel";
+"guide_remote_cta" = "Open Remote Pad";
 "guide_gestures_title" = "On-Screen Gestures & Hands-Free";
 "guide_gestures_subtitle" = "Try tapping the left, center, and right zones of the mini page above to practice right now.";
 "guide_gestures_demo_page" = "Interactive Demo · Page %d of 3";

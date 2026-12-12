@@ -1932,7 +1932,14 @@ struct PhoneControlView: View {
             remoteBookTitle = ""
             remoteProgress = 0
             remoteReaderReady = false
-            statusMessage = NSLocalizedString("phone_control_no_device_subtitle", comment: "")
+            switch preferredPlatform {
+            case .iPad:
+                statusMessage = NSLocalizedString("phone_control_no_ipad_subtitle", comment: "")
+            case .mac:
+                statusMessage = NSLocalizedString("phone_control_no_mac_subtitle", comment: "")
+            case nil:
+                statusMessage = NSLocalizedString("phone_control_no_device_subtitle", comment: "")
+            }
         } else {
             statusMessage = nil
             fetchRemoteStatus()
