@@ -33,7 +33,16 @@ struct HeadphoneRemoteSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             headphone.refreshConnectedHeadphoneName()
-            headphone.beginHeadMotionPreview()
+            if headphone.isHeadMotionEnabled {
+                headphone.beginHeadMotionPreview()
+            }
+        }
+        .onChange(of: headphone.isHeadMotionEnabled) { _, enabled in
+            if enabled {
+                headphone.beginHeadMotionPreview()
+            } else {
+                headphone.endHeadMotionPreview()
+            }
         }
         .onDisappear {
             headphone.endHeadMotionPreview()
@@ -89,6 +98,16 @@ struct HeadphoneRemoteSettingsView: View {
     }
 
     private var displayStateTitle: String {
+        if !headphone.isHeadMotionEnabled && headphone.isButtonRemoteEnabled {
+            switch headphone.displayState {
+            case .yieldedToAudio:
+                return NSLocalizedString("headphone_remote_state_yielded", comment: "")
+            case .ready(let deviceName):
+                return String(format: NSLocalizedString("headphone_remote_button_only_ready_format", comment: ""), deviceName)
+            default:
+                return NSLocalizedString("headphone_remote_button_only_waiting", comment: "")
+            }
+        }
         switch headphone.displayState {
         case .disabled:
             return NSLocalizedString("headphone_remote_state_disabled", comment: "")

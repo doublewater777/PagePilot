@@ -1573,6 +1573,8 @@
 "headphone_remote_menu_settings" = "Ajustes de auriculares y gestos…";
 "headphone_remote_state_disabled" = "Control de auriculares desactivado";
 "headphone_remote_state_waiting" = "Listo · Ponte los AirPods o conecta auriculares";
+"headphone_remote_button_only_waiting" = "Solo botones · Esperando auriculares";
+"headphone_remote_button_only_ready_format" = "Botones listos · %@";
 "headphone_remote_state_ready_format" = "Listo · %@";
 "headphone_remote_state_yielded" = "En pausa por lectura / audiolibro";
 "headphone_remote_preset_system_title" = "Consistente con iOS (Recomendado)";

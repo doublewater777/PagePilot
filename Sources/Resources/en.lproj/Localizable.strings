@@ -1573,6 +1573,8 @@
 "headphone_remote_menu_settings" = "Headphone & Motion Settings…";
 "headphone_remote_state_disabled" = "Headphone Control Off";
 "headphone_remote_state_waiting" = "Ready · Put on AirPods or Headphones";
+"headphone_remote_button_only_waiting" = "Buttons Only · Waiting for headphones";
+"headphone_remote_button_only_ready_format" = "Buttons Ready · %@";
 "headphone_remote_state_ready_format" = "Ready · %@";
 "headphone_remote_state_yielded" = "Paused for TTS / Audiobook";
 "headphone_remote_preset_system_title" = "System Consistent (Recommended)";

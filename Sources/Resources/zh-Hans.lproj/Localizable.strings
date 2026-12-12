@@ -1573,6 +1573,8 @@
 "headphone_remote_menu_settings" = "耳机与体感设置…";
 "headphone_remote_state_disabled" = "未开启耳机翻页";
 "headphone_remote_state_waiting" = "已开启 · 等待连接 AirPods / 耳机";
+"headphone_remote_button_only_waiting" = "仅开启耳机按键 · 等待连接耳机";
+"headphone_remote_button_only_ready_format" = "耳机按键已就绪 · %@";
 "headphone_remote_state_ready_format" = "已就绪 · %@";
 "headphone_remote_state_yielded" = "朗读 / 有声书播放中（已自动让权）";
 "headphone_remote_preset_system_title" = "系统一致（推荐）";

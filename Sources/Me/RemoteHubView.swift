@@ -445,8 +445,8 @@ struct RemoteHubView: View {
 
     private var wearablesBentoRow: some View {
         HStack(alignment: .top, spacing: 12) {
-            airPodsBentoCard
             appleWatchBentoCard
+            airPodsBentoCard
         }
         .fixedSize(horizontal: false, vertical: true)
     }

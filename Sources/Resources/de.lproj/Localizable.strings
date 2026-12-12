@@ -1573,6 +1573,8 @@
 "headphone_remote_menu_settings" = "Kopfhörer- & Bewegungseinstellungen…";
 "headphone_remote_state_disabled" = "Kopfhörersteuerung aus";
 "headphone_remote_state_waiting" = "Bereit · AirPods oder Kopfhörer verbinden";
+"headphone_remote_button_only_waiting" = "Nur Tasten aktiv · Warte auf Kopfhörer";
+"headphone_remote_button_only_ready_format" = "Tasten bereit · %@";
 "headphone_remote_state_ready_format" = "Bereit · %@";
 "headphone_remote_state_yielded" = "Pausiert für Vorlesen / Hörbuch";
 "headphone_remote_preset_system_title" = "Systemkonsistent (Empfohlen)";

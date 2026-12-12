@@ -5,13 +5,15 @@
 //
 
 import SwiftUI
+import UIKit
 
-// MARK: - Watch Settings View
+// MARK: - Watch Settings View (Modern Elevated Card Redesign)
 
 struct WatchSettingsView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var doubleTapPageTurn: Bool
     @State private var selectedIPadName: String?
-    @State private var selectedReaderIcon = "laptopcomputer.and.ipad"
+    @State private var selectedReaderIcon = "ipad.landscape"
     @State private var isTurningPage = false
     @State private var showPaywall = false
     @State private var paywallSource = "watch_settings_upgrade"
@@ -25,23 +27,26 @@ struct WatchSettingsView: View {
     }
 
     var body: some View {
-        List {
-            deviceChainSection
-            WatchPageTurnRecentSection(
-                entries: watchService.activityLog.entries,
-                emptyText: "page_turn_recent_empty_phone",
-                onProRequested: {
-                    paywallSource = "watch_recent_turns_pro_entry"
-                    showPaywall = true
-                }
-            )
-            nearbyIPadSection
-            doubleTapSection
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                deviceChainCard
+                nearbyIPadControlCard
+                doubleTapGestureCard
+                WatchPageTurnRecentSection(
+                    entries: watchService.activityLog.entries,
+                    emptyText: "page_turn_recent_empty_phone",
+                    onProRequested: {
+                        paywallSource = "watch_recent_turns_pro_entry"
+                        showPaywall = true
+                    }
+                )
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+            .padding(.bottom, 32)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .frame(maxWidth: 700)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppColors.background.ignoresSafeArea())
         .navigationTitle(NSLocalizedString("watch_settings_title", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
@@ -49,59 +54,88 @@ struct WatchSettingsView: View {
             PaywallView(context: .iPadWatchRelay, analyticsSource: paywallSource)
         }
         .fullScreenCover(isPresented: $showPhoneControl) {
-            PhoneControlView()
+            PhoneControlView(initialDestination: .nearbyDevice)
         }
         .onAppear {
             watchService.activate()
             let target = PagePilotNearbySelectionStore.selectedTarget()
             selectedIPadName = target?.name
-            selectedReaderIcon = target?.systemImage ?? "laptopcomputer.and.ipad"
-
+            selectedReaderIcon = target?.systemImage ?? "ipad.landscape"
             WatchPageTurnService.shared.prepareIPadRelay()
         }
     }
 
-    // MARK: - Device chain
+    // MARK: - Card 1: 3-Device Visual Chain (Watch -> iPhone -> iPad / Mac)
 
-    /// Watch → iPhone → iPad at a glance; the Watch hint stays until it is ready.
-    private var deviceChainSection: some View {
-        Section {
+    private var deviceChainCard: some View {
+        let watchReady = watchService.watchAvailability == .ready
+
+        return VStack(spacing: 16) {
             HStack(alignment: .top, spacing: 0) {
                 PageTurnChainNode(
                     systemImage: "applewatch",
-                    title: "page_turn_chain_watch",
-                    detail: watchChainDetail,
-                    isReady: watchService.watchAvailability == .ready
+                    pillText: watchChainDetail,
+                    pillTint: watchReady ? AppColors.accentTeal : AppColors.secondaryText,
+                    iconActive: watchReady
                 )
-                PageTurnChainConnector(isReady: watchService.watchAvailability == .ready)
+
+                PageTurnChainConnector(isReady: watchReady)
+
                 PageTurnChainNode(
                     systemImage: "iphone",
-                    title: "iPhone",
-                    detail: "page_turn_chain_this_device",
-                    isReady: true
+                    pillText: "page_turn_chain_this_device",
+                    pillTint: AppColors.accentBlue,
+                    iconActive: true
                 )
+
                 PageTurnChainConnector(isReady: iPadReady)
+
                 PageTurnChainNode(
                     systemImage: selectedReaderIcon,
-                    title: LocalizedStringKey(selectedIPadName ?? "iPad / Mac"),
-                    detail: iPadChainDetail,
-                    isReady: iPadReady
+                    pillText: iPadPillText,
+                    pillTint: iPadReady ? AppColors.accentTeal : AppColors.secondaryText,
+                    iconActive: iPadReady
                 )
             }
-            .padding(.vertical, 6)
+            .padding(.top, 4)
 
-            if watchService.watchAvailability != .ready {
-                Label(statusTitle, systemImage: statusIcon)
-                Text(statusDetail)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !watchReady {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: statusIcon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AppColors.accentBlue)
+                        .frame(width: 24, height: 24)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(statusTitle)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(AppColors.primaryText)
+                        Text(statusDetail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(AppColors.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(
+                    AppColors.accentBlue.opacity(colorScheme == .dark ? 0.14 : 0.07),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity)
+        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
     }
 
     private var iPadReady: Bool {
-        selectedIPadName != nil && proPurchase.hasProAccess && watchService.isIPadLinkConnected
+        selectedIPadName != nil && watchService.isIPadLinkConnected
     }
 
     private var watchChainDetail: LocalizedStringKey {
@@ -113,81 +147,187 @@ struct WatchSettingsView: View {
         case .unreachable:
             return "page_turn_chain_watch_closed"
         case .ready:
-            return "nearby_ipad_linked"
+            return "settings_watch_connected"
         }
     }
 
-    private var iPadChainDetail: LocalizedStringKey {
-        guard proPurchase.hasProAccess else { return "page_turn_outcome_pro_required" }
-        guard selectedIPadName != nil else { return "page_turn_chain_ipad_none" }
-        return watchService.isIPadLinkConnected ? "nearby_ipad_linked" : "nearby_ipad_not_linked"
+    private var iPadPillText: LocalizedStringKey {
+        if let selectedIPadName {
+            return LocalizedStringKey(selectedIPadName)
+        }
+        return "iPad / Mac"
     }
 
-    // MARK: - iPad
+    // MARK: - Card 2: Nearby iPad / Mac Selection & Test Pad
 
-    private var nearbyIPadSection: some View {
-        Section {
+    private var nearbyIPadControlCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
             NavigationLink {
                 NearbyIPadSelectionView()
             } label: {
-                HStack {
-                    Label(LocalizedStringKey("nearby_ipad_choose"), systemImage: "laptopcomputer.and.ipad")
-                    Spacer()
-                    if let selectedIPadName {
-                        Text(selectedIPadName)
-                            .foregroundStyle(.secondary)
-                    }
+                HStack(spacing: 10) {
+                    Image(systemName: "ipad.landscape")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AppColors.accentBlue)
+                        .frame(width: 26, height: 26)
+                    Text(LocalizedStringKey("nearby_ipad_choose"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                    Spacer(minLength: 8)
+                    Text(selectedIPadName ?? NSLocalizedString("page_turn_chain_ipad_none", comment: ""))
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppColors.tertiaryText)
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Divider()
+                .opacity(colorScheme == .dark ? 0.35 : 0.6)
+
+            // Tactile Prev / Next test buttons
+            HStack(spacing: 10) {
+                pageTurnButton(.prev, title: "nearby_ipad_prev", systemImage: "chevron.left", isNext: false)
+                pageTurnButton(.next, title: "nearby_ipad_next", systemImage: "chevron.right", isNext: true)
             }
 
+            // Full-width soft blue CTA to open Phone Control Pad
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 showPhoneControl = true
             } label: {
-                HStack {
-                    Label(LocalizedStringKey("phone_control_open_remote"), systemImage: "ipad.and.iphone")
-                    Spacer()
+                HStack(spacing: 6) {
+                    Text(LocalizedStringKey("phone_control_open_remote"))
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(AppColors.accentBlue)
                     if !proPurchase.hasProAccess {
                         Text("Pro")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppColors.accentBlue)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(AppColors.accentBlue, in: Capsule())
                     }
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(
+                    AppColors.accentBlue.opacity(colorScheme == .dark ? 0.18 : 0.10),
+                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                )
             }
+            .buttonStyle(PremiumButtonStyle())
 
-            HStack(spacing: 12) {
-                pageTurnButton(.prev, title: "nearby_ipad_prev", systemImage: "chevron.left")
-                pageTurnButton(.next, title: "nearby_ipad_next", systemImage: "chevron.right")
-            }
-            .buttonStyle(.bordered)
-        } header: {
-            Text(LocalizedStringKey("page_turn_ipad_section"))
-        } footer: {
             Text(LocalizedStringKey(proPurchase.hasProAccess ? "nearby_ipad_instructions_pro" : "nearby_ipad_instructions"))
+                .font(.system(size: 12))
+                .foregroundStyle(AppColors.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
     }
 
-    private func pageTurnButton(_ command: PageCommand, title: String, systemImage: String) -> some View {
+    private func pageTurnButton(_ command: PageCommand, title: String, systemImage: String, isNext: Bool) -> some View {
         Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             isTurningPage = true
             watchService.turnSelectedIPadPage(command) { _ in
-                // The result appears under Recent Turns.
                 isTurningPage = false
-                if !proPurchase.hasProAccess {
+                if !RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: proPurchase.hasProAccess) {
                     showPaywall = true
                 }
             }
         } label: {
-            Label(LocalizedStringKey(title), systemImage: systemImage)
-                .frame(maxWidth: .infinity)
+            HStack(spacing: 6) {
+                if !isNext {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                Text(LocalizedStringKey(title))
+                    .font(.system(size: 14, weight: .semibold))
+                if isNext {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+            }
+            .foregroundStyle(AppColors.primaryText)
+            .frame(maxWidth: .infinity)
+            .frame(height: 42)
+            .background(
+                Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.025),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.10), lineWidth: 0.85)
+            )
         }
+        .buttonStyle(PremiumButtonStyle())
         .disabled(isTurningPage)
     }
 
-    // MARK: - Watch status hint
+    // MARK: - Card 3: Double Tap Gesture Card
+
+    private var doubleTapGestureCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(NSLocalizedString("watch_double_tap_section", comment: ""))
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(AppColors.secondaryText)
+
+            HStack(spacing: 12) {
+                Image(systemName: "hand.point.up.braille")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(AppColors.accentTeal)
+                    .frame(width: 32, height: 32)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(NSLocalizedString("watch_double_tap_toggle", comment: ""))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                    Text(NSLocalizedString("watch_double_tap_footer", comment: ""))
+                        .font(.system(size: 12))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 6)
+
+                Toggle("", isOn: Binding(
+                    get: { doubleTapPageTurn },
+                    set: { newValue in
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        doubleTapPageTurn = newValue
+                        var settings = WatchPageTurnSettings()
+                        settings.doubleTapPageTurn = newValue
+                        settings.syncToWatch()
+                    }
+                ))
+                .labelsHidden()
+                .tint(AppColors.accentTeal)
+                .accessibilityLabel(NSLocalizedString("watch_double_tap_toggle", comment: ""))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
+    }
+
+    // MARK: - Watch Status Hint
 
     private var statusIcon: String {
         switch watchService.watchAvailability {
@@ -227,55 +367,39 @@ struct WatchSettingsView: View {
             return "onboarding_watch_ready_detail"
         }
     }
-
-    // MARK: - Double Tap
-
-    private var doubleTapSection: some View {
-        Section(
-            header: Text(NSLocalizedString("watch_double_tap_section", comment: "")),
-            footer: Text(NSLocalizedString("watch_double_tap_footer", comment: ""))
-        ) {
-            Toggle(isOn: Binding(
-                get: { doubleTapPageTurn },
-                set: { newValue in
-                    doubleTapPageTurn = newValue
-                    var settings = WatchPageTurnSettings()
-                    settings.doubleTapPageTurn = newValue
-                    settings.syncToWatch()
-                }
-            )) {
-                Label(
-                    NSLocalizedString("watch_double_tap_toggle", comment: ""),
-                    systemImage: "hand.point.up.braille"
-                )
-            }
-        }
-    }
 }
 
-// MARK: - Device chain parts
+// MARK: - Device Chain Parts
 
 private struct PageTurnChainNode: View {
+    @Environment(\.colorScheme) private var colorScheme
     let systemImage: String
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey
-    let isReady: Bool
+    let pillText: LocalizedStringKey
+    let pillTint: Color
+    let iconActive: Bool
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 10) {
             Image(systemName: systemImage)
-                .font(.title2)
-                .foregroundStyle(isReady ? AppColors.accentTeal : Color.secondary)
-                .frame(height: 30)
-            Text(title)
-                .font(.footnote.weight(.semibold))
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(
+                    iconActive
+                        ? (colorScheme == .dark ? Color.white.opacity(0.92) : Color(red: 0.18, green: 0.21, blue: 0.26))
+                        : Color.secondary.opacity(0.55)
+                )
+                .frame(height: 38)
+
+            Text(pillText)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(pillTint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4.5)
+                .background(
+                    pillTint.opacity(colorScheme == .dark ? 0.20 : 0.12),
+                    in: Capsule()
+                )
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -286,19 +410,28 @@ private struct PageTurnChainConnector: View {
     let isReady: Bool
 
     var body: some View {
-        Capsule()
-            .fill(isReady ? AppColors.accentTeal : Color.secondary.opacity(0.3))
-            .frame(width: 24, height: 2)
-            .padding(.top, 14)
-            .accessibilityHidden(true)
+        let color = isReady ? AppColors.accentTeal : Color.secondary.opacity(0.32)
+        HStack(spacing: 3.5) {
+            ForEach(0..<3, id: \.self) { _ in
+                Circle().fill(color.opacity(0.65)).frame(width: 3, height: 3)
+            }
+            Image(systemName: "play.fill")
+                .font(.system(size: 7.5))
+                .foregroundStyle(color)
+            ForEach(0..<3, id: \.self) { _ in
+                Circle().fill(color.opacity(0.65)).frame(width: 3, height: 3)
+            }
+        }
+        .padding(.top, 15)
+        .accessibilityHidden(true)
     }
 }
 
-// MARK: - Recent turns
+// MARK: - Recent Turns Card (Shared by iPhone & iPad)
 
-/// Live list of the latest page turns. Shared by the iPhone and iPad screens:
-/// the newest row flashes when it arrives, so a Watch tap is visibly confirmed.
+/// Live card of the latest page turns. The newest row flashes softly when it arrives.
 struct WatchPageTurnRecentSection: View {
+    @Environment(\.colorScheme) private var colorScheme
     let entries: [WatchPageTurnActivity]
     let emptyText: LocalizedStringKey
     var onProRequested: (() -> Void)? = nil
@@ -306,24 +439,45 @@ struct WatchPageTurnRecentSection: View {
     @State private var relativeClock = Date()
 
     var body: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(LocalizedStringKey("page_turn_recent_header"))
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(AppColors.secondaryText)
+
             if entries.isEmpty {
                 Text(emptyText)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(AppColors.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4)
             } else {
-                ForEach(entries) { entry in
-                    row(entry, now: relativeClock)
-                        .listRowBackground(
-                            highlightedID == entry.id
-                                ? AppColors.accentTeal.opacity(0.18)
-                                : Color(.secondarySystemGroupedBackground)
-                        )
+                VStack(spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        row(entry, now: relativeClock)
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 6)
+                            .background(
+                                highlightedID == entry.id
+                                    ? AppColors.accentTeal.opacity(0.14)
+                                    : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                        if index < entries.count - 1 {
+                            Divider()
+                                .opacity(colorScheme == .dark ? 0.35 : 0.6)
+                        }
+                    }
                 }
             }
-        } header: {
-            Text(LocalizedStringKey("page_turn_recent_header"))
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
         .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { date in
             relativeClock = date
         }
@@ -339,17 +493,18 @@ struct WatchPageTurnRecentSection: View {
     }
 
     private func row(_ entry: WatchPageTurnActivity, now: Date) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 10) {
             Image(systemName: entry.direction == .next ? "chevron.right.circle.fill" : "chevron.left.circle.fill")
-                .font(.title3)
+                .font(.system(size: 18))
                 .foregroundStyle(entry.isSuccess ? AppColors.accentTeal : Color.orange)
-                .frame(width: 24, height: 24)
+                .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(LocalizedStringKey(entry.direction == .next ? "nearby_ipad_next" : "nearby_ipad_prev"))
-                    .font(.body.weight(.medium))
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(AppColors.primaryText)
                 Text(LocalizedStringKey(entry.source == .watch ? "page_turn_route_from_watch" : "page_turn_route_from_iphone"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(AppColors.secondaryText)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
@@ -357,8 +512,8 @@ struct WatchPageTurnRecentSection: View {
                     resultText(result)
                 }
                 Text(Self.relativeTime(entry.date, now: now))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppColors.secondaryText)
                     .monospacedDigit()
             }
         }
@@ -451,6 +606,7 @@ struct NearbyIPadSelectionView: View {
                                 ProgressView()
                             } else if selectedIdentifier == target.id {
                                 Image(systemName: "checkmark")
+                                    .foregroundStyle(AppColors.accentTeal)
                             }
                         }
                     }
@@ -478,9 +634,10 @@ struct NearbyIPadSelectionView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
         .frame(maxWidth: 600)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemGroupedBackground))
+        .background(AppColors.background.ignoresSafeArea())
         .navigationTitle(LocalizedStringKey("nearby_ipad_choose"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: scan)
@@ -518,8 +675,7 @@ struct NearbyIPadSelectionView: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         WatchSettingsView()
     }
-    .navigationViewStyle(.stack)
 }
