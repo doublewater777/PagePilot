@@ -1512,7 +1512,7 @@
 "headphone_remote_scope_local" = "仅本机";
 "headphone_remote_scope_nearby" = "附近 iPad";
 "headphone_remote_local_ready_hint" = "本机阅读就绪 · 打开任意书籍即可点头或转头翻页";
-"headphone_remote_auto_both_hint_format" = "自动切换：本机读书控本机，未打开本机书籍时遥控 %@";
+"headphone_remote_auto_both_hint_format" = "本机与 %@ 均可用 · 打开任意书籍即可翻页";
 "headphone_remote_enable_toggle" = "耳机按键翻页";
 "headphone_remote_enable_subtitle" = "捏一下 AirPods 耳机柄或按蓝牙/有线耳机按键翻页";
 "headphone_remote_gesture_section" = "按键手势方案";

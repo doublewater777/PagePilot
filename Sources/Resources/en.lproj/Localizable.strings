@@ -1512,7 +1512,7 @@
 "headphone_remote_scope_local" = "This Device";
 "headphone_remote_scope_nearby" = "Nearby iPad";
 "headphone_remote_local_ready_hint" = "Ready for this device · Open any book to turn pages with head motion";
-"headphone_remote_auto_both_hint_format" = "Auto: controls this device while reading, or %@ otherwise";
+"headphone_remote_auto_both_hint_format" = "Works on this device and %@ · Open any book to turn pages";
 "headphone_remote_enable_toggle" = "Headphone Button Control";
 "headphone_remote_enable_subtitle" = "Press AirPods stem or Bluetooth / wired buttons to flip pages";
 "headphone_remote_gesture_section" = "Button Mapping";

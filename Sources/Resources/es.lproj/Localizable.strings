@@ -1512,7 +1512,7 @@
 "headphone_remote_scope_local" = "Este dispositivo";
 "headphone_remote_scope_nearby" = "iPad cercano";
 "headphone_remote_local_ready_hint" = "Listo para este dispositivo · Abre un libro para pasar páginas";
-"headphone_remote_auto_both_hint_format" = "Auto: controla este dispositivo al leer, o %@ en otro caso";
+"headphone_remote_auto_both_hint_format" = "Funciona aquí y en %@ · Abre un libro para pasar páginas";
 "headphone_remote_enable_toggle" = "Control con botones";
 "headphone_remote_enable_subtitle" = "Pulsa el vástago de los AirPods o botones Bluetooth para pasar página";
 "headphone_remote_gesture_section" = "Asignación de botones";

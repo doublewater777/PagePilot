@@ -1512,7 +1512,7 @@
 "headphone_remote_scope_local" = "Dieses Gerät";
 "headphone_remote_scope_nearby" = "iPad in der Nähe";
 "headphone_remote_local_ready_hint" = "Bereit für dieses Gerät · Buch öffnen und per Kopfbewegung blättern";
-"headphone_remote_auto_both_hint_format" = "Automatisch: steuert dieses Gerät beim Lesen, sonst %@";
+"headphone_remote_auto_both_hint_format" = "Funktioniert hier & auf %@ · Buch öffnen zum Umblättern";
 "headphone_remote_enable_toggle" = "Kopfhörer-Tastensteuerung";
 "headphone_remote_enable_subtitle" = "AirPods-Stiel oder Kopfhörertasten zum Umblättern nutzen";
 "headphone_remote_gesture_section" = "Tastenbelegung";
