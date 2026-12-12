@@ -1595,6 +1595,8 @@
 "remote_hub_more_section" = "More Ways";
 "remote_hub_open_pad_cta" = "Open Remote";
 "remote_hub_airpods_short_title" = "AirPods Head Turn";
+"remote_hub_shortcuts_section" = "Quick Buttons";
+"remote_hub_watch_sync_pill" = "Live Sync";
 "remote_hub_volume_sub" = "Use side volume buttons while reading locally";
 "add_content_sheet_title" = "Add to Library";
 "add_content_section_quick" = "Quick Import";

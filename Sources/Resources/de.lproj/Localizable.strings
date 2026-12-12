@@ -1595,6 +1595,8 @@
 "remote_hub_more_section" = "Weitere Optionen";
 "remote_hub_open_pad_cta" = "Steuerung öffnen";
 "remote_hub_airpods_short_title" = "AirPods Kopfgesten";
+"remote_hub_shortcuts_section" = "Schnelltasten";
+"remote_hub_watch_sync_pill" = "Live-Sync";
 "remote_hub_volume_sub" = "Lautstärketasten beim Lesen auf diesem Gerät nutzen";
 "add_content_sheet_title" = "Zur Bibliothek hinzufügen";
 "add_content_section_quick" = "Schnellimport";

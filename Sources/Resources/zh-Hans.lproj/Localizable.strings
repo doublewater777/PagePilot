@@ -1595,6 +1595,8 @@
 "remote_hub_more_section" = "更多方式";
 "remote_hub_open_pad_cta" = "打开遥控板";
 "remote_hub_airpods_short_title" = "AirPods 头部翻页";
+"remote_hub_shortcuts_section" = "快捷按键";
+"remote_hub_watch_sync_pill" = "实时同步";
 "remote_hub_volume_sub" = "在本机阅读时用侧边音量键翻页";
 "add_content_sheet_title" = "添加内容";
 "add_content_section_quick" = "快速导入";

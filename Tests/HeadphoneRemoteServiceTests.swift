@@ -386,6 +386,8 @@ final class HeadphoneRemoteServiceTests: XCTestCase {
             "remote_hub_more_section",
             "remote_hub_open_pad_cta",
             "remote_hub_airpods_short_title",
+            "remote_hub_shortcuts_section",
+            "remote_hub_watch_sync_pill",
             "add_content_sheet_title",
             "add_content_section_quick",
             "add_content_section_cloud",
