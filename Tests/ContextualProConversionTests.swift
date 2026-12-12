@@ -142,6 +142,15 @@ final class ContextualProConversionTests: XCTestCase {
             "paywall_stats_subtitle",
             "paywall_post_reading_title",
             "paywall_post_reading_subtitle",
+            "paywall_post_reading_subtitle_watch",
+            "paywall_post_reading_subtitle_remote",
+            "paywall_post_reading_chip_remote",
+            "onboarding_watch_badge_ready",
+            "onboarding_watch_badge_open_watch",
+            "onboarding_watch_badge_install",
+            "onboarding_watch_badge_not_worn",
+            "onboarding_watch_open_watch_app",
+            "onboarding_watch_try_phone_remote",
             "paywall_timeline_today_title",
             "paywall_timeline_today_subtitle",
             "paywall_timeline_day_format",
@@ -193,6 +202,54 @@ final class ContextualProConversionTests: XCTestCase {
                 XCTAssertTrue(source.contains("\"\(key)\""), "\(path) is missing \(key)")
             }
         }
+    }
+
+    func testOnboardingPaywallPassesExplicitAnalyticsSource() throws {
+        let source = try Self.source(named: "iPhone/OnboardingView.swift")
+        XCTAssertTrue(
+            source.contains(#"PaywallView(context: .iPadWatchRelay, analyticsSource: "onboarding_ipad_paywall")"#),
+            "OnboardingView must pass an explicit analyticsSource instead of falling back to generic paywall_sheet"
+        )
+    }
+
+    func testPostReadingOfferValueAnchorPrioritizesHandsFreeExperience() {
+        XCTAssertEqual(
+            PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: true, remoteTurnsUsed: 5),
+            .watchActivated
+        )
+        XCTAssertEqual(
+            PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: false, remoteTurnsUsed: 3),
+            .remoteControlUsed
+        )
+        XCTAssertEqual(
+            PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: false, remoteTurnsUsed: 0),
+            .firstReading
+        )
+        XCTAssertEqual(PostReadingOfferValueAnchor.watchActivated.subtitleKey, "paywall_post_reading_subtitle_watch")
+        XCTAssertEqual(PostReadingOfferValueAnchor.remoteControlUsed.subtitleKey, "paywall_post_reading_subtitle_remote")
+        XCTAssertEqual(PostReadingOfferValueAnchor.firstReading.subtitleKey, "paywall_post_reading_subtitle")
+    }
+
+    func testWatchGuideActionPolicyProvidesFallbacksAndGenerousPacing() {
+        XCTAssertEqual(WatchGuideActionPolicy.autoCollapseDelaySeconds(for: .ready), 18)
+        XCTAssertEqual(WatchGuideActionPolicy.autoCollapseDelaySeconds(for: .unreachable), 18)
+        XCTAssertEqual(WatchGuideActionPolicy.autoCollapseDelaySeconds(for: .appNotInstalled), 14)
+
+        XCTAssertTrue(WatchGuideActionPolicy.showsReconnectAction(for: .appNotInstalled))
+        XCTAssertTrue(WatchGuideActionPolicy.showsReconnectAction(for: .unreachable))
+        XCTAssertFalse(WatchGuideActionPolicy.showsReconnectAction(for: .ready))
+
+        XCTAssertTrue(WatchGuideActionPolicy.showsPhoneRemoteFallback(for: .appNotInstalled))
+        XCTAssertTrue(WatchGuideActionPolicy.showsPhoneRemoteFallback(for: .unreachable))
+        XCTAssertTrue(WatchGuideActionPolicy.showsPhoneRemoteFallback(for: .unpaired))
+        XCTAssertFalse(WatchGuideActionPolicy.showsPhoneRemoteFallback(for: .ready))
+
+        let event = AnalyticsEvent.onboardingWatchGuideFallbackSelected(
+            availability: "unreachable",
+            fallback: "phone_remote"
+        )
+        XCTAssertEqual(event.name, "onboarding_watch_guide_fallback_selected")
+        XCTAssertEqual(event.parameters, ["availability": "unreachable", "fallback": "phone_remote"])
     }
 
     private static func source(named path: String) throws -> String {

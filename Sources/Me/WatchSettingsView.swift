@@ -29,7 +29,7 @@ struct WatchSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
-                deviceChainCard
+                deviceChainSection
                 nearbyIPadControlCard
                 doubleTapGestureCard
                 WatchPageTurnRecentSection(
@@ -67,7 +67,7 @@ struct WatchSettingsView: View {
 
     // MARK: - Card 1: 3-Device Visual Chain (Watch -> iPhone -> iPad / Mac)
 
-    private var deviceChainCard: some View {
+    private var deviceChainSection: some View {
         let watchReady = watchService.watchAvailability == .ready
 
         return VStack(spacing: 16) {

@@ -1361,7 +1361,16 @@
 "paywall_stats_title" = "看见你的阅读节律";
 "paywall_stats_subtitle" = "解锁周、月、年阅读趋势、连续天数与完工时间预测。";
 "paywall_post_reading_title" = "领航员送你 Pro 免费体验";
-"paywall_post_reading_subtitle" = "阅读开局很棒！免费试用解锁无限书架、iCloud 同步与深度统计，随时可取消。";
+"paywall_post_reading_subtitle" = "阅读开局很棒！免费试用 Pro，解锁 Watch 与手机无限跨屏遥控、无限书架与 iCloud 同步，到期前随时取消。";
+"paywall_post_reading_subtitle_watch" = "你刚解锁了手表翻页！免费试用 Pro，畅享 Watch → iPad 无限跨屏遥控、无限书架与 iCloud 同步，到期前随时取消。";
+"paywall_post_reading_subtitle_remote" = "跨屏遥控翻页顺手吗？免费试用 Pro，解锁无限手机与手表远程翻页、无限书架与 iCloud 同步，到期前随时取消。";
+"paywall_post_reading_chip_remote" = "Watch / 手机遥控";
+"onboarding_watch_badge_ready" = "已就绪";
+"onboarding_watch_badge_open_watch" = "待打开";
+"onboarding_watch_badge_install" = "待安装";
+"onboarding_watch_badge_not_worn" = "未连接";
+"onboarding_watch_open_watch_app" = "打开 Watch App";
+"onboarding_watch_try_phone_remote" = "改用手机遥控";
 "paywall_timeline_today_title" = "今天 · 免费解锁";
 "paywall_timeline_today_subtitle" = "立即畅享无限书架、iCloud 同步、Watch 控 iPad/Mac 与深度统计。";
 "paywall_timeline_day_format" = "第 %d 天";

@@ -1361,7 +1361,16 @@
 "paywall_stats_title" = "Suivez votre rythme de lecture";
 "paywall_stats_subtitle" = "Débloquez les tendances hebdomadaires, mensuelles et annuelles, vos séries et vos prévisions.";
 "paywall_post_reading_title" = "Essayez PagePilot Pro gratuitement";
-"paywall_post_reading_subtitle" = "Beau début ! Testez les livres illimités, iCloud et les statistiques gratuitement — annulable à tout moment.";
+"paywall_post_reading_subtitle" = "Beau début ! Essayez Pro gratuitement : télécommande Watch & iPhone illimitée, livres illimités et synchro iCloud — annulable à tout moment.";
+"paywall_post_reading_subtitle_watch" = "Navigation Watch activée ! Essayez Pro gratuitement pour un contrôle Watch vers iPad illimité, livres illimités et iCloud.";
+"paywall_post_reading_subtitle_remote" = "La télécommande vous plaît ? Essayez Pro gratuitement pour des pages illimitées Watch & iPhone, livres illimités et iCloud.";
+"paywall_post_reading_chip_remote" = "Watch & Télécommande";
+"onboarding_watch_badge_ready" = "Prêt";
+"onboarding_watch_badge_open_watch" = "Ouvrir Watch";
+"onboarding_watch_badge_install" = "Installer";
+"onboarding_watch_badge_not_worn" = "Hors ligne";
+"onboarding_watch_open_watch_app" = "Ouvrir l’app Watch";
+"onboarding_watch_try_phone_remote" = "Télécommande iPhone";
 "paywall_timeline_today_title" = "Aujourd’hui · 0 €";
 "paywall_timeline_today_subtitle" = "Accès immédiat aux livres illimités, à iCloud, à l’Apple Watch pour iPad/Mac et aux statistiques.";
 "paywall_timeline_day_format" = "Jour %d";

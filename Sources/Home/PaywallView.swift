@@ -127,10 +127,14 @@ struct PaywallView: View {
                 NSLocalizedString("paywall_stats_subtitle", comment: "")
             )
         case .postReadingOffer:
+            let anchor = PostReadingTrialOfferPolicy.valueAnchor(
+                isWatchActivated: OnboardingProgressStore().load(platform: .iPhone).isWatchSetupComplete,
+                remoteTurnsUsed: RemoteControlTrialQuota.usedTurns()
+            )
             return (
                 "sparkles",
                 NSLocalizedString("paywall_post_reading_title", comment: ""),
-                NSLocalizedString("paywall_post_reading_subtitle", comment: "")
+                NSLocalizedString(anchor.subtitleKey, comment: "")
             )
         }
     }
@@ -146,6 +150,13 @@ struct PaywallView: View {
                         .opacity(hasAppeared || reduceMotion ? 1 : 0)
                         .offset(y: hasAppeared || reduceMotion ? 0 : 12)
                         .animation(.spring(response: 0.48, dampingFraction: 0.86), value: hasAppeared)
+
+                    if context == .postReadingOffer, selectedTrialPeriod != nil {
+                        postReadingValueRecapStrip
+                            .opacity(hasAppeared || reduceMotion ? 1 : 0)
+                            .offset(y: hasAppeared || reduceMotion ? 0 : 12)
+                            .animation(.spring(response: 0.48, dampingFraction: 0.86).delay(0.04), value: hasAppeared)
+                    }
 
                     if let selectedProduct, let period = selectedTrialPeriod {
                         trialTimelineCard(for: selectedProduct, trialPeriod: period)
@@ -326,6 +337,49 @@ struct PaywallView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 4)
+    }
+
+    // MARK: - Post-Reading Free Trial Value Recap Strip
+
+    private var postReadingValueRecapStrip: some View {
+        HStack(spacing: 6) {
+            postReadingChip(
+                icon: "applewatch.and.arrow.forward",
+                tint: AppColors.accentTeal,
+                title: NSLocalizedString("paywall_post_reading_chip_remote", comment: "")
+            )
+            postReadingChip(
+                icon: "books.vertical.fill",
+                tint: AppColors.accentBlue,
+                title: NSLocalizedString("paywall_feature_unlimited_title", comment: "")
+            )
+            postReadingChip(
+                icon: "icloud.fill",
+                tint: AppColors.accentBlue,
+                title: CloudSyncL10n.text("cloud_sync_section")
+            )
+        }
+    }
+
+    private func postReadingChip(icon: String, tint: Color, title: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(AppColors.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(AppColors.cardBackground, in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(tint.opacity(colorScheme == .dark ? 0.30 : 0.18), lineWidth: 0.75)
+        )
     }
 
     // MARK: - Free Trial Timeline (Anti-Anxiety)

@@ -49,6 +49,7 @@ enum AnalyticsEvent {
     case onboardingWatchGuideShown(availability: String)
     case onboardingWatchGuideCollapsed
     case onboardingWatchGuideDismissed(availability: String)
+    case onboardingWatchGuideFallbackSelected(availability: String, fallback: String)
     case onboardingWatchActivationCompleted
 
     var name: String {
@@ -77,6 +78,7 @@ enum AnalyticsEvent {
         case .onboardingWatchGuideShown: return "onboarding_watch_guide_shown"
         case .onboardingWatchGuideCollapsed: return "onboarding_watch_guide_collapsed"
         case .onboardingWatchGuideDismissed: return "onboarding_watch_guide_dismissed"
+        case .onboardingWatchGuideFallbackSelected: return "onboarding_watch_guide_fallback_selected"
         case .onboardingWatchActivationCompleted: return "onboarding_watch_activation_completed"
         }
     }
@@ -162,6 +164,8 @@ enum AnalyticsEvent {
         case .onboardingWatchGuideShown(let availability),
              .onboardingWatchGuideDismissed(let availability):
             return ["availability": availability]
+        case let .onboardingWatchGuideFallbackSelected(availability, fallback):
+            return ["availability": availability, "fallback": fallback]
         default:
             return [:]
         }

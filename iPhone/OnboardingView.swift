@@ -145,7 +145,7 @@ struct OnboardingView: View {
             Button("cancel_button", role: .cancel) {}
         }
         .sheet(isPresented: $showsIPadPaywall, onDismiss: finishIPadPurchaseIfNeeded) {
-            PaywallView(context: .iPadWatchRelay)
+            PaywallView(context: .iPadWatchRelay, analyticsSource: "onboarding_ipad_paywall")
         }
         .onReceive(NotificationCenter.default.publisher(for: .onboardingImportURLRequested)) { notification in
             guard let url = notification.object as? URL else { return }

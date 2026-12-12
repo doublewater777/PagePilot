@@ -1361,7 +1361,16 @@
 "paywall_stats_title" = "Deinen Leserhythmus entdecken";
 "paywall_stats_subtitle" = "Schalte Wochen-, Monats- und Jahrestrends, Leseserien und Zeitprognosen frei.";
 "paywall_post_reading_title" = "PagePilot Pro kostenlos testen";
-"paywall_post_reading_subtitle" = "Starker Start! Teste unbegrenzte Bücher, iCloud-Sync und Statistiken kostenlos – jederzeit kündbar.";
+"paywall_post_reading_subtitle" = "Starker Start! Teste Pro kostenlos: unbegrenzte Watch- & iPhone-Fernsteuerung, unbegrenzte Bücher & iCloud-Sync – jederzeit kündbar.";
+"paywall_post_reading_subtitle_watch" = "Watch-Umblättern aktiviert! Teste Pro kostenlos für unbegrenztes Watch-zu-iPad-Blättern, unbegrenzte Bücher & iCloud-Sync.";
+"paywall_post_reading_subtitle_remote" = "Fernsteuerung gefällt dir? Teste Pro kostenlos für unbegrenztes iPhone- & Watch-Blättern, unbegrenzte Bücher & iCloud-Sync.";
+"paywall_post_reading_chip_remote" = "Watch & Remote";
+"onboarding_watch_badge_ready" = "Bereit";
+"onboarding_watch_badge_open_watch" = "App öffnen";
+"onboarding_watch_badge_install" = "Installieren";
+"onboarding_watch_badge_not_worn" = "Getrennt";
+"onboarding_watch_open_watch_app" = "Watch-App öffnen";
+"onboarding_watch_try_phone_remote" = "iPhone-Steuerung";
 "paywall_timeline_today_title" = "Heute · 0 €";
 "paywall_timeline_today_subtitle" = "Sofortiger Zugriff auf unbegrenzte Bücher, iCloud-Sync, Watch für iPad/Mac und Statistiken.";
 "paywall_timeline_day_format" = "Tag %d";

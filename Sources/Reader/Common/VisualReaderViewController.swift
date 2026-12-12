@@ -545,6 +545,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                 if isActivationGuide {
                     Analytics.shared.log(.onboardingWatchGuideCollapsed)
                 }
+            },
+            onOpenPhoneRemote: { [weak self] in
+                self?.switchOnboardingWatchGuideToPhoneRemote()
             }
         )
         let hostingController = UIHostingController(rootView: guide)
@@ -664,6 +667,27 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
         didDismissWatchGuideThisSession = true
         removeOnboardingWatchGuide()
+    }
+
+    private func switchOnboardingWatchGuideToPhoneRemote() {
+        let progressStore = OnboardingProgressStore()
+        var flow = progressStore.load(platform: .iPhone)
+        if flow.step == .reader {
+            flow.finish()
+            progressStore.save(flow)
+        }
+        Analytics.shared.log(
+            .onboardingWatchGuideFallbackSelected(
+                availability: watchAvailabilityAnalyticsName,
+                fallback: "phone_remote"
+            )
+        )
+        didDismissWatchGuideThisSession = true
+        removeOnboardingWatchGuide()
+
+        let remoteController = UIHostingController(rootView: PhoneControlView(initialDestination: .nearbyDevice))
+        remoteController.modalPresentationStyle = .fullScreen
+        present(remoteController, animated: true)
     }
 
     private func removeOnboardingWatchGuide() {

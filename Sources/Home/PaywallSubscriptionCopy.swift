@@ -270,11 +270,43 @@ enum PaywallSubscriptionCopy {
     }
 }
 
+/// Personalizes the post-first-reading offer around the highest-value hands-free
+/// moment the user has already experienced.
+enum PostReadingOfferValueAnchor: String, Equatable {
+    case watchActivated = "watch_activated"
+    case remoteControlUsed = "remote_control_used"
+    case firstReading = "first_reading"
+
+    var subtitleKey: String {
+        switch self {
+        case .watchActivated:
+            return "paywall_post_reading_subtitle_watch"
+        case .remoteControlUsed:
+            return "paywall_post_reading_subtitle_remote"
+        case .firstReading:
+            return "paywall_post_reading_subtitle"
+        }
+    }
+}
+
 /// Pure, testable policy deciding when to present the one-time soft trial invitation
 /// after a free user experiences their first real reading session ("Aha moment").
 enum PostReadingTrialOfferPolicy {
     static let minimumReadingSeconds = 60
     static let shownDefaultsKey = "pagepilot_post_reading_trial_offer_shown_v1"
+
+    static func valueAnchor(
+        isWatchActivated: Bool,
+        remoteTurnsUsed: Int
+    ) -> PostReadingOfferValueAnchor {
+        if isWatchActivated {
+            return .watchActivated
+        }
+        if remoteTurnsUsed > 0 {
+            return .remoteControlUsed
+        }
+        return .firstReading
+    }
 
     static func shouldPresent(
         hasProAccess: Bool,

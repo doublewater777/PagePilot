@@ -1361,7 +1361,16 @@
 "paywall_stats_title" = "See Your Reading Rhythm";
 "paywall_stats_subtitle" = "Unlock weekly, monthly, and yearly reading trends, streaks, and completion estimates.";
 "paywall_post_reading_title" = "Try PagePilot Pro Free";
-"paywall_post_reading_subtitle" = "Great start! Try unlimited books, iCloud Sync, and deep stats free — cancel anytime before renewal.";
+"paywall_post_reading_subtitle" = "Great start! Try Pro free for unlimited Watch & iPhone remote page turns, unlimited books, and iCloud Sync — cancel anytime.";
+"paywall_post_reading_subtitle_watch" = "Watch page turning unlocked! Try Pro free for unlimited Watch-to-iPad turns, unlimited books, and iCloud Sync — cancel anytime.";
+"paywall_post_reading_subtitle_remote" = "Enjoying remote page turns? Try Pro free for unlimited iPhone & Watch cross-device paging, unlimited books, and iCloud Sync.";
+"paywall_post_reading_chip_remote" = "Watch & Remote";
+"onboarding_watch_badge_ready" = "Ready";
+"onboarding_watch_badge_open_watch" = "Open Watch";
+"onboarding_watch_badge_install" = "Install";
+"onboarding_watch_badge_not_worn" = "Not Linked";
+"onboarding_watch_open_watch_app" = "Open Watch App";
+"onboarding_watch_try_phone_remote" = "Use Phone Remote";
 "paywall_timeline_today_title" = "Today · Free";
 "paywall_timeline_today_subtitle" = "Instant access to unlimited books, iCloud Sync, Watch for iPad/Mac, and full stats.";
 "paywall_timeline_day_format" = "Day %d";

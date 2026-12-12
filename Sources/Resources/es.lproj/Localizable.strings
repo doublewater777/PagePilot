@@ -1361,7 +1361,16 @@
 "paywall_stats_title" = "Descubre tu ritmo lector";
 "paywall_stats_subtitle" = "Desbloquea tendencias semanales, mensuales y anuales, rachas y estimaciones de lectura.";
 "paywall_post_reading_title" = "Prueba PagePilot Pro gratis";
-"paywall_post_reading_subtitle" = "¡Buen comienzo! Prueba libros ilimitados, iCloud Sync y estadísticas gratis. Cancela cuando quieras.";
+"paywall_post_reading_subtitle" = "¡Buen comienzo! Prueba Pro gratis con control remoto ilimitado de Watch y iPhone, libros ilimitados e iCloud Sync. Cancela cuando quieras.";
+"paywall_post_reading_subtitle_watch" = "¡Pasar página con Watch listo! Prueba Pro gratis para control ilimitado Watch a iPad, libros ilimitados e iCloud Sync.";
+"paywall_post_reading_subtitle_remote" = "¿Te gusta el control remoto? Prueba Pro gratis con pasos ilimitados en iPhone y Watch, libros ilimitados e iCloud Sync.";
+"paywall_post_reading_chip_remote" = "Watch y Remoto";
+"onboarding_watch_badge_ready" = "Listo";
+"onboarding_watch_badge_open_watch" = "Abrir Watch";
+"onboarding_watch_badge_install" = "Instalar";
+"onboarding_watch_badge_not_worn" = "Sin enlace";
+"onboarding_watch_open_watch_app" = "Abrir app Watch";
+"onboarding_watch_try_phone_remote" = "Usar control iPhone";
 "paywall_timeline_today_title" = "Hoy · Gratis";
 "paywall_timeline_today_subtitle" = "Acceso inmediato a libros ilimitados, iCloud Sync, Watch para iPad/Mac y estadísticas.";
 "paywall_timeline_day_format" = "Día %d";
