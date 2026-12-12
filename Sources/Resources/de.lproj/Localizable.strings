@@ -1606,6 +1606,15 @@
 "remote_hub_more_section" = "Weitere Optionen";
 "remote_hub_open_pad_cta" = "Steuerung öffnen";
 "remote_hub_check_status_cta" = "Status ansehen";
+"remote_hub_ipad_entry_title" = "iPad steuern";
+"remote_hub_mac_entry_title" = "Mac steuern";
+"remote_hub_tap_to_connect" = "Zum Verbinden tippen";
+"nearby_choose_ipad_title" = "iPad in der Nähe wählen";
+"nearby_choose_mac_title" = "Mac in der Nähe wählen";
+"nearby_choose_ipad_cta" = "iPad wählen";
+"nearby_choose_mac_cta" = "Mac wählen";
+"nearby_ipad_empty_ipad" = "Kein iPad mit geöffnetem PagePilot gefunden.";
+"nearby_ipad_empty_mac" = "Kein Mac mit geöffnetem PagePilot gefunden.";
 "remote_hub_airpods_short_title" = "AirPods Kopfgesten";
 "remote_hub_shortcuts_section" = "Schnelltasten";
 "remote_hub_watch_sync_pill" = "Live-Sync";

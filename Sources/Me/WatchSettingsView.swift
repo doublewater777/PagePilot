@@ -577,6 +577,12 @@ struct WatchPageTurnRecentSection: View {
 }
 
 struct NearbyIPadSelectionView: View {
+    let platformFilter: PagePilotNearbyPlatform?
+
+    init(platformFilter: PagePilotNearbyPlatform? = nil) {
+        self.platformFilter = platformFilter
+    }
+
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @State private var targets: [PagePilotNearbyTarget] = []
@@ -585,16 +591,41 @@ struct NearbyIPadSelectionView: View {
     @State private var errorKey: String?
     @State private var selectedIdentifier = PagePilotNearbySelectionStore.selectedTarget()?.id
 
+    private var filteredTargets: [PagePilotNearbyTarget] {
+        targets.filter { $0.matches(platformFilter) }
+    }
+
+    private var navigationTitleKey: String {
+        switch platformFilter {
+        case .iPad: return "nearby_choose_ipad_title"
+        case .mac: return "nearby_choose_mac_title"
+        case nil: return "nearby_ipad_choose"
+        }
+    }
+
+    private var emptyMessageKey: String {
+        switch platformFilter {
+        case .iPad: return "nearby_ipad_empty_ipad"
+        case .mac: return "nearby_ipad_empty_mac"
+        case nil: return "nearby_ipad_empty"
+        }
+    }
+
     var body: some View {
         List {
             Section {
-                ForEach(targets) { target in
+                ForEach(filteredTargets) { target in
                     Button {
                         connect(target)
                     } label: {
-                        HStack {
+                        HStack(spacing: 10) {
+                            Image(systemName: target.systemImage)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(AppColors.accentBlue)
+                                .frame(width: 24)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(target.name)
+                                    .foregroundStyle(AppColors.primaryText)
                                 if !target.bookTitle.isEmpty {
                                     Text(target.bookTitle)
                                         .font(.subheadline)
@@ -617,8 +648,8 @@ struct NearbyIPadSelectionView: View {
                         ProgressView()
                         Text(LocalizedStringKey("nearby_ipad_searching"))
                     }
-                } else if targets.isEmpty, errorKey == nil {
-                    Text(LocalizedStringKey("nearby_ipad_empty"))
+                } else if filteredTargets.isEmpty, errorKey == nil {
+                    Text(LocalizedStringKey(emptyMessageKey))
                         .foregroundStyle(.secondary)
                 }
                 if let errorKey {
@@ -638,7 +669,7 @@ struct NearbyIPadSelectionView: View {
         .frame(maxWidth: 600)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppColors.background.ignoresSafeArea())
-        .navigationTitle(LocalizedStringKey("nearby_ipad_choose"))
+        .navigationTitle(LocalizedStringKey(navigationTitleKey))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: scan)
         .onDisappear { PagePilotPeerClient.shared.cancelDiscovery() }

@@ -22,7 +22,7 @@ struct RemoteHubView: View {
     @AppStorage(VolumeKeyService.volumeKeyEnabledKey) private var volumeKeyEnabled = false
 
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
-    @State private var activePhoneControlDestination: PhoneControlDestination?
+    @State private var activeRemoteLaunch: RemoteLaunchTarget?
     @State private var showHeadphoneSettings = false
     @State private var showWatchSettings = false
     @State private var showVolumeSettings = false
@@ -115,10 +115,13 @@ struct RemoteHubView: View {
         .onChange(of: proPurchase.hasProAccess) { _, hasPro in
             remainingFreeTurns = RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: hasPro)
         }
-        .fullScreenCover(item: $activePhoneControlDestination, onDismiss: {
+        .fullScreenCover(item: $activeRemoteLaunch, onDismiss: {
             remainingFreeTurns = RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: proPurchase.hasProAccess)
-        }) { dest in
-            PhoneControlView(initialDestination: dest)
+        }) { launch in
+            PhoneControlView(
+                initialDestination: launch.destination,
+                preferredPlatform: launch.platform
+            )
         }
         .sheet(isPresented: $showHeadphoneSettings) {
             NavigationStack {
@@ -193,7 +196,7 @@ struct RemoteHubView: View {
                     pendingGuideAction = { showHeadphoneSettings = true }
                 },
                 onOpenBrowserRemote: isPhone ? {
-                    pendingGuideAction = { activePhoneControlDestination = .nearbyDevice }
+                    pendingGuideAction = { activeRemoteLaunch = RemoteLaunchTarget(destination: .nearbyDevice, platform: .iPad) }
                 } : nil
             )
             .appSheetStyle(.content)
@@ -254,46 +257,172 @@ struct RemoteHubView: View {
         }
     }
 
-    // MARK: - Tier 1: Nearby iPad / Mac Hero Card
+    // MARK: - Tier 1: Nearby iPad & Mac Hero Card (Split Clean Entries)
 
     private var nearbyHeroCard: some View {
         let isHost = !isPhone
-        let connected: Bool = isHost
-            ? watchService.peerHostState.connectedPeerCount > 0
-            : (selectedNearbyTarget != nil && watchService.isIPadLinkConnected)
-        let title = isHost
-            ? NSLocalizedString("remote_hub_receive_title", comment: "")
-            : NSLocalizedString("remote_hub_ipad_title", comment: "")
-        let subtitle: String = {
-            if isHost {
-                return connected
-                    ? NSLocalizedString("remote_hub_receive_connected", comment: "")
-                    : NSLocalizedString("remote_hub_receive_subtitle", comment: "")
-            }
-            if let target = selectedNearbyTarget {
-                if connected {
-                    return "\(target.name) · \(NSLocalizedString("settings_watch_connected", comment: ""))"
+        if isHost {
+            return AnyView(hostReceiveHeroCard)
+        }
+
+        let target = selectedNearbyTarget
+        let isIPadSelected = target?.devicePlatform == .iPad
+        let isMacSelected = target?.devicePlatform == .mac
+        let iPadConnected = isIPadSelected && watchService.isIPadLinkConnected
+        let macConnected = isMacSelected && watchService.isIPadLinkConnected
+        let anyConnected = iPadConnected || macConnected
+
+        return AnyView(
+            VStack(spacing: 16) {
+                nearbyDevicesIllustration(connected: anyConnected)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 6)
+
+                HStack(spacing: 10) {
+                    platformEntryButton(
+                        platform: .iPad,
+                        title: NSLocalizedString("remote_hub_ipad_entry_title", comment: ""),
+                        subtitle: isIPadSelected
+                            ? (target?.name ?? "iPad")
+                            : NSLocalizedString("remote_hub_tap_to_connect", comment: ""),
+                        isConnected: iPadConnected,
+                        isSelected: isIPadSelected
+                    )
+
+                    platformEntryButton(
+                        platform: .mac,
+                        title: NSLocalizedString("remote_hub_mac_entry_title", comment: ""),
+                        subtitle: isMacSelected
+                            ? (target?.name ?? "Mac")
+                            : NSLocalizedString("remote_hub_tap_to_connect", comment: ""),
+                        isConnected: macConnected,
+                        isSelected: isMacSelected
+                    )
                 }
-                return target.name
             }
-            return NSLocalizedString("remote_hub_ipad_subtitle", comment: "")
-        }()
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity)
+            .background {
+                ZStack {
+                    AppColors.cardBackground
+                    RadialGradient(
+                        colors: [
+                            (anyConnected ? AppColors.accentTeal : AppColors.accentBlue)
+                                .opacity(colorScheme == .dark ? 0.14 : 0.065),
+                            .clear,
+                        ],
+                        center: .top,
+                        startRadius: 8,
+                        endRadius: 170
+                    )
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(
+                        anyConnected
+                            ? AppColors.accentTeal.opacity(colorScheme == .dark ? 0.42 : 0.30)
+                            : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.06),
+                        lineWidth: anyConnected ? 1.15 : 0.75
+                    )
+            )
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.05), radius: 14, y: 5)
+        )
+    }
+
+    private func platformEntryButton(
+        platform: PagePilotNearbyPlatform,
+        title: String,
+        subtitle: String,
+        isConnected: Bool,
+        isSelected: Bool
+    ) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            activeRemoteLaunch = RemoteLaunchTarget(destination: .nearbyDevice, platform: platform)
+        } label: {
+            HStack(spacing: 9) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(
+                            isConnected
+                                ? AppColors.accentTeal.opacity(colorScheme == .dark ? 0.26 : 0.14)
+                                : AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.11)
+                        )
+                        .frame(width: 34, height: 34)
+                    Image(systemName: platform.systemImage)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(isConnected ? AppColors.accentTeal : AppColors.accentBlue)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(title)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(AppColors.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.86)
+                        if isConnected {
+                            Circle()
+                                .fill(AppColors.accentTeal)
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    Text(subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(isConnected ? AppColors.accentTeal : AppColors.secondaryText)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 2)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(AppColors.tertiaryText)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isConnected
+                    ? AppColors.accentTeal.opacity(colorScheme == .dark ? 0.14 : 0.06)
+                    : Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.035),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(
+                        isConnected
+                            ? AppColors.accentTeal.opacity(colorScheme == .dark ? 0.45 : 0.30)
+                            : (isSelected
+                                ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.32 : 0.20)
+                                : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05)),
+                        lineWidth: isConnected ? 1.1 : 0.75
+                    )
+            )
+        }
+        .buttonStyle(PremiumButtonStyle())
+    }
+
+    private var hostReceiveHeroCard: some View {
+        let connected = watchService.peerHostState.connectedPeerCount > 0
+        let title = NSLocalizedString("remote_hub_receive_title", comment: "")
+        let subtitle = connected
+            ? NSLocalizedString("remote_hub_receive_connected", comment: "")
+            : NSLocalizedString("remote_hub_receive_subtitle", comment: "")
 
         return Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            if isHost {
-                showWatchSettings = true
-            } else {
-                activePhoneControlDestination = .nearbyDevice
-            }
+            showWatchSettings = true
         } label: {
             VStack(spacing: 16) {
-                // Visual device ecosystem stage
                 nearbyDevicesIllustration(connected: connected)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
 
-                // Bottom action row
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
@@ -315,17 +444,13 @@ struct RemoteHubView: View {
 
                     Spacer(minLength: 4)
 
-                    Text(
-                        isHost
-                            ? NSLocalizedString(connected ? "settings_watch_connected" : "remote_hub_check_status_cta", comment: "")
-                            : NSLocalizedString("remote_hub_open_pad_cta", comment: "")
-                    )
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(AppColors.accentBlue, in: Capsule())
-                    .shadow(color: AppColors.accentBlue.opacity(colorScheme == .dark ? 0.35 : 0.25), radius: 8, y: 3)
+                    Text(NSLocalizedString(connected ? "settings_watch_connected" : "remote_hub_check_status_cta", comment: ""))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(AppColors.accentBlue, in: Capsule())
+                        .shadow(color: AppColors.accentBlue.opacity(colorScheme == .dark ? 0.35 : 0.25), radius: 8, y: 3)
                 }
             }
             .padding(.horizontal, 16)
@@ -885,6 +1010,12 @@ struct RemoteHubView: View {
             .foregroundStyle(AppColors.secondaryText)
             .padding(.leading, 4)
     }
+}
+
+private struct RemoteLaunchTarget: Identifiable {
+    let id = UUID()
+    let destination: PhoneControlDestination
+    let platform: PagePilotNearbyPlatform?
 }
 
 extension PhoneControlDestination: Identifiable {

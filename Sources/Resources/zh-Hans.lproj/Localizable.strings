@@ -1606,6 +1606,15 @@
 "remote_hub_more_section" = "更多方式";
 "remote_hub_open_pad_cta" = "打开遥控板";
 "remote_hub_check_status_cta" = "查看状态";
+"remote_hub_ipad_entry_title" = "遥控 iPad";
+"remote_hub_mac_entry_title" = "遥控 Mac";
+"remote_hub_tap_to_connect" = "轻点连接";
+"nearby_choose_ipad_title" = "选择附近的 iPad";
+"nearby_choose_mac_title" = "选择附近的 Mac";
+"nearby_choose_ipad_cta" = "选择 iPad";
+"nearby_choose_mac_cta" = "选择 Mac";
+"nearby_ipad_empty_ipad" = "未发现附近打开了 PagePilot 的 iPad。";
+"nearby_ipad_empty_mac" = "未发现附近打开了 PagePilot 的 Mac。";
 "remote_hub_airpods_short_title" = "AirPods 头部翻页";
 "remote_hub_shortcuts_section" = "快捷按键";
 "remote_hub_watch_sync_pill" = "实时同步";

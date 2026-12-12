@@ -1606,6 +1606,15 @@
 "remote_hub_more_section" = "Más opciones";
 "remote_hub_open_pad_cta" = "Abrir control";
 "remote_hub_check_status_cta" = "Ver estado";
+"remote_hub_ipad_entry_title" = "Controlar iPad";
+"remote_hub_mac_entry_title" = "Controlar Mac";
+"remote_hub_tap_to_connect" = "Toca para conectar";
+"nearby_choose_ipad_title" = "Elegir iPad cercano";
+"nearby_choose_mac_title" = "Elegir Mac cercano";
+"nearby_choose_ipad_cta" = "Elegir iPad";
+"nearby_choose_mac_cta" = "Elegir Mac";
+"nearby_ipad_empty_ipad" = "No se encontró ningún iPad cercano con PagePilot abierto.";
+"nearby_ipad_empty_mac" = "No se encontró ningún Mac cercano con PagePilot abierto.";
 "remote_hub_airpods_short_title" = "AirPods Cabeza";
 "remote_hub_shortcuts_section" = "Botones rápidos";
 "remote_hub_watch_sync_pill" = "Sincro en vivo";

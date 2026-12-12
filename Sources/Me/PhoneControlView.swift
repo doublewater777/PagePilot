@@ -11,9 +11,14 @@ import UIKit
 /// or a desktop Chrome / Edge browser over same-Wi-Fi LAN.
 struct PhoneControlView: View {
     let initialDestination: PhoneControlDestination?
+    let preferredPlatform: PagePilotNearbyPlatform?
 
-    init(initialDestination: PhoneControlDestination? = nil) {
+    init(
+        initialDestination: PhoneControlDestination? = nil,
+        preferredPlatform: PagePilotNearbyPlatform? = nil
+    ) {
         self.initialDestination = initialDestination
+        self.preferredPlatform = preferredPlatform
     }
 
     private enum TrackpadGesturePhase {
@@ -164,7 +169,7 @@ struct PhoneControlView: View {
         }
         .sheet(isPresented: $showDevicePicker, onDismiss: refreshSelectedDeviceAndStatus) {
             NavigationStack {
-                NearbyIPadSelectionView()
+                NearbyIPadSelectionView(platformFilter: preferredPlatform)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(NSLocalizedString("done_button", comment: "")) {
@@ -323,9 +328,9 @@ struct PhoneControlView: View {
                                 : (selectedTarget != nil ? Color.orange : Color.secondary.opacity(0.45))
                         )
                         .frame(width: 7, height: 7)
-                    Image(systemName: "ipad.landscape")
+                    Image(systemName: selectedTarget?.systemImage ?? preferredPlatform?.systemImage ?? "ipad.landscape")
                         .font(.system(size: 12.5, weight: .semibold))
-                    Text(selectedTarget?.name ?? NSLocalizedString("remote_hub_ipad_title", comment: ""))
+                    Text(selectedTarget?.name ?? topBarPlatformTitle)
                         .font(.system(size: 13.5, weight: .semibold))
                         .lineLimit(1)
                     Image(systemName: "chevron.down")
@@ -605,7 +610,7 @@ struct PhoneControlView: View {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         showDevicePicker = true
                     } label: {
-                        Text(NSLocalizedString("nearby_ipad_choose", comment: ""))
+                        Text(chooseDeviceCTATitle)
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
@@ -1896,9 +1901,32 @@ struct PhoneControlView: View {
         remainingFreeTurns = RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: proPurchase.hasProAccess)
     }
 
+    private var topBarPlatformTitle: String {
+        switch preferredPlatform {
+        case .iPad:
+            return NSLocalizedString("remote_hub_ipad_entry_title", comment: "")
+        case .mac:
+            return NSLocalizedString("remote_hub_mac_entry_title", comment: "")
+        case nil:
+            return NSLocalizedString("remote_hub_ipad_title", comment: "")
+        }
+    }
+
+    private var chooseDeviceCTATitle: String {
+        switch preferredPlatform {
+        case .iPad:
+            return NSLocalizedString("nearby_choose_ipad_cta", comment: "")
+        case .mac:
+            return NSLocalizedString("nearby_choose_mac_cta", comment: "")
+        case nil:
+            return NSLocalizedString("nearby_ipad_choose", comment: "")
+        }
+    }
+
     private func refreshSelectedDeviceAndStatus() {
         refreshRemainingFreeTurns()
-        selectedTarget = PagePilotNearbySelectionStore.selectedTarget()
+        let storedTarget = PagePilotNearbySelectionStore.selectedTarget()
+        selectedTarget = storedTarget?.matches(preferredPlatform) == true ? storedTarget : nil
         watchService.prepareIPadRelay()
         if selectedTarget == nil {
             remoteBookTitle = ""

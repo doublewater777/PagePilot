@@ -53,13 +53,31 @@ enum PagePilotRelayIdentity {
 
 // MARK: - Selected iPad
 
+enum PagePilotNearbyPlatform: String, Equatable, Identifiable, CaseIterable {
+    case iPad = "ipad"
+    case mac = "mac"
+
+    var id: String { rawValue }
+    var isMac: Bool { self == .mac }
+    var systemImage: String { isMac ? "laptopcomputer" : "ipad.landscape" }
+}
+
 struct PagePilotNearbyTarget: Codable, Equatable, Identifiable {
     let id: String
     let name: String
     let bookTitle: String
     var platform: String? = nil
 
+    var devicePlatform: PagePilotNearbyPlatform {
+        platform == "mac" ? .mac : .iPad
+    }
+
     var systemImage: String { platform == "mac" ? "desktopcomputer" : "ipad" }
+
+    func matches(_ filter: PagePilotNearbyPlatform?) -> Bool {
+        guard let filter else { return true }
+        return devicePlatform == filter
+    }
 
     static func from(serviceName: String, name: String?, bookTitle: String?, platform: String? = nil) -> Self? {
         guard let identifier = PagePilotRelayIdentity.identifier(fromServiceName: serviceName) else {
