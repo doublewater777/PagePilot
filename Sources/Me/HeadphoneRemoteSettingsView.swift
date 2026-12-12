@@ -146,6 +146,12 @@ struct HeadphoneRemoteSettingsView: View {
         let isLocalOpen = headphone.isLocalReaderVisible || WatchPageTurnService.shared.isReaderReady
         let nearbyName = PagePilotNearbySelectionStore.selectedTarget()?.name
 
+        if !headphone.isHeadMotionEnabled && !headphone.isButtonRemoteEnabled {
+            return NSLocalizedString("headphone_remote_standby_hint", comment: "")
+        }
+        if !headphone.isHeadMotionEnabled && headphone.isButtonRemoteEnabled {
+            return NSLocalizedString("remote_hub_headphone_button_sub", comment: "")
+        }
         if headphone.isPhoneControlVisible && headphone.phoneControlDestination == .nearbyDevice, let nearbyName {
             return String(format: NSLocalizedString("headphone_remote_active_target_format", comment: ""), nearbyName)
         }

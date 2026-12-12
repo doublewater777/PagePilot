@@ -1506,7 +1506,7 @@
 "browser_remote_step_half" = "Halb";
 "browser_remote_step_full" = "Seite";
 "headphone_remote_title" = "AirPods & Kopfhörer";
-"headphone_remote_settings_subtitle" = "Kopfbewegung oder Tasten für iPhone, iPad & Chrome";
+"headphone_remote_settings_subtitle" = "Kopfbewegung oder Tasten für iPhone & iPad";
 "headphone_remote_no_headphone" = "AirPods oder Bluetooth-Kopfhörer verbinden";
 "headphone_remote_chip_iphone" = "iPhone";
 "headphone_remote_chip_ipad" = "iPad / Mac";
@@ -1532,12 +1532,12 @@
 "headphone_remote_preset_skip_desc" = "2× = Nächste Seite · 3× = Vorherige Seite · 1× = Vorlesen starten / pausieren";
 "headphone_remote_preset_skip_short" = "2× Weiter · 3× Zurück";
 "headphone_remote_test_section" = "Kopfhörer-Aktionen testen";
-"headphone_remote_test_footer" = "Tippe oben, um AirPods-Gesten direkt am aktiven Ziel (Buch, iPad oder Chrome) zu testen.";
+"headphone_remote_test_footer" = "Tippe oben, um AirPods-Gesten direkt am aktiven Leseziel (Buch oder iPad) zu testen.";
 "headphone_remote_test_single" = "1× Druck";
 "headphone_remote_test_double" = "2× Druck";
 "headphone_remote_test_triple" = "3× Druck";
 "headphone_remote_test_sent" = "Befehl gesendet";
-"headphone_remote_test_no_target" = "Kein aktives Buch, iPad oder Chrome verbunden";
+"headphone_remote_test_no_target" = "Öffne zuerst ein Buch oder verbinde ein iPad in der Nähe";
 "headphone_remote_compatibility_note" = "Die Tastensteuerung pausiert vorübergehend andere Musik-Apps und gibt die Steuerung bei Vorlesen/Hörbüchern oder 10 Min. Inaktivität automatisch frei. AirPods-Kopfbewegungen pausieren keine Musik.";
 "headphone_remote_configure_short" = "Optionen";
 "headphone_remote_ready_short" = "Kopfhörer bereit";
@@ -1605,6 +1605,7 @@
 "remote_hub_watch_ready_sub" = "Verbunden · Für dieses Gerät & iPad in der Nähe";
 "remote_hub_more_section" = "Weitere Optionen";
 "remote_hub_open_pad_cta" = "Steuerung öffnen";
+"remote_hub_check_status_cta" = "Status ansehen";
 "remote_hub_airpods_short_title" = "AirPods Kopfgesten";
 "remote_hub_shortcuts_section" = "Schnelltasten";
 "remote_hub_watch_sync_pill" = "Live-Sync";

@@ -499,7 +499,7 @@ struct PageTurnGuideView: View {
                     detail: NSLocalizedString("guide_remote_step1_detail", comment: "")
                 ),
                 GuideStepItem(
-                    icon: "globe",
+                    icon: "iphone.radiowaves.left.and.right",
                     title: NSLocalizedString("guide_remote_step2_title", comment: ""),
                     detail: NSLocalizedString("guide_remote_step2_detail", comment: "")
                 ),

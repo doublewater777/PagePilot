@@ -317,7 +317,7 @@ struct RemoteHubView: View {
 
                     Text(
                         isHost
-                            ? NSLocalizedString("settings_watch_connected", comment: "")
+                            ? NSLocalizedString(connected ? "settings_watch_connected" : "remote_hub_check_status_cta", comment: "")
                             : NSLocalizedString("remote_hub_open_pad_cta", comment: "")
                     )
                     .font(.system(size: 13.5, weight: .semibold))

@@ -204,7 +204,7 @@ struct WatchSettingsView: View {
                     Text(LocalizedStringKey("phone_control_open_remote"))
                         .font(.system(size: 14.5, weight: .semibold))
                         .foregroundStyle(AppColors.accentBlue)
-                    if !proPurchase.hasProAccess {
+                    if !RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: proPurchase.hasProAccess) {
                         Text("Pro")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(.white)

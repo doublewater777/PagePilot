@@ -1506,7 +1506,7 @@
 "browser_remote_step_half" = "Demi";
 "browser_remote_step_full" = "Page";
 "headphone_remote_title" = "AirPods et écouteurs";
-"headphone_remote_settings_subtitle" = "Mouvement de tête ou boutons sur iPhone, iPad et Chrome";
+"headphone_remote_settings_subtitle" = "Mouvement de tête ou boutons pour lire sur iPhone et iPad";
 "headphone_remote_no_headphone" = "Connectez des AirPods ou écouteurs Bluetooth";
 "headphone_remote_chip_iphone" = "iPhone";
 "headphone_remote_chip_ipad" = "iPad / Mac";
@@ -1532,12 +1532,12 @@
 "headphone_remote_preset_skip_desc" = "2× = Page suivante · 3× = Précédente · 1× = Démarrer / mettre en pause la lecture audio";
 "headphone_remote_preset_skip_short" = "2× Suiv. · 3× Préc.";
 "headphone_remote_test_section" = "Tester les gestes écouteurs";
-"headphone_remote_test_footer" = "Simule les appuis AirPods vers votre cible active (livre, iPad ou Chrome).";
+"headphone_remote_test_footer" = "Simule les gestes AirPods vers votre cible de lecture active (livre ou iPad proche).";
 "headphone_remote_test_single" = "1× Appui";
 "headphone_remote_test_double" = "2× Appui";
 "headphone_remote_test_triple" = "3× Appui";
 "headphone_remote_test_sent" = "Commande envoyée";
-"headphone_remote_test_no_target" = "Aucun livre, iPad ou Chrome actif";
+"headphone_remote_test_no_target" = "Ouvrez un livre ou connectez un iPad proche avant de tester";
 "headphone_remote_compatibility_note" = "Le contrôle par boutons met temporairement en pause les autres apps audio et cède automatiquement pendant la lecture vocale, les livres audio ou après 10 min d’inactivité. Les mouvements de tête AirPods n’interrompent jamais la musique.";
 "headphone_remote_configure_short" = "Réglages";
 "headphone_remote_ready_short" = "Écouteurs prêts";
@@ -1605,6 +1605,7 @@
 "remote_hub_watch_ready_sub" = "Connectée · Fonctionne sur cet appareil et iPad proche";
 "remote_hub_more_section" = "Autres options";
 "remote_hub_open_pad_cta" = "Ouvrir";
+"remote_hub_check_status_cta" = "Voir l’état";
 "remote_hub_airpods_short_title" = "AirPods Tête";
 "remote_hub_shortcuts_section" = "Boutons rapides";
 "remote_hub_watch_sync_pill" = "Synchro directe";

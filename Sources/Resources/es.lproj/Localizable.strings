@@ -1506,7 +1506,7 @@
 "browser_remote_step_half" = "Media";
 "browser_remote_step_full" = "Página";
 "headphone_remote_title" = "AirPods y auriculares";
-"headphone_remote_settings_subtitle" = "Movimiento de cabeza o botones en iPhone, iPad y Chrome";
+"headphone_remote_settings_subtitle" = "Movimiento de cabeza o botones para leer en iPhone y iPad";
 "headphone_remote_no_headphone" = "Conecta AirPods o auriculares Bluetooth";
 "headphone_remote_chip_iphone" = "iPhone";
 "headphone_remote_chip_ipad" = "iPad / Mac";
@@ -1532,12 +1532,12 @@
 "headphone_remote_preset_skip_desc" = "2× = Siguiente · 3× = Anterior · 1× = Iniciar / pausar lectura en voz alta";
 "headphone_remote_preset_skip_short" = "2× Sig. · 3× Ant.";
 "headphone_remote_test_section" = "Probar acciones de auriculares";
-"headphone_remote_test_footer" = "Simula pulsaciones de AirPods sobre el objetivo activo (libro, iPad o Chrome).";
+"headphone_remote_test_footer" = "Simula los gestos de AirPods sobre tu objetivo de lectura activo (libro o iPad cercano).";
 "headphone_remote_test_single" = "1× Toque";
 "headphone_remote_test_double" = "2× Toque";
 "headphone_remote_test_triple" = "3× Toque";
 "headphone_remote_test_sent" = "Comando enviado";
-"headphone_remote_test_no_target" = "No hay libro, iPad ni Chrome activo";
+"headphone_remote_test_no_target" = "Abre un libro o conecta un iPad cercano antes de probar";
 "headphone_remote_compatibility_note" = "El control por botones pausa temporalmente otras apps de música y cede automáticamente con lectura en voz alta, audiolibros o 10 min sin uso. El movimiento de cabeza con AirPods nunca interrumpe la música.";
 "headphone_remote_configure_short" = "Ajustes";
 "headphone_remote_ready_short" = "Auriculares listos";
@@ -1605,6 +1605,7 @@
 "remote_hub_watch_ready_sub" = "Conectado · Funciona aquí y en tu iPad cercano";
 "remote_hub_more_section" = "Más opciones";
 "remote_hub_open_pad_cta" = "Abrir control";
+"remote_hub_check_status_cta" = "Ver estado";
 "remote_hub_airpods_short_title" = "AirPods Cabeza";
 "remote_hub_shortcuts_section" = "Botones rápidos";
 "remote_hub_watch_sync_pill" = "Sincro en vivo";

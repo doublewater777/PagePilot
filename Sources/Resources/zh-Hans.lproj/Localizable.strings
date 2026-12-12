@@ -1506,7 +1506,7 @@
 "browser_remote_step_half" = "半屏";
 "browser_remote_step_full" = "整屏";
 "headphone_remote_title" = "AirPods 与耳机翻页";
-"headphone_remote_settings_subtitle" = "轻转头/点头或按键，控制 iPhone、iPad 与 Chrome";
+"headphone_remote_settings_subtitle" = "轻转头/点头或按键，控制本机与附近 iPad 阅读";
 "headphone_remote_no_headphone" = "连接 AirPods 或蓝牙耳机即可使用";
 "headphone_remote_chip_iphone" = "本机";
 "headphone_remote_chip_ipad" = "iPad / Mac";
@@ -1532,12 +1532,12 @@
 "headphone_remote_preset_skip_desc" = "双击 = 下一页 · 三击 = 上一页 · 单按 = 开启或暂停语音朗读";
 "headphone_remote_preset_skip_short" = "双击下一页 · 三击上一页";
 "headphone_remote_test_section" = "模拟耳机按键测试";
-"headphone_remote_test_footer" = "无需真耳机也能直接测试当前目标（本机书籍 / iPad / Chrome）的翻页与慢滚响应。";
+"headphone_remote_test_footer" = "无需真耳机也能直接测试当前目标（本机书籍 / 附近 iPad）的翻页响应。";
 "headphone_remote_test_single" = "测试单按";
 "headphone_remote_test_double" = "测试双击";
 "headphone_remote_test_triple" = "测试三击";
 "headphone_remote_test_sent" = "已发送耳机翻页指令";
-"headphone_remote_test_no_target" = "暂无可控制目标，请先打开书籍或连接 iPad / Chrome";
+"headphone_remote_test_no_target" = "请先打开任意书籍，或连接附近 iPad 后再测试翻页";
 "headphone_remote_compatibility_note" = "开启耳机按键翻页后会短暂接管媒体键并暂停其他音乐；朗读/有声书开始或闲置 10 分钟后自动归还。AirPods 头部动作翻页不占用音频，听歌时也可流畅使用。";
 "headphone_remote_configure_short" = "设置";
 "headphone_remote_ready_short" = "耳机翻页就绪";
@@ -1605,6 +1605,7 @@
 "remote_hub_watch_ready_sub" = "已连接 · 本机与附近 iPad 均可用";
 "remote_hub_more_section" = "更多方式";
 "remote_hub_open_pad_cta" = "打开遥控板";
+"remote_hub_check_status_cta" = "查看状态";
 "remote_hub_airpods_short_title" = "AirPods 头部翻页";
 "remote_hub_shortcuts_section" = "快捷按键";
 "remote_hub_watch_sync_pill" = "实时同步";

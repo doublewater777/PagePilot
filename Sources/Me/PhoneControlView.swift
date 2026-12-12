@@ -532,51 +532,90 @@ struct PhoneControlView: View {
 
     private var statusHeader: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    showDevicePicker = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: selectedTarget?.systemImage ?? "laptopcomputer.and.ipad")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AppColors.accentBlue)
-                        Text(selectedTarget?.name ?? NSLocalizedString("phone_control_choose_device", comment: ""))
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(chromeSecondaryText)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(chromeSecondaryText)
+            if let target = selectedTarget {
+                HStack(alignment: .center, spacing: 8) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showDevicePicker = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: target.systemImage)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AppColors.accentBlue)
+                            Text(target.name)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(chromeSecondaryText)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(chromeSecondaryText)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    if shouldShowInlineFreePill {
+                        inlineFreeQuotaPill
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if remoteReaderReady && !remoteBookTitle.isEmpty {
+                        Text("\(Int((remoteProgress * 100).rounded()))%")
+                            .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(AppColors.accentTeal)
                     }
                 }
-                .buttonStyle(.plain)
 
-                if shouldShowInlineFreePill {
-                    inlineFreeQuotaPill
-                }
-
-                Spacer(minLength: 4)
+                Text(headerTitle)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AppColors.primaryText)
+                    .lineLimit(1)
 
                 if remoteReaderReady && !remoteBookTitle.isEmpty {
-                    Text("\(Int((remoteProgress * 100).rounded()))%")
-                        .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(AppColors.accentTeal)
+                    progressBar(progress: remoteProgress)
+                } else if let statusMessage {
+                    Text(statusMessage)
+                        .font(.system(size: 13))
+                        .foregroundStyle(chromeSecondaryText)
+                        .lineLimit(2)
                 }
-            }
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(headerTitle)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppColors.primaryText)
+                                .lineLimit(1)
+                            if shouldShowInlineFreePill {
+                                inlineFreeQuotaPill
+                            }
+                        }
+                        if let statusMessage {
+                            Text(statusMessage)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(chromeSecondaryText)
+                                .lineLimit(2)
+                        }
+                    }
 
-            Text(headerTitle)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(AppColors.primaryText)
-                .lineLimit(1)
+                    Spacer(minLength: 4)
 
-            if remoteReaderReady && !remoteBookTitle.isEmpty {
-                progressBar(progress: remoteProgress)
-            } else if let statusMessage {
-                Text(statusMessage)
-                    .font(.system(size: 13))
-                    .foregroundStyle(chromeSecondaryText)
-                    .lineLimit(2)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showDevicePicker = true
+                    } label: {
+                        Text(NSLocalizedString("nearby_ipad_choose", comment: ""))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(AppColors.accentBlue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         .padding(.horizontal, 16)

@@ -1506,7 +1506,7 @@
 "browser_remote_step_half" = "Half";
 "browser_remote_step_full" = "Page";
 "headphone_remote_title" = "AirPods & Headphone";
-"headphone_remote_settings_subtitle" = "Head motion or buttons for iPhone, iPad & Chrome";
+"headphone_remote_settings_subtitle" = "Head motion or buttons for reading on iPhone & iPad";
 "headphone_remote_no_headphone" = "Connect AirPods or Bluetooth Headphones";
 "headphone_remote_chip_iphone" = "iPhone";
 "headphone_remote_chip_ipad" = "iPad / Mac";
@@ -1532,12 +1532,12 @@
 "headphone_remote_preset_skip_desc" = "2× Press = Next Page · 3× Press = Previous Page · 1× Press = Start / Pause Read-Aloud";
 "headphone_remote_preset_skip_short" = "2× Next · 3× Prev";
 "headphone_remote_test_section" = "Test Headphone Actions";
-"headphone_remote_test_footer" = "Tap above to simulate AirPods presses against your currently active target (Book, iPad, or Chrome).";
+"headphone_remote_test_footer" = "Tap above to simulate AirPods controls against your active reading target (this device or nearby iPad).";
 "headphone_remote_test_single" = "1× Press";
 "headphone_remote_test_double" = "2× Press";
 "headphone_remote_test_triple" = "3× Press";
 "headphone_remote_test_sent" = "Command sent";
-"headphone_remote_test_no_target" = "No active book, iPad, or Chrome connected yet";
+"headphone_remote_test_no_target" = "Open any book or connect a nearby iPad before testing page turns";
 "headphone_remote_compatibility_note" = "Button control temporarily pauses other music apps while active, and yields automatically for TTS/Audiobooks or after 10 min idle. AirPods Head Motion never pauses music.";
 "headphone_remote_configure_short" = "Setup";
 "headphone_remote_ready_short" = "Headphone Ready";
@@ -1605,6 +1605,7 @@
 "remote_hub_watch_ready_sub" = "Connected · Works on this device and nearby iPad";
 "remote_hub_more_section" = "More Ways";
 "remote_hub_open_pad_cta" = "Open Remote";
+"remote_hub_check_status_cta" = "View Status";
 "remote_hub_airpods_short_title" = "AirPods Head Turn";
 "remote_hub_shortcuts_section" = "Quick Buttons";
 "remote_hub_watch_sync_pill" = "Live Sync";
