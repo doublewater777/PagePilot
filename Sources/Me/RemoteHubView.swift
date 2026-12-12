@@ -7,11 +7,10 @@
 import SwiftUI
 import UIKit
 
-/// Dedicated "遥控" (Remote) tab — Concept B modular spatial dashboard:
-/// 1. Full-width Hero Card: Nearby iPad / Mac Remote with vector device ecosystem illustration & blue CTA pill
-/// 2. 2-Column Wearable Bento: AirPods Head Motion (live toggle + teal active border) & Apple Watch Page Turn
-/// 3. Compact "Quick Buttons" grouped card: Headphone Stem Buttons + Volume Keys
-/// 4. Soft-tinted 30s Quick Guide bar
+/// Dedicated "遥控" (Remote) tab — clean 3-section hierarchy:
+/// 1. 连接设备 (Connect Device): Hero card with dedicated iPad & Mac connection buttons
+/// 2. 翻页方式 (Page Turn Methods): Watch Page Turn + AirPods Head Turn + iPhone Remote Pad
+/// 3. 快捷按键 & 30s Quick Guide: Headphone Stem Buttons + Volume Keys + Guide Bar
 struct RemoteHubView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -23,6 +22,8 @@ struct RemoteHubView: View {
 
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var activeRemoteLaunch: RemoteLaunchTarget?
+    @State private var activeDevicePickerPlatform: PagePilotNearbyPlatform?
+    @State private var selectedNearbyTarget: PagePilotNearbyTarget? = PagePilotNearbySelectionStore.selectedTarget()
     @State private var showHeadphoneSettings = false
     @State private var showWatchSettings = false
     @State private var showVolumeSettings = false
@@ -39,10 +40,6 @@ struct RemoteHubView: View {
         UIDevice.current.userInterfaceIdiom == .phone
     }
 
-    private var selectedNearbyTarget: PagePilotNearbyTarget? {
-        PagePilotNearbySelectionStore.selectedTarget()
-    }
-
     var body: some View {
         VerticalBarAwareReader { hasVerticalBar in
             GeometryReader { proxy in
@@ -53,19 +50,19 @@ struct RemoteHubView: View {
                 let bottomClearance: CGFloat = (horizontalSizeClass == .regular || hasVerticalBar) ? 28 : 96
 
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 18) {
                         hubHeader(showsInlineSettings: !hasVerticalBar)
 
-                        // Tier 1: Full-Width Nearby iPad / Mac Hero Card
-                        nearbyHeroCard
+                        // Section 1: Connect Device (iPad / Mac)
+                        connectDeviceSection
 
-                        // Tier 2: 2-Column Wearable Bento (AirPods + Apple Watch)
-                        wearablesBentoRow
+                        // Section 2: Page Turn Methods (Watch / AirPods / iPhone)
+                        pageTurnMethodsSection
 
-                        // Tier 3: Quick Buttons Grouped Card
+                        // Section 3: Quick Buttons
                         quickButtonsSection
 
-                        // Tier 4: Soft-Tinted 30s Quick Guide Bar
+                        // Section 4: Soft-Tinted 30s Quick Guide Bar
                         quickGuideBar
 
                         // Non-Pro Free Trial Strip (completely hidden for Pro users)
@@ -105,6 +102,7 @@ struct RemoteHubView: View {
         .id(localizationRefreshID)
         .onAppear {
             watchService.activate()
+            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
             headphoneRemote.refreshConnectedHeadphoneName()
             remainingFreeTurns = RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: proPurchase.hasProAccess)
             PostHogAnalytics.shared.screen("remote_hub")
@@ -115,7 +113,23 @@ struct RemoteHubView: View {
         .onChange(of: proPurchase.hasProAccess) { _, hasPro in
             remainingFreeTurns = RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: hasPro)
         }
+        .sheet(item: $activeDevicePickerPlatform, onDismiss: {
+            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
+        }) { platform in
+            NavigationStack {
+                NearbyIPadSelectionView(platformFilter: platform)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(NSLocalizedString("done_button", comment: "")) {
+                                activeDevicePickerPlatform = nil
+                            }
+                        }
+                    }
+            }
+            .appSheetStyle(.content)
+        }
         .fullScreenCover(item: $activeRemoteLaunch, onDismiss: {
+            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
             remainingFreeTurns = RemoteControlTrialQuota.remainingFreeTurns(hasProAccess: proPurchase.hasProAccess)
         }) { launch in
             PhoneControlView(
@@ -136,7 +150,9 @@ struct RemoteHubView: View {
             }
             .appSheetStyle(.content)
         }
-        .sheet(isPresented: $showWatchSettings) {
+        .sheet(isPresented: $showWatchSettings, onDismiss: {
+            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
+        }) {
             NavigationStack {
                 Group {
                     if isPhone {
@@ -196,7 +212,7 @@ struct RemoteHubView: View {
                     pendingGuideAction = { showHeadphoneSettings = true }
                 },
                 onOpenBrowserRemote: isPhone ? {
-                    pendingGuideAction = { activeRemoteLaunch = RemoteLaunchTarget(destination: .nearbyDevice, platform: .iPad) }
+                    pendingGuideAction = { activeRemoteLaunch = RemoteLaunchTarget(destination: .nearbyDevice, platform: selectedNearbyTarget?.devicePlatform) }
                 } : nil
             )
             .appSheetStyle(.content)
@@ -257,14 +273,20 @@ struct RemoteHubView: View {
         }
     }
 
-    // MARK: - Tier 1: Nearby iPad & Mac Hero Card (Split Clean Entries)
+    // MARK: - Section 1: Connect Device (iPad / Mac)
 
-    private var nearbyHeroCard: some View {
-        let isHost = !isPhone
-        if isHost {
-            return AnyView(hostReceiveHeroCard)
+    private var connectDeviceSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(NSLocalizedString("remote_hub_connect_section", comment: ""))
+            if isPhone {
+                phoneConnectDeviceCard
+            } else {
+                hostReceiveHeroCard
+            }
         }
+    }
 
+    private var phoneConnectDeviceCard: some View {
         let target = selectedNearbyTarget
         let isIPadSelected = target?.devicePlatform == .iPad
         let isMacSelected = target?.devicePlatform == .mac
@@ -272,68 +294,66 @@ struct RemoteHubView: View {
         let macConnected = isMacSelected && watchService.isIPadLinkConnected
         let anyConnected = iPadConnected || macConnected
 
-        return AnyView(
-            VStack(spacing: 16) {
-                nearbyDevicesIllustration(connected: anyConnected)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 6)
+        return VStack(spacing: 14) {
+            nearbyDevicesIllustration(connected: anyConnected)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
 
-                HStack(spacing: 10) {
-                    platformEntryButton(
-                        platform: .iPad,
-                        title: NSLocalizedString("remote_hub_ipad_entry_title", comment: ""),
-                        subtitle: isIPadSelected
-                            ? (target?.name ?? "iPad")
-                            : NSLocalizedString("remote_hub_tap_to_connect", comment: ""),
-                        isConnected: iPadConnected,
-                        isSelected: isIPadSelected
-                    )
+            HStack(spacing: 10) {
+                connectPlatformButton(
+                    platform: .iPad,
+                    title: NSLocalizedString("remote_hub_connect_ipad", comment: ""),
+                    subtitle: isIPadSelected
+                        ? (target?.name ?? "iPad")
+                        : NSLocalizedString("remote_hub_tap_to_connect", comment: ""),
+                    isConnected: iPadConnected,
+                    isSelected: isIPadSelected
+                )
 
-                    platformEntryButton(
-                        platform: .mac,
-                        title: NSLocalizedString("remote_hub_mac_entry_title", comment: ""),
-                        subtitle: isMacSelected
-                            ? (target?.name ?? "Mac")
-                            : NSLocalizedString("remote_hub_tap_to_connect", comment: ""),
-                        isConnected: macConnected,
-                        isSelected: isMacSelected
-                    )
-                }
+                connectPlatformButton(
+                    platform: .mac,
+                    title: NSLocalizedString("remote_hub_connect_mac", comment: ""),
+                    subtitle: isMacSelected
+                        ? (target?.name ?? "Mac")
+                        : NSLocalizedString("remote_hub_tap_to_connect", comment: ""),
+                    isConnected: macConnected,
+                    isSelected: isMacSelected
+                )
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
-            .padding(.bottom, 14)
-            .frame(maxWidth: .infinity)
-            .background {
-                ZStack {
-                    AppColors.cardBackground
-                    RadialGradient(
-                        colors: [
-                            (anyConnected ? AppColors.accentTeal : AppColors.accentBlue)
-                                .opacity(colorScheme == .dark ? 0.14 : 0.065),
-                            .clear,
-                        ],
-                        center: .top,
-                        startRadius: 8,
-                        endRadius: 170
-                    )
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+        .background {
+            ZStack {
+                AppColors.cardBackground
+                RadialGradient(
+                    colors: [
+                        (anyConnected ? AppColors.accentTeal : AppColors.accentBlue)
+                            .opacity(colorScheme == .dark ? 0.14 : 0.065),
+                        .clear,
+                    ],
+                    center: .top,
+                    startRadius: 8,
+                    endRadius: 170
+                )
             }
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(
-                        anyConnected
-                            ? AppColors.accentTeal.opacity(colorScheme == .dark ? 0.42 : 0.30)
-                            : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.06),
-                        lineWidth: anyConnected ? 1.15 : 0.75
-                    )
-            )
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.05), radius: 14, y: 5)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(
+                    anyConnected
+                        ? AppColors.accentTeal.opacity(colorScheme == .dark ? 0.42 : 0.30)
+                        : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.06),
+                    lineWidth: anyConnected ? 1.15 : 0.75
+                )
         )
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.05), radius: 14, y: 5)
     }
 
-    private func platformEntryButton(
+    private func connectPlatformButton(
         platform: PagePilotNearbyPlatform,
         title: String,
         subtitle: String,
@@ -342,7 +362,7 @@ struct RemoteHubView: View {
     ) -> some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            activeRemoteLaunch = RemoteLaunchTarget(destination: .nearbyDevice, platform: platform)
+            activeDevicePickerPlatform = platform
         } label: {
             HStack(spacing: 9) {
                 ZStack {
@@ -504,11 +524,10 @@ struct RemoteHubView: View {
 
         return HStack(spacing: 12) {
             Image(systemName: "wave.3.left")
-                .font(.system(size: 26, weight: .regular))
+                .font(.system(size: 24, weight: .regular))
                 .foregroundStyle(waveColor)
 
             ZStack(alignment: .bottomLeading) {
-                // MacBook silhouette in back-right
                 VStack(spacing: 0) {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(
@@ -518,21 +537,20 @@ struct RemoteHubView: View {
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .frame(width: 96, height: 64)
+                        .frame(width: 90, height: 60)
                         .overlay(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .stroke(frameStroke, lineWidth: 2.2)
+                                .stroke(frameStroke, lineWidth: 2.1)
                         )
 
                     Capsule()
                         .fill(frameStroke.opacity(0.45))
-                        .frame(width: 112, height: 4.5)
+                        .frame(width: 106, height: 4)
                         .padding(.top, 2)
                 }
-                .padding(.leading, 22)
+                .padding(.leading, 20)
 
-                // iPad silhouette overlapping front-left
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: [
@@ -543,15 +561,15 @@ struct RemoteHubView: View {
                             endPoint: .bottomTrailing
                         )
                     )
-                    .frame(width: 44, height: 58)
+                    .frame(width: 42, height: 54)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(frameStroke, lineWidth: 2.2)
+                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                            .stroke(frameStroke, lineWidth: 2.1)
                     )
                     .overlay(alignment: .bottom) {
                         Capsule()
                             .fill(frameStroke.opacity(0.4))
-                            .frame(width: 14, height: 2)
+                            .frame(width: 13, height: 2)
                             .padding(.bottom, 4)
                     }
                     .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08), radius: 6, y: 2)
@@ -559,21 +577,100 @@ struct RemoteHubView: View {
             }
 
             Image(systemName: "wave.3.right")
-                .font(.system(size: 26, weight: .regular))
+                .font(.system(size: 24, weight: .regular))
                 .foregroundStyle(waveColor)
         }
-        .frame(height: 82)
+        .frame(height: 76)
         .accessibilityHidden(true)
     }
 
-    // MARK: - Tier 2: 2-Column Wearable Bento (AirPods + Apple Watch)
+    // MARK: - Section 2: Page Turn Methods (Watch + AirPods + iPhone)
 
-    private var wearablesBentoRow: some View {
-        HStack(alignment: .top, spacing: 12) {
-            appleWatchBentoCard
-            airPodsBentoCard
+    private var pageTurnMethodsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(NSLocalizedString("remote_hub_methods_section", comment: ""))
+
+            // Row 1: Watch (left) + AirPods (right)
+            HStack(alignment: .top, spacing: 12) {
+                appleWatchBentoCard
+                airPodsBentoCard
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            // Row 2 (iPhone): Dedicated iPhone Remote Pad card
+            if isPhone {
+                iPhonePageTurnCard
+            }
         }
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var iPhonePageTurnCard: some View {
+        let connectedTarget = (selectedNearbyTarget != nil && watchService.isIPadLinkConnected) ? selectedNearbyTarget : nil
+        let subtitle: String = {
+            if let connectedTarget {
+                return "\(connectedTarget.name) · \(NSLocalizedString("settings_watch_connected", comment: ""))"
+            }
+            if let selectedNearbyTarget {
+                return selectedNearbyTarget.name
+            }
+            return NSLocalizedString("remote_hub_ipad_subtitle", comment: "")
+        }()
+
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            activeRemoteLaunch = RemoteLaunchTarget(
+                destination: .nearbyDevice,
+                platform: selectedNearbyTarget?.devicePlatform
+            )
+        } label: {
+            HStack(spacing: 13) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.11))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "iphone.gen3")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(AppColors.accentBlue)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(NSLocalizedString("remote_hub_iphone_turn_title", comment: ""))
+                        .font(.system(size: 15.5, weight: .bold))
+                        .foregroundStyle(AppColors.primaryText)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(connectedTarget != nil ? AppColors.accentTeal : AppColors.secondaryText)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 6)
+
+                Text(NSLocalizedString("remote_hub_open_pad_cta", comment: ""))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(AppColors.accentBlue, in: Capsule())
+                    .shadow(color: AppColors.accentBlue.opacity(colorScheme == .dark ? 0.30 : 0.22), radius: 6, y: 2)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(
+                        connectedTarget != nil
+                            ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.36 : 0.22)
+                            : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055),
+                        lineWidth: connectedTarget != nil ? 1.05 : 0.75
+                    )
+            )
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 10, y: 4)
+        }
+        .buttonStyle(PremiumButtonStyle())
     }
 
     private var airPodsBentoCard: some View {
@@ -656,7 +753,6 @@ struct RemoteHubView: View {
             }
             .buttonStyle(PremiumButtonStyle())
 
-            // Bottom-left instant toggle (Concept B signature placement)
             HStack {
                 Toggle("", isOn: Binding(
                     get: { headphoneRemote.isHeadMotionEnabled },
@@ -771,14 +867,13 @@ struct RemoteHubView: View {
         .buttonStyle(PremiumButtonStyle())
     }
 
-    // MARK: - Tier 3: Quick Buttons Grouped Card
+    // MARK: - Section 3: Quick Buttons Grouped Card
 
     private var quickButtonsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle(NSLocalizedString("remote_hub_shortcuts_section", comment: ""))
 
             VStack(spacing: 0) {
-                // 1. Headphone Stem Buttons
                 HStack(spacing: 12) {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -803,7 +898,6 @@ struct RemoteHubView: View {
                 if isPhone {
                     rowDivider
 
-                    // 2. Physical Volume Keys (inline toggle + tap label for details)
                     HStack(spacing: 12) {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -835,7 +929,7 @@ struct RemoteHubView: View {
         }
     }
 
-    // MARK: - Tier 4: Soft-Tinted Quick Guide Bar
+    // MARK: - Section 4: Soft-Tinted Quick Guide Bar
 
     private var quickGuideBar: some View {
         Button {

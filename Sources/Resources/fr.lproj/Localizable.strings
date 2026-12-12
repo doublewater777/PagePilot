@@ -1608,6 +1608,11 @@
 "remote_hub_check_status_cta" = "Voir l’état";
 "remote_hub_ipad_entry_title" = "Contrôler l’iPad";
 "remote_hub_mac_entry_title" = "Contrôler le Mac";
+"remote_hub_connect_section" = "Connecter un appareil";
+"remote_hub_connect_ipad" = "Connecter l’iPad";
+"remote_hub_connect_mac" = "Connecter le Mac";
+"remote_hub_methods_section" = "Modes de navigation";
+"remote_hub_iphone_turn_title" = "Navigation iPhone";
 "remote_hub_tap_to_connect" = "Toucher pour connecter";
 "nearby_choose_ipad_title" = "Choisir un iPad proche";
 "nearby_choose_mac_title" = "Choisir un Mac proche";
