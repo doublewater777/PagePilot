@@ -213,10 +213,10 @@ enum PageTurnAnimator {
         var rSum = 0.0, gSum = 0.0, bSum = 0.0
         var count = 0.0
 
-        for (x, y) in samplePoints {
-            guard let cropped = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)),
+        pixel.withUnsafeMutableBytes { rawBuffer in
+            guard let baseAddress = rawBuffer.baseAddress,
                   let ctx = CGContext(
-                      data: &pixel,
+                      data: baseAddress,
                       width: 1,
                       height: 1,
                       bitsPerComponent: 8,
@@ -224,14 +224,23 @@ enum PageTurnAnimator {
                       space: colorSpace,
                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
                   ) else {
-                continue
+                return
             }
-            ctx.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            if pixel[3] > 200 {
-                rSum += Double(pixel[0]) / 255.0
-                gSum += Double(pixel[1]) / 255.0
-                bSum += Double(pixel[2]) / 255.0
-                count += 1
+
+            let pixelBytes = rawBuffer.bindMemory(to: UInt8.self)
+            let targetRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            for (x, y) in samplePoints {
+                guard let cropped = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else {
+                    continue
+                }
+                ctx.clear(targetRect)
+                ctx.draw(cropped, in: targetRect)
+                if pixelBytes[3] > 200 {
+                    rSum += Double(pixelBytes[0]) / 255.0
+                    gSum += Double(pixelBytes[1]) / 255.0
+                    bSum += Double(pixelBytes[2]) / 255.0
+                    count += 1
+                }
             }
         }
 
@@ -294,7 +303,8 @@ enum PageTurnAnimator {
                 )
             }
         }
-        let ci = CIImage(image: uiImage) ?? CIImage(color: CIColor(red: 0.06, green: 0.06, blue: 0.07, alpha: 0.35)).cropped(to: CGRect(origin: .zero, size: size))
+        let ci = uiImage.cgImage.map { CIImage(cgImage: $0) }
+            ?? CIImage(color: CIColor(red: 0.06, green: 0.06, blue: 0.07, alpha: 0.35)).cropped(to: CGRect(origin: .zero, size: size))
         cachedDarkShadingImage = ci
         return ci
     }
@@ -335,8 +345,8 @@ private final class PaperCurlSurface: MTKView {
     private static let gpu = MTLCreateSystemDefaultDevice()
     private static let queue = gpu?.makeCommandQueue()
     private static let context = queue.map { CIContext(mtlCommandQueue: $0, options: [.cacheIntermediates: false]) } ?? CIContext()
-    private let lightFilter = CIFilter.pageCurlWithShadowTransition()
-    private let darkFilter = CIFilter.pageCurlTransition()
+    private let lightFilter: (CIFilter & CIPageCurlWithShadowTransition)?
+    private let darkFilter: (CIFilter & CIPageCurlTransition)?
     private let isDarkPaper: Bool
     private let front: CIImage
     private let beneath: CIImage
@@ -347,14 +357,37 @@ private final class PaperCurlSurface: MTKView {
     private var tilt = 0.16
     private var settling: (start: Double, end: Double, time: CFTimeInterval, duration: Double)?
     private var completion: CheckedContinuation<Void, Never>?
-    private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+    private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
     init(frame: CGRect, old: CGImage, new: CGImage, forward: Bool, rtl: Bool, paperColor: UIColor) {
         front = CIImage(cgImage: forward ? old : new)
         beneath = CIImage(cgImage: forward ? new : old)
         self.forward = forward
         self.rtl = rtl
-        self.isDarkPaper = PageTurnAnimator.isPerceptuallyDark(paperColor)
+        let darkPaper = PageTurnAnimator.isPerceptuallyDark(paperColor)
+        self.isDarkPaper = darkPaper
+        if darkPaper {
+            let filter = CIFilter.pageCurlTransition()
+            PageTurnAnimator.configureDarkCurlFilter(
+                filter,
+                front: front,
+                beneath: beneath,
+                paperColor: paperColor
+            )
+            self.darkFilter = filter
+            self.lightFilter = nil
+        } else {
+            let filter = CIFilter.pageCurlWithShadowTransition()
+            filter.inputImage = front
+            filter.targetImage = beneath
+            filter.extent = front.extent
+            filter.shadowExtent = front.extent
+            let wash = CIImage(color: CIColor(color: paperColor.withAlphaComponent(0.87)))
+            filter.backsideImage = wash.composited(over: front).cropped(to: front.extent)
+            filter.shadowAmount = 0.48
+            self.lightFilter = filter
+            self.darkFilter = nil
+        }
         super.init(frame: frame, device: Self.gpu)
         framebufferOnly = false
         autoResizeDrawable = false
@@ -362,23 +395,6 @@ private final class PaperCurlSurface: MTKView {
         isPaused = true
         enableSetNeedsDisplay = true
         isUserInteractionEnabled = false
-
-        if isDarkPaper {
-            PageTurnAnimator.configureDarkCurlFilter(
-                darkFilter,
-                front: front,
-                beneath: beneath,
-                paperColor: paperColor
-            )
-        } else {
-            lightFilter.inputImage = front
-            lightFilter.targetImage = beneath
-            lightFilter.extent = front.extent
-            lightFilter.shadowExtent = front.extent
-            let wash = CIImage(color: CIColor(color: paperColor.withAlphaComponent(0.87)))
-            lightFilter.backsideImage = wash.composited(over: front).cropped(to: front.extent)
-            lightFilter.shadowAmount = 0.48
-        }
         fallback.frame = bounds
         fallback.actions = ["contents": NSNull()]
         layer.addSublayer(fallback)
@@ -419,22 +435,25 @@ private final class PaperCurlSurface: MTKView {
     override func draw(_ rect: CGRect) {
         let time = forward ? fraction : 1 - fraction
         let extent = front.extent
+        guard extent.width > 0, extent.height > 0 else { return }
         let width = Double(extent.width)
         let angle = Float(rtl ? tilt : .pi - tilt)
         let radius = Float(width * (0.035 + 0.065 * sin(.pi * time)))
 
         let curledOutput: CIImage?
-        if isDarkPaper {
+        if isDarkPaper, let darkFilter {
             darkFilter.time = Float(time)
             darkFilter.angle = angle
             darkFilter.radius = radius
             curledOutput = darkFilter.outputImage
-        } else {
+        } else if let lightFilter {
             lightFilter.time = Float(time)
             lightFilter.angle = angle
             lightFilter.radius = radius
             lightFilter.shadowSize = Float(width * 0.075)
             curledOutput = lightFilter.outputImage
+        } else {
+            curledOutput = nil
         }
 
         let image = time <= 0 ? front : time >= 1 ? beneath : curledOutput ?? front

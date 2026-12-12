@@ -18,15 +18,15 @@ struct MyNotesView: View {
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @State private var showPaywall = false
 
-    private let bookmarkRepo: BookmarkRepository
-    private let highlightRepo: HighlightRepository
-    private let bookRepo: BookRepository
+    private let bookmarkRepo: BookmarkRepository?
+    private let highlightRepo: HighlightRepository?
+    private let bookRepo: BookRepository?
 
     init() {
         let app = AppModule.shared
-        bookmarkRepo = app!.bookmarkRepository
-        highlightRepo = app!.highlightRepository
-        bookRepo = app!.books
+        bookmarkRepo = app?.bookmarkRepository
+        highlightRepo = app?.highlightRepository
+        bookRepo = app?.books
     }
 
     /// Only surface free-quota pressure near the limit — not on first few highlights.
@@ -178,10 +178,10 @@ struct MyNotesView: View {
         do {
             switch note.item {
             case .bookmark(let bookmark):
-                guard let id = bookmark.id else { return }
+                guard let id = bookmark.id, let bookmarkRepo else { return }
                 try await bookmarkRepo.remove(id)
             case .highlight(let highlight):
-                guard let id = highlight.id else { return }
+                guard let id = highlight.id, let highlightRepo else { return }
                 try await highlightRepo.remove(id)
             }
 
@@ -236,6 +236,12 @@ struct MyNotesView: View {
         isLoading = true
         defer { isLoading = false }
 
+        guard let bookmarkRepo, let highlightRepo, let bookRepo else {
+            notes = []
+            highlightCount = 0
+            return
+        }
+
         do {
             let bookmarkBookIds = try await bookmarkRepo.distinctBookIds()
             let highlightBookIds = try await highlightRepo.distinctBookIds()
@@ -247,28 +253,42 @@ struct MyNotesView: View {
                 guard let book = try await bookRepo.get(bookId) else { continue }
 
                 let bookmarks = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<[Bookmark], Error>) in
+                    var resumed = false
                     var cancellable: AnyCancellable?
                     cancellable = bookmarkRepo.all(for: bookId)
                         .sink(receiveCompletion: { completion in
+                            guard !resumed else { return }
+                            resumed = true
                             if case .failure(let error) = completion {
                                 cont.resume(throwing: error)
+                            } else {
+                                cont.resume(returning: [])
                             }
                             cancellable?.cancel()
                         }, receiveValue: { bookmarks in
+                            guard !resumed else { return }
+                            resumed = true
                             cont.resume(returning: bookmarks)
                             cancellable?.cancel()
                         })
                 }
 
                 let highlights = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<[Highlight], Error>) in
+                    var resumed = false
                     var cancellable: AnyCancellable?
                     cancellable = highlightRepo.all(for: bookId)
                         .sink(receiveCompletion: { completion in
+                            guard !resumed else { return }
+                            resumed = true
                             if case .failure(let error) = completion {
                                 cont.resume(throwing: error)
+                            } else {
+                                cont.resume(returning: [])
                             }
                             cancellable?.cancel()
                         }, receiveValue: { highlights in
+                            guard !resumed else { return }
+                            resumed = true
                             cont.resume(returning: highlights)
                             cancellable?.cancel()
                         })
