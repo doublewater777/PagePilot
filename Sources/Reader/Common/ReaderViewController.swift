@@ -963,25 +963,25 @@ class ReaderViewController<N: Navigator>: UIViewController,
     /// preferences, and dismiss/exit. `VisualReaderViewController` appends
     /// TTS on top of these.
     override var keyCommands: [UIKeyCommand]? {
-        let commands: [UIKeyCommand] = [
+        var commands: [UIKeyCommand] = [
             // Previous / next page (also Space and Shift-Space).
             UIKeyCommand(
                 title: NSLocalizedString("sc_prev_page", comment: "Keyboard shortcut: previous page"),
-                action: #selector(goToPreviousPage),
+                action: #selector(handleHardwarePageTurnKey(_:)),
                 input: UIKeyCommand.inputLeftArrow
             ),
             UIKeyCommand(
                 title: NSLocalizedString("sc_next_page", comment: "Keyboard shortcut: next page"),
-                action: #selector(goToNextPage),
+                action: #selector(handleHardwarePageTurnKey(_:)),
                 input: UIKeyCommand.inputRightArrow
             ),
             UIKeyCommand(
-                action: #selector(goToPreviousPage),
+                action: #selector(handleHardwarePageTurnKey(_:)),
                 input: " ",
                 modifierFlags: .shift
             ),
             UIKeyCommand(
-                action: #selector(goToNextPage),
+                action: #selector(handleHardwarePageTurnKey(_:)),
                 input: " "
             ),
             // Table of contents.
@@ -1013,6 +1013,24 @@ class ReaderViewController<N: Navigator>: UIViewController,
                 modifierFlags: PagePilotReaderHost.isMac ? [.command, .shift] : .command
             ),
         ]
+        if HardwareKeyTurnSettings.shared.isEnabled {
+            let extraInputs: [String] = [
+                UIKeyCommand.inputUpArrow,
+                UIKeyCommand.inputDownArrow,
+                UIKeyCommand.inputPageUp,
+                UIKeyCommand.inputPageDown,
+                "\r",
+                "j",
+                "k",
+                "n",
+                "p",
+            ]
+            for input in extraInputs {
+                let cmd = UIKeyCommand(input: input, modifierFlags: [], action: #selector(handleHardwarePageTurnKey(_:)))
+                cmd.wantsPriorityOverSystemBehavior = true
+                commands.append(cmd)
+            }
+        }
         #if targetEnvironment(macCatalyst)
         for command in commands where command.modifierFlags.contains(.command) {
             command.wantsPriorityOverSystemBehavior = true
@@ -1021,12 +1039,30 @@ class ReaderViewController<N: Navigator>: UIViewController,
         return commands
     }
 
-    @objc private func goToPreviousPage() {
-        Task { await navigator.goBackward(options: NavigatorGoOptions(animated: true)) }
+    @objc private func handleHardwarePageTurnKey(_ keyCommand: UIKeyCommand) {
+        guard presentedViewController == nil, let input = keyCommand.input else { return }
+        if let mapped = HardwareKeyTurnSettings.shared.resolve(input: input, modifiers: keyCommand.modifierFlags) {
+            performKeyboardPageTurn(mapped)
+        } else if !HardwareKeyTurnSettings.shared.isEnabled {
+            // Preserve basic arrow/space navigation on Mac/iPad if user turned off custom ring mapping.
+            if input == UIKeyCommand.inputLeftArrow || (input == " " && keyCommand.modifierFlags.contains(.shift)) {
+                performKeyboardPageTurn(.prev)
+            } else if input == UIKeyCommand.inputRightArrow || input == " " {
+                performKeyboardPageTurn(.next)
+            }
+        }
     }
 
-    @objc private func goToNextPage() {
-        Task { await navigator.goForward(options: NavigatorGoOptions(animated: true)) }
+    @MainActor
+    func performKeyboardPageTurn(_ command: PageCommand) {
+        Task {
+            switch command {
+            case .next:
+                _ = await navigator.goForward(options: NavigatorGoOptions(animated: true))
+            case .prev:
+                _ = await navigator.goBackward(options: NavigatorGoOptions(animated: true))
+            }
+        }
     }
 
     let navigator: N

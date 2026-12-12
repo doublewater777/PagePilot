@@ -1726,3 +1726,33 @@
 "headphone_action_next_chapter" = "Passé au chapitre suivant via AirPods";
 "headphone_motion_permission_denied" = "L’accès Mouvements et forme est désactivé — activez-le dans Réglages.";
 "headphone_motion_open_settings" = "Réglages";
+
+/* Auto-Turn & Bluetooth Ring / Keyboard Mapping */
+"reader_bar_auto_turn" = "Auto-Page";
+"auto_turn_sleep_off" = "Désactivé";
+"auto_turn_sleep_minutes_format" = "%d min";
+"auto_turn_match_pace_format" = "Mon rythme · %ds/p";
+"auto_turn_resume" = "Reprendre le défilement auto";
+"auto_turn_pause" = "Mettre en pause";
+"auto_turn_seconds_per_page_format" = "%ds/page";
+"auto_turn_sleep_timer" = "Minuteur de veille";
+"auto_turn_stop" = "Arrêter Auto-Page";
+"auto_turn_sleep_finished_toast" = "Minuteur terminé – défilement auto en pause";
+"hardware_key_settings_title" = "Bague Bluetooth & Clavier";
+"remote_hub_bluetooth_key_sub" = "Compatible bagues Bluetooth, télécommandes et claviers";
+"hardware_key_enable_toggle" = "Activer bague et clavier";
+"hardware_key_enable_subtitle" = "Associez une bague Bluetooth ou un clavier externe pour tourner les pages instantanément.";
+"hardware_key_preset_section" = "Sens des touches";
+"hardware_key_preset_standard" = "Standard";
+"hardware_key_preset_standard_detail" = "Droite, Bas, Page suiv., Espace, Entrée et J : suivante ; Gauche, Haut, Page préc. et K : précédente.";
+"hardware_key_preset_inverted" = "Inversé";
+"hardware_key_preset_inverted_detail" = "Inverse les flèches et Page préc./suiv. pour les bagues Bluetooth à sens inversé.";
+"hardware_key_preset_single_next" = "Bouton unique";
+"hardware_key_preset_single_next_detail" = "Idéal pour les bagues à un bouton : chaque touche passe à la page suivante.";
+"hardware_key_tester_section" = "Test en direct";
+"hardware_key_tester_waiting" = "Appuyez sur votre bague Bluetooth ou clavier pour tester";
+"hardware_key_tester_detected_format" = "Détecté : %@ → %@";
+"hardware_key_tester_hint" = "Prend en charge les flèches, Page préc./suiv., Espace, Entrée et J / K / N / P.";
+"hardware_key_tips_section" = "Conseils d’association";
+"hardware_key_tip_pairing" = "Associez votre bague ou clavier dans Réglages → Bluetooth, puis ouvrez un livre.";
+"hardware_key_tip_volume_ring" = "Si votre bague simule les touches de volume, activez également « Touches de volume ».";

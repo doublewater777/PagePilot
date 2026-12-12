@@ -161,8 +161,11 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private var didDismissWatchGuideThisSession = false
     private let watchInstallReminderStore = WatchInstallReminderStore()
 
-    // Hands-Free Bedside Mode & Watch live feedback
+    // Hands-Free Bedside Mode, Auto-Turn & Watch live feedback
     private var handsFreeState = HandsFreeReadingState()
+    private let autoTurnController = AutoPageTurnController()
+    private var autoTurnOverlayHost: UIHostingController<AutoPageTurnFloatingHUD>?
+    private var isKeepingScreenAwake = false
     private var handsFreeShieldView: UIView?
     private var handsFreeUnlockButton: UIButton?
     private var handsFreeFilamentTrack: UIView?
@@ -253,17 +256,21 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         //
         // Bind it to the navigator before adding your own observers to prevent
         // triggering your actions when turning pages.
-        #if targetEnvironment(macCatalyst)
-        // Readium consumes presses in its own first responder. Handle app
-        // commands through its input observer rather than the outer responder.
+        // Hardware keyboard & Bluetooth page-turn ring observer (works on iPhone, iPad, and Mac
+        // even when Readium's WKWebView / PDFView is the first responder).
         navigator.addObserver(.key { [weak self] event in
-            guard let self, self.presentedViewController == nil else { return false }
-            if event.key == .escape, event.modifiers.isEmpty {
-                self.readerEscape()
+            guard let self,
+                  self.presentedViewController == nil,
+                  self.quickPositionJumpController?.isActive != true else {
+                return false
+            }
+            if let mapped = self.resolveHardwareKeyEvent(event) {
+                self.performKeyboardPageTurn(mapped)
                 return true
             }
-            if event.key == .space, event.modifiers == .shift {
-                _ = await self.navigator.goBackward(options: NavigatorGoOptions(animated: true))
+            #if targetEnvironment(macCatalyst)
+            if event.key == .escape, event.modifiers.isEmpty {
+                self.readerEscape()
                 return true
             }
             guard case let .character(character) = event.key else { return false }
@@ -276,14 +283,17 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             case ("t", [.command, .shift]): self.toggleTTS()
             case ("k", [.command, .shift]): self.cycleQuickReaderTheme()
             case ("l", [.command, .shift]): self.toggleHandsFreeMode()
+            case ("a", [.command, .shift]): self.toggleAutoPageTurn()
             case ("1", .command), ("2", .command), ("3", .command):
                 guard let tab = Int(key) else { return false }
                 (UIApplication.shared.delegate as? AppDelegate)?.selectMainTab(tab - 1)
             default: return false
             }
             return true
+            #else
+            return false
+            #endif
         })
-        #endif
 
         // Intercept left/right edge taps before Readium's DirectionalNavigationAdapter
         // so paginated reading uses the user's chosen page-turn animation (e.g. Paper Curl / Fade).
@@ -301,9 +311,11 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             let edgeWidth = max(80.0, Double(viewWidth) * 0.30)
             let x = Double(event.location.x)
             if x < edgeWidth {
+                self.autoTurnController.recordManualPageTurn()
                 _ = await PageTurnAnimator.turn(navigator: visualNavigator, direction: .left)
                 return true
             } else if x > Double(viewWidth) - edgeWidth {
+                self.autoTurnController.recordManualPageTurn()
                 _ = await PageTurnAnimator.turn(navigator: visualNavigator, direction: .right)
                 return true
             }
@@ -826,6 +838,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         VolumeKeyService.shared.onPageForward = { [weak self] in
             guard self?.quickPositionJumpController?.isActive != true,
                   let navigator = self?.navigator as? VisualNavigator else { return }
+            self?.autoTurnController.recordManualPageTurn()
             Task { @MainActor in
                 let turned = await PageTurnAnimator.turn(navigator: navigator, direction: .forward)
                 PostHogAnalytics.shared.capture("volume_key_page_turn", properties: [
@@ -837,6 +850,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         VolumeKeyService.shared.onPageBackward = { [weak self] in
             guard self?.quickPositionJumpController?.isActive != true,
                   let navigator = self?.navigator as? VisualNavigator else { return }
+            self?.autoTurnController.recordManualPageTurn()
             Task { @MainActor in
                 let turned = await PageTurnAnimator.turn(navigator: navigator, direction: .backward)
                 PostHogAnalytics.shared.capture("volume_key_page_turn", properties: [
@@ -857,6 +871,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                 guard let self,
                       self.quickPositionJumpController?.isActive != true,
                       let navigator = self.navigator as? VisualNavigator else { return }
+                self.autoTurnController.recordManualPageTurn()
                 Task { @MainActor in
                     _ = await PageTurnAnimator.turn(
                         navigator: navigator,
@@ -948,6 +963,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         dismissReaderGuideHintPill(animated: false)
+        autoTurnController.stop()
         setHandsFreeMode(false, announce: false)
         navigationController?.navigationBar.overrideUserInterfaceStyle = .unspecified
         wasTTSPlayingBeforeQuickPositionJump = false
@@ -960,11 +976,55 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     deinit {
-        if handsFreeState.isEnabled {
+        if isKeepingScreenAwake {
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
         }
+    }
+
+    @MainActor
+    override func performKeyboardPageTurn(_ command: PageCommand) {
+        guard quickPositionJumpController?.isActive != true,
+              let visualNavigator = navigator as? VisualNavigator else {
+            super.performKeyboardPageTurn(command)
+            return
+        }
+        autoTurnController.recordManualPageTurn()
+        Task { @MainActor in
+            let turned = await PageTurnAnimator.turn(
+                navigator: visualNavigator,
+                direction: command == .next ? .forward : .backward
+            )
+            PostHogAnalytics.shared.capture("hardware_key_page_turn", properties: [
+                "direction": command.rawValue,
+                "preset": HardwareKeyTurnSettings.shared.preset.rawValue,
+                "turned": turned
+            ])
+        }
+    }
+
+    private func resolveHardwareKeyEvent(_ event: KeyEvent) -> PageCommand? {
+        guard event.phase == .down else { return nil }
+        guard event.modifiers.isDisjoint(with: [.command, .control, .option]) else { return nil }
+        let normalizedKey: HardwarePageTurnKey?
+        switch event.key {
+        case .arrowLeft: normalizedKey = .leftArrow
+        case .arrowRight: normalizedKey = .rightArrow
+        case .arrowUp: normalizedKey = .upArrow
+        case .arrowDown: normalizedKey = .downArrow
+        case .pageUp: normalizedKey = .pageUp
+        case .pageDown: normalizedKey = .pageDown
+        case .space: normalizedKey = event.modifiers.contains(.shift) ? .shiftSpace : .space
+        case .enter: normalizedKey = .returnKey
+        case let .character(ch) where event.modifiers.isEmpty:
+            let lower = ch.lowercased()
+            normalizedKey = ["j", "k", "n", "p"].contains(lower) ? .character(lower) : nil
+        default:
+            normalizedKey = nil
+        }
+        guard let normalizedKey else { return nil }
+        return HardwareKeyTurnSettings.shared.resolve(key: normalizedKey)
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
@@ -1068,7 +1128,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                guard let self, self.handsFreeState.isEnabled else { return }
+                guard let self else { return }
+                self.autoTurnController.setPaused(true)
                 UIApplication.shared.isIdleTimerDisabled = false
             }
             .store(in: &subscriptions)
@@ -1076,10 +1137,94 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                guard let self, self.handsFreeState.isEnabled, self.viewIfLoaded?.window != nil else { return }
-                UIApplication.shared.isIdleTimerDisabled = true
+                guard let self, self.viewIfLoaded?.window != nil else { return }
+                self.syncIdleTimerDisabled()
             }
             .store(in: &subscriptions)
+
+        setupAutoPageTurn()
+    }
+
+    private func syncIdleTimerDisabled() {
+        let shouldKeep = handsFreeState.shouldKeepScreenAwake || autoTurnController.shouldKeepScreenAwake
+        isKeepingScreenAwake = shouldKeep
+        UIApplication.shared.isIdleTimerDisabled = shouldKeep
+    }
+
+    private func setupAutoPageTurn() {
+        autoTurnController.onRequestNextPage = { [weak self] in
+            guard let self,
+                  self.presentedViewController == nil,
+                  self.quickPositionJumpController?.isActive != true,
+                  let visualNavigator = self.navigator as? VisualNavigator else {
+                return false
+            }
+            return await PageTurnAnimator.turn(navigator: visualNavigator, direction: .forward)
+        }
+        autoTurnController.onActiveStateChanged = { [weak self] _ in
+            guard let self else { return }
+            self.bottomBarModel.isAutoTurnActive = self.autoTurnController.isActive
+            self.syncIdleTimerDisabled()
+            self.updateAutoTurnOverlayVisibility()
+        }
+        autoTurnController.onSleepTimerExpired = { [weak self] in
+            guard let self else { return }
+            self.showTopMicroPill(
+                icon: "moon.zzz.fill",
+                text: NSLocalizedString("auto_turn_sleep_finished_toast", comment: "")
+            )
+        }
+    }
+
+    func toggleAutoPageTurn() {
+        if autoTurnController.isActive {
+            autoTurnController.stop()
+        } else {
+            installAutoTurnOverlayIfNeeded()
+            autoTurnController.start()
+            navigationBarHidden = true
+            updateAutoTurnOverlayVisibility()
+        }
+    }
+
+    private func installAutoTurnOverlayIfNeeded() {
+        guard autoTurnOverlayHost == nil else { return }
+        let hud = AutoPageTurnFloatingHUD(
+            controller: autoTurnController,
+            isDarkChrome: bottomBarModel.isDarkChrome,
+            onClose: { [weak self] in
+                self?.autoTurnController.stop()
+            }
+        )
+        let host = UIHostingController(rootView: hud)
+        host.view.backgroundColor = .clear
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        addChild(host)
+        view.addSubview(host.view)
+        NSLayoutConstraint.activate([
+            host.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            host.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6),
+        ])
+        host.didMove(toParent: self)
+        autoTurnOverlayHost = host
+    }
+
+    private func updateAutoTurnOverlayVisibility() {
+        guard let host = autoTurnOverlayHost else { return }
+        host.rootView = AutoPageTurnFloatingHUD(
+            controller: autoTurnController,
+            isDarkChrome: bottomBarModel.isDarkChrome,
+            onClose: { [weak self] in
+                self?.autoTurnController.stop()
+            }
+        )
+        let showHUD = autoTurnController.isActive && navigationBarHidden
+        host.view.isHidden = !showHUD
+        handsFreeFilamentTrack?.isHidden = !handsFreeState.isEnabled || autoTurnController.isActive
+        if showHUD {
+            view.bringSubviewToFront(host.view)
+        }
     }
 
     func toggleHandsFreeMode() {
@@ -1095,14 +1240,14 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         }
 
         bottomBarModel.isHandsFreeMode = handsFreeState.isEnabled
-        UIApplication.shared.isIdleTimerDisabled = handsFreeState.shouldKeepScreenAwake
+        syncIdleTimerDisabled()
 
         if handsFreeState.isEnabled {
             navigationBarHidden = true
             installHandsFreeOverlayIfNeeded()
             handsFreeShieldView?.isHidden = false
             handsFreeUnlockButton?.isHidden = false
-            handsFreeFilamentTrack?.isHidden = false
+            handsFreeFilamentTrack?.isHidden = autoTurnController.isActive
             updateHandsFreeFilamentProgress()
             positionLabel.isHidden = true
             if announce {
@@ -1688,6 +1833,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         navigationController?.setNavigationBarHidden(navigationBarHidden, animated: animated)
         setNeedsStatusBarAppearanceUpdate()
         updateBottomControlBarVisibility(animated: animated)
+        updateAutoTurnOverlayVisibility()
     }
 
     override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
@@ -1758,6 +1904,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             },
             onToggleHandsFree: { [weak self] in
                 self?.toggleHandsFreeMode()
+            },
+            onToggleAutoTurn: { [weak self] in
+                self?.toggleAutoPageTurn()
             },
             onToggleTTS: { [weak self] in
                 self?.toggleTTS()
@@ -2400,6 +2549,7 @@ final class ReaderBottomBarModel: ObservableObject {
     @Published var supportsTTS: Bool = false
     @Published var isTTSPlaying: Bool = false
     @Published var isHandsFreeMode: Bool = false
+    @Published var isAutoTurnActive: Bool = false
     @Published var supportsIntelligence: Bool = false
     @Published var isDarkChrome: Bool = false
 }
@@ -2410,6 +2560,7 @@ struct ReaderBottomControlBar: View {
     let onAppearance: () -> Void
     let onSelectPaperPreset: (ReaderPaperPreset) -> Void
     let onToggleHandsFree: () -> Void
+    let onToggleAutoTurn: () -> Void
     let onToggleTTS: () -> Void
     let onIntelligenceRecap: () -> Void
     let onIntelligenceSummary: () -> Void
@@ -2541,6 +2692,14 @@ struct ReaderBottomControlBar: View {
                     isActive: model.isHandsFreeMode,
                     accentColor: AppColors.accentTeal,
                     action: onToggleHandsFree
+                )
+
+                barActionButton(
+                    icon: model.isAutoTurnActive ? "pause.circle.fill" : "play.circle",
+                    title: NSLocalizedString("reader_bar_auto_turn", comment: ""),
+                    isActive: model.isAutoTurnActive,
+                    accentColor: AppColors.accentTeal,
+                    action: onToggleAutoTurn
                 )
 
                 if model.supportsTTS {

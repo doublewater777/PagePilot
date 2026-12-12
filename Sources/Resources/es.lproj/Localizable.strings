@@ -1726,3 +1726,33 @@
 "headphone_action_next_chapter" = "Saltaste al siguiente capítulo";
 "headphone_motion_permission_denied" = "El permiso de Actividad física está desactivado — actívalo en Ajustes.";
 "headphone_motion_open_settings" = "Ajustes";
+
+/* Auto-Turn & Bluetooth Ring / Keyboard Mapping */
+"reader_bar_auto_turn" = "Auto-Paso";
+"auto_turn_sleep_off" = "No";
+"auto_turn_sleep_minutes_format" = "%d min";
+"auto_turn_match_pace_format" = "Mi ritmo · %ds/p";
+"auto_turn_resume" = "Reanudar paso automático";
+"auto_turn_pause" = "Pausar paso automático";
+"auto_turn_seconds_per_page_format" = "%ds/pág";
+"auto_turn_sleep_timer" = "Temporizador de sueño";
+"auto_turn_stop" = "Detener paso automático";
+"auto_turn_sleep_finished_toast" = "Temporizador finalizado: paso automático en pausa";
+"hardware_key_settings_title" = "Anillo Bluetooth y teclado";
+"remote_hub_bluetooth_key_sub" = "Compatible con anillos Bluetooth, mandos y teclados";
+"hardware_key_enable_toggle" = "Activar anillo y teclado";
+"hardware_key_enable_subtitle" = "Empareja un anillo pasapáginas Bluetooth o teclado externo para pasar páginas al instante.";
+"hardware_key_preset_section" = "Dirección de teclas";
+"hardware_key_preset_standard" = "Estándar";
+"hardware_key_preset_standard_detail" = "Derecha, Abajo, AvPág, Espacio, Intro y J: siguiente; Izquierda, Arriba, RePág y K: anterior.";
+"hardware_key_preset_inverted" = "Invertido";
+"hardware_key_preset_inverted_detail" = "Invierte las flechas y RePág/AvPág para anillos Bluetooth con dirección opuesta.";
+"hardware_key_preset_single_next" = "Un botón";
+"hardware_key_preset_single_next_detail" = "Para anillos de un solo botón: cualquier tecla admitida avanza a la página siguiente.";
+"hardware_key_tester_section" = "Detector en directo";
+"hardware_key_tester_waiting" = "Pulsa tu anillo Bluetooth o teclado para probar";
+"hardware_key_tester_detected_format" = "Detectado: %@ → %@";
+"hardware_key_tester_hint" = "Compatible con flechas, RePág/AvPág, Espacio, Intro y J / K / N / P.";
+"hardware_key_tips_section" = "Consejos de enlace";
+"hardware_key_tip_pairing" = "Enlaza el anillo o teclado en Ajustes → Bluetooth y abre cualquier libro.";
+"hardware_key_tip_volume_ring" = "Si tu anillo emula botones de volumen (como un disparador de cámara), activa también «Botones de volumen».";

@@ -42,6 +42,10 @@
 		22840EACD39FC157B5217F99 /* WatchCommandOutcomeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41BC0A1B066A7E177AC73760 /* WatchCommandOutcomeStateTests.swift */; };
 		228DAF8BD55D37AE4A79761B /* VolumeKeySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E6F1DD380B9E864C81ACDA /* VolumeKeySettingsView.swift */; };
 		B405E1001122334455667793 /* HeadphoneRemoteSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667792 /* HeadphoneRemoteSettingsView.swift */; };
+		B405E1001122334455667801 /* AutoPageTurnEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667800 /* AutoPageTurnEngine.swift */; };
+		B405E1001122334455667803 /* HardwareKeyTurnConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667802 /* HardwareKeyTurnConfig.swift */; };
+		B405E1001122334455667805 /* BluetoothRemoteSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667804 /* BluetoothRemoteSettingsView.swift */; };
+		B405E1001122334455667807 /* AutoPageTurnAndHardwareKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667806 /* AutoPageTurnAndHardwareKeyTests.swift */; };
 		B405E1001122334455667797 /* RemoteHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667796 /* RemoteHubView.swift */; };
 		B405E1001122334455667799 /* AddContentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E1001122334455667798 /* AddContentSheet.swift */; };
 		B405E100112233445566779B /* PageTurnGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B405E100112233445566779A /* PageTurnGuideView.swift */; };
@@ -335,6 +339,10 @@
 		103535D4869F828BBD4D9808 /* PhoneControlStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneControlStateTests.swift; sourceTree = "<group>"; };
 		B405E100112233445566778A /* BrowserRemoteServerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserRemoteServerTests.swift; sourceTree = "<group>"; };
 		B405E1001122334455667794 /* HeadphoneRemoteServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadphoneRemoteServiceTests.swift; sourceTree = "<group>"; };
+		B405E1001122334455667800 /* AutoPageTurnEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoPageTurnEngine.swift; sourceTree = "<group>"; };
+		B405E1001122334455667802 /* HardwareKeyTurnConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareKeyTurnConfig.swift; sourceTree = "<group>"; };
+		B405E1001122334455667804 /* BluetoothRemoteSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothRemoteSettingsView.swift; sourceTree = "<group>"; };
+		B405E1001122334455667806 /* AutoPageTurnAndHardwareKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoPageTurnAndHardwareKeyTests.swift; sourceTree = "<group>"; };
 		11345C7061034A4DDDF3CADA /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlow.swift; sourceTree = "<group>"; };
 		1142EC57A83A3BFF2530508A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		131E7CACE1290AE0E3E01703 /* HighlightCellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightCellView.swift; sourceTree = "<group>"; };
@@ -639,6 +647,7 @@
 			children = (
 				84F485183395CC735F6891B3 /* OnboardingWatchGuideView.swift */,
 				138BA298EBEB2EC90D5FC461 /* PageTurnAnimation.swift */,
+				B405E1001122334455667800 /* AutoPageTurnEngine.swift */,
 				4CEE6A7F896C1F36C2D690B2 /* QuickPositionJumpHaptics.swift */,
 				0EE7D21BE8D9D2F6D1CA7724 /* QuickPositionJumpInteractionController.swift */,
 				949EFA5CFEC2030DD06AE28E /* QuickPositionJumpOverlay.swift */,
@@ -722,6 +731,7 @@
 				C0555904922A94376FE794CB /* UserError.swift */,
 				E1B31C7D21A4E5E27CFDC60B /* VolumeKeyDecisionPolicy.swift */,
 				59635CD5805663FF13835E49 /* VolumeKeyService.swift */,
+				B405E1001122334455667802 /* HardwareKeyTurnConfig.swift */,
 				B405E1001122334455667790 /* HeadphoneRemoteService.swift */,
 				0D95D9F43EDCF19F73B5EAF9 /* Toolkit */,
 				4CF6848505EC2159BFCA834B /* UX */,
@@ -807,6 +817,7 @@
 				87B1DD6F61F44BE9CEFCD1EA /* TTSSettingsView.swift */,
 				19E6F1DD380B9E864C81ACDA /* VolumeKeySettingsView.swift */,
 				B405E1001122334455667792 /* HeadphoneRemoteSettingsView.swift */,
+				B405E1001122334455667804 /* BluetoothRemoteSettingsView.swift */,
 				B405E1001122334455667796 /* RemoteHubView.swift */,
 				B405E100112233445566779A /* PageTurnGuideView.swift */,
 				07D9761108B2662BB994CF41 /* WatchPageTurnSettings.swift */,
@@ -897,6 +908,7 @@
 				103535D4869F828BBD4D9808 /* PhoneControlStateTests.swift */,
 				B405E100112233445566778A /* BrowserRemoteServerTests.swift */,
 				B405E1001122334455667794 /* HeadphoneRemoteServiceTests.swift */,
+				B405E1001122334455667806 /* AutoPageTurnAndHardwareKeyTests.swift */,
 				582B1CF7226742E0CCC7BC8C /* PilotOwlMascotTests.swift */,
 				79C0CE630C6304291A3B6DCC /* PostHogAnalyticsTests.swift */,
 				8B9E5E12E904B51C5B8B0CCC /* ProPurchaseManagerTests.swift */,
@@ -1507,6 +1519,9 @@
 				B405E1001122334455667791 /* HeadphoneRemoteService.swift in Sources */,
 				228DAF8BD55D37AE4A79761B /* VolumeKeySettingsView.swift in Sources */,
 				B405E1001122334455667793 /* HeadphoneRemoteSettingsView.swift in Sources */,
+				B405E1001122334455667801 /* AutoPageTurnEngine.swift in Sources */,
+				B405E1001122334455667803 /* HardwareKeyTurnConfig.swift in Sources */,
+				B405E1001122334455667805 /* BluetoothRemoteSettingsView.swift in Sources */,
 				B405E1001122334455667797 /* RemoteHubView.swift in Sources */,
 				B405E1001122334455667799 /* AddContentSheet.swift in Sources */,
 				B405E100112233445566779B /* PageTurnGuideView.swift in Sources */,
@@ -1572,6 +1587,7 @@
 				3E9A3105F5FEF1F9D6308C34 /* PhoneControlStateTests.swift in Sources */,
 				B405E100112233445566778B /* BrowserRemoteServerTests.swift in Sources */,
 				B405E1001122334455667795 /* HeadphoneRemoteServiceTests.swift in Sources */,
+				B405E1001122334455667807 /* AutoPageTurnAndHardwareKeyTests.swift in Sources */,
 				44B6D070E6DF1C00E48B9275 /* PilotOwlMascotTests.swift in Sources */,
 				7A6CF6B68FD00F1737C260D4 /* PostHogAnalyticsTests.swift in Sources */,
 				BD7269AACCF75DE88ABD70C6 /* ProPurchaseManagerTests.swift in Sources */,

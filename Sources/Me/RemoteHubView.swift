@@ -17,6 +17,7 @@ struct RemoteHubView: View {
 
     @ObservedObject private var watchService = WatchPageTurnService.shared
     @ObservedObject private var headphoneRemote = HeadphoneRemoteService.shared
+    @ObservedObject private var hardwareKeySettings = HardwareKeyTurnSettings.shared
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @AppStorage(VolumeKeyService.volumeKeyEnabledKey) private var volumeKeyEnabled = false
 
@@ -27,6 +28,7 @@ struct RemoteHubView: View {
     @State private var showHeadphoneSettings = false
     @State private var showWatchSettings = false
     @State private var showVolumeSettings = false
+    @State private var showBluetoothKeySettings = false
     @State private var showPaywall = false
     @State private var showSettingsSheet = false
     @State private var showPageTurnGuide = false
@@ -178,6 +180,19 @@ struct RemoteHubView: View {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(NSLocalizedString("done_button", comment: "")) {
                                 showVolumeSettings = false
+                            }
+                        }
+                    }
+            }
+            .appSheetStyle(.content)
+        }
+        .sheet(isPresented: $showBluetoothKeySettings) {
+            NavigationStack {
+                BluetoothRemoteSettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(NSLocalizedString("done_button", comment: "")) {
+                                showBluetoothKeySettings = false
                             }
                         }
                     }
@@ -923,6 +938,29 @@ struct RemoteHubView: View {
                     .padding(.horizontal, 15)
                     .padding(.vertical, 13)
                 }
+
+                rowDivider
+
+                HStack(spacing: 12) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showBluetoothKeySettings = true
+                    } label: {
+                        shortcutRowLabel(
+                            icon: "keyboard.chevron.compact.down",
+                            title: NSLocalizedString("hardware_key_settings_title", comment: ""),
+                            subtitle: NSLocalizedString("remote_hub_bluetooth_key_sub", comment: "")
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    Toggle("", isOn: $hardwareKeySettings.isEnabled)
+                        .labelsHidden()
+                        .tint(AppColors.accentBlue)
+                        .accessibilityLabel(NSLocalizedString("hardware_key_settings_title", comment: ""))
+                }
+                .padding(.horizontal, 15)
+                .padding(.vertical, 13)
             }
             .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(

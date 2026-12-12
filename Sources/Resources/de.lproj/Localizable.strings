@@ -1726,3 +1726,33 @@
 "headphone_action_next_chapter" = "Zum nächsten Kapitel per AirPods";
 "headphone_motion_permission_denied" = "Bewegung & Fitness ist deaktiviert — bitte in den Einstellungen erlauben.";
 "headphone_motion_open_settings" = "Einstellungen";
+
+/* Auto-Turn & Bluetooth Ring / Keyboard Mapping */
+"reader_bar_auto_turn" = "Auto-Blättern";
+"auto_turn_sleep_off" = "Aus";
+"auto_turn_sleep_minutes_format" = "%d Min.";
+"auto_turn_match_pace_format" = "Mein Tempo · %ds/S.";
+"auto_turn_resume" = "Auto-Blättern fortsetzen";
+"auto_turn_pause" = "Auto-Blättern pausieren";
+"auto_turn_seconds_per_page_format" = "%ds/Seite";
+"auto_turn_sleep_timer" = "Sleep-Timer";
+"auto_turn_stop" = "Auto-Blättern beenden";
+"auto_turn_sleep_finished_toast" = "Sleep-Timer abgelaufen – Auto-Blättern pausiert";
+"hardware_key_settings_title" = "Bluetooth-Ring & Tastatur";
+"remote_hub_bluetooth_key_sub" = "Kompatibel mit Bluetooth-Blätterringen, Klickern & Tastaturen";
+"hardware_key_enable_toggle" = "Ring- & Tastatur-Belegung aktivieren";
+"hardware_key_enable_subtitle" = "Bluetooth-Blätterring, Präsentationsklicker oder Tastatur koppeln und beim Lesen sofort umblättern.";
+"hardware_key_preset_section" = "Tastenrichtung";
+"hardware_key_preset_standard" = "Standard";
+"hardware_key_preset_standard_detail" = "Rechts, Unten, Bild ab, Leertaste, Enter & J: Weiter; Links, Oben, Bild auf & K: Zurück.";
+"hardware_key_preset_inverted" = "Umgekehrt";
+"hardware_key_preset_inverted_detail" = "Kehrt Pfeil- und Bild-Tasten um – ideal für umgekehrt belegte Bluetooth-Ringe.";
+"hardware_key_preset_single_next" = "Ein-Tasten-Modus";
+"hardware_key_preset_single_next_detail" = "Für Ein-Tasten-Ringe: jede unterstützte Taste blättert eine Seite weiter.";
+"hardware_key_tester_section" = "Live-Tastentest";
+"hardware_key_tester_waiting" = "Drücke deinen Bluetooth-Ring oder eine Taste zum Testen";
+"hardware_key_tester_detected_format" = "Erkannt: %@ → %@";
+"hardware_key_tester_hint" = "Unterstützt Pfeiltasten, Bild auf/ab, Leertaste, Enter sowie J / K / N / P.";
+"hardware_key_tips_section" = "Kopplungs-Tipps";
+"hardware_key_tip_pairing" = "Kopple Ring oder Tastatur unter Einstellungen → Bluetooth und öffne einfach ein Buch.";
+"hardware_key_tip_volume_ring" = "Sendet dein Bluetooth-Ring Lautstärketasten (wie ein Kameraauslöser), aktiviere zusätzlich „Lautstärketasten“.";

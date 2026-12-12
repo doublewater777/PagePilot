@@ -1726,3 +1726,33 @@
 "headphone_action_next_chapter" = "AirPods 已跳至下一章";
 "headphone_motion_permission_denied" = "尚未开启「运动与健身」权限，无法读取 AirPods 头部角度。";
 "headphone_motion_open_settings" = "去开启";
+
+/* Auto-Turn & Bluetooth Ring / Keyboard Mapping */
+"reader_bar_auto_turn" = "自动翻页";
+"auto_turn_sleep_off" = "不定时";
+"auto_turn_sleep_minutes_format" = "%d 分钟";
+"auto_turn_match_pace_format" = "匹配我的节奏 · %d秒/页";
+"auto_turn_resume" = "继续自动翻页";
+"auto_turn_pause" = "暂停自动翻页";
+"auto_turn_seconds_per_page_format" = "%d秒/页";
+"auto_turn_sleep_timer" = "睡前定时停止";
+"auto_turn_stop" = "退出自动翻页";
+"auto_turn_sleep_finished_toast" = "睡前定时到点，已自动暂停翻页";
+"hardware_key_settings_title" = "蓝牙翻页戒 & 键盘";
+"remote_hub_bluetooth_key_sub" = "兼容蓝牙翻页戒、拍照遥控器与外接键盘";
+"hardware_key_enable_toggle" = "启用翻页戒与键盘映射";
+"hardware_key_enable_subtitle" = "配对蓝牙翻页指环、PPT 翻页笔或外接键盘后，阅读时即按即翻。";
+"hardware_key_preset_section" = "按键方向映射";
+"hardware_key_preset_standard" = "标准";
+"hardware_key_preset_standard_detail" = "右/下方向键、PageDown、空格、回车、J 翻下一页；左/上方向键、PageUp、K 翻上一页。";
+"hardware_key_preset_inverted" = "方向反转";
+"hardware_key_preset_inverted_detail" = "反转方向键与 PageUp/PageDown 方向，适配上下相反的蓝牙翻页指环。";
+"hardware_key_preset_single_next" = "单键向下";
+"hardware_key_preset_single_next_detail" = "适配单键蓝牙指环或快门器，任意方向键、空格或回车统一翻下一页。";
+"hardware_key_tester_section" = "按键实时检测";
+"hardware_key_tester_waiting" = "按一下你的蓝牙翻页戒或键盘试试";
+"hardware_key_tester_detected_format" = "已识别 %@ → %@";
+"hardware_key_tester_hint" = "支持方向键、PageUp/PageDown、空格、回车以及 J / K / N / P 键。";
+"hardware_key_tips_section" = "配对小贴士";
+"hardware_key_tip_pairing" = "在系统「设置 → 蓝牙」中连接蓝牙翻页戒或键盘，打开书即可使用，无需额外配置。";
+"hardware_key_tip_volume_ring" = "如果你的蓝牙翻页戒模拟的是音量键（如拍照遥控器），请同时开启「音量键翻页」即可生效。";

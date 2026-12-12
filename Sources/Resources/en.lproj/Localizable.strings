@@ -1726,3 +1726,33 @@
 "headphone_action_next_chapter" = "Jumped to next chapter via AirPods";
 "headphone_motion_permission_denied" = "Motion & Fitness access is off — enable it to read AirPods head angle.";
 "headphone_motion_open_settings" = "Settings";
+
+/* Auto-Turn & Bluetooth Ring / Keyboard Mapping */
+"reader_bar_auto_turn" = "Auto-Turn";
+"auto_turn_sleep_off" = "Off";
+"auto_turn_sleep_minutes_format" = "%d min";
+"auto_turn_match_pace_format" = "Match my pace · %ds/p";
+"auto_turn_resume" = "Resume Auto-Turn";
+"auto_turn_pause" = "Pause Auto-Turn";
+"auto_turn_seconds_per_page_format" = "%ds/page";
+"auto_turn_sleep_timer" = "Sleep Timer";
+"auto_turn_stop" = "Stop Auto-Turn";
+"auto_turn_sleep_finished_toast" = "Sleep timer ended — Auto-Turn paused";
+"hardware_key_settings_title" = "Bluetooth Ring & Keyboard";
+"remote_hub_bluetooth_key_sub" = "Works with Bluetooth page-turn rings, clickers & keyboards";
+"hardware_key_enable_toggle" = "Enable Ring & Keyboard Mapping";
+"hardware_key_enable_subtitle" = "Pair any Bluetooth page-turn ring, presentation clicker, or keyboard and turn pages instantly while reading.";
+"hardware_key_preset_section" = "Direction Mapping";
+"hardware_key_preset_standard" = "Standard";
+"hardware_key_preset_standard_detail" = "Right, Down, Page Down, Space, Enter, and J advance; Left, Up, Page Up, and K go back.";
+"hardware_key_preset_inverted" = "Inverted";
+"hardware_key_preset_inverted_detail" = "Swaps arrow and Page Up/Down directions for inverted Bluetooth page-turn rings.";
+"hardware_key_preset_single_next" = "Single-Button";
+"hardware_key_preset_single_next_detail" = "Ideal for single-button rings or clickers: every supported key turns to the next page.";
+"hardware_key_tester_section" = "Live Key Detector";
+"hardware_key_tester_waiting" = "Press your Bluetooth ring or keyboard to test";
+"hardware_key_tester_detected_format" = "Detected %@ → %@";
+"hardware_key_tester_hint" = "Supports arrow keys, Page Up/Down, Space, Enter, and J / K / N / P.";
+"hardware_key_tips_section" = "Pairing Tips";
+"hardware_key_tip_pairing" = "Pair your Bluetooth ring or keyboard in iOS Settings → Bluetooth, then open any book to start turning pages.";
+"hardware_key_tip_volume_ring" = "If your Bluetooth ring emulates volume buttons (like a camera shutter), also enable Volume Key Page Turn.";
