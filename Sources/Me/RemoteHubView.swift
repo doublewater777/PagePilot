@@ -475,25 +475,25 @@ struct RemoteHubView: View {
     }
 
     private var startButton: some View {
-        let label: LocalizedStringKey
+        let labelKey: String
         let action: () -> Void
         switch control {
         case .watch where isPhoneLinked, .phone where isPhoneLinked:
-            label = "remote_receive_read"
+            labelKey = "remote_receive_read"
             action = chooseBook
         case .watch where isPhone:
-            label = watchService.watchAvailability == .ready ? "turn_try_button" : "turn_connect_watch"
+            labelKey = watchService.watchAvailability == .ready ? "turn_try_button" : "turn_connect_watch"
             action = { showWatchSettings = true }
         case .watch,
              .phone where !isPhone:
-            label = control == .watch ? "turn_connect_watch" : "turn_connect_iphone"
+            labelKey = control == .watch ? "turn_connect_watch" : "turn_connect_iphone"
             action = { presentation.receiver = true }
         case .phone:
             // The remote looks for an iPad first when it has none.
-            label = selectedNearbyTarget == nil ? "remote_hub_connect_ipad" : "turn_phone_start"
+            labelKey = selectedNearbyTarget == nil ? "remote_hub_connect_ipad" : "turn_phone_start"
             action = { showRemote = true }
         case .volume:
-            label = volumeKeyEnabled ? "turn_volume_settings" : "turn_volume_on"
+            labelKey = volumeKeyEnabled ? "turn_volume_settings" : "turn_volume_on"
             action = {
                 if volumeKeyEnabled {
                     showVolumeSettings = true
@@ -504,14 +504,14 @@ struct RemoteHubView: View {
                 }
             }
         case .clicker:
-            label = "turn_clicker_try"
+            labelKey = "turn_clicker_try"
             action = { showBluetoothKeySettings = true }
         }
         return Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
         } label: {
-            Text(label)
+            Text(NSLocalizedString(labelKey, comment: ""))
         }
         .buttonStyle(PaintedButtonStyle())
         .frame(maxWidth: 480)
@@ -564,7 +564,7 @@ struct TurnRow: View {
     let title: String
     let detail: String
     /// Without one an arrow shows that a page comes next.
-    var label: LocalizedStringKey?
+    var label: String?
     var isBusy = false
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -593,7 +593,7 @@ struct TurnRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let label {
-                    Text(label)
+                    Text(NSLocalizedString(label, comment: ""))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColors.accentBlue)
                         .fixedSize()
@@ -627,7 +627,7 @@ struct ProNote: View {
         if !proPurchase.hasProAccess {
             Button(action: action) {
                 HStack(spacing: 6) {
-                    Text(LocalizedStringKey(key))
+                    Text(NSLocalizedString(key, comment: ""))
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                 }
                 .font(.footnote)
@@ -650,7 +650,7 @@ private struct AutoTurnSettingsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("turn_auto_adaptive", isOn: $adaptive)
+                    Toggle(NSLocalizedString("turn_auto_adaptive", comment: ""), isOn: $adaptive)
                         .tint(AppColors.actionFill)
                         .onChange(of: adaptive) { _, enabled in
                             if enabled {
@@ -664,24 +664,25 @@ private struct AutoTurnSettingsSheet: View {
                                 value: $interval, in: AutoPageTurnStateMachine.minInterval...AutoPageTurnStateMachine.maxInterval)
                             .onChange(of: interval) { _, value in AutoPageTurnPreferences.savedIntervalSeconds = value }
                     }
-                    Picker("auto_turn_sleep_timer", selection: $timer) {
+                    Picker(NSLocalizedString("auto_turn_sleep_timer", comment: ""), selection: $timer) {
                         ForEach(AutoPageTurnSleepTimer.allCases) { option in
                             Text(option.localizedTitle).tag(option)
                         }
                     }
                     .onChange(of: timer) { _, value in AutoPageTurnPreferences.savedSleepTimer = value }
                 } footer: {
-                    Text("turn_auto_hint")
+                    Text(NSLocalizedString("turn_auto_hint", comment: ""))
                 }
             }
             .scrollContentBackground(.hidden)
             .background(AppColors.paper.ignoresSafeArea())
-            .navigationTitle("reader_bar_auto_turn")
+            .navigationTitle(NSLocalizedString("reader_bar_auto_turn", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss() } }
             }
         }
+        .environment(\.locale, AppAppearancePreferences.locale)
         .appSheetStyle(.content)
     }
 }

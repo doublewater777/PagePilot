@@ -116,11 +116,13 @@ __pycache__/
 .venv-shots/
 
 # ==========================================
-# Generated store screenshots (reproducible via scripts/generate_store_screenshots_v2.py)
-screenshots/export/store-v2/
+# Generated store screenshots (reproducible via scripts/generate_store_screenshots_v2.py / scripts/generate_store_screenshots_3.py)
+screenshots/export/store-*/
 screenshots/export/cpp-*/
 screenshots/export/events-*/
 screenshots/export/header-search-*/
+screenshots/export/pro-promotions-*/
+screenshots/art-3.0/
 
 # Misc
 # ==========================================

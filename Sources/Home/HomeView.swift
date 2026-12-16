@@ -177,9 +177,9 @@ final class HomeViewModel: ObservableObject {
         return "\(dateStr) · \(weekdayStr)"
     }
 
-    /// Books that came in since a book was last opened.
+    /// User books that came in since a book was last opened.
     var arrivals: [Book] {
-        allBooks.filter { $0.created > lastOpening }
+        allBooks.filter { $0.created > lastOpening && !OnboardingSamplePublication.isSampleBook($0) }
     }
 
     var filteredBooks: [Book] {
@@ -316,6 +316,11 @@ final class HomeViewModel: ObservableObject {
             return
         }
         applyContinueReadingSelection()
+    }
+
+    /// Marks current arrivals as seen once the reader explicitly opens a book from the desk.
+    func noteBookOpened() {
+        lastOpening = Date()
     }
 
     @MainActor
@@ -585,12 +590,6 @@ struct HomeView: View {
     /// While the desk says that Pro ends soon
     @State private var proEnd: Date?
 
-    // Micro reading sheet
-    @State private var selectedMicroReadingMinutes = 5
-    @State private var pendingMicroReadingMinutes: Int?
-    @State private var pendingMicroReadingBookId: Book.Id?
-    @State private var microReadingBook: LastReadBook?
-
     // Shelf interaction state
     @State private var isSearchVisible = false
     @State private var isEditingShelf = false
@@ -605,13 +604,14 @@ struct HomeView: View {
     @State private var offeredLink: Int?
     @AppStorage("deskLastOfferedLink") private var lastOfferedLink = -1
 
-    /// The book on the desk: the newest one that has just come in, else the one being read.
+    /// The book on the desk: keeps an actively-read user book steady on the stand, while letting
+    /// newly arrived real books replace the sample book or an idle/finished stand.
     private var featured: Book? {
-        if let arrival = viewModel.arrivals.last(where: { $0.id != nil }) { return arrival }
-        if let id = viewModel.lastReadBook?.id, let book = viewModel.allBooks.first(where: { $0.id == id }) {
-            return book
-        }
-        return viewModel.allBooks.last(where: { $0.id != nil })
+        ContinueReadingSelector.selectFeaturedDeskBook(
+            allBooks: viewModel.allBooks,
+            lastReadBookId: viewModel.lastReadBook?.id,
+            arrivals: viewModel.arrivals
+        )
     }
 
     private var browsingAll: Bool {
@@ -626,7 +626,8 @@ struct HomeView: View {
                         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if viewModel.isEmpty {
                         welcomeDesk(showsInlineActions: !hasVerticalBar)
-                    } else if viewModel.allBooks.count == 1, browsingAll, let book = featured {
+                    } else if viewModel.allBooks.count == 1, browsingAll, let book = featured,
+                              OnboardingSamplePublication.isSampleBook(book) {
                         firstBookDesk(book, showsInlineActions: !hasVerticalBar)
                     } else {
                         desk(showsInlineActions: !hasVerticalBar)
@@ -745,27 +746,6 @@ struct HomeView: View {
         }
         .sheet(isPresented: Binding(get: { viewModel.proStatusSource != nil }, set: { if !$0 { viewModel.proStatusSource = nil } })) {
             ProStatusView(source: viewModel.proStatusSource ?? "")
-        }
-        .sheet(
-            item: $microReadingBook,
-            onDismiss: {
-                guard let minutes = pendingMicroReadingMinutes,
-                      let bookId = pendingMicroReadingBookId else { return }
-                pendingMicroReadingMinutes = nil
-                pendingMicroReadingBookId = nil
-                open(bookId, minutes: minutes)
-            }
-        ) { book in
-            MicroReadingStartSheet(
-                bookTitle: book.title,
-                selectedMinutes: $selectedMicroReadingMinutes,
-                onStart: { minutes in
-                    pendingMicroReadingMinutes = minutes
-                    pendingMicroReadingBookId = book.id
-                    microReadingBook = nil
-                }
-            )
-            .appSheetStyle(.compact)
         }
         .settingsSheet(isPresented: $showSettingsSheet)
         .onAppear {
@@ -1001,9 +981,10 @@ struct HomeView: View {
         book.isFinished ? "home_reread_button" : book.displayProgression == 0 ? "tour_read_sample" : "desk_open_continue_button"
     }
 
-    private func open(_ id: Book.Id, minutes: Int? = nil) {
+    private func open(_ id: Book.Id) {
         guard openingBookID == nil, let delegate else { return }
         openingBookID = id
+        viewModel.noteBookOpened()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         Task { @MainActor in
             let opening = await liftCover(of: id)
@@ -1012,11 +993,7 @@ struct HomeView: View {
                 openingBookID = nil
                 liftedBookID = nil
             }
-            if let minutes {
-                await delegate.homeDidSelectMicroReading(bookId: id, minutes: minutes)
-            } else {
-                await delegate.homeDidSelectContinueReading(bookId: id)
-            }
+            await delegate.homeDidSelectContinueReading(bookId: id)
             opening?.close()
         }
     }
@@ -1136,7 +1113,7 @@ struct HomeView: View {
     /// Nothing covers the desk, and no book is about to open.
     private var isFree: Bool {
         isInSight && openingBookID == nil && paywallPresentation == nil && proOffer == nil && viewModel.proStatusSource == nil
-            && !showSettingsSheet && !showAddContentSheet && microReadingBook == nil
+            && !showSettingsSheet && !showAddContentSheet
     }
 
     /// The desk may say one thing on its own: what happens to Pro and, after some reading, the offer or the question about the reminder.
@@ -1302,9 +1279,10 @@ struct HomeView: View {
             HStack(alignment: .center, spacing: 8) {
                 PaintedHeading("desk_bookshelf_section")
 
-                if !proPurchase.hasProAccess, viewModel.allBooks.count >= ProPurchaseManager.freeBookLimit - 1, layout.pageWidth >= 300 {
+                let userBookCount = OnboardingSamplePublication.userBookCount(in: viewModel.allBooks)
+                if !proPurchase.hasProAccess, userBookCount >= ProPurchaseManager.freeBookLimit - 1, layout.pageWidth >= 300 {
                     let limit = ProPurchaseManager.freeBookLimit
-                    QuotaPill(count: viewModel.allBooks.count, limit: limit,
+                    QuotaPill(count: userBookCount, limit: limit,
                               label: String(format: NSLocalizedString("library_book_limit_message", comment: ""), limit)) {
                         paywallPresentation = DeskPaywallPresentation(context: .bookLimit, source: "desk_shelf_quota_pill")
                     }
@@ -1411,7 +1389,11 @@ struct HomeView: View {
             }
 
             if books.isEmpty {
-                filteredEmptyView
+                if browsingAll {
+                    singleBookShelfPrompt
+                } else {
+                    filteredEmptyView
+                }
             } else if viewModel.viewMode == .list || typeSize.isAccessibilitySize {
                 LazyVStack(spacing: 0) {
                     ForEach(books, id: \.url) { book in
@@ -1609,12 +1591,6 @@ struct HomeView: View {
                 Label(LocalizedStringKey(book.progression == 0 ? "library_context_open" : "home_continue_reading_button"),
                       systemImage: "book.pages")
             }
-
-            Button {
-                open(id, minutes: 5)
-            } label: {
-                Label(NSLocalizedString("desk_micro_5min_button", comment: ""), systemImage: "timer")
-            }
         }
 
         Button {
@@ -1681,6 +1657,23 @@ struct HomeView: View {
                 .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
         )
         .shadow(color: Color.black.opacity(0.18), radius: 18, y: 8)
+    }
+
+    private var singleBookShelfPrompt: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "books.vertical")
+                .font(.system(size: 26, weight: .light))
+                .foregroundStyle(AppColors.tertiaryText)
+            Text(NSLocalizedString("add_content_local_subtitle", comment: ""))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(AppColors.secondaryText)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+            importLink
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .cardStyle()
     }
 
     private var filteredEmptyView: some View {

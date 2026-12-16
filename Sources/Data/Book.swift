@@ -238,6 +238,19 @@ final class BookRepository {
         }
     }
 
+    /// Counts user-owned books excluding the built-in onboarding sample publication.
+    func userBookCount() async throws -> Int {
+        try await db.read { db in
+            try Self.fetchUserBookCount(in: db)
+        }
+    }
+
+    private static func fetchUserBookCount(in db: GRDB.Database) throws -> Int {
+        try Book
+            .filter(Book.Columns.identifier == nil || Book.Columns.identifier != OnboardingSamplePublication.identifier)
+            .fetchCount(db)
+    }
+
     @discardableResult
     func add(_ book: Book) async throws -> Book.Id {
         let id = try await db.write { db in
@@ -252,8 +265,8 @@ final class BookRepository {
     @discardableResult
     func addIfWithinLimit(_ book: Book, limit: Int, hasProAccess: Bool) async throws -> Book.Id {
         let id = try await db.write { db in
-            if !hasProAccess {
-                let count = try Book.fetchCount(db)
+            if !hasProAccess, !OnboardingSamplePublication.isSampleBook(book) {
+                let count = try Self.fetchUserBookCount(in: db)
                 guard count + 1 <= limit else {
                     throw LibraryError.bookLimitReached
                 }
@@ -264,6 +277,26 @@ final class BookRepository {
         notifyCloudSync()
         PagePilotShortcuts.updateAppShortcutParameters()
         return id
+    }
+
+    /// Updates a migrated sample publication's managed file URL, localized title, and cover
+    /// without altering `id`, `syncID`, `locator`, `progression`, `created`, `updatedAt`,
+    /// bookmarks, or highlights.
+    func updateMigratedSampleBook(
+        id: Book.Id,
+        title: String,
+        url: String,
+        coverPath: String?
+    ) async throws {
+        try await db.write { db in
+            guard var current = try Book.fetchOne(db, key: id) else {
+                throw LibraryError.bookNotFound
+            }
+            current.title = title
+            current.url = url
+            current.coverPath = coverPath
+            try current.save(db)
+        }
     }
 
     /// Repair the original's location without overwriting edits made while iCloud was fetching it.

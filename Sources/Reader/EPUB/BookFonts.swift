@@ -23,6 +23,7 @@ final class BookFonts: ObservableObject {
     ]
 
     @Published private(set) var arriving: Set<FontFamily> = []
+    private var inFlightTasks: [FontFamily: Task<Void, Error>] = [:]
 
     func needsDownload(_ family: FontFamily?) -> Bool {
         let faces = family.flatMap { Self.faces[$0] } ?? []
@@ -44,21 +45,33 @@ final class BookFonts: ObservableObject {
     }
 
     func fetch(_ family: FontFamily) async throws {
-        guard let faces = Self.faces[family], arriving.insert(family).inserted else { return }
-        defer { arriving.remove(family) }
-        try await Self.download(faces)
-        try await Task.detached(priority: .userInitiated) {
-            for face in faces {
-                let font = CTFontCreateWithName(face as CFString, 16, nil)
-                guard CTFontCopyPostScriptName(font) as String == face else { throw CocoaError(.fileNoSuchFile) }
-                var file = Self.file(face)
-                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try Self.pageCopy(of: font).write(to: file, options: .atomic)
-                var values = URLResourceValues()
-                values.isExcludedFromBackup = true
-                try file.setResourceValues(values)
+        guard let faces = Self.faces[family], needsDownload(family) else { return }
+        if let existingTask = inFlightTasks[family] {
+            try await existingTask.value
+            return
+        }
+        arriving.insert(family)
+        let task = Task { @MainActor in
+            defer {
+                arriving.remove(family)
+                inFlightTasks.removeValue(forKey: family)
             }
-        }.value
+            try await Self.download(faces)
+            try await Task.detached(priority: .userInitiated) {
+                for face in faces {
+                    let font = CTFontCreateWithName(face as CFString, 16, nil)
+                    guard CTFontCopyPostScriptName(font) as String == face else { throw CocoaError(.fileNoSuchFile) }
+                    var file = Self.file(face)
+                    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try Self.pageCopy(of: font).write(to: file, options: .atomic)
+                    var values = URLResourceValues()
+                    values.isExcludedFromBackup = true
+                    try file.setResourceValues(values)
+                }
+            }.value
+        }
+        inFlightTasks[family] = task
+        try await task.value
     }
 
     private nonisolated static func file(_ face: String) -> URL {

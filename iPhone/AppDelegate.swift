@@ -100,6 +100,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         if ProcessInfo.processInfo.arguments.contains("-ResetOnboarding") {
             UserDefaults.standard.removeObject(forKey: hasSeenOnboardingKey)
             UserDefaults.standard.removeObject(forKey: "pagepilot.reader.pageTurnHintShown")
+            UserDefaults.standard.removeObject(forKey: OnboardingSamplePublication.initialSeedDoneKey)
             OnboardingProgressStore().reset()
         }
         #endif
@@ -725,7 +726,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         } else if kind == ReadingReminder.Kind.recap.rawValue {
             AppIntentNavigationCoordinator.shared.request(.openJournal)
         } else if let id = request.content.userInfo["book"] as? Int64 {
-            AppIntentNavigationCoordinator.shared.request(.openBook(bookId: Book.Id(rawValue: id), microReadingMinutes: nil))
+            AppIntentNavigationCoordinator.shared.request(.openBook(bookId: Book.Id(rawValue: id)))
         }
     }
 }
@@ -975,9 +976,6 @@ final class MacReaderSceneDelegate: UIResponder, UIWindowSceneDelegate {
             if let target = AppModule.shared?.pendingNavigationTarget, target.bookId == bookID {
                 (reader as? ReaderLocationRouting)?.navigateToReadingLocation(target.locator)
                 AppModule.shared?.pendingNavigationTarget = nil
-            }
-            if let session = MicroReadingLaunchStore.consume(for: bookID) {
-                MicroReadingSessionPresenter.attach(session, to: reader)
             }
         }
         UIApplication.shared.requestSceneSessionActivation(existing, userActivity: activity, options: nil) { error in

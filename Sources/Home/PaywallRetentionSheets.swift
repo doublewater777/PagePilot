@@ -309,7 +309,7 @@ struct ProStatusView: View {
         for asksStore in [false, true] {
             let status = await proPurchase.refreshSubscriptionStatus(forceRefresh: asksStore)
             if status.isLapsedSubscriber { return withAnimation { hasEnded = true } }
-            await count(since: status.startDate)
+            await count(since: status.effectiveReadingStartDate(hasProAccess: proPurchase.hasProAccess))
         }
         // The lower price is for people who are leaving, not for everybody who looks here.
         offer = status.isCancelledPendingExpiry ? await proPurchase.resolveCancelRetentionOffer() : nil
@@ -327,7 +327,7 @@ struct ProStatusView: View {
         Task {
             let books = (try? await AppModule.shared?.books.allOnce()) ?? []
             guard let book = ContinueReadingSelector.select(from: books, lastReadIds: LastReadBooks.orderedIds)?.id else { return dismiss() }
-            AppIntentNavigationCoordinator.shared.request(.openBook(bookId: book, microReadingMinutes: nil))
+            AppIntentNavigationCoordinator.shared.request(.openBook(bookId: book))
         }
     }
 

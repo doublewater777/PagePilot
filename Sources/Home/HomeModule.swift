@@ -27,10 +27,6 @@ protocol HomeModuleDelegate: ModuleDelegate {
     @MainActor
     func homeDidRequestSample() async
 
-    /// Called when user starts a time-boxed reading session.
-    @MainActor
-    func homeDidSelectMicroReading(bookId: Book.Id, minutes: Int) async
-
     /// Called when user wants to go to library / import a book.
     func homeDidSelectGoToLibrary()
 

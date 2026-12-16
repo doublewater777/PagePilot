@@ -211,6 +211,7 @@ struct PhoneControlView: View {
             .overlay(alignment: .top) { header(layout) }
         }
         .environment(\.colorScheme, scheme)
+        .environment(\.locale, AppAppearancePreferences.locale)
         .statusBarHidden()
         .refreshProgressAfterTurn(
             id: inForeground && isReady && !showPaywall && requestID == nil ? feedbackID : nil,
@@ -324,7 +325,7 @@ struct PhoneControlView: View {
         }
         Group {
             if readerState == .proRequired {
-                Button("webdav_retry_button", action: refreshSelectedDeviceAndStatus)
+                Button(NSLocalizedString("webdav_retry_button", comment: ""), action: refreshSelectedDeviceAndStatus)
                     .buttonStyle(PaintedButtonStyle())
             } else {
                 ProgressView().controlSize(.large)
@@ -333,7 +334,7 @@ struct PhoneControlView: View {
         .frame(minHeight: 56)
         .padding(.top, 26)
         Button { isChoosing = true } label: {
-            Text("remote_change").frame(minHeight: 44).contentShape(Rectangle())
+            Text(NSLocalizedString("remote_change", comment: "")).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(AppColors.secondaryText)
@@ -367,7 +368,7 @@ struct PhoneControlView: View {
                             Text(verbatim: "·")
                         }
                         Text(verbatim: String(format: NSLocalizedString("desk_progress_format", comment: ""),
-                                              book.bookProgress.formatted(.percent.precision(.fractionLength(0)))))
+                                              book.bookProgress.formatted(.percent.precision(.fractionLength(0)).locale(AppAppearancePreferences.locale))))
                             .layoutPriority(1)
                     }
                     Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
@@ -379,7 +380,7 @@ struct PhoneControlView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(Text("remote_change"))
+            .accessibilityHint(Text(NSLocalizedString("remote_change", comment: "")))
         }
         .lineLimit(2)
         .layoutPriority(1)

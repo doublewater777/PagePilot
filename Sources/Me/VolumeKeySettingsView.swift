@@ -229,6 +229,7 @@ struct VolumeKeyEducationView: View {
             .padding(.bottom, 24)
         }
         .background(AppColors.background.ignoresSafeArea())
+        .environment(\.locale, AppAppearancePreferences.locale)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }

@@ -89,6 +89,7 @@ final class AppModule {
     let bookmarkRepository: BookmarkRepository
     let highlightRepository: HighlightRepository
     let opdsFeeds: OPDSFeedRepository
+    private var sampleBookStartupTask: Task<Void, Never>?
 
     fileprivate lazy var documentPickerDelegate = DocumentPickerDelegate(module: self)
 
@@ -139,6 +140,18 @@ final class AppModule {
         #endif
 
         Self.shared = self
+
+        let booksRepo = books
+        let libraryService = library.service
+        sampleBookStartupTask = Task {
+            await OnboardingSamplePublication.seedInitialSampleBookIfNeeded(books: booksRepo) { url in
+                guard let source = url.anyURL.absoluteURL else {
+                    throw LibraryError.importFailed(URLError(.badURL))
+                }
+                _ = try await libraryService.importPublication(from: source, sender: nil)
+            }
+            await OnboardingSamplePublication.migrateLegacySampleBookIfNeeded(books: booksRepo)
+        }
 
         // Defer RevenueCat + StoreKit verification + CloudKit sync until right after the
         // first frame paints so cold launch stays instantaneous and never acts on a stale
@@ -203,11 +216,11 @@ final class AppModule {
 
     /// Opens a book in the Reader, optionally navigating to a specific locator.
     @MainActor
-    func openBook(_ book: Book, locator: Locator? = nil, microReadingMinutes: Int? = nil) {
+    func openBook(_ book: Book, locator: Locator? = nil) {
         Task { @MainActor in
             let nav = preferredReaderNavigationController()
             do {
-                try await openBookAndAwait(book, locator: locator, microReadingMinutes: microReadingMinutes)
+                try await openBookAndAwait(book, locator: locator)
             } catch {
                 presentError(UserError(error), from: nav)
             }
@@ -220,7 +233,6 @@ final class AppModule {
     func openBookAndAwait(
         _ book: Book,
         locator: Locator? = nil,
-        microReadingMinutes: Int? = nil,
         in navigationController: UINavigationController? = nil
     ) async throws {
         guard let bookId = book.id else {
@@ -240,15 +252,7 @@ final class AppModule {
         guard let pub = try await library.openBook(book, sender: nav) else {
             throw LibraryError.bookNotFound
         }
-        if let microReadingMinutes {
-            MicroReadingLaunchStore.prepare(bookId: bookId, minutes: microReadingMinutes)
-        }
-        do {
-            try await reader.presentPublicationAndAwait(publication: pub, book: book, in: nav)
-        } catch {
-            MicroReadingLaunchStore.clear()
-            throw error
-        }
+        try await reader.presentPublicationAndAwait(publication: pub, book: book, in: nav)
     }
 
     /// Optional Scheme-B cold-launch helper: immediately resumes the user's last-read book
@@ -352,19 +356,16 @@ extension AppModule: HomeModuleDelegate {
     }
 
     @MainActor
-    func homeDidSelectMicroReading(bookId: Book.Id, minutes: Int) async {
-        await openBookFromHome(bookId: bookId, microReadingMinutes: minutes)
-    }
-
-    @MainActor
     func homeDidRequestSample() async {
         let nav = home.rootViewController
+        await sampleBookStartupTask?.value
         do {
             if let id = try await books.getByIdentifier(OnboardingSamplePublication.identifier)?.id {
                 await openBookFromHome(bookId: id)
                 return
             }
             let url = try await OnboardingSamplePublication.makeURL()
+            defer { try? FileManager.default.removeItem(at: url) }
             guard let source = url.anyURL.absoluteURL else { throw LibraryError.importFailed(URLError(.badURL)) }
             let book = try await library.importPublication(from: source, sender: nav)
             guard let id = book.id else { throw LibraryError.bookNotFound }
@@ -605,14 +606,11 @@ extension AppModule: HomeModuleDelegate {
     }
 
     @MainActor
-    private func openBookFromHome(bookId: Book.Id, microReadingMinutes: Int? = nil) async {
+    private func openBookFromHome(bookId: Book.Id) async {
         let nav = home.rootViewController
         do {
             guard let book = try await books.get(bookId) else { throw LibraryError.bookNotFound }
             guard let pub = try await library.openBook(book, sender: nav) else { return }
-            if let microReadingMinutes {
-                MicroReadingLaunchStore.prepare(bookId: bookId, minutes: microReadingMinutes)
-            }
             try await reader.presentPublicationAndAwait(publication: pub, book: book, in: nav)
         } catch {
             presentError(UserError(error), from: nav)

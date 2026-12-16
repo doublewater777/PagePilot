@@ -5,14 +5,12 @@
 //
 
 import AVFoundation
-import ObjectiveC
 import SafariServices
 import SwiftUI
 
 // MARK: - Root Me View
 
 struct MeView: View {
-    @AppStorage(AppAppearancePreferences.Keys.language) private var selectedLanguage = AppAppearancePreferences.language.rawValue
     @AppStorage(AppAppearancePreferences.Keys.theme) private var selectedTheme = AppTheme.system.rawValue
     @AppStorage(ReadingPreferences.Keys.dailyGoalMinutes) private var dailyGoalMinutes = ReadingPreferences.defaultDailyGoalMinutes
     @AppStorage(ReadingPreferences.Keys.reminderEnabled) private var reminderEnabled = ReadingPreferences.defaultReminderEnabled
@@ -231,18 +229,26 @@ struct MeView: View {
                 .buttonStyle(.plain)
             }
 
-            Picker(selection: languageBinding) {
-                ForEach(AppLanguage.allCases) { language in
-                    Text(language.localizedName).tag(language.rawValue)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
                 }
             } label: {
-                MeRow(
-                    icon: "globe",
-                    iconColor: AppColors.accentBlue,
-                    title: NSLocalizedString("settings_language", comment: "")
-                )
+                HStack(spacing: 6) {
+                    MeRow(
+                        icon: "globe",
+                        iconColor: AppColors.accentBlue,
+                        title: NSLocalizedString("settings_language", comment: ""),
+                        trailingText: AppAppearancePreferences.language.localizedName
+                    )
+                    Image(systemName: "arrow.up.forward")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
             }
-            .tint(AppColors.secondaryText)
+            .buttonStyle(.plain)
 
             Picker(selection: themeBinding) {
                 ForEach(AppTheme.allCases) { theme in
@@ -517,16 +523,6 @@ struct MeView: View {
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-    }
-
-    private var languageBinding: Binding<String> {
-        Binding(
-            get: { selectedLanguage },
-            set: { newValue in
-                selectedLanguage = newValue
-                AppAppearancePreferences.language = AppLanguage(rawValue: newValue) ?? .english
-            }
-        )
     }
 
     private var themeBinding: Binding<String> {
@@ -806,31 +802,36 @@ enum AppAppearancePreferences {
     static let languageDidChange = Notification.Name("AppAppearancePreferencesLanguageDidChange")
     static let themeDidChange = Notification.Name("AppAppearancePreferencesThemeDidChange")
 
-    static var language: AppLanguage {
-        get {
-            if let raw = UserDefaults.standard.string(forKey: Keys.language),
-               let language = AppLanguage(rawValue: raw) {
-                return language
-            }
-            let preferredLanguage = Locale.preferredLanguages.first ?? ""
-            if preferredLanguage.hasPrefix("zh") {
+    /// Resolves the active app language from Apple's native per-app Preferred Language
+    /// (`Bundle.main.preferredLocalizations`), falling back to `Locale.preferredLanguages`.
+    static func resolvedLanguage(
+        preferredLocalizations: [String] = Bundle.main.preferredLocalizations,
+        fallbackLanguages: [String] = Locale.preferredLanguages
+    ) -> AppLanguage {
+        for candidate in preferredLocalizations + fallbackLanguages {
+            let normalized = candidate.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !normalized.isEmpty else { continue }
+            if normalized.hasPrefix("zh") {
                 return .simplifiedChinese
             }
-            if preferredLanguage.hasPrefix("es") {
+            if normalized.hasPrefix("es") {
                 return .spanish
             }
-            if preferredLanguage.hasPrefix("fr") {
+            if normalized.hasPrefix("fr") {
                 return .french
             }
-            if preferredLanguage.hasPrefix("de") {
+            if normalized.hasPrefix("de") {
                 return .german
             }
-            return .english
+            if normalized.hasPrefix("en") {
+                return .english
+            }
         }
-        set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: Keys.language)
-            NotificationCenter.default.post(name: languageDidChange, object: newValue)
-        }
+        return .english
+    }
+
+    static var language: AppLanguage {
+        resolvedLanguage()
     }
 
     static var theme: AppTheme {
@@ -847,8 +848,10 @@ enum AppAppearancePreferences {
         }
     }
 
-    static func configureLocalization() {
-        Bundle.installAppLanguageOverride()
+    /// Cleans up legacy `app_language` overrides from v2.0.3 so iOS's native per-app
+    /// Preferred Language (`AppleLanguages`) is the single source of truth everywhere.
+    static func configureLocalization(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: Keys.language)
     }
 
     static func applyTheme(to window: UIWindow?) {
@@ -857,48 +860,6 @@ enum AppAppearancePreferences {
 
     static var locale: Locale {
         Locale(identifier: language.rawValue)
-    }
-}
-
-private extension Bundle {
-    static func installAppLanguageOverride() {
-        _ = appLanguageOverrideInstalled
-    }
-
-    static let appLanguageOverrideInstalled: Void = {
-        guard
-            let original = class_getInstanceMethod(Bundle.self, #selector(Bundle.localizedString(forKey:value:table:))),
-            let replacement = class_getInstanceMethod(Bundle.self, #selector(Bundle.appLocalizedString(forKey:value:table:)))
-        else { return }
-
-        method_exchangeImplementations(original, replacement)
-    }()
-
-    @objc func appLocalizedString(forKey key: String, value: String?, table tableName: String?) -> String {
-        guard self == Bundle.main,
-              let path = Bundle.main.path(forResource: AppAppearancePreferences.language.rawValue, ofType: "lproj"),
-              let bundle = Bundle(path: path)
-        else {
-            return appLocalizedString(forKey: key, value: value, table: tableName)
-        }
-
-        let sentinel = "\u{FFFF}__PAGEPILOT_MISSING__"
-        let localized = bundle.appLocalizedString(forKey: key, value: sentinel, table: tableName)
-        if localized != sentinel {
-            return localized
-        }
-        if AppAppearancePreferences.language != .english,
-           let enPath = Bundle.main.path(forResource: AppLanguage.english.rawValue, ofType: "lproj"),
-           let enBundle = Bundle(path: enPath) {
-            let fallback = enBundle.appLocalizedString(forKey: key, value: sentinel, table: tableName)
-            if fallback != sentinel {
-                return fallback
-            }
-        }
-        if let value, !value.isEmpty {
-            return value
-        }
-        return key
     }
 }
 

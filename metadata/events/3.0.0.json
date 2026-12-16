@@ -1,0 +1,58 @@
+{
+  "appId": "6760964443",
+  "referenceName": "PagePilot 3.0 Painted Study Major Update",
+  "badge": "MAJOR_UPDATE",
+  "deepLink": "pagepilot://desk",
+  "purpose": "APPROPRIATE_FOR_ALL_USERS",
+  "priority": "HIGH",
+  "purchaseRequirement": "NO_COST_ASSOCIATED",
+  "primaryLocale": "zh-Hans",
+  "territories": "all",
+  "localizations": {
+    "zh-Hans": {
+      "name": "PagePilot 3.0：手绘书房大改版",
+      "shortDescription": "把每一页画成亮着台灯的书房，用手表与手机自在遥控翻页。",
+      "longDescription": "走进全新手绘书房：正在读的书立在木书立上，转动 Apple Watch 表冠或用 iPhone 即可隔空遥控 iPad 与 Mac 翻页，墙上的阅读日历与书摘印记陪你记下每个读书日。",
+      "media": {
+        "EVENT_CARD": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/zh-Hans/EVENT_CARD.png",
+        "EVENT_DETAILS_PAGE": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/zh-Hans/EVENT_DETAILS_PAGE.png"
+      }
+    },
+    "en-US": {
+      "name": "PagePilot 3.0: Painted Study",
+      "shortDescription": "A hand-painted desk, Watch & iPhone page turning.",
+      "longDescription": "Step into a hand-painted study: turn pages on iPad or Mac from Apple Watch or iPhone, and track every day on the wall.",
+      "media": {
+        "EVENT_CARD": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/en-US/EVENT_CARD.png",
+        "EVENT_DETAILS_PAGE": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/en-US/EVENT_DETAILS_PAGE.png"
+      }
+    },
+    "de-DE": {
+      "name": "PagePilot 3.0: Gemalter Tisch",
+      "shortDescription": "Gemaltes Lesezimmer & Umblättern per Apple Watch.",
+      "longDescription": "Jeder Bildschirm ein gemalter Raum: Blättere auf iPad und Mac per Apple Watch oder iPhone um und sammle jeden Lesetag.",
+      "media": {
+        "EVENT_CARD": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/de-DE/EVENT_CARD.png",
+        "EVENT_DETAILS_PAGE": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/de-DE/EVENT_DETAILS_PAGE.png"
+      }
+    },
+    "fr-FR": {
+      "name": "PagePilot 3.0 : Bureau peint",
+      "shortDescription": "Bureau peint et tourne-page Apple Watch & iPad.",
+      "longDescription": "Un bureau peint à la main : tournez les pages sur iPad ou Mac via Apple Watch ou iPhone et suivez vos jours au mur.",
+      "media": {
+        "EVENT_CARD": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/fr-FR/EVENT_CARD.png",
+        "EVENT_DETAILS_PAGE": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/fr-FR/EVENT_DETAILS_PAGE.png"
+      }
+    },
+    "es-ES": {
+      "name": "PagePilot 3.0: Estudio pintado",
+      "shortDescription": "Estudio pintado a mano y mando con Apple Watch.",
+      "longDescription": "Un estudio pintado a mano: pasa página en iPad o Mac con Apple Watch o iPhone y guarda cada día en el calendario mural.",
+      "media": {
+        "EVENT_CARD": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/es-ES/EVENT_CARD.png",
+        "EVENT_DETAILS_PAGE": "/Users/yangpan/dev/PagePilot/screenshots/export/events-3.0/es-ES/EVENT_DETAILS_PAGE.png"
+      }
+    }
+  }
+}

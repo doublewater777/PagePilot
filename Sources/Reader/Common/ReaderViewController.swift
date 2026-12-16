@@ -1181,7 +1181,6 @@ class ReaderViewController<N: Navigator>: UIViewController,
                 applicationIsActive: UIApplication.shared.applicationState == .active && isReadingWindowActive
             )
         )
-        MicroReadingSessionPresenter.readerDidAppear(self)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -1192,7 +1191,6 @@ class ReaderViewController<N: Navigator>: UIViewController,
             || isBeingDismissed
             || navigationController?.isBeingDismissed == true
 
-        MicroReadingSessionPresenter.readerWillDisappear(self)
         finishReadingSession(
             readingSessionLifecycle.readerWillDisappear(at: Date()),
             isVisibleReaderExit: isReaderExit

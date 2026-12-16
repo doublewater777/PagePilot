@@ -84,6 +84,105 @@ final class ContinueReadingSelectorTests: XCTestCase {
         XCTAssertNil(ContinueReadingSelector.select(from: [], lastReadIds: [1]))
     }
 
+    func testReinstallFallbackPrefersRealUserBookOverSampleBook() {
+        var sample = makeBook(id: 1, title: "Sample", progression: 0.6)
+        sample.identifier = OnboardingSamplePublication.identifier
+        sample.updatedAt = Date(timeIntervalSince1970: 5_000)
+
+        var real = makeBook(id: 2, title: "Real Book", progression: 0.2)
+        real.updatedAt = Date(timeIntervalSince1970: 1_000)
+
+        let selected = ContinueReadingSelector.select(from: [real, sample], lastReadIds: [])
+        XCTAssertEqual(selected?.id?.rawValue, 2)
+    }
+
+    func testReinstallFallbackRanksInProgressByLatestUpdatedAt() {
+        var olderCreatedRecentlyRead = makeBook(id: 1, title: "Synced Active", progression: 0.32)
+        olderCreatedRecentlyRead.created = Date(timeIntervalSince1970: 1_000)
+        olderCreatedRecentlyRead.updatedAt = Date(timeIntervalSince1970: 9_000)
+
+        var newerCreatedOlderRead = makeBook(id: 2, title: "Older Progress", progression: 0.65)
+        newerCreatedOlderRead.created = Date(timeIntervalSince1970: 5_000)
+        newerCreatedOlderRead.updatedAt = Date(timeIntervalSince1970: 5_000)
+
+        let selected = ContinueReadingSelector.select(
+            from: [olderCreatedRecentlyRead, newerCreatedOlderRead],
+            lastReadIds: []
+        )
+        XCTAssertEqual(selected?.id?.rawValue, 1)
+    }
+
+    func testReinstallFallbackRanksFinishedByLatestUpdatedAt() {
+        var firstFinishedLaterReread = makeBook(id: 1, title: "Finished Later", progression: 1.0)
+        firstFinishedLaterReread.created = Date(timeIntervalSince1970: 1_000)
+        firstFinishedLaterReread.updatedAt = Date(timeIntervalSince1970: 8_000)
+
+        var secondFinishedEarlier = makeBook(id: 2, title: "Finished Earlier", progression: 1.0)
+        secondFinishedEarlier.created = Date(timeIntervalSince1970: 4_000)
+        secondFinishedEarlier.updatedAt = Date(timeIntervalSince1970: 4_000)
+
+        let selected = ContinueReadingSelector.select(
+            from: [firstFinishedLaterReread, secondFinishedEarlier],
+            lastReadIds: []
+        )
+        XCTAssertEqual(selected?.id?.rawValue, 1)
+    }
+
+    func testFeaturedDeskBookKeepsActiveInProgressRealBookWhenNewArrivalsImport() {
+        let active = makeBook(id: 1, title: "Actively Reading", progression: 0.45)
+        let arrival1 = makeBook(id: 2, title: "Imported 1", progression: 0)
+        let arrival2 = makeBook(id: 3, title: "Imported 2", progression: 0)
+
+        let featured = ContinueReadingSelector.selectFeaturedDeskBook(
+            allBooks: [active, arrival1, arrival2],
+            lastReadBookId: active.id,
+            arrivals: [arrival1, arrival2]
+        )
+        XCTAssertEqual(featured?.id?.rawValue, 1)
+    }
+
+    func testFeaturedDeskBookLetsNewRealArrivalReplaceSampleOrIdleStand() {
+        var sample = makeBook(id: 1, title: "安静的开始", progression: 0.35)
+        sample.identifier = OnboardingSamplePublication.identifier
+        let arrival = makeBook(id: 2, title: "瓦尔登湖", progression: 0)
+
+        let replacedSample = ContinueReadingSelector.selectFeaturedDeskBook(
+            allBooks: [sample, arrival],
+            lastReadBookId: sample.id,
+            arrivals: [arrival]
+        )
+        XCTAssertEqual(replacedSample?.id?.rawValue, 2)
+
+        let finished = makeBook(id: 3, title: "Finished", progression: 1.0)
+        let replacedFinished = ContinueReadingSelector.selectFeaturedDeskBook(
+            allBooks: [finished, arrival],
+            lastReadBookId: finished.id,
+            arrivals: [arrival]
+        )
+        XCTAssertEqual(replacedFinished?.id?.rawValue, 2)
+
+        let unread = makeBook(id: 4, title: "Unread", progression: 0.0)
+        let replacedUnread = ContinueReadingSelector.selectFeaturedDeskBook(
+            allBooks: [unread, arrival],
+            lastReadBookId: unread.id,
+            arrivals: [arrival]
+        )
+        XCTAssertEqual(replacedUnread?.id?.rawValue, 2)
+    }
+
+    func testFeaturedDeskBookUnreadFallbackPrefersRealBookOverSampleBook() {
+        let unreadReal = makeBook(id: 1, title: "Real Unread", progression: 0)
+        var unreadSample = makeBook(id: 2, title: "Sample", progression: 0)
+        unreadSample.identifier = OnboardingSamplePublication.identifier
+
+        let featured = ContinueReadingSelector.selectFeaturedDeskBook(
+            allBooks: [unreadReal, unreadSample],
+            lastReadBookId: nil,
+            arrivals: []
+        )
+        XCTAssertEqual(featured?.id?.rawValue, 1)
+    }
+
     @MainActor
     func testFlatDeskWithBooksAtPhoneAndTabletWidths() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

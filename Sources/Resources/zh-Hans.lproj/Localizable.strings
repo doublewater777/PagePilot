@@ -1107,7 +1107,7 @@
 "journal_no_match" = "没有找到。";
 "journal_source_format" = "《%@》 · %@";
 "quote_postcard_title" = "书摘明信片";
-"quote_postcard_kicker" = "EXCERPT · PAGEPILOT";
+"quote_postcard_kicker" = "书摘 · PAGEPILOT";
 "quote_postcard_action_short" = "明信片";
 "settings_launch_to_reader" = "启动直入上次阅读页";
 "settings_launch_to_reader_subtitle" = "打开 App 自动回到上次停下的那一行";
@@ -1173,7 +1173,7 @@
 "shortcuts_idea_bedtime_desc" = "开启睡眠或阅读专注模式时，自动将纸张主题切换为「深夜墨色」并打开在读书籍。";
 "shortcuts_idea_quotes_title" = "每日书摘与 Markdown 导出";
 "shortcuts_idea_quotes_desc" = "每天清晨随机推送一条高亮书摘，或一键导出整本书的书摘到备忘录 / Obsidian / Notion。";
-"shortcuts_guide_footer" = "全部 10 项 PagePilot 动作已在 iPhone、iPad 与 Mac 的「快捷指令」App 中就绪。";
+"shortcuts_guide_footer" = "全部 9 项 PagePilot 动作已在 iPhone、iPad 与 Mac 的「快捷指令」App 中就绪。";
 "intent_category_reading" = "阅读";
 "intent_category_stats" = "阅读印记";
 "intent_category_settings" = "阅读偏好";

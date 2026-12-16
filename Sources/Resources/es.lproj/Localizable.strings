@@ -1173,7 +1173,7 @@
 "shortcuts_idea_bedtime_desc" = "Al activar el modo Descanso, cambia el papel a Tinta nocturna y abre tu libro actual.";
 "shortcuts_idea_quotes_title" = "Citas diarias y exportación";
 "shortcuts_idea_quotes_desc" = "Recibe una cita aleatoria cada mañana o exporta tus subrayados en Markdown a Notas u Obsidian.";
-"shortcuts_guide_footer" = "Las 10 acciones de PagePilot están disponibles en Atajos para iPhone, iPad y Mac.";
+"shortcuts_guide_footer" = "Las 9 acciones de PagePilot están disponibles en Atajos para iPhone, iPad y Mac.";
 "intent_category_reading" = "Lectura";
 "intent_category_stats" = "Diario de lectura";
 "intent_category_settings" = "Preferencias";

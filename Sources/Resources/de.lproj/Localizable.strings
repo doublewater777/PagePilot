@@ -1173,7 +1173,7 @@
 "shortcuts_idea_bedtime_desc" = "Wechsle im Schlafen-Fokus automatisch zu Nacht-Tinte und öffne dein aktuelles Buch.";
 "shortcuts_idea_quotes_title" = "Tageszitat & Markdown-Export";
 "shortcuts_idea_quotes_desc" = "Zeige morgens ein zufälliges Zitat oder exportiere Buchmarkierungen nach Notizen oder Obsidian.";
-"shortcuts_guide_footer" = "Alle 10 PagePilot-Aktionen stehen in Apple Kurzbefehle auf iPhone, iPad und Mac bereit.";
+"shortcuts_guide_footer" = "Alle 9 PagePilot-Aktionen stehen in Apple Kurzbefehle auf iPhone, iPad und Mac bereit.";
 "intent_category_reading" = "Lesen";
 "intent_category_stats" = "Lesejournal";
 "intent_category_settings" = "Einstellungen";

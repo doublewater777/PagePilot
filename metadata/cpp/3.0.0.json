@@ -1,0 +1,72 @@
+{
+  "appId": "6760964443",
+  "version": "3.0.0",
+  "customProductPages": {
+    "192ab39b-8e1a-4272-b228-35c93be39de3": {
+      "id": "192ab39b-8e1a-4272-b228-35c93be39de3",
+      "name": "Apple Watch Remote",
+      "url": "https://apps.apple.com/us/app/pagepilot/id6760964443?ppid=192ab39b-8e1a-4272-b228-35c93be39de3",
+      "localizations": {
+        "zh-Hans": {
+          "promotionalText": "把书架在桌前或床头，不碰屏幕也能自在翻页。在 PagePilot 3.0 全新手绘书房里，轻转 Apple Watch 表冠或点一下手表，iPhone、iPad 与 Mac 上的书页便随之翻过。"
+        },
+        "en-US": {
+          "promotionalText": "Set your book down and turn pages from your wrist. In PagePilot 3.0’s hand-painted study, roll the Digital Crown or tap Apple Watch to turn pages on iPad or Mac."
+        },
+        "de-DE": {
+          "promotionalText": "Lies entspannt, ohne das Display zu berühren: Dreh im gemalten Lesezimmer von PagePilot 3.0 die Digital Crown oder tippe auf die Apple Watch, um frei umzublättern."
+        },
+        "fr-FR": {
+          "promotionalText": "Lisez sans toucher l’écran : dans le bureau peint de PagePilot 3.0, tournez la Digital Crown ou touchez l’Apple Watch pour tourner les pages sur iPhone, iPad ou Mac."
+        },
+        "es-ES": {
+          "promotionalText": "Lee sin tocar la pantalla: en el estudio pintado de PagePilot 3.0, gira la Digital Crown o toca el Apple Watch para pasar página cómodamente en iPhone, iPad o Mac."
+        }
+      }
+    },
+    "66d6fe11-f65e-417f-a1f8-db8f99735a7e": {
+      "id": "66d6fe11-f65e-417f-a1f8-db8f99735a7e",
+      "name": "iPad Immersive Reading",
+      "url": "https://apps.apple.com/us/app/pagepilot/id6760964443?ppid=66d6fe11-f65e-417f-a1f8-db8f99735a7e",
+      "localizations": {
+        "zh-Hans": {
+          "promotionalText": "把 iPad 立在眼前，像走进一间亮着台灯的手绘书房。PagePilot 3.0 支持导入 EPUB、PDF 与 TXT，拿 iPhone 当遥控器或轻点 Apple Watch，靠在椅背上就能轻松翻页。"
+        },
+        "en-US": {
+          "promotionalText": "Prop up your iPad like a book on a lamp-lit wooden stand. PagePilot 3.0 brings a hand-painted study for EPUB & PDF, with remote page turns via iPhone or Watch."
+        },
+        "de-DE": {
+          "promotionalText": "Stell dein iPad wie auf einen beleuchteten Holzständer: PagePilot 3.0 macht EPUBs und PDFs zum gemalten Lesezimmer – ferngesteuert per iPhone oder Apple Watch."
+        },
+        "fr-FR": {
+          "promotionalText": "Posez votre iPad comme sur un pupitre éclairé : PagePilot 3.0 offre un bureau peint pour vos EPUB et PDF, piloté à distance depuis votre iPhone ou Apple Watch."
+        },
+        "es-ES": {
+          "promotionalText": "Coloca tu iPad como en un atril iluminado: PagePilot 3.0 crea un estudio pintado para tus EPUB y PDF, pasando página a distancia desde el iPhone o el Apple Watch."
+        }
+      }
+    },
+    "a9b51bf7-086f-497b-a973-1cd1a08ae362": {
+      "id": "a9b51bf7-086f-497b-a973-1cd1a08ae362",
+      "name": "Reading Stats & Habits",
+      "url": "https://apps.apple.com/us/app/pagepilot/id6760964443?ppid=a9b51bf7-086f-497b-a973-1cd1a08ae362",
+      "localizations": {
+        "zh-Hans": {
+          "promotionalText": "读过的每一天，都挂在手绘书房的墙上。PagePilot 3.0 用墙面阅读日历、连续天数与每日目标陪你养成读书习惯，记录每本书的阅读时长，还能把喜欢的句子做成书摘卡片。"
+        },
+        "en-US": {
+          "promotionalText": "Keep every reading day on your study wall. PagePilot 3.0 tracks your streak, daily goal, and time per book on a painted calendar, saving highlights as quote cards."
+        },
+        "de-DE": {
+          "promotionalText": "Jeder Lesetag hängt an der gemalten Zimmerwand: PagePilot 3.0 hält deine Leseserie, Tagesziele und Lesezeit pro Buch fest und bewahrt Lieblingssätze als Zitatkarten."
+        },
+        "fr-FR": {
+          "promotionalText": "Gardez chaque jour lu sur le mur de votre bureau peint : PagePilot 3.0 suit votre série, votre objectif quotidien, le temps par livre et vos citations préférées."
+        },
+        "es-ES": {
+          "promotionalText": "Guarda cada día leído en la pared de tu estudio pintado: PagePilot 3.0 registra tu racha, tu meta diaria, el tiempo por libro y tus frases favoritas en tarjetas."
+        }
+      }
+    }
+  }
+}

@@ -458,7 +458,7 @@ struct AutoPageTurnFloatingHUD: View {
     private var sleepBadgeText: String? {
         guard let remaining = controller.sleepRemainingSeconds, remaining > 0 else { return nil }
         let minutes = max(1, Int(ceil(remaining / 60.0)))
-        return "\(minutes)m"
+        return String(format: NSLocalizedString("auto_turn_sleep_minutes_format", comment: ""), minutes)
     }
 
     private var showsAdaptivePaceButton: Bool {
@@ -539,7 +539,7 @@ struct AutoPageTurnFloatingHUD: View {
                     Image(systemName: controller.isPaused ? "pause.fill" : "play.fill")
                         .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(AppColors.accentBlue)
-                    Text("\(Int(controller.intervalSeconds))s")
+                    Text(String(format: NSLocalizedString("auto_turn_seconds_per_page_format", comment: ""), Int(controller.intervalSeconds)))
                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
                     if let sleep = sleepBadgeText {

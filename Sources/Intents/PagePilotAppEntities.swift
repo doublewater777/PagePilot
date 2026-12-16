@@ -385,28 +385,6 @@ struct ReadingStatusAppEntityQuery: EntityQuery {
 
 // MARK: - AppEnums
 
-enum MicroReadingDurationOption: Int, AppEnum, CaseIterable {
-    case threeMinutes = 3
-    case fiveMinutes = 5
-    case tenMinutes = 10
-
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = TypeDisplayRepresentation(
-        name: LocalizedStringResource("intent_enum_duration_name", defaultValue: "Reading Duration")
-    )
-
-    static var caseDisplayRepresentations: [MicroReadingDurationOption: DisplayRepresentation] = [
-        .threeMinutes: DisplayRepresentation(
-            title: LocalizedStringResource("intent_duration_3_min", defaultValue: "3 Minutes")
-        ),
-        .fiveMinutes: DisplayRepresentation(
-            title: LocalizedStringResource("intent_duration_5_min", defaultValue: "5 Minutes")
-        ),
-        .tenMinutes: DisplayRepresentation(
-            title: LocalizedStringResource("intent_duration_10_min", defaultValue: "10 Minutes")
-        ),
-    ]
-}
-
 enum PaperPresetAppOption: String, AppEnum, CaseIterable {
     case morningPaper
     case sepia

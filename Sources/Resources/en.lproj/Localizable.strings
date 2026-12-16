@@ -1173,7 +1173,7 @@
 "shortcuts_idea_bedtime_desc" = "When Sleep or Reading Focus turns on, switch Paper Theme to Midnight Ink and open your current book.";
 "shortcuts_idea_quotes_title" = "Daily Quotes & Notes Export";
 "shortcuts_idea_quotes_desc" = "Surface a random highlight each morning or export a book's highlights as Markdown to Apple Notes or Obsidian.";
-"shortcuts_guide_footer" = "All 10 PagePilot actions are available in the Apple Shortcuts app on iPhone, iPad, and Mac.";
+"shortcuts_guide_footer" = "All 9 PagePilot actions are available in the Apple Shortcuts app on iPhone, iPad, and Mac.";
 "intent_category_reading" = "Reading";
 "intent_category_stats" = "Reading Journal";
 "intent_category_settings" = "Preferences";

@@ -24,7 +24,7 @@ struct IPadReceiverView: View {
                 }
                 Group {
                     if isLinked {
-                        Button("remote_receive_read", action: chooseBook).buttonStyle(PaintedButtonStyle())
+                        Button(NSLocalizedString("remote_receive_read", comment: ""), action: chooseBook).buttonStyle(PaintedButtonStyle())
                     } else {
                         ProgressView().controlSize(.large)
                     }
@@ -34,6 +34,7 @@ struct IPadReceiverView: View {
                 ProNote(key: "ipad_page_turn_pro_required") { showPaywall = true }
             }
         }
+        .environment(\.locale, AppAppearancePreferences.locale)
         .onAppear { service.activate() }
         .sheet(isPresented: $showPaywall) {
             PaywallView(context: .iPadWatchRelay, analyticsSource: "ipad_receiver_pro_note")
@@ -105,10 +106,10 @@ struct IPadWatchConnectionView: View {
                         .foregroundStyle(isPhoneLinked ? AppColors.accentTeal : AppColors.accentBlue)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(LocalizedStringKey(canReceiveRemoteTurns ? statusTitle : "ipad_page_turn_not_receiving"))
+                    Text(NSLocalizedString(canReceiveRemoteTurns ? statusTitle : "ipad_page_turn_not_receiving", comment: ""))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(AppColors.primaryText)
-                    Text(LocalizedStringKey(statusDetail))
+                    Text(NSLocalizedString(statusDetail, comment: ""))
                         .font(.system(size: 13))
                         .foregroundStyle(AppColors.secondaryText)
                 }
@@ -121,7 +122,7 @@ struct IPadWatchConnectionView: View {
                     .opacity(colorScheme == .dark ? 0.35 : 0.6)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(LocalizedStringKey("ipad_page_turn_pro_required"))
+                    Text(NSLocalizedString("ipad_page_turn_pro_required", comment: ""))
                         .font(.system(size: 13))
                         .foregroundStyle(AppColors.secondaryText)
 
@@ -144,14 +145,14 @@ struct IPadWatchConnectionView: View {
                 }
             } else if titleKey == "watch_settings_title" && !PagePilotReaderHost.isMac {
                 Divider()
-                Text("tour_tablet_watch")
+                Text(NSLocalizedString("tour_tablet_watch", comment: ""))
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
             } else if !isPhoneLinked {
                 Divider()
                     .opacity(colorScheme == .dark ? 0.35 : 0.6)
 
-                Text("ipad_page_turn_hint")
+                Text(NSLocalizedString("ipad_page_turn_hint", comment: ""))
                     .font(.system(size: 13))
                     .foregroundStyle(AppColors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

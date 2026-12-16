@@ -52,13 +52,12 @@ enum PagePilotIntentError: Error, CustomLocalizedStringResourceConvertible, Equa
 // MARK: - Foreground Navigation Coordinator
 
 /// Coordinates foreground App Intent navigation (`Continue Reading`, `Open Book`,
-/// `Start Quick Read`, `Open Journal`) with cold-launch auto-resume so explicit
-/// intent requests always preempt "Launch Directly to Reader" and accurately
-/// await publication open results.
+/// `Open Journal`) with cold-launch auto-resume so explicit intent requests always
+/// preempt "Launch Directly to Reader" and accurately await publication open results.
 @MainActor
 final class AppIntentNavigationCoordinator {
     enum Destination: Equatable {
-        case openBook(bookId: Book.Id, microReadingMinutes: Int?)
+        case openBook(bookId: Book.Id)
         case openJournal
         /// What the subscription does next, on the desk
         case openProStatus
@@ -134,7 +133,6 @@ final class AppIntentNavigationCoordinator {
     /// reader presentation (including across cold launch when the scene connects shortly after).
     func requestOpenBook(
         _ book: Book,
-        microReadingMinutes: Int?,
         coldLaunchTimeoutSeconds: Double = 10
     ) async throws {
         guard let bookId = book.id else {
@@ -147,7 +145,7 @@ final class AppIntentNavigationCoordinator {
         }
 
         cancelAutoResume()
-        let destination = Destination.openBook(bookId: bookId, microReadingMinutes: microReadingMinutes)
+        let destination = Destination.openBook(bookId: bookId)
 
         if isUIReady {
             replacePending(with: nil, resumingPreviousWith: .success(()))
@@ -226,12 +224,12 @@ final class AppIntentNavigationCoordinator {
         await dismissPresentedModalsIfNeeded(from: app.tabBarController)
 
         switch destination {
-        case let .openBook(bookId, microReadingMinutes):
+        case let .openBook(bookId):
             guard let book = try? await app.books.get(bookId) else {
                 throw PagePilotIntentError.bookNotFound
             }
             do {
-                try await app.openBookAndAwait(book, microReadingMinutes: microReadingMinutes)
+                try await app.openBookAndAwait(book)
             } catch let error as PagePilotIntentError {
                 throw error
             } catch {
@@ -271,7 +269,7 @@ protocol PagePilotIntentStore: Sendable {
     func setDailyGoalMinutes(_ minutes: Int) -> Int
     func applyPaperPreset(_ preset: ReaderPaperPreset) async throws
     func importBook(from fileURL: URL) async throws -> Book
-    func openBook(_ book: Book, microReadingMinutes: Int?) async throws
+    func openBook(_ book: Book) async throws
     func openJournal() async
 }
 
@@ -351,11 +349,8 @@ struct LivePagePilotIntentStore: PagePilotIntentStore {
         }
     }
 
-    func openBook(_ book: Book, microReadingMinutes: Int?) async throws {
-        try await AppIntentNavigationCoordinator.shared.requestOpenBook(
-            book,
-            microReadingMinutes: microReadingMinutes
-        )
+    func openBook(_ book: Book) async throws {
+        try await AppIntentNavigationCoordinator.shared.requestOpenBook(book)
     }
 
     func openJournal() async {

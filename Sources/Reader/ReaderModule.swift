@@ -84,7 +84,6 @@ final class ReaderModule: ReaderModuleAPI {
 
         StartupProfiler.shared.record("ReaderModule: selecting format module")
         guard let module = self.formatModules.first(where: { $0.supports(publication) }) else {
-            await MicroReadingLaunchStore.clear()
             throw ReaderError.formatNotSupported
         }
 
@@ -115,10 +114,6 @@ final class ReaderModule: ReaderModuleAPI {
                 navigationController.pushViewController(viewController, animated: true)
             }
             #endif
-
-            if let session = MicroReadingLaunchStore.consume(for: bookId) {
-                MicroReadingSessionPresenter.attach(session, to: viewController)
-            }
         }
 
         StartupProfiler.shared.record("ReaderModule: making reader view controller")
@@ -143,7 +138,6 @@ final class ReaderModule: ReaderModuleAPI {
             StartupProfiler.shared.record("ReaderModule: reader view controller ready")
             await present(readerViewController)
         } catch {
-            await MicroReadingLaunchStore.clear()
             throw error
         }
     }

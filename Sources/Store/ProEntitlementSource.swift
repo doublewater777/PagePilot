@@ -177,16 +177,27 @@ final class RevenueCatEntitlementSource: NSObject, ProEntitlementSource, Purchas
 
     func fetchSubscriptionStatus(forceRefresh: Bool) async -> ProSubscriptionStatus {
         RevenueCatConfiguration.configure()
-        guard Purchases.isConfigured else { return .empty }
+        guard Purchases.isConfigured else {
+            return await Self.legacyStoreKitSubscriptionStatus() ?? .empty
+        }
+        var status: ProSubscriptionStatus
         do {
             let policy: CacheFetchPolicy = forceRefresh ? .fetchCurrent : .cachedOrFetched
             let info = try await Purchases.shared.customerInfo(fetchPolicy: policy)
-            return ProSubscriptionStatus.from(customerInfo: info)
+            status = ProSubscriptionStatus.from(customerInfo: info)
         } catch {
             // Offline the last known state still counts.
             let info = try? await Purchases.shared.customerInfo(fetchPolicy: .fromCacheOnly)
-            return info.map(ProSubscriptionStatus.from) ?? .empty
+            status = info.map(ProSubscriptionStatus.from) ?? .empty
         }
+
+        if !status.isActive, let fallback = await Self.legacyStoreKitSubscriptionStatus() {
+            return fallback
+        }
+        if status.isActive, status.startDate == nil, let fallbackStart = await Self.legacyStoreKitSubscriptionStatus()?.startDate {
+            status.startDate = fallbackStart
+        }
+        return status
     }
 
     func purchaseOffer(_ offer: ProResolvedOffer) async throws -> Bool {
@@ -239,13 +250,54 @@ final class RevenueCatEntitlementSource: NSObject, ProEntitlementSource, Purchas
         for await result in StoreKit.Transaction.currentEntitlements {
             switch result {
             case .verified(let transaction):
-                if ProPurchaseManager.isProProductID(transaction.productID) {
+                if transaction.revocationDate == nil,
+                   ProPurchaseManager.isProProductID(transaction.productID) {
                     return true
                 }
             case .unverified(_, let error): throw error
             }
         }
         return false
+    }
+
+    static func legacyStoreKitSubscriptionStatus() async -> ProSubscriptionStatus? {
+        var activeTransactions: [StoreKit.Transaction] = []
+        for await result in StoreKit.Transaction.currentEntitlements {
+            if case let .verified(transaction) = result,
+               transaction.revocationDate == nil,
+               ProPurchaseManager.isProProductID(transaction.productID),
+               transaction.expirationDate.map({ $0 > Date() }) ?? true {
+                activeTransactions.append(transaction)
+            }
+        }
+        guard !activeTransactions.isEmpty else { return nil }
+
+        // Prefer Lifetime if owned; otherwise pick the active transaction with the latest expiry/purchase date.
+        let chosen = activeTransactions.first(where: {
+            PaywallPlanKind(productID: $0.productID) == .lifetime || $0.expirationDate == nil
+        }) ?? activeTransactions.max(by: {
+            ($0.expirationDate ?? $0.purchaseDate) < ($1.expirationDate ?? $1.purchaseDate)
+        })!
+
+        let earliestStart = activeTransactions.map(\.originalPurchaseDate).min() ?? chosen.originalPurchaseDate
+        let planKind = PaywallPlanKind(productID: chosen.productID)
+        let isIntroTrial: Bool
+        if #available(iOS 17.2, *) {
+            isIntroTrial = chosen.offer?.type == .introductory
+        } else {
+            isIntroTrial = chosen.offerType == .introductory
+        }
+
+        return ProSubscriptionStatus(
+            isActive: true,
+            productID: chosen.productID,
+            planKind: planKind,
+            willRenew: chosen.expirationDate != nil,
+            expirationDate: chosen.expirationDate,
+            isInTrial: isIntroTrial,
+            hasPriorSubscription: true,
+            startDate: earliestStart
+        )
     }
 
     private func requireConfiguration() throws {

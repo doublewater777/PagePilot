@@ -593,8 +593,10 @@ private struct ReadingHistoryView: View {
             }
         }
         .background(AppColors.background.ignoresSafeArea())
+        .toolbar(.visible, for: .navigationBar)
         .navigationTitle(book?.title ?? NSLocalizedString("reading_history_title", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
+        .environment(\.locale, AppAppearancePreferences.locale)
         .sheet(isPresented: $showPaywall) {
             PaywallView(analyticsSource: paywallSource.rawValue)
         }
@@ -951,9 +953,7 @@ private struct ReadingPaceEstimateCard: View {
 
                 Text(String(
                     format: NSLocalizedString("reading_pace_velocity_format", comment: ""),
-                    Self.percentFormatter.string(
-                        from: NSNumber(value: estimate.progressPerActiveMinute)
-                    ) ?? "0%"
+                    Self.formatPercent(estimate.progressPerActiveMinute)
                 ))
                 .font(.system(size: 13))
                 .foregroundColor(AppColors.secondaryText)
@@ -961,7 +961,7 @@ private struct ReadingPaceEstimateCard: View {
                 if let finishDate = estimate.approximateFinishDate {
                     Text(String(
                         format: NSLocalizedString("reading_pace_finish_format", comment: ""),
-                        Self.finishDateFormatter.string(from: finishDate)
+                        Self.formatFinishDate(finishDate)
                     ))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(AppColors.primaryText)
@@ -991,21 +991,21 @@ private struct ReadingPaceEstimateCard: View {
         return formatter.string(from: max(0, minutes) * 60) ?? "—"
     }
 
-    private static let percentFormatter: NumberFormatter = {
+    private static func formatPercent(_ value: Double) -> String {
         let formatter = NumberFormatter()
         formatter.locale = AppAppearancePreferences.locale
         formatter.numberStyle = .percent
         formatter.maximumFractionDigits = 2
-        return formatter
-    }()
+        return formatter.string(from: NSNumber(value: value)) ?? "0%"
+    }
 
-    private static let finishDateFormatter: DateFormatter = {
+    private static func formatFinishDate(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = AppAppearancePreferences.locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
-        return formatter
-    }()
+        return formatter.string(from: date)
+    }
 }
 
 private struct ReadingHistorySessionCard: View {
@@ -1022,7 +1022,7 @@ private struct ReadingHistorySessionCard: View {
                     .foregroundColor(AppColors.primaryText)
                     .lineLimit(2)
 
-                Text(Self.dateTimeFormatter.string(from: item.session.startedAt))
+                Text(Self.formatDateTime(item.session.startedAt))
                     .font(.system(size: 12))
                     .foregroundColor(AppColors.secondaryText)
 
@@ -1086,20 +1086,23 @@ private struct ReadingHistorySessionCard: View {
             : (item.session.durationSeconds >= 60 ? [.minute, .second] : [.second])
         formatter.unitsStyle = .abbreviated
         formatter.maximumUnitCount = 2
+        var calendar = Calendar.current
+        calendar.locale = AppAppearancePreferences.locale
+        formatter.calendar = calendar
         return formatter.string(from: TimeInterval(item.session.durationSeconds))
-            ?? "\(item.session.durationSeconds)s"
+            ?? ReadingStatsView.duration(item.session.durationSeconds)
     }
 
     private var progressText: String {
-        let start = Self.percentFormatter.string(from: NSNumber(value: item.session.startProgression)) ?? "0%"
-        let end = Self.percentFormatter.string(from: NSNumber(value: item.session.endProgression)) ?? "0%"
+        let start = Self.formatPercent(item.session.startProgression)
+        let end = Self.formatPercent(item.session.endProgression)
         let range = "\(start) → \(end)"
 
         guard item.session.progressDelta > 0.0001 else {
             return range
         }
 
-        let delta = Self.percentFormatter.string(from: NSNumber(value: item.session.progressDelta)) ?? "0%"
+        let delta = Self.formatPercent(item.session.progressDelta)
         return "\(range) · +\(delta)"
     }
 
@@ -1113,21 +1116,21 @@ private struct ReadingHistorySessionCard: View {
         )
     }
 
-    private static let dateTimeFormatter: DateFormatter = {
+    private static func formatDateTime(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = AppAppearancePreferences.locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        return formatter
-    }()
+        return formatter.string(from: date)
+    }
 
-    private static let percentFormatter: NumberFormatter = {
+    private static func formatPercent(_ value: Double) -> String {
         let formatter = NumberFormatter()
         formatter.locale = AppAppearancePreferences.locale
         formatter.numberStyle = .percent
         formatter.maximumFractionDigits = 0
-        return formatter
-    }()
+        return formatter.string(from: NSNumber(value: value)) ?? "0%"
+    }
 }
 
 #Preview {

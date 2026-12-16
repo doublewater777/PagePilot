@@ -1173,7 +1173,7 @@
 "shortcuts_idea_bedtime_desc" = "À l'activation du mode Repos, passez en papier Encre de minuit et ouvrez votre livre en cours.";
 "shortcuts_idea_quotes_title" = "Citations et export Markdown";
 "shortcuts_idea_quotes_desc" = "Affichez une citation au hasard le matin ou exportez vos surlignages vers Notes ou Obsidian.";
-"shortcuts_guide_footer" = "Les 10 actions PagePilot sont disponibles dans Raccourcis sur iPhone, iPad et Mac.";
+"shortcuts_guide_footer" = "Les 9 actions PagePilot sont disponibles dans Raccourcis sur iPhone, iPad et Mac.";
 "intent_category_reading" = "Lecture";
 "intent_category_stats" = "Carnet de lecture";
 "intent_category_settings" = "Préférences";

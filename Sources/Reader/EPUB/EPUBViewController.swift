@@ -29,6 +29,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
     private var latestPreferences: EPUBPreferences
     /// As the pages got them
     private var shownPreferences: EPUBPreferences
+    private var requestedFonts: Set<FontFamily> = []
     private let selectionMenuPresenter = ReaderTextSelectionMenuPresenter()
     private var colorPickerPopover: UIHostingController<HighlightContextMenu>?
 
@@ -118,6 +119,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
         super.viewDidLoad()
         selectionMenuPresenter.attach(to: navigator.view, viewController: self)
         applyPreferencesToChrome()
+        requestMissingFontIfNeeded(for: latestPreferences)
 
         preferencesStore.preferencesPublisher(for: bookId)
             .receive(on: DispatchQueue.main)
@@ -131,12 +133,26 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
 
     private func show(_ preferences: EPUBPreferences) {
         latestPreferences = preferences
+        requestMissingFontIfNeeded(for: preferences)
         let shown = Self.shown(preferences, style: traitCollection.userInterfaceStyle)
         if shown != shownPreferences {
             shownPreferences = shown
             navigator.submitPreferences(shown)
         }
         applyPreferencesToChrome()
+    }
+
+    private func requestMissingFontIfNeeded(for preferences: EPUBPreferences) {
+        guard let family = preferences.fontFamily,
+              BookFonts.shared.needsDownload(family),
+              requestedFonts.insert(family).inserted else {
+            return
+        }
+        Task { @MainActor [weak self] in
+            try? await BookFonts.shared.fetch(family)
+            guard let self else { return }
+            self.show(self.latestPreferences)
+        }
     }
 
     /// The stored preferences with a paper, even if nobody chose one, and without a font that still has to be downloaded.

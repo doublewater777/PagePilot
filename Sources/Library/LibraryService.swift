@@ -305,7 +305,9 @@ final class LibraryService: Loggable {
             return restored
         }
 
-        try await ensureCanImport(additionalBookCount: 1)
+        if !OnboardingSamplePublication.isSampleBook(identifier: resolvedIdentifier) {
+            try await ensureCanImport(additionalBookCount: 1)
+        }
 
         let title = pub.metadata.title ?? url.url.deletingPathExtension().lastPathComponent
         let coverPath = keepsCover ? try await importCover(of: pub) : nil
@@ -385,7 +387,7 @@ final class LibraryService: Loggable {
             return
         }
 
-        let currentBookCount = try await books.count()
+        let currentBookCount = try await books.userBookCount()
         guard currentBookCount + additionalBookCount <= ProPurchaseManager.freeBookLimit else {
             throw LibraryError.bookLimitReached
         }
@@ -418,6 +420,8 @@ final class LibraryService: Loggable {
                 try FileManager.default.copyItem(at: source.url, to: destination.url)
             }
             return destination
+        } catch let error as LibraryError {
+            throw error
         } catch {
             throw LibraryError.importFailed(error)
         }
@@ -433,6 +437,8 @@ final class LibraryService: Loggable {
 
             try cover.write(to: coverURL.url)
             return coverURL.lastPathSegment
+        } catch let error as LibraryError {
+            throw error
         } catch {
             throw LibraryError.importFailed(error)
         }
@@ -479,6 +485,8 @@ final class LibraryService: Loggable {
                 created: book.created,
                 preferencesJSON: book.preferencesJSON
             )
+        } catch let error as LibraryError {
+            throw error
         } catch {
             throw LibraryError.importFailed(error)
         }

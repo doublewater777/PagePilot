@@ -30,13 +30,6 @@ struct ShortcutsGuideView: View {
             subtitleKey: "shortcuts_idea_continue_desc"
         ),
         ShortcutIdea(
-            id: "micro",
-            icon: "timer",
-            tint: .orange,
-            titleKey: "shortcuts_idea_micro_title",
-            subtitleKey: "shortcuts_idea_micro_desc"
-        ),
-        ShortcutIdea(
             id: "bedtime",
             icon: "moon.stars.fill",
             tint: .indigo,
@@ -67,6 +60,7 @@ struct ShortcutsGuideView: View {
         .background(AppColors.background.ignoresSafeArea())
         .navigationTitle(NSLocalizedString("settings_shortcuts_title", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
+        .environment(\.locale, AppAppearancePreferences.locale)
     }
 
     private var heroCard: some View {

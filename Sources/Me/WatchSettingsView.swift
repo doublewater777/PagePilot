@@ -488,10 +488,10 @@ struct NearbyIPadList: View {
             PaintedWords(title: NSLocalizedString(title, comment: ""), layout: layout) {
                 PaintedText(line, font: layout.textFont)
             }
-            if targets.isEmpty {
+                if targets.isEmpty {
                 Group {
                     if isBlocked {
-                        Button("settings_reminder_open_settings") {
+                        Button(NSLocalizedString("settings_reminder_open_settings", comment: "")) {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         }
                         .buttonStyle(PaintedButtonStyle())
@@ -503,7 +503,7 @@ struct NearbyIPadList: View {
                 .padding(.top, 26)
             } else {
                 list.padding(.top, 20)
-                Button("nearby_ipad_refresh") { searches += 1 }
+                Button(NSLocalizedString("nearby_ipad_refresh", comment: "")) { searches += 1 }
                     .font(.callout.weight(.medium))
                     .foregroundStyle(AppColors.accentBlue)
                     .frame(minHeight: 48)
@@ -592,6 +592,7 @@ struct NearbyIPadSelectionView: View {
         RemoteSheet { layout in
             NearbyIPadList(layout: layout) { dismiss() }
         }
+        .environment(\.locale, AppAppearancePreferences.locale)
     }
 }
 

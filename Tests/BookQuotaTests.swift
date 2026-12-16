@@ -22,12 +22,12 @@ final class BookQuotaTests: XCTestCase {
         try? FileManager.default.removeItem(at: tmpDir)
     }
 
-    func makeBook(title: String = "Book") -> Book {
+    func makeBook(title: String = "Book", identifier: String? = UUID().uuidString) -> Book {
         Book(
-            identifier: UUID().uuidString,
+            identifier: identifier,
             title: title,
             type: "application/epub+zip",
-            url: AnyURL(string: "/\(title).epub")!
+            url: AnyURL(string: "/book-\(UUID().uuidString).epub")!
         )
     }
 
@@ -94,5 +94,89 @@ final class BookQuotaTests: XCTestCase {
         for task in tasks { await task.value }
         let count = try await repo.count()
         XCTAssertEqual(count, limit, "Exactly \(limit) books should be inserted, no more")
+    }
+
+    func testSampleBookExcludedFromUserBookCountAndFiveBookFreeQuota() async throws {
+        let limit = ProPurchaseManager.freeBookLimit
+        let sample = makeBook(title: "PagePilot 样书", identifier: OnboardingSamplePublication.identifier)
+        _ = try await repo.addIfWithinLimit(sample, limit: limit, hasProAccess: false)
+
+        let countAfterSample = try await repo.userBookCount()
+        XCTAssertEqual(countAfterSample, 0)
+
+        // Add 5 real user books (including one with nil identifier to verify SQL NULL handling).
+        _ = try await repo.addIfWithinLimit(makeBook(title: "NoIdentifierBook", identifier: nil), limit: limit, hasProAccess: false)
+        for index in 1..<limit {
+            _ = try await repo.addIfWithinLimit(makeBook(title: "UserBook\(index)"), limit: limit, hasProAccess: false)
+        }
+
+        let userCount = try await repo.userBookCount()
+        let totalCount = try await repo.count()
+        XCTAssertEqual(userCount, limit)
+        XCTAssertEqual(totalCount, limit + 1)
+
+        do {
+            _ = try await repo.addIfWithinLimit(makeBook(title: "SixthRealBook"), limit: limit, hasProAccess: false)
+            XCTFail("6th real user book should throw bookLimitReached")
+        } catch LibraryError.bookLimitReached {
+            // expected
+        }
+    }
+
+    func testSampleBookCanBeAddedEvenWhenFreeQuotaIsFull() async throws {
+        let limit = ProPurchaseManager.freeBookLimit
+        for index in 0..<limit {
+            _ = try await repo.addIfWithinLimit(makeBook(title: "UserBook\(index)"), limit: limit, hasProAccess: false)
+        }
+        let sample = makeBook(title: "安静的开始", identifier: OnboardingSamplePublication.identifier)
+        _ = try await repo.addIfWithinLimit(sample, limit: limit, hasProAccess: false)
+
+        let userCount = try await repo.userBookCount()
+        let totalCount = try await repo.count()
+        XCTAssertEqual(userCount, limit)
+        XCTAssertEqual(totalCount, limit + 1)
+    }
+
+    func testProStatusEffectiveReadingStartDatePreservesStatsForLifetimeOrFallbackPro() {
+        let explicitDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let activeWithDate = ProSubscriptionStatus(
+            isActive: true,
+            productID: ProPurchaseManager.lifetimeProductID,
+            planKind: .lifetime,
+            willRenew: false,
+            expirationDate: nil,
+            isInTrial: false,
+            hasPriorSubscription: true,
+            startDate: explicitDate
+        )
+        XCTAssertEqual(activeWithDate.effectiveReadingStartDate(hasProAccess: true), explicitDate)
+
+        let activeLifetimeWithoutStartDate = ProSubscriptionStatus(
+            isActive: true,
+            productID: ProPurchaseManager.lifetimeProductID,
+            planKind: .lifetime,
+            willRenew: false,
+            expirationDate: nil,
+            isInTrial: false,
+            hasPriorSubscription: true,
+            startDate: nil
+        )
+        XCTAssertEqual(activeLifetimeWithoutStartDate.effectiveReadingStartDate(hasProAccess: false), .distantPast)
+
+        let offlineCachedPro = ProSubscriptionStatus.empty
+        XCTAssertEqual(offlineCachedPro.effectiveReadingStartDate(hasProAccess: true), .distantPast)
+        XCTAssertNil(offlineCachedPro.effectiveReadingStartDate(hasProAccess: false))
+
+        let lapsed = ProSubscriptionStatus(
+            isActive: false,
+            productID: ProPurchaseManager.yearlyProductID,
+            planKind: .yearly,
+            willRenew: false,
+            expirationDate: Date(timeIntervalSince1970: 1_600_000_000),
+            isInTrial: false,
+            hasPriorSubscription: true,
+            startDate: nil
+        )
+        XCTAssertNil(lapsed.effectiveReadingStartDate(hasProAccess: false))
     }
 }

@@ -54,6 +54,19 @@ struct ProSubscriptionStatus: Equatable {
         !isActive && hasPriorSubscription
     }
 
+    /// Resolves the start date from which `ProStatusView` counts reading time & books.
+    /// Active Lifetime / StoreKit-fallback / offline-cached Pro users whose `startDate`
+    /// is nil fall back to `.distantPast` so their reading stats are never wiped to zero.
+    func effectiveReadingStartDate(hasProAccess: Bool) -> Date? {
+        if let startDate {
+            return startDate
+        }
+        if !isLapsedSubscriber && (isActive || hasProAccess) {
+            return .distantPast
+        }
+        return nil
+    }
+
     static func from(customerInfo: CustomerInfo) -> ProSubscriptionStatus {
         let proEntitlement = customerInfo.entitlements[RevenueCatEntitlementSource.entitlementID]
         let hasAnyPurchasedPro = customerInfo.allPurchasedProductIdentifiers.contains {
@@ -78,6 +91,9 @@ struct ProSubscriptionStatus: Equatable {
         let earlierStarts = customerInfo.subscriptionsByProductIdentifier
             .filter { ProPurchaseManager.isProProductID($0.key) }
             .map(\.value.originalPurchaseDate)
+        let nonSubscriptionStarts = customerInfo.nonSubscriptions
+            .filter { ProPurchaseManager.isProProductID($0.productIdentifier) }
+            .map(\.purchaseDate)
         return ProSubscriptionStatus(
             isActive: entitlement.isActive,
             productID: productID,
@@ -86,7 +102,7 @@ struct ProSubscriptionStatus: Equatable {
             expirationDate: entitlement.expirationDate,
             isInTrial: entitlement.periodType == .trial,
             hasPriorSubscription: hasAnyPurchasedPro || !entitlement.productIdentifier.isEmpty,
-            startDate: (earlierStarts + [entitlement.originalPurchaseDate]).compactMap { $0 }.min(),
+            startDate: (earlierStarts + nonSubscriptionStarts + [entitlement.originalPurchaseDate, entitlement.latestPurchaseDate]).compactMap { $0 }.min(),
             hasBillingIssue: entitlement.billingIssueDetectedAt != nil
         )
     }
