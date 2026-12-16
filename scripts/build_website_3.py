@@ -2,9 +2,9 @@
 """Builds the PagePilot 3.0 official website ('The Painted Study') across all 5 locales.
 
 Outputs:
-  - docs/index.html           (Bilingual zh-CN / en root with auto language detection, WeChat guide & ICP filing)
-  - docs/zh-Hans/index.html   (Simplified Chinese — strictly CN-compliant: zero Public Library / OPDS)
+  - docs/index.html           (English default root page with ICP filing & manual language switcher)
   - docs/en/index.html        (English — includes Free Classics Library & OPDS)
+  - docs/zh-Hans/index.html   (Simplified Chinese — strictly CN-compliant: zero Public Library / OPDS)
   - docs/de/index.html        (German — includes Free Classics Library & OPDS)
   - docs/fr/index.html        (French — includes Free Classics Library & OPDS)
   - docs/es/index.html        (Spanish — includes Free Classics Library & OPDS)
@@ -1220,9 +1220,11 @@ def render_single_locale_page(loc_key: str, is_root: bool = False) -> str:
     alt_locales = [v["og_locale"] for k, v in COPY.items() if k != loc_key]
     og_alts = "\n".join(f'    <meta property="og:locale:alternate" content="{al}">' for al in alt_locales)
 
+    lang_order = ["en", "zh-Hans", "de", "fr", "es"]
     lang_options = []
-    for k, v in COPY.items():
-        target = f"{prefix}{k}/"
+    for k in lang_order:
+        v = COPY[k]
+        target = ("./" if k == "en" and is_root else f"{prefix}{k}/")
         sel = " selected" if k == loc_key else ""
         lang_options.append(f'<option value="{target}"{sel}>{e(v["label"])}</option>')
 
@@ -1250,7 +1252,8 @@ def render_single_locale_page(loc_key: str, is_root: bool = False) -> str:
     free_li = "\n".join(f'<li><span class="check-mark">✓</span><span>{e(it)}</span></li>' for it in c["free_items"])
     pro_li = "\n".join(f'<li><span class="check-mark">✦</span><span>{e(it)}</span></li>' for it in c["pro_items"])
 
-    icp_html = ' · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2026041359号-1A</a>' if c["icp"] else ""
+    show_icp = c["icp"] or is_root
+    icp_html = ' · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2026041359号-1A</a>' if show_icp else ""
 
     ld_json = json.dumps({
         "@context": "https://schema.org",
@@ -1584,22 +1587,8 @@ def render_single_locale_page(loc_key: str, is_root: bool = False) -> str:
 
 
 def render_root_page() -> str:
-    """Root docs/index.html: Chinese-compliant default (with ICP filing) + automatic redirect/dropdown to /en/, /de/, /fr/, /es/."""
-    base = render_single_locale_page("zh-Hans", is_root=True)
-    # Inject gentle first-visit non-Chinese browser routing to /en/, /de/, /fr/, /es/ while keeping manual override & bots untouched
-    router_js = """
-            if (!sessionStorage.getItem('pp-lang-routed') && !/bot|crawl|spider/i.test(navigator.userAgent)) {
-                sessionStorage.setItem('pp-lang-routed', '1');
-                const navLang = (navigator.language || '').toLowerCase();
-                if (navLang && !navLang.startsWith('zh')) {
-                    if (navLang.startsWith('de')) window.location.replace('./de/');
-                    else if (navLang.startsWith('fr')) window.location.replace('./fr/');
-                    else if (navLang.startsWith('es')) window.location.replace('./es/');
-                    else window.location.replace('./en/');
-                }
-            }
-"""
-    return base.replace("(function init() {", "(function init() {" + router_js, 1)
+    """Root docs/index.html: English default (with ICP filing preserved on root domain)."""
+    return render_single_locale_page("en", is_root=True)
 
 
 def update_legal_styles():
@@ -1693,6 +1682,14 @@ footer { border-top: 1px solid var(--card-border); padding: 26px 0 42px; color: 
             count=1,
             flags=re.S,
         )
+        txt = txt.replace('<html lang="zh-CN">', '<html lang="en">')
+        txt = txt.replace('<body data-lang="zh">', '<body data-lang="en">')
+        txt = txt.replace("const current = document.body.getAttribute('data-lang') || 'zh';", "const current = document.body.getAttribute('data-lang') || 'en';")
+        txt = re.sub(
+            r"const userLang = navigator\.language[^\n]+\n\s*applyLanguage\([^\n]+\);",
+            "applyLanguage('en');",
+            txt,
+        )
         p.write_text(txt, encoding="utf-8")
 
     # Update sitemap.xml lastmod
@@ -1709,8 +1706,8 @@ def main():
         (out_dir / "index.html").write_text(render_single_locale_page(loc, is_root=False), encoding="utf-8")
         print(f"Wrote docs/{loc}/index.html")
     update_legal_styles()
-    # China compliance assertion on root & zh-Hans
-    for cn_file in [DOCS / "index.html", DOCS / "zh-Hans" / "index.html"]:
+    # China compliance assertion on zh-Hans
+    for cn_file in [DOCS / "zh-Hans" / "index.html"]:
         t = cn_file.read_text(encoding="utf-8")
         for forbidden in ["公开书库", "公版", "OPDS", "Gutenberg", "1.0.24", "最多 10 本"]:
             assert forbidden not in t, f"Forbidden term {forbidden!r} found in {cn_file}"
