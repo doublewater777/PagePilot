@@ -3,1711 +3,1133 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PagePilot - 用 Apple Watch 翻页的本地电子书阅读器</title>
-    
-    <!-- Meta Descriptions -->
-    <meta name="description" content="PagePilot 是一款本地优先的 iPhone 和 iPad 电子书阅读器，支持 EPUB、PDF、CBZ、Apple Watch 遥控翻页、Wi-Fi 传书、阅读统计和系统 TTS 朗读。书籍与阅读数据保存在设备本地。">
-    <meta name="keywords" content="PagePilot, 本地电子书阅读器, EPUB 阅读器, PDF 阅读器, CBZ 阅读器, Apple Watch 翻页, 手表翻页, Wi-Fi 传书, 有声书, TTS 朗读">
+    <title>PagePilot 3.0 — 手绘书房里的隔空翻页阅读器 (iPhone · iPad · Mac · Apple Watch)</title>
+    <meta name="description" content="PagePilot 3.0 将整座书房搬进画布：支持 Apple Watch 表冠与轻点翻页、iPhone 遥控 iPad 与 Mac、音量键与蓝牙翻页器、EPUB/PDF/TXT/WebDAV 导入、墙面阅读挂历与书摘明信片。">
+    <meta name="keywords" content="PagePilot, Apple Watch 翻页, 手表翻页, iPad 遥控翻页, EPUB 阅读器, PDF 阅读器, TXT 阅读器, WebDAV 阅读器, Wi-Fi 传书, 阅读统计, 书摘明信片">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://pagepilot.doublewaterapps.com/">
     <link rel="alternate" hreflang="zh-CN" href="https://pagepilot.doublewaterapps.com/zh-Hans/">
     <link rel="alternate" hreflang="en" href="https://pagepilot.doublewaterapps.com/en/">
-    <link rel="alternate" hreflang="es" href="https://pagepilot.doublewaterapps.com/es/">
-    <link rel="alternate" hreflang="fr" href="https://pagepilot.doublewaterapps.com/fr/">
     <link rel="alternate" hreflang="de" href="https://pagepilot.doublewaterapps.com/de/">
+    <link rel="alternate" hreflang="fr" href="https://pagepilot.doublewaterapps.com/fr/">
+    <link rel="alternate" hreflang="es" href="https://pagepilot.doublewaterapps.com/es/">
     <link rel="alternate" hreflang="x-default" href="https://pagepilot.doublewaterapps.com/">
 
-    <!-- Social Cards -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://pagepilot.doublewaterapps.com/">
     <meta property="og:locale" content="zh_CN">
     <meta property="og:locale:alternate" content="en_US">
-    <meta property="og:locale:alternate" content="es_ES">
-    <meta property="og:locale:alternate" content="fr_FR">
     <meta property="og:locale:alternate" content="de_DE">
-    <meta property="og:title" content="PagePilot - 用 Apple Watch 翻页的本地电子书阅读器">
-    <meta property="og:description" content="本地优先的 iPhone 和 iPad 电子书阅读器，支持 EPUB、PDF、CBZ、Apple Watch 遥控翻页、Wi-Fi 传书和系统 TTS 朗读。">
+    <meta property="og:locale:alternate" content="fr_FR">
+    <meta property="og:locale:alternate" content="es_ES">
+    <meta property="og:title" content="PagePilot 3.0 — 手绘书房里的隔空翻页阅读器 (iPhone · iPad · Mac · Apple Watch)">
+    <meta property="og:description" content="PagePilot 3.0 将整座书房搬进画布：支持 Apple Watch 表冠与轻点翻页、iPhone 遥控 iPad 与 Mac、音量键与蓝牙翻页器、EPUB/PDF/TXT/WebDAV 导入、墙面阅读挂历与书摘明信片。">
     <meta property="og:image" content="https://pagepilot.doublewaterapps.com/social-card.png">
     <meta property="og:image:secure_url" content="https://pagepilot.doublewaterapps.com/social-card.png">
-    <meta property="og:image:alt" content="PagePilot 可通过 Apple Watch 翻阅电子书。">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:site_name" content="PagePilot">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:site" content="@PanYang0203">
-    <meta name="twitter:creator" content="@PanYang0203">
-    <meta name="twitter:title" content="PagePilot - 用 Apple Watch 翻页的本地电子书阅读器">
-    <meta name="twitter:description" content="本地优先的 iPhone 和 iPad 电子书阅读器，支持 EPUB、PDF、CBZ、Apple Watch 遥控翻页、Wi-Fi 传书和系统 TTS 朗读。">
+    <meta name="twitter:title" content="PagePilot 3.0 — 手绘书房里的隔空翻页阅读器 (iPhone · iPad · Mac · Apple Watch)">
+    <meta name="twitter:description" content="PagePilot 3.0 将整座书房搬进画布：支持 Apple Watch 表冠与轻点翻页、iPhone 遥控 iPad 与 Mac、音量键与蓝牙翻页器、EPUB/PDF/TXT/WebDAV 导入、墙面阅读挂历与书摘明信片。">
     <meta name="twitter:image" content="https://pagepilot.doublewaterapps.com/social-card.png">
-    <meta name="twitter:image:alt" content="PagePilot 可通过 Apple Watch 翻阅电子书。">
     <link rel="icon" type="image/png" href="icon.png">
-    
-    <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-    
+    <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
     <style>
-        :root {
-            /* Theme variables - Dark Theme (Default) */
-            --bg-color: #080c14;
-            --bg-grid: rgba(30, 120, 217, 0.03);
-            --text-primary: #f3f4f6;
-            --text-secondary: #9ca3af;
-            --accent-blue: #1e78d9;
-            --accent-teal: #15a894;
-            --accent-gradient: linear-gradient(135deg, #1e78d9 0%, #15a894 100%);
-            --accent-gradient-hover: linear-gradient(135deg, #2b88eb 0%, #1bc2ab 100%);
-            --card-bg: rgba(17, 24, 39, 0.6);
-            --card-border: rgba(255, 255, 255, 0.08);
-            --card-hover-border: rgba(30, 120, 217, 0.3);
-            --shadow-color: rgba(0, 0, 0, 0.5);
-            --nav-bg: rgba(8, 12, 20, 0.7);
-            --badge-free-bg: rgba(156, 163, 175, 0.1);
-            --badge-free-text: #9ca3af;
-            --badge-pro-bg: rgba(21, 168, 148, 0.15);
-            --badge-pro-text: #1bc2ab;
-        }
-
-        [data-theme="light"] {
-            /* Theme variables - Light Theme */
-            --bg-color: #f8fafc;
-            --bg-grid: rgba(30, 120, 217, 0.02);
-            --text-primary: #0f172a;
-            --text-secondary: #475569;
-            --accent-blue: #1e78d9;
-            --accent-teal: #15a894;
-            --accent-gradient: linear-gradient(135deg, #1e78d9 0%, #15a894 100%);
-            --accent-gradient-hover: linear-gradient(135deg, #1663b5 0%, #0f8a79 100%);
-            --card-bg: rgba(255, 255, 255, 0.75);
-            --card-border: rgba(0, 0, 0, 0.06);
-            --card-hover-border: rgba(30, 120, 217, 0.2);
-            --shadow-color: rgba(15, 23, 42, 0.05);
-            --nav-bg: rgba(248, 258, 252, 0.8);
-            --badge-free-bg: rgba(71, 85, 105, 0.1);
-            --badge-free-text: #475569;
-            --badge-pro-bg: rgba(21, 168, 148, 0.1);
-            --badge-pro-text: #0f8a79;
-        }
-
-        /* Language Toggle Visibility Rules */
-        body[data-lang="en"] .lang-zh { display: none !important; }
-        body[data-lang="zh"] .lang-en { display: none !important; }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
-        }
-
-        html {
-            scroll-behavior: smooth;
-        }
-
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-primary);
-            line-height: 1.6;
-            overflow-x: hidden;
-            background-image: 
-                radial-gradient(var(--bg-grid) 1px, transparent 1px),
-                radial-gradient(var(--bg-grid) 1px, transparent 1px);
-            background-size: 40px 40px;
-            background-position: 0 0, 20px 20px;
-        }
-
-        /* Custom selection color */
-        ::selection {
-            background-color: rgba(30, 120, 217, 0.3);
-            color: var(--text-primary);
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 24px;
-        }
-
-        /* Header Navigation */
-        header {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 80px;
-            z-index: 1000;
-            background-color: var(--nav-bg);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border-bottom: 1px solid var(--card-border);
-        }
-
-        .nav-container {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            height: 100%;
-        }
-
-        .logo-area {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            text-decoration: none;
-        }
-
-        .logo-img {
-            width: 40px;
-            height: 40px;
-            border-radius: 9px;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-        }
-
-        .logo-text {
-            font-family: 'Outfit', sans-serif;
-            font-size: 24px;
-            font-weight: 700;
-            background: var(--accent-gradient);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            letter-spacing: -0.5px;
-        }
-
-        .nav-controls {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        /* Controls Toggle Buttons */
-        .btn-control {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            color: var(--text-primary);
-            padding: 8px 14px;
-            border-radius: 20px;
-            font-size: 14px;
-            font-weight: 500;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            box-shadow: 0 2px 5px var(--shadow-color);
-        }
-
-        .btn-control:hover {
-            border-color: var(--accent-blue);
-            transform: translateY(-1px);
-        }
-
-        .btn-control svg {
-            width: 16px;
-            height: 16px;
-            fill: currentColor;
-        }
-
-        /* Hero Section */
-        .hero {
-            padding-top: 160px;
-            padding-bottom: 100px;
-            position: relative;
-        }
-
-        .hero::before {
-            content: '';
-            position: absolute;
-            top: 20%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 400px;
-            height: 400px;
-            background: radial-gradient(circle, rgba(30, 120, 217, 0.15) 0%, rgba(21, 168, 148, 0.05) 50%, transparent 100%);
-            z-index: -1;
-            filter: blur(40px);
-        }
-
-        .hero-grid {
-            display: grid;
-            grid-template-columns: 1.1fr 0.9fr;
-            gap: 64px;
-            align-items: center;
-        }
-
-        .hero-info h1 {
-            font-family: 'Outfit', sans-serif;
-            font-size: 54px;
-            font-weight: 800;
-            line-height: 1.15;
-            letter-spacing: -1.5px;
-            margin-bottom: 16px;
-        }
-
-        .hero-info h1 span {
-            background: var(--accent-gradient);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .hero-info h1 > .hero-title-language {
-            background: none;
-            -webkit-background-clip: initial;
-            -webkit-text-fill-color: var(--text-primary);
-        }
-
-        .hero-tagline {
-            font-size: 22px;
-            font-weight: 600;
-            color: var(--accent-teal);
-            margin-bottom: 24px;
-        }
-
-        .hero-desc {
-            font-size: 17px;
-            color: var(--text-secondary);
-            margin-bottom: 40px;
-            max-width: 540px;
-        }
-
-        /* App Store Badge Button */
-        .btn-download {
-            display: inline-flex;
-            align-items: center;
-            gap: 12px;
-            background: var(--accent-gradient);
-            color: #ffffff !important;
-            padding: 14px 28px;
-            border-radius: 30px;
-            font-size: 16px;
-            font-weight: 600;
-            text-decoration: none;
-            box-shadow: 0 10px 25px rgba(30, 120, 217, 0.3);
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .btn-download:hover {
-            background: var(--accent-gradient-hover);
-            transform: translateY(-3px);
-            box-shadow: 0 15px 30px rgba(30, 120, 217, 0.4);
-        }
-
-        .btn-download svg {
-            width: 22px;
-            height: 22px;
-            fill: currentColor;
-        }
-
-        /* Interactive Phone/Watch Mockup Area */
-        .mockup-container {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 20px;
-            position: relative;
-            user-select: none;
-        }
-
-        /* iPhone Mockup CSS */
-        .phone-mockup {
-            width: 250px;
-            height: 500px;
-            background: #000;
-            border-radius: 40px;
-            border: 8px solid #2d3748;
-            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4);
-            position: relative;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-        }
-
-        /* Notch / Dynamic Island */
-        .phone-notch {
-            width: 90px;
-            height: 22px;
-            background: #000;
-            border-radius: 12px;
-            position: absolute;
-            top: 10px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 10;
-        }
-
-        /* iPhone Screen Content */
-        .phone-screen {
-            flex: 1;
-            background: #111622;
-            color: #e2e8f0;
-            padding: 40px 20px 20px 20px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            position: relative;
-            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-        }
-
-        /* Light mode adapted screen */
-        [data-theme="light"] .phone-screen {
-            background: #fdfdfd;
-            color: #1e293b;
-        }
-
-        .phone-book-header {
-            font-size: 11px;
-            color: #718096;
-            text-align: center;
-            margin-bottom: 10px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-            padding-bottom: 5px;
-        }
-        [data-theme="light"] .phone-book-header {
-            border-bottom-color: rgba(0, 0, 0, 0.05);
-        }
-
-        /* Custom book page curl/slider animation container */
-        .phone-book-content {
-            flex: 1;
-            position: relative;
-            overflow: hidden;
-            line-height: 1.5;
-            font-size: 12px;
-        }
-
-        .book-page {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            opacity: 0;
-            transform: translateX(100%);
-            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s ease;
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-        }
-
-        .book-page.active {
-            opacity: 1;
-            transform: translateX(0);
-            z-index: 2;
-        }
-
-        .book-page.prev {
-            opacity: 0;
-            transform: translateX(-100%);
-            z-index: 1;
-        }
-
-        .book-page h3 {
-            font-size: 14px;
-            margin-bottom: 8px;
-            color: var(--accent-teal);
-        }
-
-        .book-page p {
-            margin-bottom: 10px;
-            color: inherit;
-            opacity: 0.85;
-            text-align: justify;
-        }
-
-        .phone-book-footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 10px;
-            color: #718096;
-            margin-top: 10px;
-            border-top: 1px solid rgba(255, 255, 255, 0.05);
-            padding-top: 8px;
-        }
-        [data-theme="light"] .phone-book-footer {
-            border-top-color: rgba(0, 0, 0, 0.05);
-        }
-
-        .page-indicator {
-            background: rgba(30, 120, 217, 0.1);
-            color: var(--accent-blue);
-            padding: 2px 6px;
-            border-radius: 4px;
-        }
-
-        /* Apple Watch Mockup CSS */
-        .watch-mockup {
-            width: 120px;
-            height: 160px;
-            background: #1e293b;
-            border-radius: 26px;
-            border: 5px solid #475569;
-            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            z-index: 5;
-        }
-
-        /* Watch Straps */
-        .watch-strap-top {
-            width: 60px;
-            height: 40px;
-            background: #334155;
-            position: absolute;
-            top: -44px;
-            left: 50%;
-            transform: translateX(-50%);
-            border-radius: 8px 8px 0 0;
-            z-index: -1;
-        }
-
-        .watch-strap-bottom {
-            width: 60px;
-            height: 40px;
-            background: #334155;
-            position: absolute;
-            bottom: -44px;
-            left: 50%;
-            transform: translateX(-50%);
-            border-radius: 0 0 8px 8px;
-            z-index: -1;
-        }
-
-        /* Watch Crown Button */
-        .watch-crown {
-            width: 8px;
-            height: 26px;
-            background: #64748b;
-            border-radius: 0 3px 3px 0;
-            position: absolute;
-            right: -12px;
-            top: 30px;
-            border-left: 2px solid #334155;
-            transition: background 0.1s ease;
-        }
-
-        .watch-crown:active, .watch-mockup:active .watch-crown {
-            background: #1e78d9;
-        }
-
-        /* Watch Screen Content */
-        .watch-screen {
-            width: calc(100% - 10px);
-            height: calc(100% - 10px);
-            background: #000;
-            border-radius: 20px;
-            padding: 10px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: space-between;
-            color: #fff;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .watch-logo {
-            width: 16px;
-            height: 16px;
-            margin-top: 4px;
-        }
-
-        /* Interactive Action Ripple indicator */
-        .watch-btn-action {
-            width: 50px;
-            height: 50px;
-            border-radius: 50px;
-            background: var(--accent-gradient);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-size: 18px;
-            position: relative;
-            box-shadow: 0 0 10px rgba(21, 168, 148, 0.4);
-            margin-bottom: 12px;
-        }
-
-        .watch-btn-action::after {
-            content: '';
-            position: absolute;
-            width: 100%;
-            height: 100%;
-            border-radius: 50px;
-            border: 2px solid var(--accent-teal);
-            animation: pulse-ring 2s infinite;
-            opacity: 0;
-        }
-
-        @keyframes pulse-ring {
-            0% {
-                transform: scale(0.95);
-                opacity: 1;
-            }
-            100% {
-                transform: scale(1.6);
-                opacity: 0;
-            }
-        }
-
-        .watch-text {
-            font-size: 9px;
-            color: #9ca3af;
-            text-align: center;
-            font-weight: 500;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 2px;
-        }
-
-        /* Prompt to guide users to click */
-        .click-prompt {
-            position: absolute;
-            bottom: -50px;
-            background: rgba(21, 168, 148, 0.15);
-            border: 1px solid rgba(21, 168, 148, 0.3);
-            color: var(--accent-teal);
-            font-size: 12px;
-            font-weight: 600;
-            padding: 6px 14px;
-            border-radius: 20px;
-            white-space: nowrap;
-            animation: bounce 2s infinite;
-            pointer-events: none;
-        }
-
-        @keyframes bounce {
-            0%, 20%, 50%, 80%, 100% {
-                transform: translateY(0);
-            }
-            40% {
-                transform: translateY(-8px);
-            }
-            60% {
-                transform: translateY(-4px);
-            }
-        }
-
-        /* Features Section */
-        .features {
-            padding: 100px 0;
-            background: relative;
-        }
-
-        .section-title {
-            text-align: center;
-            max-width: 700px;
-            margin: 0 auto 60px auto;
-        }
-
-        .section-title h2 {
-            font-family: 'Outfit', sans-serif;
-            font-size: 40px;
-            font-weight: 800;
-            margin-bottom: 16px;
-            letter-spacing: -1px;
-        }
-
-        .section-title p {
-            font-size: 16px;
-            color: var(--text-secondary);
-        }
-
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-            gap: 28px;
-        }
-
-        .feature-card {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 20px;
-            padding: 36px;
-            box-shadow: 0 10px 30px var(--shadow-color);
-            position: relative;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .feature-card:hover {
-            transform: translateY(-5px);
-            border-color: var(--card-hover-border);
-            box-shadow: 0 15px 35px rgba(30, 120, 217, 0.1);
-        }
-
-        .feature-icon-wrapper {
-            width: 50px;
-            height: 50px;
-            border-radius: 12px;
-            background: rgba(30, 120, 217, 0.1);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--accent-blue);
-        }
-
-        .feature-card:hover .feature-icon-wrapper {
-            background: var(--accent-gradient);
-            color: #ffffff;
-        }
-
-        .feature-icon-wrapper svg {
-            width: 24px;
-            height: 24px;
-            fill: currentColor;
-        }
-
-        .feature-card h3 {
-            font-size: 20px;
-            font-weight: 700;
-        }
-
-        .feature-card p {
-            color: var(--text-secondary);
-            font-size: 15px;
-            line-height: 1.6;
-        }
-
-        /* How it works Section */
-        .how-it-works {
-            padding: 100px 0;
-            position: relative;
-        }
-
-        .steps-container {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 40px;
-            position: relative;
-            margin-top: 40px;
-        }
-
-        /* Flow line between steps */
-        .steps-container::after {
-            content: '';
-            position: absolute;
-            top: 40px;
-            left: 15%;
-            right: 15%;
-            height: 2px;
-            background: linear-gradient(90deg, var(--accent-blue) 0%, var(--accent-teal) 100%);
-            opacity: 0.2;
-            z-index: -1;
-        }
-
-        @media (max-width: 768px) {
-            .steps-container {
-                grid-template-columns: 1fr;
-                gap: 48px;
-            }
-            .steps-container::after {
-                display: none;
-            }
-        }
-
-        .step-item {
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .step-number {
-            width: 60px;
-            height: 60px;
-            border-radius: 30px;
-            background: var(--card-bg);
-            border: 2px solid var(--accent-blue);
-            color: var(--accent-blue);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Outfit', sans-serif;
-            font-size: 24px;
-            font-weight: 800;
-            box-shadow: 0 4px 15px var(--shadow-color);
-        }
-
-        .step-item h3 {
-            font-size: 18px;
-            font-weight: 700;
-        }
-
-        .step-item p {
-            color: var(--text-secondary);
-            font-size: 14px;
-            max-width: 280px;
-        }
-
-        /* Pro Pricing Plan Section */
-        .pricing {
-            padding: 100px 0;
-            background: relative;
-        }
-
-        .pricing-card {
-            max-width: 650px;
-            margin: 0 auto;
-            background: var(--card-bg);
-            border: 2px solid var(--accent-teal);
-            border-radius: 24px;
-            padding: 48px;
-            box-shadow: 0 20px 40px rgba(21, 168, 148, 0.1);
-            position: relative;
-        }
-
-        .pricing-badge {
-            position: absolute;
-            top: -16px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: var(--accent-gradient);
-            color: white;
-            padding: 6px 18px;
-            border-radius: 20px;
-            font-size: 14px;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-        }
-
-        .pricing-header {
-            text-align: center;
-            margin-bottom: 36px;
-        }
-
-        .pricing-header h3 {
-            font-family: 'Outfit', sans-serif;
-            font-size: 32px;
-            font-weight: 800;
-            margin-bottom: 8px;
-        }
-
-        .price-box {
-            font-family: 'Outfit', sans-serif;
-            margin-bottom: 12px;
-        }
-
-        .price-currency {
-            font-size: 24px;
-            font-weight: 700;
-            vertical-align: super;
-            margin-right: 2px;
-        }
-
-        .price-amount {
-            font-size: 54px;
-            font-weight: 800;
-        }
-
-        .price-duration {
-            font-size: 16px;
-            color: var(--text-secondary);
-        }
-
-        .pricing-header p {
-            color: var(--text-secondary);
-            font-size: 14px;
-        }
-
-        .comparison-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 32px;
-            margin-bottom: 40px;
-        }
-
-        @media (max-width: 600px) {
-            .comparison-grid {
-                grid-template-columns: 1fr;
-                gap: 24px;
-            }
-        }
-
-        .comparison-column h4 {
-            font-size: 16px;
-            font-weight: 700;
-            margin-bottom: 16px;
-            color: var(--accent-blue);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            border-bottom: 1px solid var(--card-border);
-            padding-bottom: 8px;
-        }
-
-        .comparison-list {
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .comparison-list li {
-            font-size: 14px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .list-badge {
-            font-size: 10px;
-            font-weight: 700;
-            padding: 2px 6px;
-            border-radius: 4px;
-            text-transform: uppercase;
-        }
-        
-        .list-badge.free {
-            background-color: var(--badge-free-bg);
-            color: var(--badge-free-text);
-        }
-        .list-badge.pro {
-            background-color: var(--badge-pro-bg);
-            color: var(--badge-pro-text);
-        }
-
-        .pricing-list-icon {
-            color: var(--accent-teal);
-            flex-shrink: 0;
-        }
-
-        /* Download Banner Section */
-        .download-banner {
-            padding: 80px 0;
-            background: linear-gradient(135deg, rgba(30, 120, 217, 0.05) 0%, rgba(21, 168, 148, 0.05) 100%);
-            border-top: 1px solid var(--card-border);
-            border-bottom: 1px solid var(--card-border);
-            text-align: center;
-        }
-
-        .download-banner h2 {
-            font-family: 'Outfit', sans-serif;
-            font-size: 36px;
-            font-weight: 800;
-            margin-bottom: 12px;
-        }
-
-        .download-banner p {
-            color: var(--text-secondary);
-            margin-bottom: 32px;
-            font-size: 16px;
-        }
-
-        /* Footer */
-        footer {
-            padding: 60px 0;
-            border-top: 1px solid var(--card-border);
-            color: var(--text-secondary);
-            font-size: 14px;
-        }
-
-        .footer-grid {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 24px;
-        }
-
-        .footer-links {
-            display: flex;
-            gap: 24px;
-        }
-
-        .footer-links a {
-            color: var(--text-secondary);
-            text-decoration: none;
-        }
-
-        .footer-links a:hover {
-            color: var(--accent-blue);
-        }
-
-        /* Responsive styling for Hero and general layouts */
-        @media (max-width: 900px) {
-            .hero-grid {
-                grid-template-columns: 1fr;
-                gap: 48px;
-                text-align: center;
-            }
-
-            .hero-info h1 {
-                font-size: 38px;
-                letter-spacing: -1px;
-            }
-
-            .hero-tagline {
-                font-size: 18px;
-                margin-bottom: 16px;
-            }
-
-            .hero-desc {
-                margin-left: auto;
-                margin-right: auto;
-                font-size: 15px;
-                max-width: 100%;
-            }
-
-            .mockup-container {
-                margin-top: 20px;
-            }
-
-            .section-title h2 {
-                font-size: 30px;
-            }
-            
-            .section-title p {
-                font-size: 14px;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .hero {
-                padding-top: 120px;
-                padding-bottom: 60px;
-            }
-
-            .hero-info h1 {
-                font-size: 28px;
-                line-height: 1.25;
-            }
-
-            .hero-tagline {
-                font-size: 15px;
-            }
-
-            .mockup-container {
-                flex-direction: column;
-                gap: 40px;
-            }
-
-            .click-prompt {
-                bottom: -32px;
-            }
-
-            .watch-mockup {
-                transform: scale(1.05);
-            }
-        }
-
-        /* WeChat Overlay */
-        .wechat-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(10, 15, 24, 0.95);
-            backdrop-filter: blur(10px);
-            z-index: 10000;
-            display: none;
-            flex-direction: column;
-            justify-content: flex-start;
-            align-items: flex-end;
-            padding: 24px;
-            box-sizing: border-box;
-            color: white;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        }
-
-        .wechat-arrow {
-            color: var(--accent-teal);
-            margin-right: 20px;
-            animation: arrow-bounce 2s infinite;
-        }
-
-        @keyframes arrow-bounce {
-            0%, 100% {
-                transform: translate(0, 0);
-            }
-            50% {
-                transform: translate(8px, -8px);
-            }
-        }
-
-        .wechat-text {
-            width: 100%;
-            text-align: center;
-            margin-top: 40px;
-            padding: 0 20px;
-            box-sizing: border-box;
-        }
-
-        .wechat-text p {
-            font-size: 18px;
-            line-height: 1.6;
-            margin: 12px 0;
-        }
-
-        .wechat-text strong {
-            color: var(--accent-teal);
-            font-weight: 700;
-            background: rgba(27, 194, 171, 0.1);
-            padding: 4px 8px;
-            border-radius: 4px;
-            border: 1px solid rgba(27, 194, 171, 0.2);
-        }
-
-        .wechat-text span {
-            background: rgba(255, 255, 255, 0.1);
-            padding: 2px 8px;
-            border-radius: 12px;
-            font-weight: bold;
-            letter-spacing: 2px;
-            font-size: 14px;
-            vertical-align: middle;
-            margin-left: 4px;
-        }
-    </style>
-    
-    <!-- Structured Data for App SEO -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      "name": "PagePilot",
-      "url": "https://pagepilot.doublewaterapps.com/",
-      "inLanguage": "zh-CN",
-      "operatingSystem": "iOS",
-      "applicationCategory": "BooksApplication",
-      "isAccessibleForFree": true,
-      "offers": {
-        "@type": "Offer",
-        "price": "0",
-        "priceCurrency": "USD"
-      },
-      "downloadUrl": "https://apps.apple.com/app/pagepilot/id6760964443",
-      "installUrl": "https://apps.apple.com/app/pagepilot/id6760964443",
-      "description": "PagePilot 是一款本地优先的 iPhone 和 iPad 电子书阅读器，支持 EPUB、PDF、CBZ、Apple Watch 遥控翻页、Wi-Fi 传书和系统 TTS 朗读。",
-      "featureList": "Apple Watch 遥控翻页、EPUB/PDF/CBZ 支持、局域网 Wi-Fi 传书、设备间互传、本地阅读统计、系统 TTS 朗读",
-      "image": "https://pagepilot.doublewaterapps.com/social-card.png",
-      "publisher": {
-        "@type": "Person",
-        "name": "Yang Pan"
-      }
+:root, html[data-theme="light"], body[data-theme="light"] {
+    color-scheme: light;
+    --bg: #F7F2E8;
+    --bg-elevated: #FCF9F2;
+    --surface-tint: #EFE6D6;
+    --border: #DFD2BE;
+    --border-strong: #C9B79C;
+    --text: #22170F;
+    --muted: #625241;
+    --subtle: #8C7862;
+    --accent: #2855D0;
+    --accent-soft: rgba(40, 85, 208, 0.11);
+    --brass: #9A682C;
+    --brass-soft: rgba(154, 104, 44, 0.12);
+    --cta-bg: #23180F;
+    --cta-fg: #FAF5EC;
+    --cta-hover: #38271A;
+    --nav-bg: rgba(247, 242, 232, 0.88);
+    --card-shadow: 0 14px 36px rgba(46, 29, 12, 0.07);
+    --hero-shadow: 0 24px 60px rgba(34, 20, 8, 0.18);
+}
+
+html[data-theme="dark"], body[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #140E09;
+    --bg-elevated: #1D150E;
+    --surface-tint: #281D14;
+    --border: rgba(221, 173, 115, 0.20);
+    --border-strong: rgba(221, 173, 115, 0.36);
+    --text: #FAF4E8;
+    --muted: #C6B49E;
+    --subtle: #96826B;
+    --accent: #5C88FF;
+    --accent-soft: rgba(92, 136, 255, 0.16);
+    --brass: #E0AB68;
+    --brass-soft: rgba(224, 171, 104, 0.14);
+    --cta-bg: #F3E9D8;
+    --cta-fg: #1C130B;
+    --cta-hover: #FFF9EE;
+    --nav-bg: rgba(20, 14, 9, 0.86);
+    --card-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+    --hero-shadow: 0 28px 68px rgba(0, 0, 0, 0.62);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; background-color: var(--bg); }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+}
+body.theme-anim {
+    transition: background-color 0.24s ease, color 0.24s ease;
+}
+
+.serif {
+    font-family: "Literata", "New York", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+}
+
+.container {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 0 28px;
+}
+
+/* Top Glass Navigation */
+header.site-nav {
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    background: var(--nav-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+}
+.nav-inner {
+    height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+}
+.brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    text-decoration: none;
+    color: var(--text);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.16);
+}
+.brand-name {
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+.brand-ver {
+    font-size: 1.05rem;
+    font-weight: 500;
+    color: var(--brass);
+    margin-left: 2px;
+}
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+}
+.nav-links a {
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 0.94rem;
+    font-weight: 500;
+    transition: color 0.18s ease;
+}
+.nav-links a:hover { color: var(--text); }
+
+.nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+.lang-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 28px 7px 13px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+}
+.theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 13px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.theme-btn:hover, .lang-select:hover { border-color: var(--border-strong); }
+.nav-cta {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 650;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: transform 0.18s ease;
+}
+.nav-cta:hover { background: var(--cta-hover); transform: translateY(-1px); }
+
+/* Hero Section */
+.hero-section {
+    padding: 48px 0 56px;
+    border-bottom: 1px solid var(--border);
+}
+.hero-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, 0.86fr) minmax(380px, 1.24fr);
+    gap: 42px;
+    align-items: center;
+}
+.eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--brass);
+    margin-bottom: 16px;
+}
+.eyebrow::after {
+    content: "";
+    display: inline-block;
+    width: 34px;
+    height: 1px;
+    background: var(--border-strong);
+}
+.hero-copy h1 {
+    font-size: clamp(2.3rem, 4.1vw, 3.55rem);
+    line-height: 1.14;
+    letter-spacing: -0.025em;
+    font-weight: 700;
+    margin-bottom: 20px;
+    text-wrap: balance;
+}
+html[lang="zh-CN"] .hero-copy h1 {
+    font-size: clamp(2.05rem, 3.25vw, 2.95rem);
+    line-height: 1.24;
+    letter-spacing: -0.01em;
+    text-wrap: initial;
+}
+.hero-copy h1 span {
+    color: var(--brass);
+}
+html[data-theme="light"] .hero-copy h1 span, body[data-theme="light"] .hero-copy h1 span {
+    color: #8B4E1E;
+}
+.hero-lead {
+    font-size: 1.08rem;
+    color: var(--muted);
+    max-width: 490px;
+    margin-bottom: 28px;
+}
+.store-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    padding: 14px 24px;
+    border-radius: 15px;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    text-decoration: none;
+    font-weight: 650;
+    font-size: 1rem;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+    transition: transform 0.18s ease;
+}
+.store-cta:hover {
+    background: var(--cta-hover);
+    transform: translateY(-2px);
+}
+.store-cta svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
+.platforms-note {
+    margin-top: 14px;
+    font-size: 0.84rem;
+    color: var(--subtle);
+}
+
+/* Painted Study Interactive Stage */
+.study-stage {
+    position: relative;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--hero-shadow);
+    aspect-ratio: 16 / 10.5;
+    background: #1B120B;
+}
+.study-stage > img.stage-bg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: left center;
+    display: block;
+    filter: brightness(0.95);
+}
+.stage-vignette {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(18,11,6,0.04) 0%, rgba(18,11,6,0.18) 54%, rgba(16,10,6,0.62) 100%);
+    pointer-events: none;
+}
+
+/* Interactive iPhone + Watch Overlay on Stage */
+.interactive-rig {
+    position: absolute;
+    right: 4.2%;
+    bottom: 6%;
+    top: 7.5%;
+    display: flex;
+    align-items: flex-end;
+    gap: 0;
+    z-index: 4;
+}
+.rig-phone {
+    height: 100%;
+    aspect-ratio: 9 / 18.6;
+    background: #171412;
+    border-radius: 26px;
+    padding: 7px;
+    box-shadow: 0 20px 44px rgba(0,0,0,0.58), inset 0 0 0 1.5px rgba(255,255,255,0.22);
+    display: flex;
+    flex-direction: column;
+}
+.rig-screen {
+    flex: 1;
+    background: #F8F2E6;
+    color: #261C14;
+    border-radius: 20px;
+    padding: 12px 14px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+}
+.rig-island {
+    width: 48px;
+    height: 12px;
+    background: #12100E;
+    border-radius: 99px;
+    margin: 0 auto 6px;
+}
+.rig-book-kicker {
+    text-align: center;
+    font-size: 0.63rem;
+    color: #8A7660;
+    letter-spacing: 0.04em;
+    margin-bottom: 4px;
+}
+.rig-pages {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+}
+.rig-page {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transform: translateX(14px);
+    transition: opacity 0.28s ease, transform 0.28s ease;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+.rig-page.active {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+}
+.rig-page h4 {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #241911;
+    text-align: center;
+    margin-bottom: 7px;
+}
+.rig-page p {
+    font-size: 0.68rem;
+    line-height: 1.52;
+    color: #3A2D22;
+}
+.rig-footer {
+    font-size: 0.6rem;
+    color: #8C7863;
+    text-align: center;
+    padding-top: 5px;
+    border-top: 1px solid rgba(120, 95, 68, 0.14);
+}
+
+/* Clickable Apple Watch Companion */
+.rig-watch-wrap {
+    position: relative;
+    margin-right: -14px;
+    margin-bottom: 6px;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.try-cue {
+    position: absolute;
+    right: 108%;
+    bottom: 34%;
+    white-space: nowrap;
+    color: #FBF3E4;
+    font-size: 0.82rem;
+    font-style: italic;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.75);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+}
+.watch-band {
+    width: 48px;
+    height: 16px;
+    background: linear-gradient(90deg, #2D4229, #3F5A38, #2A3D26);
+    border-radius: 5px;
+}
+.watch-body {
+    width: 96px;
+    height: 112px;
+    background: linear-gradient(145deg, #3A3835, #181715);
+    border-radius: 26px;
+    padding: 5px;
+    box-shadow: 0 14px 30px rgba(0,0,0,0.62), inset 0 0 0 1.5px rgba(255,255,255,0.25);
+    position: relative;
+}
+.watch-crown-btn {
+    position: absolute;
+    right: -5px;
+    top: 26px;
+    width: 5px;
+    height: 22px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, #8E887F, #4A4640);
+    border: none;
+    cursor: pointer;
+}
+.watch-face {
+    width: 100%;
+    height: 100%;
+    background: #0D0F14;
+    border-radius: 21px;
+    padding: 8px 7px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    color: #F3F5F9;
+}
+.watch-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.54rem;
+    color: #A8B3C7;
+}
+.watch-dot {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #35C759;
+    margin-right: 3px;
+}
+.watch-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin: auto 0;
+}
+.w-btn {
+    border: none;
+    cursor: pointer;
+    height: 36px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+    transition: transform 0.12s ease, filter 0.12s ease;
+}
+.w-btn:active { transform: scale(0.92); }
+.w-btn.prev {
+    width: 34px;
+    background: #232834;
+    color: #DCE3F0;
+}
+.w-btn.next {
+    flex: 1;
+    background: linear-gradient(180deg, #3C72F5, #2554CC);
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(45, 102, 240, 0.45);
+}
+.watch-hint {
+    text-align: center;
+    font-size: 0.48rem;
+    color: #7D879B;
+}
+
+/* Section Headers */
+.section-block {
+    padding: 76px 0;
+    border-bottom: 1px solid var(--border);
+}
+.section-head {
+    max-width: 780px;
+    margin-bottom: 40px;
+}
+.section-head h2 {
+    font-size: clamp(1.85rem, 3.05vw, 2.5rem);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+    text-wrap: balance;
+}
+.section-head p {
+    color: var(--muted);
+    font-size: 1.04rem;
+}
+
+/* 3-Column Painted Triptych Bento */
+.triptych-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+    align-items: stretch;
+}
+.study-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 24px;
+    box-shadow: var(--card-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+.study-card h3 {
+    font-size: 1.35rem;
+    line-height: 1.24;
+    margin-bottom: 6px;
+}
+.study-card p {
+    font-size: 0.93rem;
+    color: var(--muted);
+}
+.card-painting {
+    width: 100%;
+    flex: 1;
+    min-height: 220px;
+    object-fit: cover;
+    border-radius: 15px;
+    border: 1px solid var(--border);
+    display: block;
+}
+
+/* 5 Ways Compact List inside Middle Card */
+.ways-list {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex: 1;
+    gap: 8px;
+}
+.way-pill {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 12px;
+    border-radius: 13px;
+    background: var(--surface-tint);
+    border: 1px solid var(--border);
+}
+.way-icon {
+    font-size: 1.05rem;
+    line-height: 1.2;
+    flex-shrink: 0;
+}
+.way-text strong {
+    display: block;
+    font-size: 0.86rem;
+    color: var(--text);
+}
+.way-text span {
+    display: block;
+    font-size: 0.76rem;
+    color: var(--muted);
+    line-height: 1.36;
+}
+
+/* Split Feature Showcases (Books Arrival & Mac) */
+.split-showcase {
+    display: grid;
+    grid-template-columns: 1.02fr 0.98fr;
+    gap: 44px;
+    align-items: center;
+}
+.split-showcase.reverse {
+    grid-template-columns: 0.98fr 1.02fr;
+}
+.showcase-img {
+    width: 100%;
+    border-radius: 22px;
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--card-shadow);
+    display: block;
+}
+.points-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 26px;
+}
+.point-box {
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+}
+.point-box h4 {
+    font-size: 0.96rem;
+    margin-bottom: 5px;
+}
+.point-box p {
+    font-size: 0.85rem;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+/* Free vs Pro Section */
+.editions-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.08fr;
+    gap: 24px;
+    align-items: stretch;
+}
+.edition-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 32px;
+    box-shadow: var(--card-shadow);
+}
+.edition-card.pro {
+    border: 1.5px solid var(--brass);
+    position: relative;
+}
+.edition-card h3 {
+    font-size: 1.45rem;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.pro-tag {
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--brass-soft);
+    color: var(--brass);
+}
+.edition-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+.edition-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 0.95rem;
+    color: var(--text);
+}
+.check-mark {
+    color: var(--brass);
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+/* Bottom CTA */
+.bottom-cta {
+    padding: 78px 0;
+    text-align: center;
+}
+.bottom-cta h2 {
+    font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+    margin-bottom: 12px;
+}
+.bottom-cta p {
+    color: var(--muted);
+    font-size: 1.05rem;
+    margin-bottom: 28px;
+}
+
+/* Footer */
+footer.site-footer {
+    border-top: 1px solid var(--border);
+    padding: 34px 0 48px;
+    font-size: 0.88rem;
+    color: var(--muted);
+}
+.footer-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+.footer-links a, .footer-copy a {
+    color: var(--muted);
+    text-decoration: none;
+}
+.footer-links a:hover, .footer-copy a:hover {
+    color: var(--text);
+    text-decoration: underline;
+}
+
+/* WeChat Overlay */
+.wechat-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 11, 7, 0.94);
+    backdrop-filter: blur(10px);
+    z-index: 10000;
+    display: none;
+    flex-direction: column;
+    align-items: flex-end;
+    padding: 28px;
+    color: #FAF4E8;
+}
+.wechat-box {
+    width: 100%;
+    text-align: center;
+    margin-top: 32px;
+    font-size: 1.1rem;
+}
+
+/* Bilingual root toggle support */
+body[data-lang="en"] .lang-zh { display: none !important; }
+body[data-lang="zh"] .lang-en { display: none !important; }
+
+/* Responsive */
+@media (max-width: 1024px) {
+    .hero-grid, .split-showcase, .split-showcase.reverse, .editions-grid {
+        grid-template-columns: 1fr;
     }
+    .triptych-grid {
+        grid-template-columns: 1fr;
+    }
+    .nav-links { display: none; }
+}
+@media (max-width: 640px) {
+    .container { padding: 0 16px; }
+    .nav-inner { height: 62px; gap: 8px; }
+    .nav-actions { gap: 6px; }
+    .brand-icon { width: 31px; height: 31px; border-radius: 8px; }
+    .brand-name { font-size: 1.12rem; }
+    .brand-ver { display: none; }
+    .lang-select { padding: 6px 22px 6px 10px; font-size: 0.78rem; background-position: calc(100% - 11px) 52%, calc(100% - 6px) 52%; }
+    #themeLabel { display: none; }
+    .theme-btn { width: 34px; height: 34px; padding: 0; justify-content: center; font-size: 0.92rem; }
+    .nav-cta { padding: 7px 12px; font-size: 0.8rem; }
+    .hero-section { padding: 26px 0 38px; }
+    html[lang="zh-CN"] .hero-copy h1 { font-size: 1.9rem; }
+    .study-stage { aspect-ratio: 4 / 3.75; }
+    .try-cue { display: none; }
+    .rig-watch-wrap { transform: scale(0.84); transform-origin: bottom right; }
+    .rig-screen { padding: 10px 11px 8px; }
+    .rig-page h4 { font-size: 0.73rem; margin-bottom: 5px; }
+    .rig-page p { font-size: 0.61rem; line-height: 1.44; }
+    .rig-footer { font-size: 0.53rem; white-space: nowrap; }
+    .points-grid { grid-template-columns: 1fr; }
+    .card-painting { aspect-ratio: 16 / 10; min-height: 0; }
+}
+</style>
+    <script>
+        (function() {
+            try {
+                var s = localStorage.getItem('pagepilot-theme');
+                var t = (s === 'dark' || s === 'light') ? s : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        })();
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "PagePilot",
+  "softwareVersion": "3.0.0",
+  "url": "https://pagepilot.doublewaterapps.com/",
+  "inLanguage": "zh-CN",
+  "operatingSystem": "iOS, iPadOS, macOS, watchOS",
+  "applicationCategory": "BooksApplication",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "downloadUrl": "https://apps.apple.com/app/pagepilot/id6760964443",
+  "installUrl": "https://apps.apple.com/app/pagepilot/id6760964443",
+  "description": "PagePilot 3.0 将整座书房搬进画布：支持 Apple Watch 表冠与轻点翻页、iPhone 遥控 iPad 与 Mac、音量键与蓝牙翻页器、EPUB/PDF/TXT/WebDAV 导入、墙面阅读挂历与书摘明信片。",
+  "image": "https://pagepilot.doublewaterapps.com/social-card.png",
+  "publisher": {
+    "@type": "Person",
+    "name": "Yang Pan"
+  }
+}
     </script>
 </head>
-<body data-lang="zh" data-theme="dark">
-
-    <!-- Header Navigation -->
-    <header>
-        <div class="container nav-container">
-            <a href="./" class="logo-area">
-                <img src="icon.png" alt="PagePilot Logo" class="logo-img">
-                <span class="logo-text">PagePilot</span>
+<body>
+    <header class="site-nav">
+        <div class="container nav-inner">
+            <a href="./" class="brand-link">
+                <img src="icon.png" alt="PagePilot" class="brand-icon">
+                <span class="brand-name serif">PagePilot <span class="brand-ver">3.0</span></span>
             </a>
-            
-            <div class="nav-controls">
-                <!-- Language Toggle Button -->
-                <button class="btn-control" onclick="toggleLanguage()" id="langBtn" aria-label="Toggle Language">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/>
-                    </svg>
-                    <span class="lang-zh">English</span>
-                    <span class="lang-en">简体中文</span>
+            <nav class="nav-links" aria-label="Primary">
+                <a href="#study">手绘书房</a>
+                <a href="#study">五种翻页</a>
+                <a href="#arrival">阅读印记</a>
+                <a href="#mac">Mac 版</a>
+                <a href="#pro">Pro 会员</a>
+            </nav>
+            <div class="nav-actions">
+                <select class="lang-select" aria-label="Language" onchange="if(this.value)window.location.href=this.value">
+                    <option value="zh-Hans/" selected>简体中文</option><option value="en/">English</option><option value="de/">Deutsch</option><option value="fr/">Français</option><option value="es/">Español</option>
+                </select>
+                <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Toggle theme">
+                    <span id="themeIcon">☾</span>
+                    <span id="themeLabel" data-light="纸本浅色" data-dark="夜读暖光">夜读暖光</span>
                 </button>
-                
-                <!-- Theme Toggle Button -->
-                <button class="btn-control" onclick="toggleTheme()" id="themeBtn" aria-label="Toggle Theme">
-                    <!-- Sun SVG (visible in dark theme) -->
-                    <svg class="theme-icon-dark" viewBox="0 0 24 24" style="display: block;">
-                        <path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.01c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/>
-                    </svg>
-                    <!-- Moon SVG (visible in light theme) -->
-                    <svg class="theme-icon-light" viewBox="0 0 24 24" style="display: none;">
-                        <path d="M12.3 2a10 10 0 0 0-1.9 14 10 10 0 0 0 14-1.9 1 1 0 0 1 .7 1.6 11 11 0 1 1-14.4-14.4 1 1 0 0 1 1.6.7z"/>
-                    </svg>
-                    <span class="lang-zh">浅色</span>
-                    <span class="lang-en">Light</span>
-                </button>
+                <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="nav-cta btn-download" target="_blank" rel="noopener noreferrer">下载 App</a>
             </div>
         </div>
     </header>
 
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="container hero-grid">
-            <div class="hero-info">
-                <h1>
-                    <span class="lang-zh hero-title-language">旋转表冠，让阅读<span>自由翻篇</span></span>
-                    <span class="lang-en hero-title-language">Turn pages, <span>with the Digital Crown</span></span>
-                </h1>
-                
-                <p class="hero-tagline lang-zh">PagePilot - 用手表翻页的阅读器</p>
-                <p class="hero-tagline lang-en">PagePilot - Turn pages with your Apple Watch</p>
-                
-                <p class="hero-desc lang-zh">
-                    PagePilot 专为 iPhone/iPad 打造。躺着把手机架在床边、在健身房边运动边阅读，或在高铁小桌板上安静看书，都能用 Apple Watch 轻轻一按或旋转表冠来遥控翻页。
-                </p>
-                <p class="hero-desc lang-en">
-                    PagePilot is a book reader built for iPhone & iPad. Read in bed with your phone on a stand, keep reading at the gym, or settle in on a high-speed train and turn pages from your Apple Watch.
-                </p>
-                
-                <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="btn-download" target="_blank" rel="noopener noreferrer">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/>
-                    </svg>
-                    <span class="lang-zh">在 App Store 下载</span>
-                    <span class="lang-en">Download on App Store</span>
-                </a>
+    <main>
+        <section class="hero-section">
+            <div class="container hero-grid">
+                <div class="hero-copy">
+                    <div class="eyebrow">PAGEPILOT 3.0 · 全新油画手绘书房</div>
+                    <h1 class="serif">一间画出来的书房，<br>抬腕就能<span>安静翻页</span>。</h1>
+                    <p class="hero-lead">把 iPhone 或 iPad 放在最舒服的距离——窝在被窝、靠在沙发或架在书立上。轻轻转动 Apple Watch 表冠，或用手机盲按遥控，连手指都不用伸出被窝。</p>
+                    <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="store-cta btn-download" target="_blank" rel="noopener noreferrer">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/></svg>
+                        <span>在 App Store 免费下载</span>
+                    </a>
+                    <p class="platforms-note">支持 iPhone · iPad · Mac · Apple Watch</p>
+                </div>
 
-            </div>
-            
-            <!-- Interactive Device Mockup -->
-            <div class="mockup-container">
-                <!-- Phone Mockup -->
-                <div class="phone-mockup">
-                    <div class="phone-notch"></div>
-                    <div class="phone-screen">
-                        <div class="phone-book-header">
-                            <span class="lang-zh">《PagePilot 使用指南》 提示 1</span>
-                            <span class="lang-en">"PagePilot Guide" - Tip 1</span>
+                <div class="study-stage">
+                    <img src="assets/hero-study.jpg" alt="PagePilot 3.0 Painted Study" class="stage-bg">
+                    <div class="stage-vignette"></div>
+                    <div class="interactive-rig">
+                        <div class="rig-watch-wrap">
+                            <div class="try-cue serif"><span>点按手表体验翻页</span> <span>→</span></div>
+                            <div class="watch-band"></div>
+                            <div class="watch-body">
+                                <button type="button" class="watch-crown-btn" onclick="stepDemo(1)" aria-label="Digital Crown"></button>
+                                <div class="watch-face">
+                                    <div class="watch-top">
+                                        <span><i class="watch-dot"></i>PagePilot</span>
+                                        <span>9:41</span>
+                                    </div>
+                                    <div class="watch-controls">
+                                        <button type="button" class="w-btn prev" onclick="stepDemo(-1)" aria-label="Previous page">‹</button>
+                                        <button type="button" class="w-btn next" onclick="stepDemo(1)" aria-label="Next page">›</button>
+                                    </div>
+                                    <div class="watch-hint">Digital Crown</div>
+                                </div>
+                            </div>
+                            <div class="watch-band"></div>
                         </div>
 
-                        <div class="phone-book-content">
-                            <!-- Page 1 (Active) -->
-                            <div class="book-page active" id="page-1">
-                                <h3 class="lang-zh">提示 1 · 解放双手的阅读</h3>
-                                <h3 class="lang-en">Tip 1 · Hands-Free Reading</h3>
-                                <p class="lang-zh">
-                                    伸手点屏幕会打断阅读的节奏。PagePilot 与 Apple Watch 配合，旋转表冠就能翻页——手机放在床头架、跑步机上，或高铁小桌板上，都能继续读下去。
-                                </p>
-                                <p class="lang-en">
-                                    Reaching for the screen breaks the moment. PagePilot pairs with your Apple Watch so the Digital Crown turns the page — perfect when your phone sits on a stand, you're on a treadmill, or you're on a tray table at 300 km/h.
-                                </p>
-                                <p class="lang-zh">
-                                    <b>试试点击右侧 Apple Watch 表冠，翻到下一页！</b>
-                                </p>
-                                <p class="lang-en">
-                                    <b>Try clicking the Digital Crown on the Apple Watch mockup to flip this page!</b>
-                                </p>
+                        <div class="rig-phone">
+                            <div class="rig-screen">
+                                <div>
+                                    <div class="rig-island"></div>
+                                    <div class="rig-book-kicker">《安静的开始》</div>
+                                </div>
+                                <div class="rig-pages" id="demoPages">
+                                    <div class="rig-page active" data-page="1"><h4 class="serif">第一章 · 暖光书桌</h4><p class="serif">房间安静得能听见翻页的声音。台灯把暖光洒在木书立上，下一段文字静静等着你，从不催促。<br><br>好的阅读往往就是这样开始的——世界在窗外按它的节奏走，书页给你留出呼吸的角落。</p></div><div class="rig-page" data-page="2"><h4 class="serif">第二章 · 隔空翻页</h4><p class="serif">当目光落到本页最后一句，手腕上的 Apple Watch 只需轻轻一转或一点，下一页便悄然展开。<br><br>把 iPad 架在床头或桌面，iPhone 也能化身可调暗的夜间全屏遥控器，跨设备同步翻页。</p></div><div class="rig-page" data-page="3"><h4 class="serif">第三章 · 墙上岁月</h4><p class="serif">读过的每一天都会在墙上的木轴挂历落下一枚蓝墨圆点；打动你的句子，一键装裱成温润的书摘明信片。<br><br>书库默认保存在本地，开启 Pro 后可通过私有 iCloud 在多端无缝接续。</p></div>
+                                </div>
+                                <div class="rig-footer" id="demoFooter" data-tpl="第 {n} / 3 页 · 书桌试读">第 1 / 3 页 · 书桌试读</div>
                             </div>
-
-                            <!-- Page 2 -->
-                            <div class="book-page" id="page-2">
-                                <h3 class="lang-zh">提示 2 · 你自己的书库</h3>
-                                <h3 class="lang-en">Tip 2 · Your Library, Your Files</h3>
-                                <p class="lang-zh">
-                                    PagePilot 是用户自带内容的阅读工具。导入你自己的 EPUB、PDF、CBZ 漫画和有声书——未导入书籍时提供样书，没有在线书城，不需要云端账号。
-                                </p>
-                                <p class="lang-en">
-                                    PagePilot is a BYO-content reader. Import your own EPUB, PDF, CBZ comics, and audiobooks — a sample book if you skip importing, no online store, no cloud account required.
-                                </p>
-                                <p class="lang-zh">
-                                    同一 Wi-Fi 下的电脑可以直接把文件拖入你的书架；iPhone 与 iPad 之间也能互传。
-                                </p>
-                                <p class="lang-en">
-                                    Drag files from any computer on your Wi-Fi straight into your library, or move them between your iPhone and iPad.
-                                </p>
-                            </div>
-
-                            <!-- Page 3 -->
-                            <div class="book-page" id="page-3">
-                                <h3 class="lang-zh">提示 3 · 数据默认本地</h3>
-                                <h3 class="lang-en">Tip 3 · Private by Default</h3>
-                                <p class="lang-zh">
-                                    书库保存在设备上。iCloud 同步启用时，PagePilot Pro 通过你的私有 iCloud 存储同步书籍和支持同步的阅读数据。Wi-Fi 传书仍只走局域网。
-                                </p>
-                                <p class="lang-en">
-                                    Your library is stored on your device. When iCloud Sync is active, PagePilot Pro syncs books and supported reading data through your private iCloud storage. Wi-Fi Transfer stays on your local network.
-                                </p>
-                                <p class="lang-zh">
-                                    升级 Pro 解锁周、月、年阅读趋势统计，让你的阅读习惯可视化。
-                                </p>
-                                <p class="lang-en">
-                                    Upgrade to Pro to unlock weekly, monthly, and yearly reading trends, and keep your reading streak alive.
-                                </p>
-                            </div>
-                        </div>
-                        
-                        <div class="phone-book-footer">
-                            <span class="lang-zh">进度 45%</span>
-                            <span class="lang-en">Progress 45%</span>
-                            <span class="page-indicator"><span id="currPageNum">1</span> / 3</span>
                         </div>
                     </div>
                 </div>
-                
-                <!-- Watch Mockup -->
-                <div class="watch-mockup" onclick="watchClickAction()" aria-label="Apple Watch control">
-                    <div class="watch-strap-top"></div>
-                    <div class="watch-crown"></div>
-                    <div class="watch-screen">
-                        <svg class="watch-logo" viewBox="0 0 24 24" fill="#1bc2ab">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-                        </svg>
-                        
-                        <div class="watch-btn-action">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:20px;height:20px;">
-                                <polyline points="9 18 15 12 9 6"></polyline>
-                            </svg>
-                        </div>
-                        
+            </div>
+        </section>
+
+        <section class="section-block" id="study">
+            <div class="container">
+                <div class="section-head">
+                    <h2 class="serif">每一页，都是一幅安静的油画</h2>
+                    <p>告别冰冷的工具感。3.0 用手绘笔触重塑了书桌、床头遥控与墙面阅读挂历。</p>
+                </div>
+                <div class="triptych-grid">
+                    <article class="study-card">
                         <div>
-                            <div class="watch-text lang-zh">点击翻页</div>
-                            <div class="watch-text lang-en">TAP FLIP</div>
+                            <h3 class="serif">暖光木书立与藏书架</h3>
+                            <p>正在读的那本书稳稳立在书桌中央，新书整齐排在木层板上；翻开即接着上次那一行继续。</p>
                         </div>
-                    </div>
-                    
-                    <div class="click-prompt">
-                        <span class="lang-zh">👉 点我翻页</span>
-                        <span class="lang-en">👉 Click Me</span>
-                    </div>
-                    <div class="watch-strap-bottom"></div>
-                </div>
-            </div>
-        </div>
-    </section>
+                        <img src="assets/card-desk.jpg" alt="暖光木书立与藏书架" class="card-painting" loading="lazy">
+                    </article>
 
-    <!-- Features Section -->
-    <section class="features" id="features">
-        <div class="container">
-            <div class="section-title">
-                <h2 class="lang-zh">精心打造的核心功能</h2>
-                <h2 class="lang-en">Core Features Carefully Crafted</h2>
-                <p class="lang-zh">一切功能的设计，都旨在给您更纯粹、顺畅的电子书阅读体验。</p>
-                <p class="lang-en">Every single feature is designed to bring you the purest, smoothest reading experience.</p>
-            </div>
-            
-            <div class="features-grid">
-                <!-- Feature 1 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Apple Watch Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M17 5H7c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-5 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zM8 1h8v3H8V1zm0 19h8v3H8v-3z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-zh">Watch 遥控翻页</h3>
-                    <h3 class="lang-en">Watch Remote Page-Turn</h3>
-                    <p class="lang-zh">支持转动数码表冠（Digital Crown）或点击表盘按钮遥控翻页。即使手机离手 5 米开外，也能从容操作，阅读自由度瞬间飙升。</p>
-                    <p class="lang-en">Supports rotating the Digital Crown or tapping the watch screen button to turn pages. Control your reading even if your phone is 5 meters away.</p>
-                </div>
-                
-                <!-- Feature 2 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Library / Book Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0-2-.9-2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-zh">主流格式全支持</h3>
-                    <h3 class="lang-en">Multi-format Ebook Support</h3>
-                    <p class="lang-zh">兼容无版权保护的 EPUB、PDF、CBZ 格式漫画及有声书（Audiobooks），无需多款 App 切换，一站式管理整个电子书库。</p>
-                    <p class="lang-en">Full compatibility with EPUB, PDF, CBZ comics, and Audiobooks. Manage your unified library in one single application.</p>
-                </div>
-                
-                <!-- Feature 3 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- WiFi Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M12.01 21.49L23.64 7c-.45-.34-4.93-4-11.64-4C5.28 3 .81 6.66.36 7l11.63 14.49.01.01.01-.01zM3.53 9.51c.3-.23 3.56-2.9 8.47-2.9s8.17 2.67 8.47 2.9L12 18.01 3.53 9.51z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-zh">极速局域网 WiFi 传书</h3>
-                    <h3 class="lang-en">Lightning WiFi Transfer</h3>
-                    <p class="lang-zh">无需任何数据线或第三方云服务。只需在同一 Wi-Fi 下，通过电脑浏览器访问手机端地址，拖拽文件即可秒速导入书籍。</p>
-                    <p class="lang-en">No cables or third-party cloud tools. Visit the provided address on your PC's browser to drag and drop files directly into your library.</p>
-                </div>
+                    <article class="study-card">
+                        <div>
+                            <h3 class="serif">五种方式，解放双手</h3>
+                            <p>无论躺着读、架着读还是通勤单手握持，总有一种最顺手的翻页姿势。</p>
+                        </div>
+                        <div class="ways-list">
+                            <div class="way-pill"><span class="way-icon" aria-hidden="true">⌚️</span><div class="way-text"><strong>Apple Watch</strong><span>旋转表冠或轻点表盘，iPhone / iPad / Mac 皆可翻页</span></div></div>
+<div class="way-pill"><span class="way-icon" aria-hidden="true">📱</span><div class="way-text"><strong>iPhone 全屏遥控</strong><span>大触控区盲按滑动，夜间一键压暗屏幕遥控 iPad 与 Mac</span></div></div>
+<div class="way-pill"><span class="way-icon" aria-hidden="true">🔉</span><div class="way-text"><strong>音量键静默翻页</strong><span>后台听歌播客也不改音量，单手握持轻松上下翻</span></div></div>
+<div class="way-pill"><span class="way-icon" aria-hidden="true">⌨️</span><div class="way-text"><strong>蓝牙翻页器与键盘</strong><span>兼容指环翻页器、蓝牙遥控器与外接键盘自定义按键</span></div></div>
+<div class="way-pill"><span class="way-icon" aria-hidden="true">⏳</span><div class="way-text"><strong>自适应自动翻页</strong><span>跟随你的阅读速度自动翻篇，支持睡前定时停翻</span></div></div>
+                        </div>
+                    </article>
 
-                <!-- Feature 4 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Device Sync Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M19 1H9c-1.1 0-2 .9-2 2v3h2V4h10v16H9v-2H7v3c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-2-2zM5 7H1v10h4v3l5-4-5-4v3z"/>
-                        </svg>
+                    <article class="study-card">
+                        <div>
+                            <h3 class="serif">墙面阅读挂历与书摘明信片</h3>
+                            <p>手绘挂历用深浅墨点记下每日连读节奏；划线笔记随时生成纸本与夜色风格的书摘明信片。</p>
+                        </div>
+                        <img src="assets/card-journal.jpg" alt="墙面阅读挂历与书摘明信片" class="card-painting" style="object-position: 24% center;" loading="lazy">
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section class="section-block" id="arrival">
+            <div class="container split-showcase">
+                <div>
+                    <div class="eyebrow">本地优先 · 全格式书库</div>
+                    <h2 class="serif" style="font-size:clamp(1.8rem,3vw,2.45rem);line-height:1.18;margin-bottom:14px;">你珍藏的好书，轻松放上书桌</h2>
+                    <p style="color:var(--muted);font-size:1.02rem;">原生支持 EPUB、PDF、TXT、Markdown、CBZ 漫画与有声书。无需注册任何账号，所有书籍默认安全存放在设备本地。</p>
+                    <div class="points-grid">
+                        <div class="point-box"><h4 class="serif">系统文件与隔空投送</h4><p>从「文件」App 一次批量导入多本 EPUB、PDF 与 TXT 小说。</p></div>
+<div class="point-box"><h4 class="serif">网页长文一键转书</h4><p>复制任意深度长文链接，自动排版清洗为干净无广告的章节式 EPUB。</p></div>
+<div class="point-box"><h4 class="serif">WebDAV 云盘直连</h4><p>内置坚果云、群晖 NAS、Nextcloud、Alist 等连接，云端书库随取随读。</p></div>
+<div class="point-box"><h4 class="serif">局域网 Wi‑Fi 与设备互传</h4><p>电脑浏览器拖拽秒传，或通过 Bonjour 在 iPhone 与 iPad 间点对点传书。</p></div>
                     </div>
-                    <h3 class="lang-zh">设备间互传书</h3>
-                    <h3 class="lang-en">Device-to-Device Transfer</h3>
-                    <p class="lang-zh">支持 iPhone 和 iPad 在局域网下通过 Bonjour 服务自动发现对方，一键即可把图书发送到另一台设备，无需电脑中转。</p>
-                    <p class="lang-en">Discover near-by devices via Bonjour. Effortlessly send files between your iPhone and iPad on the local network without PC relays.</p>
                 </div>
-                
-                <!-- Feature 5 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Stats Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-zh">本地阅读统计</h3>
-                    <h3 class="lang-en">Local Reading Insights</h3>
-                    <p class="lang-zh">内置周、月、年阅读时长数据和连续阅读天数（Streak）记录。</p>
-                    <p class="lang-en">Analyze weekly, monthly, and yearly reading durations. Features a custom reading streak tracker.</p>
+                <div>
+                    <img src="assets/card-parcel.jpg" alt="你珍藏的好书，轻松放上书桌" class="showcase-img" loading="lazy">
                 </div>
+            </div>
+        </section>
 
-                <!-- Feature 6 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Volume/TTS Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-zh">系统级语音朗读 (TTS)</h3>
-                    <h3 class="lang-en">System Text-to-Speech</h3>
-                    <p class="lang-zh">支持 iOS 系统全语言的发音引擎，可自由调节朗读速度与音调。做家务、闭目养神、通勤时亦可开启听书模式。</p>
-                    <p class="lang-en">Unlock complete system voices. Support customizable pronunciation rates and pitches so you can listen to books on the go.</p>
+        <section class="section-block" id="mac">
+            <div class="container split-showcase reverse">
+                <div>
+                    <img src="assets/mac-study-zh.jpg" alt="PagePilot 3.0 on Mac" class="showcase-img" loading="lazy">
+                </div>
+                <div>
+                    <div class="eyebrow">MAC 原生双栏书房</div>
+                    <h2 class="serif" style="font-size:clamp(1.8rem,3vw,2.45rem);line-height:1.18;margin-bottom:14px;">在大屏上并排展卷，用手机或手表隔空翻页</h2>
+                    <p style="color:var(--muted);font-size:1.02rem;margin-bottom:24px;">PagePilot 3.0 Mac 版采用左侧油画书桌、右侧精装书架的双栏布局。每本书可在独立窗口打开，支持键盘快捷键、触控板翻页，更可在同一 Wi‑Fi 下直接用 iPhone 或 Apple Watch 远程翻页。</p>
+                    <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="store-cta btn-download" target="_blank" rel="noopener noreferrer">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/></svg>
+                        <span>在 App Store 免费下载</span>
+                    </a>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- How It Works Section -->
-    <section class="features" id="mac-guide-zh" lang="zh-Hans">
-        <div class="container">
-            <div class="section-title"><h2 class="lang-zh">Mac 阅读指南</h2><p class="lang-zh">Mac 1.0.24 已提交审核；1.0.25 为开发中版本，实际可用情况以 App Store 为准。</p></div>
-            <div class="features-grid">
-                <div class="feature-card"><h3 class="lang-zh">书架与独立窗口</h3><p class="lang-zh">用封面网格浏览书架，按正在阅读、未读和已读完筛选。图书在独立阅读窗口打开，再次打开同一本书会回到已有窗口。</p></div>
-                <div class="feature-card"><h3 class="lang-zh">鼠标与触控板</h3><p class="lang-zh">分页阅读时，可用上一页／下一页按钮、鼠标滚轮或触控板双指滚动翻页。连续阅读保留原生滚动，放大的 PDF 保留原生平移操作。</p></div>
-                <div class="feature-card"><h3 class="lang-zh">快捷键与 Apple Watch</h3><p class="lang-zh">方向键、空格（下一页）、Shift + 空格（上一页）可翻页。⌘⇧O 打开目录，⌘F 书内搜索，⌘⇧P 打开阅读设置，Esc 关闭面板。Watch 控制由同一 Wi-Fi 下的配对 iPhone 中继，iPhone 和 Mac 均需 Pro 权限。</p></div>
-            </div>
-        </div>
-    </section>
-
-    <section class="features" id="mac-guide" lang="en">
-        <div class="container">
-            <div class="section-title"><h2 class="lang-en">Mac reading guide</h2><p class="lang-en">Mac 1.0.24: submitted for review. Version 1.0.25 is in development; availability depends on the App Store.</p></div>
-            <div class="features-grid">
-                <div class="feature-card"><h3 class="lang-en">Bookshelf and windows</h3><p class="lang-en">Browse a cover grid and filter by Reading, Unread, or Finished. Open a book in a separate reading window; opening the same book again returns to its existing window.</p></div>
-                <div class="feature-card"><h3 class="lang-en">Mouse and trackpad</h3><p class="lang-en">Use the previous/next page buttons, mouse wheel, or a two-finger trackpad scroll to turn pages in paginated reading. Continuous reading keeps native scrolling; a zoomed PDF keeps native panning.</p></div>
-                <div class="feature-card"><h3 class="lang-en">Keyboard and Apple Watch</h3><p class="lang-en">Use arrow keys, Space (next), or Shift + Space (previous). ⌘⇧O opens contents, ⌘F searches, ⌘⇧P opens reading preferences, and Esc dismisses panels. Watch control requires the paired iPhone as a relay on the same Wi-Fi and Pro access on both iPhone and Mac.</p></div>
-            </div>
-        </div>
-    </section>
-
-    <section class="how-it-works">
-        <div class="container">
-            <div class="section-title">
-                <h2 class="lang-zh">三步开启双手自由</h2>
-                <h2 class="lang-en">Get Started In 3 Easy Steps</h2>
-                <p class="lang-zh">配置极其简单，一次设置，畅享轻松看书。</p>
-                <p class="lang-en">Zero configuration required. Configure once, read hands-free forever.</p>
-            </div>
-            
-            <div class="steps-container">
-                <!-- Step 1 -->
-                <div class="step-item">
-                    <div class="step-number">1</div>
-                    <h3 class="lang-zh">极速导入电子书</h3>
-                    <h3 class="lang-en">Import Your Books</h3>
-                    <p class="lang-zh">通过局域网 WiFi 传书或 iPhone/iPad 隔空互传，将您的 EPUB、PDF 书籍导入书架。</p>
-                    <p class="lang-en">Import your EPUB or PDF books using WiFi Transfer or direct device-to-device sharing.</p>
+        <section class="section-block" id="pro">
+            <div class="container">
+                <div class="section-head">
+                    <div class="eyebrow">纯粹买断或按需订阅</div>
+                    <h2 class="serif">基础体验永久免费，Pro 解锁全生态自由</h2>
+                    <p>无广告、无强制登录。提供月度、年度（含免费试用）与终身买断三种灵活方案，具体价格以 App Store 所在地区显示为准。</p>
                 </div>
-                
-                <!-- Step 2 -->
-                <div class="step-item">
-                    <div class="step-number">2</div>
-                    <h3 class="lang-zh">打开手表端应用</h3>
-                    <h3 class="lang-en">Open Companion Watch App</h3>
-                    <p class="lang-zh">在 Apple Watch 上启动 PagePilot。手表与手机端会通过蓝牙/局域网自动建立安全连接。</p>
-                    <p class="lang-en">Launch PagePilot on your Apple Watch. Watch and phone connect automatically over Bluetooth.</p>
-                </div>
-                
-                <!-- Step 3 -->
-                <div class="step-item">
-                    <div class="step-number">3</div>
-                    <h3 class="lang-zh">舒适阅读与翻页</h3>
-                    <h3 class="lang-en">Read and Turn Pages</h3>
-                    <p class="lang-zh">点击表盘的翻页按钮，或转动表冠，即可随心遥控手机/平板上的阅读页面。</p>
-                    <p class="lang-en">Tap the watch control button or turn the Digital Crown to flip pages on your mobile device.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Pro Pricing Section -->
-    <section class="pricing" id="pricing">
-        <div class="container">
-            <div class="section-title">
-                <h2 class="lang-zh">选择适合您的版本</h2>
-                <h2 class="lang-en">Choose Your Perfect Edition</h2>
-                <p class="lang-zh">我们坚守体验，核心翻页功能永远免费。升级 Pro 将解锁更多高级习惯管理与大屏支持。</p>
-                <p class="lang-en">Basic Watch page-turning is free forever. Pro unlocks advanced insights and tablet page-turning.</p>
-            </div>
-            
-            <div class="pricing-card">
-                <div class="pricing-badge">
-                    <span class="lang-zh">首选推荐</span>
-                    <span class="lang-en">BEST VALUE</span>
-                </div>
-                
-                <div class="pricing-header">
-                    <h3>PagePilot Pro</h3>
-                    <div class="price-box">
-                        <span class="price-currency lang-zh">¥</span>
-                        <span class="price-currency lang-en">$</span>
-                        <span class="price-amount lang-zh">28</span>
-                        <span class="price-amount lang-en">4.99</span>
-                        <span class="price-duration lang-zh">/ 年</span>
-                        <span class="price-duration lang-en">/ Year</span>
-                    </div>
-                    <p class="lang-zh">月度 ¥6、年度 ¥28、终身 ¥68。</p>
-                    <p class="lang-en">Monthly $0.99, yearly $4.99, or lifetime $9.99.</p>
-                </div>
-                
-                <div class="comparison-grid">
-                    <!-- Column 1: Free Tier -->
-                    <div class="comparison-column">
-                        <h4 class="lang-zh">免费版免费体验</h4>
-                        <h4 class="lang-en">Free Edition</h4>
-                        <ul class="comparison-list">
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-zh">Watch 基础上一页/下一页</span>
-                                <span class="lang-en">Basic Watch Page Turning</span>
-                            </li>
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-zh">WiFi 局域网拖拽传书</span>
-                                <span class="lang-en">WiFi Local Drag &amp; Drop</span>
-                            </li>
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-zh">iPhone-iPad 设备互传</span>
-                                <span class="lang-en">iPhone to iPad transfer</span>
-                            </li>
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-zh">支持导入最多 10 本书籍</span>
-                                <span class="lang-en">Up to 10 books in shelf</span>
-                            </li>
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-zh">每日阅读时长基础统计</span>
-                                <span class="lang-en">Basic daily reading stats</span>
-                            </li>
+                <div class="editions-grid">
+                    <div class="edition-card">
+                        <h3 class="serif">免费版 · 核心体验完备</h3>
+                        <ul class="edition-list">
+                            <li><span class="check-mark">✓</span><span>Apple Watch 遥控 iPhone 翻页永久免费</span></li>
+<li><span class="check-mark">✓</span><span>书架可导入最多 5 本个人藏书（内置样书不占额度）与 10 条书摘</span></li>
+<li><span class="check-mark">✓</span><span>音量键翻页、蓝牙翻页器、自动翻页与系统 TTS 语音朗读</span></li>
+<li><span class="check-mark">✓</span><span>文件导入、网页转 EPUB、Wi‑Fi 拖拽传书与 WebDAV 云盘</span></li>
+<li><span class="check-mark">✓</span><span>赠送 iPad / Mac 远程遥控翻页免费体验次数与今日阅读计时</span></li>
                         </ul>
                     </div>
-                    
-                    <!-- Column 2: Pro Tier -->
-                    <div class="comparison-column">
-                        <h4 class="lang-zh">Pro 版尊享权益</h4>
-                        <h4 class="lang-en">Pro Benefits</h4>
-                        <ul class="comparison-list">
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span>
-                                <span class="lang-zh"><b>无限量图书导入</b>（不设上限）</span>
-                                <span class="lang-en"><b>Unlimited book imports</b></span>
-                            </li>
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span>
-                                <span class="lang-zh"><b>周 / 月 / 年阅读统计汇总</b></span>
-                                <span class="lang-en"><b>Weekly/Monthly/Yearly stats</b></span>
-                            </li>
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span>
-                                <span class="lang-zh"><b>连续阅读天数 (Streak) 追踪</b></span>
-                                <span class="lang-en"><b>Reading streak tracking</b></span>
-                            </li>
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span>
-                                <span class="lang-zh"><b>iPad 原生界面及 Apple Watch 翻页</b></span>
-                                <span class="lang-en"><b>iPad Watch remote support</b></span>
-                            </li>
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span>
-                                <span class="lang-zh"><b>Pro 用户优先反馈通道</b></span>
-                                <span class="lang-en"><b>Priority support channels</b></span>
-                            </li>
+                    <div class="edition-card pro">
+                        <h3 class="serif"><span>PagePilot Pro · 全场景解锁</span><span class="pro-tag">PRO</span></h3>
+                        <ul class="edition-list">
+                            <li><span class="check-mark">✦</span><span>无限量藏书导入与无限量高亮书摘、批注收藏</span></li>
+<li><span class="check-mark">✦</span><span>私有 iCloud 云同步：书籍、阅读进度、书签与笔记跨 iPhone / iPad / Mac 自动接续</span></li>
+<li><span class="check-mark">✦</span><span>无限次 Apple Watch 与 iPhone 全屏遥控器控制 iPad 及 Mac 翻页</span></li>
+<li><span class="check-mark">✦</span><span>完整周 / 月 / 年阅读时长统计、阅读历史与完读速度预估</span></li>
                         </ul>
                     </div>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- Download Banner -->
-    <section class="download-banner">
-        <div class="container">
-            <h2 class="lang-zh">立即下载 PagePilot</h2>
-            <h2 class="lang-en">Download PagePilot Now</h2>
-            <p class="lang-zh">躺着看书、健身房看书、高铁上看书，都能少一次伸手点屏幕。</p>
-            <p class="lang-en">Read in bed, at the gym, or on a high-speed train with fewer taps on the screen.</p>
-            
-            <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="btn-download" target="_blank" rel="noopener noreferrer">
-                <svg viewBox="0 0 24 24">
-                    <path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/>
-                </svg>
-                <span class="lang-zh">在 App Store 下载</span>
-                <span class="lang-en">Download on App Store</span>
-            </a>
+        <section class="bottom-cta">
+            <div class="container">
+                <h2 class="serif">今晚，在安静的书房翻开第一页</h2>
+                <p>桌上已经为你备好了一本小书，下载即可直接体验隔空翻页。</p>
+                <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="store-cta btn-download" target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/></svg>
+                    <span>在 App Store 免费下载</span>
+                </a>
+            </div>
+        </section>
+    </main>
 
-
-        </div>
-    </section>
-
-    <!-- Footer -->
-    <footer>
-        <div class="container footer-grid">
-            <p>&copy; 2026 PagePilot. All rights reserved. <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2026041359号-1A</a></p>
-            
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div class="footer-copy">&copy; 2026 PagePilot. All rights reserved. · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2026041359号-1A</a></div>
             <div class="footer-links">
-                <a href="privacy.html" target="_blank" class="lang-zh">隐私政策</a>
-                <a href="privacy.html" target="_blank" class="lang-en">Privacy Policy</a>
-                
-                <a href="terms.html" target="_blank" class="lang-zh">服务条款</a>
-                <a href="terms.html" target="_blank" class="lang-en">Terms of Service</a>
-                
+                <a href="privacy.html">隐私政策</a>
+                <a href="terms.html">服务条款</a>
                 <a href="mailto:return_panyang@163.com">return_panyang@163.com</a>
             </div>
         </div>
     </footer>
 
-    <!-- Interactive Mockup & Toggle Controller Logic -->
+    <div id="wechat-overlay" class="wechat-overlay" onclick="this.style.display='none'">
+        <div class="wechat-box">
+            <p style="margin-bottom:10px;">点击右上角菜单 <strong>•••</strong></p>
+            <p>选择“在浏览器中打开”即可跳转 App Store 下载</p>
+        </div>
+    </div>
+
     <script>
-        // Language State Management
-        function toggleLanguage() {
-            const body = document.body;
-            const currentLang = body.getAttribute('data-lang');
-            const newLang = currentLang === 'zh' ? 'en' : 'zh';
-            body.setAttribute('data-lang', newLang);
-            localStorage.setItem('pagepilot-lang', newLang);
+        let demoPage = 1;
+        function stepDemo(delta) {
+            const pages = document.querySelectorAll('#demoPages .rig-page');
+            if (!pages.length) return;
+            demoPage = ((demoPage - 1 + delta + pages.length) % pages.length) + 1;
+            pages.forEach(p => p.classList.toggle('active', Number(p.dataset.page) === demoPage));
+            const footer = document.getElementById('demoFooter');
+            if (footer && footer.dataset.tpl) {
+                footer.textContent = footer.dataset.tpl.replace('{n}', String(demoPage));
+            }
+            const cue = document.querySelector('.try-cue');
+            if (cue) cue.style.opacity = '0.35';
         }
 
-        // Theme State Management
-        function toggleTheme() {
-            const body = document.body;
-            const currentTheme = body.getAttribute('data-theme');
-            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-            body.setAttribute('data-theme', newTheme);
-            localStorage.setItem('pagepilot-theme', newTheme);
-            
-            // Adjust header button icon styles
-            const sunIcon = document.querySelector('.theme-icon-dark');
-            const moonIcon = document.querySelector('.theme-icon-light');
-            const themeBtnText = document.getElementById('themeBtn').querySelectorAll('span');
-            
-            if (newTheme === 'light') {
-                sunIcon.style.display = 'none';
-                moonIcon.style.display = 'block';
-            } else {
-                sunIcon.style.display = 'block';
-                moonIcon.style.display = 'none';
+        function applyTheme(theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+            document.body.setAttribute('data-theme', theme);
+            const icon = document.getElementById('themeIcon');
+            const label = document.getElementById('themeLabel');
+            if (icon && label) {
+                if (theme === 'dark') {
+                    icon.textContent = '☀';
+                    label.textContent = label.dataset.light;
+                } else {
+                    icon.textContent = '☾';
+                    label.textContent = label.dataset.dark;
+                }
             }
         }
 
-        // Initialize state on page load
-        document.addEventListener('DOMContentLoaded', () => {
-            const storedLang = localStorage.getItem('pagepilot-lang');
-            const storedTheme = localStorage.getItem('pagepilot-theme');
-            
-            // Detect browser language if not set
-            if (storedLang) {
-                document.body.setAttribute('data-lang', storedLang);
-            } else {
-                const userLang = navigator.language || navigator.userLanguage;
-                if (userLang.startsWith('en')) {
-                    document.body.setAttribute('data-lang', 'en');
-                } else {
-                    document.body.setAttribute('data-lang', 'zh');
+        function toggleTheme() {
+            document.body.classList.add('theme-anim');
+            const cur = document.documentElement.getAttribute('data-theme') || document.body.getAttribute('data-theme');
+            const next = cur === 'dark' ? 'light' : 'dark';
+            localStorage.setItem('pagepilot-theme', next);
+            applyTheme(next);
+        }
+
+        (function init() {
+            if (!sessionStorage.getItem('pp-lang-routed') && !/bot|crawl|spider/i.test(navigator.userAgent)) {
+                sessionStorage.setItem('pp-lang-routed', '1');
+                const navLang = (navigator.language || '').toLowerCase();
+                if (navLang && !navLang.startsWith('zh')) {
+                    if (navLang.startsWith('de')) window.location.replace('./de/');
+                    else if (navLang.startsWith('fr')) window.location.replace('./fr/');
+                    else if (navLang.startsWith('es')) window.location.replace('./es/');
+                    else window.location.replace('./en/');
                 }
             }
 
-            // Apply light/dark settings
-            if (storedTheme === 'light') {
-                toggleTheme(); // will switch it to light
-            }
-
-            // WeChat Detection & Handling
-            const isWeChat = /MicroMessenger/i.test(navigator.userAgent);
-            if (isWeChat) {
+            const initial = document.documentElement.getAttribute('data-theme') || 'light';
+            applyTheme(initial);
+            if (/MicroMessenger/i.test(navigator.userAgent)) {
                 document.querySelectorAll('.btn-download').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
+                    btn.addEventListener('click', e => {
                         e.preventDefault();
                         document.getElementById('wechat-overlay').style.display = 'flex';
                     });
                 });
-                document.getElementById('wechat-overlay').addEventListener('click', () => {
-                    document.getElementById('wechat-overlay').style.display = 'none';
-                });
             }
-        });
-
-        // Interactive Watch & Phone Mockup Logic
-        let currentPage = 1;
-        const totalPages = 3;
-
-        function watchClickAction() {
-            // Remove click prompt once clicked
-            const prompt = document.querySelector('.click-prompt');
-            if (prompt) {
-                prompt.style.display = 'none';
-            }
-
-            // Animate Crown
-            const crown = document.querySelector('.watch-crown');
-            crown.style.background = '#1e78d9';
-            setTimeout(() => {
-                crown.style.background = '';
-            }, 150);
-
-            // Animate Active Watch Button Feedback
-            const watchBtn = document.querySelector('.watch-btn-action');
-            watchBtn.style.transform = 'scale(0.95)';
-            setTimeout(() => {
-                watchBtn.style.transform = '';
-            }, 100);
-
-            // Navigate Mockup Pages on the Phone Screen
-            const currentActivePage = document.getElementById(`page-${currentPage}`);
-            currentActivePage.classList.remove('active');
-            currentActivePage.classList.add('prev');
-
-            // Calculate next page
-            currentPage = currentPage + 1;
-            if (currentPage > totalPages) {
-                currentPage = 1;
-            }
-
-            // Update UI page number indicator
-            document.getElementById('currPageNum').textContent = currentPage;
-
-            const nextActivePage = document.getElementById(`page-${currentPage}`);
-            
-            // If wrapping back to page 1, clear all 'prev' states
-            if (currentPage === 1) {
-                for (let i = 1; i <= totalPages; i++) {
-                    const p = document.getElementById(`page-${i}`);
-                    p.classList.remove('prev');
-                }
-            }
-            
-            nextActivePage.classList.add('active');
-        }
+        })();
     </script>
-
-    <!-- WeChat Browser Guide Overlay -->
-    <div id="wechat-overlay" class="wechat-overlay">
-        <div class="wechat-arrow">
-            <svg width="80" height="80" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 80 C 40 80, 80 70, 80 20" />
-                <path d="M68 28 L 80 20 L 84 32" />
-            </svg>
-        </div>
-        <div class="wechat-text">
-            <p class="lang-zh">点击右上角菜单 <span>•••</span></p>
-            <p class="lang-zh">选择 <strong>“在浏览器中打开”</strong> 即可正常跳转下载</p>
-            <p class="lang-en">Click the top-right menu <span>•••</span></p>
-            <p class="lang-en">and select <strong>“Open in Browser”</strong> to download</p>
-        </div>
-    </div>
 </body>
 </html>
