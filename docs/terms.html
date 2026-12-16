@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -134,7 +134,7 @@
         }
     </style>
 </head>
-<body data-lang="zh">
+<body data-lang="en">
     <div class="container">
         <div class="toolbar">
             <a class="home-link" href="index.html">
@@ -250,7 +250,7 @@
         }
 
         function toggleLanguage() {
-            const current = document.body.getAttribute('data-lang') || 'zh';
+            const current = document.body.getAttribute('data-lang') || 'en';
             applyLanguage(current === 'zh' ? 'en' : 'zh');
         }
 
@@ -260,8 +260,7 @@
                 applyLanguage(storedLang);
                 return;
             }
-            const userLang = navigator.language || navigator.userLanguage || 'zh-CN';
-            applyLanguage(userLang.startsWith('en') ? 'en' : 'zh');
+            applyLanguage('en');
         });
     </script>
 </body>
