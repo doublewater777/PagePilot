@@ -3,1608 +3,1122 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PagePilot - Lector de libros electrónicos manos libres</title>
-    
-    <!-- Meta Descriptions -->
-    <meta name="description" content="PagePilot es un lector local de libros electrónicos para iPhone y iPad compatible con EPUB, PDF y CBZ, con control de páginas desde el Apple Watch, transferencia Wi-Fi, estadísticas y texto a voz.">
-    <meta name="keywords" content="PagePilot, lector de libros electrónicos, lector EPUB, lector PDF, lector CBZ, pasar páginas con Apple Watch, lectura manos libres, transferencia Wi-Fi">
+    <title>PagePilot 3.0 — Estudio pintado y pasapáginas con Apple Watch para iPhone, iPad y Mac</title>
+    <meta name="description" content="PagePilot 3.0 convierte tu lector de ebooks en un estudio pintado a mano. Pasa página sin manos con Apple Watch o iPhone en iPhone, iPad y Mac. EPUB, PDF, TXT, WebDAV, OPDS y clásicos gratis.">
+    <meta name="keywords" content="PagePilot, pasar páginas Apple Watch, lector EPUB, lector PDF, manos libres, mando iPad, OPDS, WebDAV, estadísticas de lectura">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://pagepilot.doublewaterapps.com/es/">
     <link rel="alternate" hreflang="zh-CN" href="https://pagepilot.doublewaterapps.com/zh-Hans/">
     <link rel="alternate" hreflang="en" href="https://pagepilot.doublewaterapps.com/en/">
-    <link rel="alternate" hreflang="es" href="https://pagepilot.doublewaterapps.com/es/">
-    <link rel="alternate" hreflang="fr" href="https://pagepilot.doublewaterapps.com/fr/">
     <link rel="alternate" hreflang="de" href="https://pagepilot.doublewaterapps.com/de/">
+    <link rel="alternate" hreflang="fr" href="https://pagepilot.doublewaterapps.com/fr/">
+    <link rel="alternate" hreflang="es" href="https://pagepilot.doublewaterapps.com/es/">
     <link rel="alternate" hreflang="x-default" href="https://pagepilot.doublewaterapps.com/">
 
-    <!-- Social Cards -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://pagepilot.doublewaterapps.com/es/">
     <meta property="og:locale" content="es_ES">
     <meta property="og:locale:alternate" content="zh_CN">
     <meta property="og:locale:alternate" content="en_US">
-    <meta property="og:locale:alternate" content="fr_FR">
     <meta property="og:locale:alternate" content="de_DE">
-    <meta property="og:title" content="PagePilot - Lector de libros electrónicos manos libres">
-    <meta property="og:description" content="Un lector local para iPhone y iPad compatible con EPUB, PDF y CBZ, con control de páginas desde el Apple Watch, transferencia Wi-Fi y texto a voz.">
+    <meta property="og:locale:alternate" content="fr_FR">
+    <meta property="og:title" content="PagePilot 3.0 — Estudio pintado y pasapáginas con Apple Watch para iPhone, iPad y Mac">
+    <meta property="og:description" content="PagePilot 3.0 convierte tu lector de ebooks en un estudio pintado a mano. Pasa página sin manos con Apple Watch o iPhone en iPhone, iPad y Mac. EPUB, PDF, TXT, WebDAV, OPDS y clásicos gratis.">
     <meta property="og:image" content="https://pagepilot.doublewaterapps.com/social-card.png">
     <meta property="og:image:secure_url" content="https://pagepilot.doublewaterapps.com/social-card.png">
-    <meta property="og:image:alt" content="PagePilot permite pasar páginas de libros electrónicos desde el Apple Watch.">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:site_name" content="PagePilot">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:site" content="@PanYang0203">
-    <meta name="twitter:creator" content="@PanYang0203">
-    <meta name="twitter:title" content="PagePilot - Lector de libros electrónicos manos libres">
-    <meta name="twitter:description" content="Un lector local para iPhone y iPad compatible con EPUB, PDF y CBZ, con control de páginas desde el Apple Watch, transferencia Wi-Fi y texto a voz.">
+    <meta name="twitter:title" content="PagePilot 3.0 — Estudio pintado y pasapáginas con Apple Watch para iPhone, iPad y Mac">
+    <meta name="twitter:description" content="PagePilot 3.0 convierte tu lector de ebooks en un estudio pintado a mano. Pasa página sin manos con Apple Watch o iPhone en iPhone, iPad y Mac. EPUB, PDF, TXT, WebDAV, OPDS y clásicos gratis.">
     <meta name="twitter:image" content="https://pagepilot.doublewaterapps.com/social-card.png">
-    <meta name="twitter:image:alt" content="PagePilot permite pasar páginas de libros electrónicos desde el Apple Watch.">
     <link rel="icon" type="image/png" href="../icon.png">
-    
-    <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-    
+    <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
     <style>
-        :root {
-            /* Theme variables - Dark Theme (Default) */
-            --bg-color: #080c14;
-            --bg-grid: rgba(30, 120, 217, 0.03);
-            --text-primary: #f3f4f6;
-            --text-secondary: #9ca3af;
-            --accent-blue: #1e78d9;
-            --accent-teal: #15a894;
-            --accent-gradient: linear-gradient(135deg, #1e78d9 0%, #15a894 100%);
-            --accent-gradient-hover: linear-gradient(135deg, #2b88eb 0%, #1bc2ab 100%);
-            --card-bg: rgba(17, 24, 39, 0.6);
-            --card-border: rgba(255, 255, 255, 0.08);
-            --card-hover-border: rgba(30, 120, 217, 0.3);
-            --shadow-color: rgba(0, 0, 0, 0.5);
-            --nav-bg: rgba(8, 12, 20, 0.7);
-            --badge-free-bg: rgba(156, 163, 175, 0.1);
-            --badge-free-text: #9ca3af;
-            --badge-pro-bg: rgba(21, 168, 148, 0.15);
-            --badge-pro-text: #1bc2ab;
-        }
-
-        [data-theme="light"] {
-            /* Theme variables - Light Theme */
-            --bg-color: #f8fafc;
-            --bg-grid: rgba(30, 120, 217, 0.02);
-            --text-primary: #0f172a;
-            --text-secondary: #475569;
-            --accent-blue: #1e78d9;
-            --accent-teal: #15a894;
-            --accent-gradient: linear-gradient(135deg, #1e78d9 0%, #15a894 100%);
-            --accent-gradient-hover: linear-gradient(135deg, #1663b5 0%, #0f8a79 100%);
-            --card-bg: rgba(255, 255, 255, 0.75);
-            --card-border: rgba(0, 0, 0, 0.06);
-            --card-hover-border: rgba(30, 120, 217, 0.2);
-            --shadow-color: rgba(15, 23, 42, 0.05);
-            --nav-bg: rgba(248, 258, 252, 0.8);
-            --badge-free-bg: rgba(71, 85, 105, 0.1);
-            --badge-free-text: #475569;
-            --badge-pro-bg: rgba(21, 168, 148, 0.1);
-            --badge-pro-text: #0f8a79;
-        }
-
-        /* Language Toggle Visibility Rules */
-        body[data-lang="en"] .lang-zh { display: none !important; }
-        body[data-lang="zh"] .lang-en { display: none !important; }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
-        }
-
-        html {
-            scroll-behavior: smooth;
-        }
-
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-primary);
-            line-height: 1.6;
-            overflow-x: hidden;
-            background-image: 
-                radial-gradient(var(--bg-grid) 1px, transparent 1px),
-                radial-gradient(var(--bg-grid) 1px, transparent 1px);
-            background-size: 40px 40px;
-            background-position: 0 0, 20px 20px;
-        }
-
-        /* Custom selection color */
-        ::selection {
-            background-color: rgba(30, 120, 217, 0.3);
-            color: var(--text-primary);
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 24px;
-        }
-
-        /* Header Navigation */
-        header {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 80px;
-            z-index: 1000;
-            background-color: var(--nav-bg);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border-bottom: 1px solid var(--card-border);
-        }
-
-        .nav-container {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            height: 100%;
-        }
-
-        .logo-area {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            text-decoration: none;
-        }
-
-        .logo-img {
-            width: 40px;
-            height: 40px;
-            border-radius: 9px;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-        }
-
-        .logo-text {
-            font-family: 'Outfit', sans-serif;
-            font-size: 24px;
-            font-weight: 700;
-            background: var(--accent-gradient);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            letter-spacing: -0.5px;
-        }
-
-        .nav-controls {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        /* Controls Toggle Buttons */
-        .btn-control {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            color: var(--text-primary);
-            padding: 8px 14px;
-            border-radius: 20px;
-            font-size: 14px;
-            font-weight: 500;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            box-shadow: 0 2px 5px var(--shadow-color);
-        }
-
-        .btn-control:hover {
-            border-color: var(--accent-blue);
-            transform: translateY(-1px);
-        }
-
-        .btn-control svg {
-            width: 16px;
-            height: 16px;
-            fill: currentColor;
-        }
-
-        /* Hero Section */
-        .hero {
-            padding-top: 160px;
-            padding-bottom: 100px;
-            position: relative;
-        }
-
-        .hero::before {
-            content: '';
-            position: absolute;
-            top: 20%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 400px;
-            height: 400px;
-            background: radial-gradient(circle, rgba(30, 120, 217, 0.15) 0%, rgba(21, 168, 148, 0.05) 50%, transparent 100%);
-            z-index: -1;
-            filter: blur(40px);
-        }
-
-        .hero-grid {
-            display: grid;
-            grid-template-columns: 1.1fr 0.9fr;
-            gap: 64px;
-            align-items: center;
-        }
-
-        .hero-info h1 {
-            font-family: 'Outfit', sans-serif;
-            font-size: 54px;
-            font-weight: 800;
-            line-height: 1.15;
-            letter-spacing: -1.5px;
-            margin-bottom: 16px;
-        }
-
-        .hero-info h1 span {
-            background: var(--accent-gradient);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .hero-tagline {
-            font-size: 22px;
-            font-weight: 600;
-            color: var(--accent-teal);
-            margin-bottom: 24px;
-        }
-
-        .hero-desc {
-            font-size: 17px;
-            color: var(--text-secondary);
-            margin-bottom: 40px;
-            max-width: 540px;
-        }
-
-        /* App Store Badge Button */
-        .btn-download {
-            display: inline-flex;
-            align-items: center;
-            gap: 12px;
-            background: var(--accent-gradient);
-            color: #ffffff !important;
-            padding: 14px 28px;
-            border-radius: 30px;
-            font-size: 16px;
-            font-weight: 600;
-            text-decoration: none;
-            box-shadow: 0 10px 25px rgba(30, 120, 217, 0.3);
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .btn-download:hover {
-            background: var(--accent-gradient-hover);
-            transform: translateY(-3px);
-            box-shadow: 0 15px 30px rgba(30, 120, 217, 0.4);
-        }
-
-        .btn-download svg {
-            width: 22px;
-            height: 22px;
-            fill: currentColor;
-        }
-
-        /* Interactive Phone/Watch Mockup Area */
-        .mockup-container {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 20px;
-            position: relative;
-            user-select: none;
-        }
-
-        /* iPhone Mockup CSS */
-        .phone-mockup {
-            width: 250px;
-            height: 500px;
-            background: #000;
-            border-radius: 40px;
-            border: 8px solid #2d3748;
-            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4);
-            position: relative;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-        }
-
-        /* Notch / Dynamic Island */
-        .phone-notch {
-            width: 90px;
-            height: 22px;
-            background: #000;
-            border-radius: 12px;
-            position: absolute;
-            top: 10px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 10;
-        }
-
-        /* iPhone Screen Content */
-        .phone-screen {
-            flex: 1;
-            background: #111622;
-            color: #e2e8f0;
-            padding: 40px 20px 20px 20px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            position: relative;
-            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-        }
-
-        /* Light mode adapted screen */
-        [data-theme="light"] .phone-screen {
-            background: #fdfdfd;
-            color: #1e293b;
-        }
-
-        .phone-book-header {
-            font-size: 11px;
-            color: #718096;
-            text-align: center;
-            margin-bottom: 10px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-            padding-bottom: 5px;
-        }
-        [data-theme="light"] .phone-book-header {
-            border-bottom-color: rgba(0, 0, 0, 0.05);
-        }
-
-        /* Custom book page curl/slider animation container */
-        .phone-book-content {
-            flex: 1;
-            position: relative;
-            overflow: hidden;
-            line-height: 1.5;
-            font-size: 12px;
-        }
-
-        .book-page {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            opacity: 0;
-            transform: translateX(100%);
-            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s ease;
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-        }
-
-        .book-page.active {
-            opacity: 1;
-            transform: translateX(0);
-            z-index: 2;
-        }
-
-        .book-page.prev {
-            opacity: 0;
-            transform: translateX(-100%);
-            z-index: 1;
-        }
-
-        .book-page h3 {
-            font-size: 14px;
-            margin-bottom: 8px;
-            color: var(--accent-teal);
-        }
-
-        .book-page p {
-            margin-bottom: 10px;
-            color: inherit;
-            opacity: 0.85;
-            text-align: justify;
-        }
-
-        .phone-book-footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 10px;
-            color: #718096;
-            margin-top: 10px;
-            border-top: 1px solid rgba(255, 255, 255, 0.05);
-            padding-top: 8px;
-        }
-        [data-theme="light"] .phone-book-footer {
-            border-top-color: rgba(0, 0, 0, 0.05);
-        }
-
-        .page-indicator {
-            background: rgba(30, 120, 217, 0.1);
-            color: var(--accent-blue);
-            padding: 2px 6px;
-            border-radius: 4px;
-        }
-
-        /* Apple Watch Mockup CSS */
-        .watch-mockup {
-            width: 120px;
-            height: 160px;
-            background: #1e293b;
-            border-radius: 26px;
-            border: 5px solid #475569;
-            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            z-index: 5;
-        }
-
-        /* Watch Straps */
-        .watch-strap-top {
-            width: 60px;
-            height: 40px;
-            background: #334155;
-            position: absolute;
-            top: -44px;
-            left: 50%;
-            transform: translateX(-50%);
-            border-radius: 8px 8px 0 0;
-            z-index: -1;
-        }
-
-        .watch-strap-bottom {
-            width: 60px;
-            height: 40px;
-            background: #334155;
-            position: absolute;
-            bottom: -44px;
-            left: 50%;
-            transform: translateX(-50%);
-            border-radius: 0 0 8px 8px;
-            z-index: -1;
-        }
-
-        /* Watch Crown Button */
-        .watch-crown {
-            width: 8px;
-            height: 26px;
-            background: #64748b;
-            border-radius: 0 3px 3px 0;
-            position: absolute;
-            right: -12px;
-            top: 30px;
-            border-left: 2px solid #334155;
-            transition: background 0.1s ease;
-        }
-
-        .watch-crown:active, .watch-mockup:active .watch-crown {
-            background: #1e78d9;
-        }
-
-        /* Watch Screen Content */
-        .watch-screen {
-            width: calc(100% - 10px);
-            height: calc(100% - 10px);
-            background: #000;
-            border-radius: 20px;
-            padding: 10px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: space-between;
-            color: #fff;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .watch-logo {
-            width: 16px;
-            height: 16px;
-            margin-top: 4px;
-        }
-
-        /* Interactive Action Ripple indicator */
-        .watch-btn-action {
-            width: 50px;
-            height: 50px;
-            border-radius: 50px;
-            background: var(--accent-gradient);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-size: 18px;
-            position: relative;
-            box-shadow: 0 0 10px rgba(21, 168, 148, 0.4);
-            margin-bottom: 12px;
-        }
-
-        .watch-btn-action::after {
-            content: '';
-            position: absolute;
-            width: 100%;
-            height: 100%;
-            border-radius: 50px;
-            border: 2px solid var(--accent-teal);
-            animation: pulse-ring 2s infinite;
-            opacity: 0;
-        }
-
-        @keyframes pulse-ring {
-            0% {
-                transform: scale(0.95);
-                opacity: 1;
-            }
-            100% {
-                transform: scale(1.6);
-                opacity: 0;
-            }
-        }
-
-        .watch-text {
-            font-size: 9px;
-            color: #9ca3af;
-            text-align: center;
-            font-weight: 500;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 2px;
-        }
-
-        /* Prompt to guide users to click */
-        .click-prompt {
-            position: absolute;
-            bottom: -50px;
-            background: rgba(21, 168, 148, 0.15);
-            border: 1px solid rgba(21, 168, 148, 0.3);
-            color: var(--accent-teal);
-            font-size: 12px;
-            font-weight: 600;
-            padding: 6px 14px;
-            border-radius: 20px;
-            white-space: nowrap;
-            animation: bounce 2s infinite;
-            pointer-events: none;
-        }
-
-        @keyframes bounce {
-            0%, 20%, 50%, 80%, 100% {
-                transform: translateY(0);
-            }
-            40% {
-                transform: translateY(-8px);
-            }
-            60% {
-                transform: translateY(-4px);
-            }
-        }
-
-        /* Features Section */
-        .features {
-            padding: 100px 0;
-            background: relative;
-        }
-
-        .section-title {
-            text-align: center;
-            max-width: 700px;
-            margin: 0 auto 60px auto;
-        }
-
-        .section-title h2 {
-            font-family: 'Outfit', sans-serif;
-            font-size: 40px;
-            font-weight: 800;
-            margin-bottom: 16px;
-            letter-spacing: -1px;
-        }
-
-        .section-title p {
-            font-size: 16px;
-            color: var(--text-secondary);
-        }
-
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-            gap: 28px;
-        }
-
-        .feature-card {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 20px;
-            padding: 36px;
-            box-shadow: 0 10px 30px var(--shadow-color);
-            position: relative;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .feature-card:hover {
-            transform: translateY(-5px);
-            border-color: var(--card-hover-border);
-            box-shadow: 0 15px 35px rgba(30, 120, 217, 0.1);
-        }
-
-        .feature-icon-wrapper {
-            width: 50px;
-            height: 50px;
-            border-radius: 12px;
-            background: rgba(30, 120, 217, 0.1);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--accent-blue);
-        }
-
-        .feature-card:hover .feature-icon-wrapper {
-            background: var(--accent-gradient);
-            color: #ffffff;
-        }
-
-        .feature-icon-wrapper svg {
-            width: 24px;
-            height: 24px;
-            fill: currentColor;
-        }
-
-        .feature-card h3 {
-            font-size: 20px;
-            font-weight: 700;
-        }
-
-        .feature-card p {
-            color: var(--text-secondary);
-            font-size: 15px;
-            line-height: 1.6;
-        }
-
-        /* How it works Section */
-        .how-it-works {
-            padding: 100px 0;
-            position: relative;
-        }
-
-        .steps-container {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 40px;
-            position: relative;
-            margin-top: 40px;
-        }
-
-        /* Flow line between steps */
-        .steps-container::after {
-            content: '';
-            position: absolute;
-            top: 40px;
-            left: 15%;
-            right: 15%;
-            height: 2px;
-            background: linear-gradient(90deg, var(--accent-blue) 0%, var(--accent-teal) 100%);
-            opacity: 0.2;
-            z-index: -1;
-        }
-
-        @media (max-width: 768px) {
-            .steps-container {
-                grid-template-columns: 1fr;
-                gap: 48px;
-            }
-            .steps-container::after {
-                display: none;
-            }
-        }
-
-        .step-item {
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .step-number {
-            width: 60px;
-            height: 60px;
-            border-radius: 30px;
-            background: var(--card-bg);
-            border: 2px solid var(--accent-blue);
-            color: var(--accent-blue);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Outfit', sans-serif;
-            font-size: 24px;
-            font-weight: 800;
-            box-shadow: 0 4px 15px var(--shadow-color);
-        }
-
-        .step-item h3 {
-            font-size: 18px;
-            font-weight: 700;
-        }
-
-        .step-item p {
-            color: var(--text-secondary);
-            font-size: 14px;
-            max-width: 280px;
-        }
-
-        /* Pro Pricing Plan Section */
-        .pricing {
-            padding: 100px 0;
-            background: relative;
-        }
-
-        .pricing-card {
-            max-width: 650px;
-            margin: 0 auto;
-            background: var(--card-bg);
-            border: 2px solid var(--accent-teal);
-            border-radius: 24px;
-            padding: 48px;
-            box-shadow: 0 20px 40px rgba(21, 168, 148, 0.1);
-            position: relative;
-        }
-
-        .pricing-badge {
-            position: absolute;
-            top: -16px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: var(--accent-gradient);
-            color: white;
-            padding: 6px 18px;
-            border-radius: 20px;
-            font-size: 14px;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-        }
-
-        .pricing-header {
-            text-align: center;
-            margin-bottom: 36px;
-        }
-
-        .pricing-header h3 {
-            font-family: 'Outfit', sans-serif;
-            font-size: 32px;
-            font-weight: 800;
-            margin-bottom: 8px;
-        }
-
-        .price-box {
-            font-family: 'Outfit', sans-serif;
-            margin-bottom: 12px;
-        }
-
-        .price-currency {
-            font-size: 24px;
-            font-weight: 700;
-            vertical-align: super;
-            margin-right: 2px;
-        }
-
-        .price-amount {
-            font-size: 54px;
-            font-weight: 800;
-        }
-
-        .price-duration {
-            font-size: 16px;
-            color: var(--text-secondary);
-        }
-
-        .pricing-header p {
-            color: var(--text-secondary);
-            font-size: 14px;
-        }
-
-        .comparison-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 32px;
-            margin-bottom: 40px;
-        }
-
-        @media (max-width: 600px) {
-            .comparison-grid {
-                grid-template-columns: 1fr;
-                gap: 24px;
-            }
-        }
-
-        .comparison-column h4 {
-            font-size: 16px;
-            font-weight: 700;
-            margin-bottom: 16px;
-            color: var(--accent-blue);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            border-bottom: 1px solid var(--card-border);
-            padding-bottom: 8px;
-        }
-
-        .comparison-list {
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .comparison-list li {
-            font-size: 14px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .list-badge {
-            font-size: 10px;
-            font-weight: 700;
-            padding: 2px 6px;
-            border-radius: 4px;
-            text-transform: uppercase;
-        }
-        
-        .list-badge.free {
-            background-color: var(--badge-free-bg);
-            color: var(--badge-free-text);
-        }
-        .list-badge.pro {
-            background-color: var(--badge-pro-bg);
-            color: var(--badge-pro-text);
-        }
-
-        .pricing-list-icon {
-            color: var(--accent-teal);
-            flex-shrink: 0;
-        }
-
-        /* Download Banner Section */
-        .download-banner {
-            padding: 80px 0;
-            background: linear-gradient(135deg, rgba(30, 120, 217, 0.05) 0%, rgba(21, 168, 148, 0.05) 100%);
-            border-top: 1px solid var(--card-border);
-            border-bottom: 1px solid var(--card-border);
-            text-align: center;
-        }
-
-        .download-banner h2 {
-            font-family: 'Outfit', sans-serif;
-            font-size: 36px;
-            font-weight: 800;
-            margin-bottom: 12px;
-        }
-
-        .download-banner p {
-            color: var(--text-secondary);
-            margin-bottom: 32px;
-            font-size: 16px;
-        }
-
-        /* Footer */
-        footer {
-            padding: 60px 0;
-            border-top: 1px solid var(--card-border);
-            color: var(--text-secondary);
-            font-size: 14px;
-        }
-
-        .footer-grid {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 24px;
-        }
-
-        .footer-links {
-            display: flex;
-            gap: 24px;
-        }
-
-        .footer-links a {
-            color: var(--text-secondary);
-            text-decoration: none;
-        }
-
-        .footer-links a:hover {
-            color: var(--accent-blue);
-        }
-
-        /* Responsive styling for Hero and general layouts */
-        @media (max-width: 900px) {
-            .hero-grid {
-                grid-template-columns: 1fr;
-                gap: 48px;
-                text-align: center;
-            }
-
-            .hero-info h1 {
-                font-size: 38px;
-                letter-spacing: -1px;
-            }
-
-            .hero-tagline {
-                font-size: 18px;
-                margin-bottom: 16px;
-            }
-
-            .hero-desc {
-                margin-left: auto;
-                margin-right: auto;
-                font-size: 15px;
-                max-width: 100%;
-            }
-
-            .mockup-container {
-                margin-top: 20px;
-            }
-
-            .section-title h2 {
-                font-size: 30px;
-            }
-            
-            .section-title p {
-                font-size: 14px;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .hero {
-                padding-top: 120px;
-                padding-bottom: 60px;
-            }
-
-            .hero-info h1 {
-                font-size: 28px;
-                line-height: 1.25;
-            }
-
-            .hero-tagline {
-                font-size: 15px;
-            }
-
-            .mockup-container {
-                flex-direction: column;
-                gap: 40px;
-            }
-
-            .click-prompt {
-                bottom: -32px;
-            }
-
-            .watch-mockup {
-                transform: scale(1.05);
-            }
-        }
-
-        /* WeChat Overlay */
-        .wechat-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(10, 15, 24, 0.95);
-            backdrop-filter: blur(10px);
-            z-index: 10000;
-            display: none;
-            flex-direction: column;
-            justify-content: flex-start;
-            align-items: flex-end;
-            padding: 24px;
-            box-sizing: border-box;
-            color: white;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        }
-
-        .wechat-arrow {
-            color: var(--accent-teal);
-            margin-right: 20px;
-            animation: arrow-bounce 2s infinite;
-        }
-
-        @keyframes arrow-bounce {
-            0%, 100% {
-                transform: translate(0, 0);
-            }
-            50% {
-                transform: translate(8px, -8px);
-            }
-        }
-
-        .wechat-text {
-            width: 100%;
-            text-align: center;
-            margin-top: 40px;
-            padding: 0 20px;
-            box-sizing: border-box;
-        }
-
-        .wechat-text p {
-            font-size: 18px;
-            line-height: 1.6;
-            margin: 12px 0;
-        }
-
-        .wechat-text strong {
-            color: var(--accent-teal);
-            font-weight: 700;
-            background: rgba(27, 194, 171, 0.1);
-            padding: 4px 8px;
-            border-radius: 4px;
-            border: 1px solid rgba(27, 194, 171, 0.2);
-        }
-
-        .wechat-text span {
-            background: rgba(255, 255, 255, 0.1);
-            padding: 2px 8px;
-            border-radius: 12px;
-            font-weight: bold;
-            letter-spacing: 2px;
-            font-size: 14px;
-            vertical-align: middle;
-            margin-left: 4px;
-        }
-    </style>
-    
-    <!-- Structured Data for App SEO -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      "name": "PagePilot",
-      "url": "https://pagepilot.doublewaterapps.com/es/",
-      "inLanguage": "es",
-      "operatingSystem": "iOS",
-      "applicationCategory": "BooksApplication",
-      "isAccessibleForFree": true,
-      "offers": {
-        "@type": "Offer",
-        "price": "0",
-        "priceCurrency": "USD"
-      },
-      "downloadUrl": "https://apps.apple.com/app/pagepilot/id6760964443",
-      "installUrl": "https://apps.apple.com/app/pagepilot/id6760964443",
-      "description": "PagePilot es un lector local de libros electrónicos para iPhone y iPad compatible con EPUB, PDF y CBZ, con control de páginas desde el Apple Watch, transferencia Wi-Fi, estadísticas y texto a voz.",
-      "featureList": "Control de páginas con Apple Watch, compatibilidad con EPUB/PDF/CBZ, transferencia Wi-Fi local, transferencia entre dispositivos, estadísticas de lectura locales, texto a voz del sistema",
-      "image": "https://pagepilot.doublewaterapps.com/social-card.png",
-      "publisher": {
-        "@type": "Person",
-        "name": "Yang Pan"
-      }
+:root, html[data-theme="light"], body[data-theme="light"] {
+    color-scheme: light;
+    --bg: #F7F2E8;
+    --bg-elevated: #FCF9F2;
+    --surface-tint: #EFE6D6;
+    --border: #DFD2BE;
+    --border-strong: #C9B79C;
+    --text: #22170F;
+    --muted: #625241;
+    --subtle: #8C7862;
+    --accent: #2855D0;
+    --accent-soft: rgba(40, 85, 208, 0.11);
+    --brass: #9A682C;
+    --brass-soft: rgba(154, 104, 44, 0.12);
+    --cta-bg: #23180F;
+    --cta-fg: #FAF5EC;
+    --cta-hover: #38271A;
+    --nav-bg: rgba(247, 242, 232, 0.88);
+    --card-shadow: 0 14px 36px rgba(46, 29, 12, 0.07);
+    --hero-shadow: 0 24px 60px rgba(34, 20, 8, 0.18);
+}
+
+html[data-theme="dark"], body[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #140E09;
+    --bg-elevated: #1D150E;
+    --surface-tint: #281D14;
+    --border: rgba(221, 173, 115, 0.20);
+    --border-strong: rgba(221, 173, 115, 0.36);
+    --text: #FAF4E8;
+    --muted: #C6B49E;
+    --subtle: #96826B;
+    --accent: #5C88FF;
+    --accent-soft: rgba(92, 136, 255, 0.16);
+    --brass: #E0AB68;
+    --brass-soft: rgba(224, 171, 104, 0.14);
+    --cta-bg: #F3E9D8;
+    --cta-fg: #1C130B;
+    --cta-hover: #FFF9EE;
+    --nav-bg: rgba(20, 14, 9, 0.86);
+    --card-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+    --hero-shadow: 0 28px 68px rgba(0, 0, 0, 0.62);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; background-color: var(--bg); }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+}
+body.theme-anim {
+    transition: background-color 0.24s ease, color 0.24s ease;
+}
+
+.serif {
+    font-family: "Literata", "New York", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+}
+
+.container {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 0 28px;
+}
+
+/* Top Glass Navigation */
+header.site-nav {
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    background: var(--nav-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+}
+.nav-inner {
+    height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+}
+.brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    text-decoration: none;
+    color: var(--text);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.16);
+}
+.brand-name {
+    font-size: 1.3rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+.brand-ver {
+    font-size: 1.05rem;
+    font-weight: 500;
+    color: var(--brass);
+    margin-left: 2px;
+}
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+}
+.nav-links a {
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 0.94rem;
+    font-weight: 500;
+    transition: color 0.18s ease;
+}
+.nav-links a:hover { color: var(--text); }
+
+.nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+.lang-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 28px 7px 13px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+}
+.theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 13px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.theme-btn:hover, .lang-select:hover { border-color: var(--border-strong); }
+.nav-cta {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 650;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: transform 0.18s ease;
+}
+.nav-cta:hover { background: var(--cta-hover); transform: translateY(-1px); }
+
+/* Hero Section */
+.hero-section {
+    padding: 48px 0 56px;
+    border-bottom: 1px solid var(--border);
+}
+.hero-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, 0.86fr) minmax(380px, 1.24fr);
+    gap: 42px;
+    align-items: center;
+}
+.eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--brass);
+    margin-bottom: 16px;
+}
+.eyebrow::after {
+    content: "";
+    display: inline-block;
+    width: 34px;
+    height: 1px;
+    background: var(--border-strong);
+}
+.hero-copy h1 {
+    font-size: clamp(2.3rem, 4.1vw, 3.55rem);
+    line-height: 1.14;
+    letter-spacing: -0.025em;
+    font-weight: 700;
+    margin-bottom: 20px;
+    text-wrap: balance;
+}
+html[lang="zh-CN"] .hero-copy h1 {
+    font-size: clamp(2.05rem, 3.25vw, 2.95rem);
+    line-height: 1.24;
+    letter-spacing: -0.01em;
+    text-wrap: initial;
+}
+.hero-copy h1 span {
+    color: var(--brass);
+}
+html[data-theme="light"] .hero-copy h1 span, body[data-theme="light"] .hero-copy h1 span {
+    color: #8B4E1E;
+}
+.hero-lead {
+    font-size: 1.08rem;
+    color: var(--muted);
+    max-width: 490px;
+    margin-bottom: 28px;
+}
+.store-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    padding: 14px 24px;
+    border-radius: 15px;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    text-decoration: none;
+    font-weight: 650;
+    font-size: 1rem;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+    transition: transform 0.18s ease;
+}
+.store-cta:hover {
+    background: var(--cta-hover);
+    transform: translateY(-2px);
+}
+.store-cta svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
+.platforms-note {
+    margin-top: 14px;
+    font-size: 0.84rem;
+    color: var(--subtle);
+}
+
+/* Painted Study Interactive Stage */
+.study-stage {
+    position: relative;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--hero-shadow);
+    aspect-ratio: 16 / 10.5;
+    background: #1B120B;
+}
+.study-stage > img.stage-bg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: left center;
+    display: block;
+    filter: brightness(0.95);
+}
+.stage-vignette {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(18,11,6,0.04) 0%, rgba(18,11,6,0.18) 54%, rgba(16,10,6,0.62) 100%);
+    pointer-events: none;
+}
+
+/* Interactive iPhone + Watch Overlay on Stage */
+.interactive-rig {
+    position: absolute;
+    right: 4.2%;
+    bottom: 6%;
+    top: 7.5%;
+    display: flex;
+    align-items: flex-end;
+    gap: 0;
+    z-index: 4;
+}
+.rig-phone {
+    height: 100%;
+    aspect-ratio: 9 / 18.6;
+    background: #171412;
+    border-radius: 26px;
+    padding: 7px;
+    box-shadow: 0 20px 44px rgba(0,0,0,0.58), inset 0 0 0 1.5px rgba(255,255,255,0.22);
+    display: flex;
+    flex-direction: column;
+}
+.rig-screen {
+    flex: 1;
+    background: #F8F2E6;
+    color: #261C14;
+    border-radius: 20px;
+    padding: 12px 14px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+}
+.rig-island {
+    width: 48px;
+    height: 12px;
+    background: #12100E;
+    border-radius: 99px;
+    margin: 0 auto 6px;
+}
+.rig-book-kicker {
+    text-align: center;
+    font-size: 0.63rem;
+    color: #8A7660;
+    letter-spacing: 0.04em;
+    margin-bottom: 4px;
+}
+.rig-pages {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+}
+.rig-page {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transform: translateX(14px);
+    transition: opacity 0.28s ease, transform 0.28s ease;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+.rig-page.active {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+}
+.rig-page h4 {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #241911;
+    text-align: center;
+    margin-bottom: 7px;
+}
+.rig-page p {
+    font-size: 0.68rem;
+    line-height: 1.52;
+    color: #3A2D22;
+}
+.rig-footer {
+    font-size: 0.6rem;
+    color: #8C7863;
+    text-align: center;
+    padding-top: 5px;
+    border-top: 1px solid rgba(120, 95, 68, 0.14);
+}
+
+/* Clickable Apple Watch Companion */
+.rig-watch-wrap {
+    position: relative;
+    margin-right: -14px;
+    margin-bottom: 6px;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.try-cue {
+    position: absolute;
+    right: 108%;
+    bottom: 34%;
+    white-space: nowrap;
+    color: #FBF3E4;
+    font-size: 0.82rem;
+    font-style: italic;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.75);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+}
+.watch-band {
+    width: 48px;
+    height: 16px;
+    background: linear-gradient(90deg, #2D4229, #3F5A38, #2A3D26);
+    border-radius: 5px;
+}
+.watch-body {
+    width: 96px;
+    height: 112px;
+    background: linear-gradient(145deg, #3A3835, #181715);
+    border-radius: 26px;
+    padding: 5px;
+    box-shadow: 0 14px 30px rgba(0,0,0,0.62), inset 0 0 0 1.5px rgba(255,255,255,0.25);
+    position: relative;
+}
+.watch-crown-btn {
+    position: absolute;
+    right: -5px;
+    top: 26px;
+    width: 5px;
+    height: 22px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, #8E887F, #4A4640);
+    border: none;
+    cursor: pointer;
+}
+.watch-face {
+    width: 100%;
+    height: 100%;
+    background: #0D0F14;
+    border-radius: 21px;
+    padding: 8px 7px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    color: #F3F5F9;
+}
+.watch-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.54rem;
+    color: #A8B3C7;
+}
+.watch-dot {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #35C759;
+    margin-right: 3px;
+}
+.watch-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin: auto 0;
+}
+.w-btn {
+    border: none;
+    cursor: pointer;
+    height: 36px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+    transition: transform 0.12s ease, filter 0.12s ease;
+}
+.w-btn:active { transform: scale(0.92); }
+.w-btn.prev {
+    width: 34px;
+    background: #232834;
+    color: #DCE3F0;
+}
+.w-btn.next {
+    flex: 1;
+    background: linear-gradient(180deg, #3C72F5, #2554CC);
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(45, 102, 240, 0.45);
+}
+.watch-hint {
+    text-align: center;
+    font-size: 0.48rem;
+    color: #7D879B;
+}
+
+/* Section Headers */
+.section-block {
+    padding: 76px 0;
+    border-bottom: 1px solid var(--border);
+}
+.section-head {
+    max-width: 780px;
+    margin-bottom: 40px;
+}
+.section-head h2 {
+    font-size: clamp(1.85rem, 3.05vw, 2.5rem);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+    text-wrap: balance;
+}
+.section-head p {
+    color: var(--muted);
+    font-size: 1.04rem;
+}
+
+/* 3-Column Painted Triptych Bento */
+.triptych-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+    align-items: stretch;
+}
+.study-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 24px;
+    box-shadow: var(--card-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+.study-card h3 {
+    font-size: 1.35rem;
+    line-height: 1.24;
+    margin-bottom: 6px;
+}
+.study-card p {
+    font-size: 0.93rem;
+    color: var(--muted);
+}
+.card-painting {
+    width: 100%;
+    flex: 1;
+    min-height: 220px;
+    object-fit: cover;
+    border-radius: 15px;
+    border: 1px solid var(--border);
+    display: block;
+}
+
+/* 5 Ways Compact List inside Middle Card */
+.ways-list {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex: 1;
+    gap: 8px;
+}
+.way-pill {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 12px;
+    border-radius: 13px;
+    background: var(--surface-tint);
+    border: 1px solid var(--border);
+}
+.way-icon {
+    font-size: 1.05rem;
+    line-height: 1.2;
+    flex-shrink: 0;
+}
+.way-text strong {
+    display: block;
+    font-size: 0.86rem;
+    color: var(--text);
+}
+.way-text span {
+    display: block;
+    font-size: 0.76rem;
+    color: var(--muted);
+    line-height: 1.36;
+}
+
+/* Split Feature Showcases (Books Arrival & Mac) */
+.split-showcase {
+    display: grid;
+    grid-template-columns: 1.02fr 0.98fr;
+    gap: 44px;
+    align-items: center;
+}
+.split-showcase.reverse {
+    grid-template-columns: 0.98fr 1.02fr;
+}
+.showcase-img {
+    width: 100%;
+    border-radius: 22px;
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--card-shadow);
+    display: block;
+}
+.points-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 26px;
+}
+.point-box {
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+}
+.point-box h4 {
+    font-size: 0.96rem;
+    margin-bottom: 5px;
+}
+.point-box p {
+    font-size: 0.85rem;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+/* Free vs Pro Section */
+.editions-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.08fr;
+    gap: 24px;
+    align-items: stretch;
+}
+.edition-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 32px;
+    box-shadow: var(--card-shadow);
+}
+.edition-card.pro {
+    border: 1.5px solid var(--brass);
+    position: relative;
+}
+.edition-card h3 {
+    font-size: 1.45rem;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.pro-tag {
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--brass-soft);
+    color: var(--brass);
+}
+.edition-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+.edition-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 0.95rem;
+    color: var(--text);
+}
+.check-mark {
+    color: var(--brass);
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+/* Bottom CTA */
+.bottom-cta {
+    padding: 78px 0;
+    text-align: center;
+}
+.bottom-cta h2 {
+    font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+    margin-bottom: 12px;
+}
+.bottom-cta p {
+    color: var(--muted);
+    font-size: 1.05rem;
+    margin-bottom: 28px;
+}
+
+/* Footer */
+footer.site-footer {
+    border-top: 1px solid var(--border);
+    padding: 34px 0 48px;
+    font-size: 0.88rem;
+    color: var(--muted);
+}
+.footer-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+.footer-links a, .footer-copy a {
+    color: var(--muted);
+    text-decoration: none;
+}
+.footer-links a:hover, .footer-copy a:hover {
+    color: var(--text);
+    text-decoration: underline;
+}
+
+/* WeChat Overlay */
+.wechat-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 11, 7, 0.94);
+    backdrop-filter: blur(10px);
+    z-index: 10000;
+    display: none;
+    flex-direction: column;
+    align-items: flex-end;
+    padding: 28px;
+    color: #FAF4E8;
+}
+.wechat-box {
+    width: 100%;
+    text-align: center;
+    margin-top: 32px;
+    font-size: 1.1rem;
+}
+
+/* Bilingual root toggle support */
+body[data-lang="en"] .lang-zh { display: none !important; }
+body[data-lang="zh"] .lang-en { display: none !important; }
+
+/* Responsive */
+@media (max-width: 1024px) {
+    .hero-grid, .split-showcase, .split-showcase.reverse, .editions-grid {
+        grid-template-columns: 1fr;
     }
+    .triptych-grid {
+        grid-template-columns: 1fr;
+    }
+    .nav-links { display: none; }
+}
+@media (max-width: 640px) {
+    .container { padding: 0 16px; }
+    .nav-inner { height: 62px; gap: 8px; }
+    .nav-actions { gap: 6px; }
+    .brand-icon { width: 31px; height: 31px; border-radius: 8px; }
+    .brand-name { font-size: 1.12rem; }
+    .brand-ver { display: none; }
+    .lang-select { padding: 6px 22px 6px 10px; font-size: 0.78rem; background-position: calc(100% - 11px) 52%, calc(100% - 6px) 52%; }
+    #themeLabel { display: none; }
+    .theme-btn { width: 34px; height: 34px; padding: 0; justify-content: center; font-size: 0.92rem; }
+    .nav-cta { padding: 7px 12px; font-size: 0.8rem; }
+    .hero-section { padding: 26px 0 38px; }
+    html[lang="zh-CN"] .hero-copy h1 { font-size: 1.9rem; }
+    .study-stage { aspect-ratio: 4 / 3.75; }
+    .try-cue { display: none; }
+    .rig-watch-wrap { transform: scale(0.84); transform-origin: bottom right; }
+    .rig-screen { padding: 10px 11px 8px; }
+    .rig-page h4 { font-size: 0.73rem; margin-bottom: 5px; }
+    .rig-page p { font-size: 0.61rem; line-height: 1.44; }
+    .rig-footer { font-size: 0.53rem; white-space: nowrap; }
+    .points-grid { grid-template-columns: 1fr; }
+    .card-painting { aspect-ratio: 16 / 10; min-height: 0; }
+}
+</style>
+    <script>
+        (function() {
+            try {
+                var s = localStorage.getItem('pagepilot-theme');
+                var t = (s === 'dark' || s === 'light') ? s : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        })();
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "PagePilot",
+  "softwareVersion": "3.0.0",
+  "url": "https://pagepilot.doublewaterapps.com/es/",
+  "inLanguage": "es",
+  "operatingSystem": "iOS, iPadOS, macOS, watchOS",
+  "applicationCategory": "BooksApplication",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "downloadUrl": "https://apps.apple.com/app/pagepilot/id6760964443",
+  "installUrl": "https://apps.apple.com/app/pagepilot/id6760964443",
+  "description": "PagePilot 3.0 convierte tu lector de ebooks en un estudio pintado a mano. Pasa página sin manos con Apple Watch o iPhone en iPhone, iPad y Mac. EPUB, PDF, TXT, WebDAV, OPDS y clásicos gratis.",
+  "image": "https://pagepilot.doublewaterapps.com/social-card.png",
+  "publisher": {
+    "@type": "Person",
+    "name": "Yang Pan"
+  }
+}
     </script>
 </head>
-<body data-lang="es" data-theme="dark" data-lang-fixed="true">
-
-    <!-- Header Navigation -->
-    <header>
-        <div class="container nav-container">
-            <a href="./" class="logo-area">
-                <img src="icon.png" alt="PagePilot Logo" class="logo-img">
-                <span class="logo-text">PagePilot</span>
+<body>
+    <header class="site-nav">
+        <div class="container nav-inner">
+            <a href="./" class="brand-link">
+                <img src="../icon.png" alt="PagePilot" class="brand-icon">
+                <span class="brand-name serif">PagePilot <span class="brand-ver">3.0</span></span>
             </a>
-            
-            <div class="nav-controls">
-                <!-- Language-prefixed routes -->
-                <nav class="lang-route-links" aria-label="Language">
-                    <a href="../zh-Hans/">中文</a> · <a href="../en/">EN</a> · <a href="../es/">ES</a> · <a href="../fr/">FR</a> · <a href="../de/">DE</a>
-                </nav>
-                
-                <!-- Theme Toggle Button -->
-                <button class="btn-control" onclick="toggleTheme()" id="themeBtn" aria-label="Toggle Theme">
-                    <!-- Sun SVG (visible in dark theme) -->
-                    <svg class="theme-icon-dark" viewBox="0 0 24 24" style="display: block;">
-                        <path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.01c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/>
-                    </svg>
-                    <!-- Moon SVG (visible in light theme) -->
-                    <svg class="theme-icon-light" viewBox="0 0 24 24" style="display: none;">
-                        <path d="M12.3 2a10 10 0 0 0-1.9 14 10 10 0 0 0 14-1.9 1 1 0 0 1 .7 1.6 11 11 0 1 1-14.4-14.4 1 1 0 0 1 1.6.7z"/>
-                    </svg>
-                    <span class="lang-en">Claro</span>
+            <nav class="nav-links" aria-label="Primary">
+                <a href="#study">Estudio</a>
+                <a href="#study">Pasar página</a>
+                <a href="#arrival">Diario</a>
+                <a href="#mac">Mac</a>
+                <a href="#pro">Pro</a>
+            </nav>
+            <div class="nav-actions">
+                <select class="lang-select" aria-label="Language" onchange="if(this.value)window.location.href=this.value">
+                    <option value="../zh-Hans/">简体中文</option><option value="../en/">English</option><option value="../de/">Deutsch</option><option value="../fr/">Français</option><option value="../es/" selected>Español</option>
+                </select>
+                <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Toggle theme">
+                    <span id="themeIcon">☾</span>
+                    <span id="themeLabel" data-light="Papel" data-dark="Noche">Noche</span>
                 </button>
+                <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="nav-cta btn-download" target="_blank" rel="noopener noreferrer">Descargar</a>
             </div>
         </div>
     </header>
 
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="container hero-grid">
-            <div class="hero-info">
-                <h1 class="lang-en">Pase páginas desde su Apple Watch.</h1>
-                <p class="hero-tagline lang-en">Pase páginas desde su Apple Watch.</p>
-                <p class="hero-desc lang-en">
-                    PagePilot es un lector de libros diseñado para iPhone e iPad. Lea en la cama con el teléfono en un soporte, siga leyendo en el gimnasio o acomódese en un tren de alta velocidad y pase las páginas desde su Apple Watch.
-                </p>
-                
-                <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="btn-download" target="_blank" rel="noopener noreferrer">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/>
-                    </svg>
-                    <span class="lang-en">Descargar en el App Store</span>
-                </a>
+    <main>
+        <section class="hero-section">
+            <div class="container hero-grid">
+                <div class="hero-copy">
+                    <div class="eyebrow">PAGEPILOT 3.0 · EL ESTUDIO PINTADO</div>
+                    <h1 class="serif">Un estudio pintado para<br><span>leer sin usar las manos</span>.</h1>
+                    <p class="hero-lead">Coloca tu iPhone o iPad donde te resulte más cómodo y deja las manos bajo la manta. Un suave giro de la Digital Crown en tu Apple Watch o un toque en el iPhone pasa a la siguiente página.</p>
+                    <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="store-cta btn-download" target="_blank" rel="noopener noreferrer">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/></svg>
+                        <span>Consíguelo en el App Store</span>
+                    </a>
+                    <p class="platforms-note">Disponible en iPhone · iPad · Mac · Apple Watch</p>
+                </div>
 
-            </div>
-            
-            <!-- Interactive Device Mockup -->
-            <div class="mockup-container">
-                <!-- Phone Mockup -->
-                <div class="phone-mockup">
-                    <div class="phone-notch"></div>
-                    <div class="phone-screen">
-                        <div class="phone-book-header">
-                            <span class="lang-en">«Guía de PagePilot» - Consejo 1</span>
+                <div class="study-stage">
+                    <img src="../assets/hero-study.jpg" alt="PagePilot 3.0 Painted Study" class="stage-bg">
+                    <div class="stage-vignette"></div>
+                    <div class="interactive-rig">
+                        <div class="rig-watch-wrap">
+                            <div class="try-cue serif"><span>Prueba a pasar página</span> <span>→</span></div>
+                            <div class="watch-band"></div>
+                            <div class="watch-body">
+                                <button type="button" class="watch-crown-btn" onclick="stepDemo(1)" aria-label="Digital Crown"></button>
+                                <div class="watch-face">
+                                    <div class="watch-top">
+                                        <span><i class="watch-dot"></i>PagePilot</span>
+                                        <span>9:41</span>
+                                    </div>
+                                    <div class="watch-controls">
+                                        <button type="button" class="w-btn prev" onclick="stepDemo(-1)" aria-label="Previous page">‹</button>
+                                        <button type="button" class="w-btn next" onclick="stepDemo(1)" aria-label="Next page">›</button>
+                                    </div>
+                                    <div class="watch-hint">Digital Crown</div>
+                                </div>
+                            </div>
+                            <div class="watch-band"></div>
                         </div>
 
-                        <div class="phone-book-content">
-                            <!-- Page 1 (Active) -->
-                            <div class="book-page active" id="page-1">
-                                <h3 class="lang-en">Consejo 1 · Lectura sin manos</h3>
-                                <p class="lang-en">
-                                    Estirar el brazo hacia la pantalla rompe el momento. PagePilot se empareja con tu Apple Watch para que la Digital Crown pase la página — perfecto cuando el teléfono está en un soporte, estás en la cinta de correr o lees desde la bandeja de un tren de alta velocidad.
-                                </p>
-                                <p class="lang-en">
-                                    <b>¡Prueba a hacer clic en la Digital Crown de la maqueta del Apple Watch para pasar esta página!</b>
-                                </p>
+                        <div class="rig-phone">
+                            <div class="rig-screen">
+                                <div>
+                                    <div class="rig-island"></div>
+                                    <div class="rig-book-kicker">Un comienzo tranquilo</div>
+                                </div>
+                                <div class="rig-pages" id="demoPages">
+                                    <div class="rig-page active" data-page="1"><h4 class="serif">Capítulo I · El atril iluminado</h4><p class="serif">La habitación estaba tan silenciosa que se oía el roce suave del papel. La luz cálida descansaba sobre el atril de madera esperando tu ritmo.<br><br>Leer suele empezar con esa sencillez: una línea lleva a la siguiente y abre un rincón propio.</p></div><div class="rig-page" data-page="2"><h4 class="serif">Capítulo II · Sin estirar el brazo</h4><p class="serif">Al llegar a la última frase, un pequeño giro en tu Apple Watch trae la página siguiente antes siquiera de pensar en tocar la pantalla.<br><br>Y si lees en iPad o Mac, tu iPhone se convierte en un mando nocturno atenuable.</p></div><div class="rig-page" data-page="3"><h4 class="serif">Capítulo III · Días en la pared</h4><p class="serif">Cada día de lectura pinta un punto azul en tu calendario de pared y tus citas favoritas se transforman en postales literarias.<br><br>Tu biblioteca vive en tu dispositivo por defecto, con sincronización privada por iCloud opcional.</p></div>
+                                </div>
+                                <div class="rig-footer" id="demoFooter" data-tpl="Página {n} de 3 · Vista interactiva">Página 1 de 3 · Vista interactiva</div>
                             </div>
-
-                            <!-- Page 2 -->
-                            <div class="book-page" id="page-2">
-                                <h3 class="lang-en">Consejo 2 · Tu biblioteca, tus archivos</h3>
-                                <p class="lang-en">
-                                    PagePilot es un lector de contenido propio. Importa tus propios EPUB, PDF, cómics CBZ y audiolibros — con un libro de muestra si omites la importación, sin tienda en línea, sin cuenta en la nube.
-                                </p>
-                                <p class="lang-en">
-                                    Arrastra archivos desde cualquier ordenador de tu Wi-Fi directamente a tu biblioteca, o transfiérelos entre tu iPhone y iPad.
-                                </p>
-                            </div>
-
-                            <!-- Page 3 -->
-                            <div class="book-page" id="page-3">
-                                <h3 class="lang-en">Consejo 3 · Privacidad por defecto</h3>
-                                <p class="lang-en">
-                                    Tu biblioteca se guarda en tu dispositivo. Si la sincronización con iCloud está activa, PagePilot Pro sincroniza tus libros y datos de lectura compatibles mediante tu almacenamiento privado de iCloud. La transferencia Wi-Fi se mantiene en tu red local.
-                                </p>
-                                <p class="lang-en">
-                                    Actualiza a Pro para desbloquear tendencias de lectura semanales, mensuales y anuales, y mantén viva tu racha de lectura.
-                                </p>
-                            </div>
-                        </div>
-                        
-                        <div class="phone-book-footer">
-                            <span class="lang-en">Progreso 45 %</span>
-                            <span class="page-indicator"><span id="currPageNum">1</span> / 3</span>
                         </div>
                     </div>
                 </div>
-                
-                <!-- Watch Mockup -->
-                <div class="watch-mockup" onclick="watchClickAction()" aria-label="Apple Watch control">
-                    <div class="watch-strap-top"></div>
-                    <div class="watch-crown"></div>
-                    <div class="watch-screen">
-                        <svg class="watch-logo" viewBox="0 0 24 24" fill="#1bc2ab">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-                        </svg>
-                        
-                        <div class="watch-btn-action">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:20px;height:20px;">
-                                <polyline points="9 18 15 12 9 6"></polyline>
-                            </svg>
-                        </div>
-                        
+            </div>
+        </section>
+
+        <section class="section-block" id="study">
+            <div class="container">
+                <div class="section-head">
+                    <h2 class="serif">Cada pantalla pintada como un rincón sereno</h2>
+                    <p>En lugar de menús fríos, PagePilot 3.0 te recibe en un estudio de madera iluminado por una lámpara.</p>
+                </div>
+                <div class="triptych-grid">
+                    <article class="study-card">
                         <div>
-                            <div class="watch-text lang-en">TOCA PARA PASAR</div>
+                            <h3 class="serif">Tu atril y estantería</h3>
+                            <p>El libro que estás leyendo descansa en el atril central mientras tu colección aguarda ordenada en baldas de madera.</p>
                         </div>
-                    </div>
-                    
-                    <div class="click-prompt">
-                        <span class="lang-en">👉 Toque aquí</span>
-                    </div>
-                    <div class="watch-strap-bottom"></div>
-                </div>
-            </div>
-        </div>
-    </section>
+                        <img src="../assets/card-desk.jpg" alt="Tu atril y estantería" class="card-painting" loading="lazy">
+                    </article>
 
-    <!-- Features Section -->
-    <section class="features" id="features">
-        <div class="container">
-            <div class="section-title">
-                <h2 class="lang-en">Funciones principales cuidadosamente diseñadas</h2>
-                <p class="lang-en">Cada función está diseñada para ofrecerle la experiencia de lectura más pura y fluida.</p>
-            </div>
-            
-            <div class="features-grid">
-                <!-- Feature 1 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Apple Watch Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M17 5H7c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-5 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zM8 1h8v3H8V1zm0 19h8v3H8v-3z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-en">Pasar páginas a distancia con el Watch</h3>
-                    <p class="lang-en">Permite girar la Digital Crown o tocar el botón de la pantalla del reloj para pasar páginas. Controle su lectura incluso si el teléfono está a 5 metros.</p>
-                </div>
-                
-                <!-- Feature 2 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Library / Book Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0-2-.9-2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-en">Compatibilidad con varios formatos</h3>
-                    <p class="lang-en">Compatibilidad completa con EPUB, PDF, cómics CBZ y audiolibros. Gestione su biblioteca unificada en una sola aplicación.</p>
-                </div>
-                
-                <!-- Feature 3 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- WiFi Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M12.01 21.49L23.64 7c-.45-.34-4.93-4-11.64-4C5.28 3 .81 6.66.36 7l11.63 14.49.01.01.01-.01zM3.53 9.51c.3-.23 3.56-2.9 8.47-2.9s8.17 2.67 8.47 2.9L12 18.01 3.53 9.51z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-en">Transferencia Wi-Fi ultrarrápida</h3>
-                    <p class="lang-en">Sin cables ni herramientas de nube de terceros. Visite la dirección indicada en el navegador de su PC y arrastre los archivos directamente a su biblioteca.</p>
-                </div>
+                    <article class="study-card">
+                        <div>
+                            <h3 class="serif">5 formas de pasar página sin manos</h3>
+                            <p>En la cama, en un soporte o con una sola mano: elige el gesto más natural para cada momento.</p>
+                        </div>
+                        <div class="ways-list">
+                            <div class="way-pill"><span class="way-icon" aria-hidden="true">⌚️</span><div class="way-text"><strong>Apple Watch</strong><span>Gira la Digital Crown o toca tu muñeca para iPhone, iPad y Mac.</span></div></div>
+<div class="way-pill"><span class="way-icon" aria-hidden="true">📱</span><div class="way-text"><strong>Mando en iPhone</strong><span>Convierte el iPhone en un panel táctil atenuable para tu iPad o Mac.</span></div></div>
+<div class="way-pill"><span class="way-icon" aria-hidden="true">🔉</span><div class="way-text"><strong>Botones de volumen</strong><span>Pasa página en silencio sin alterar el volumen de tu música.</span></div></div>
+<div class="way-pill"><span class="way-icon" aria-hidden="true">⌨️</span><div class="way-text"><strong>Mandos y anillos Bluetooth</strong><span>Compatible con pasapáginas Bluetooth y teclados inalámbricos.</span></div></div>
+<div class="way-pill"><span class="way-icon" aria-hidden="true">⏳</span><div class="way-text"><strong>Paso automático adaptativo</strong><span>Se adapta a tu velocidad de lectura con temporizador para dormir.</span></div></div>
+                        </div>
+                    </article>
 
-                <!-- Feature 4 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Device Sync Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M19 1H9c-1.1 0-2 .9-2 2v3h2V4h10v16H9v-2H7v3c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-2-2zM5 7H1v10h4v3l5-4-5-4v3z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-en">Transferencia entre dispositivos</h3>
-                    <p class="lang-en">Descubra los dispositivos cercanos mediante Bonjour. Envíe archivos sin esfuerzo entre su iPhone y su iPad en la red local, sin intermediarios en el PC.</p>
+                    <article class="study-card">
+                        <div>
+                            <h3 class="serif">Calendario de pared y postales de citas</h3>
+                            <p>Sigue tu racha diaria en el calendario colgado en la pared y comparte tus subrayados como postales.</p>
+                        </div>
+                        <img src="../assets/card-journal.jpg" alt="Calendario de pared y postales de citas" class="card-painting" style="object-position: 24% center;" loading="lazy">
+                    </article>
                 </div>
-                
-                <!-- Feature 5 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Stats Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/>
-                        </svg>
-                    </div>
-                    <h3 class="lang-en">Análisis de lectura local</h3>
-                    <p class="lang-en">Analice la duración de lectura semanal, mensual y anual. Incluye un rastreador de racha de lectura personalizado.</p>
-                </div>
+            </div>
+        </section>
 
-                <!-- Feature 6 -->
-                <div class="feature-card">
-                    <div class="feature-icon-wrapper">
-                        <!-- Volume/TTS Icon SVG -->
-                        <svg viewBox="0 0 24 24">
-                            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
-                        </svg>
+        <section class="section-block" id="arrival">
+            <div class="container split-showcase">
+                <div>
+                    <div class="eyebrow">CLÁSICOS GRATIS · LOCAL Y NUBE</div>
+                    <h2 class="serif" style="font-size:clamp(1.8rem,3vw,2.45rem);line-height:1.18;margin-bottom:14px;">Miles de clásicos gratuitos y todos tus formatos</h2>
+                    <p style="color:var(--muted);font-size:1.02rem;">Descarga obras clásicas de dominio público con un toque o importa tus propios EPUB, PDF, TXT, Markdown, cómics CBZ y audiolibros sin cuenta.</p>
+                    <div class="points-grid">
+                        <div class="point-box"><h4 class="serif">Biblioteca de clásicos y OPDS</h4><p>Grandes clásicos gratuitos integrados y conexión con Calibre o catálogos OPDS.</p></div>
+<div class="point-box"><h4 class="serif">Artículos web a EPUB</h4><p>Pega cualquier enlace largo para convertirlo en un ebook limpio por capítulos.</p></div>
+<div class="point-box"><h4 class="serif">WebDAV y NAS</h4><p>Conecta directamente con Nextcloud, Synology, pCloud, Koofr o tu servidor WebDAV.</p></div>
+<div class="point-box"><h4 class="serif">Archivos y transferencia Wi‑Fi</h4><p>Importa desde Archivos, arrastra desde el navegador o envía entre dispositivos.</p></div>
                     </div>
-                    <h3 class="lang-en">Texto a voz del sistema</h3>
-                    <p class="lang-en">Desbloquee las voces completas del sistema. Admite velocidades y tonos de pronunciación personalizables para que pueda escuchar libros en cualquier lugar.</p>
+                </div>
+                <div>
+                    <img src="../assets/card-garden.jpg" alt="Miles de clásicos gratuitos y todos tus formatos" class="showcase-img" loading="lazy">
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- How It Works Section -->
-    <section class="features" id="mac-guide" lang="es">
-        <div class="container">
-            <div class="section-title"><h2 class="lang-en">Guía de lectura en Mac</h2><p class="lang-en">Mac 1.0.24: enviado a revisión. La versión 1.0.25 está en desarrollo; consulta la disponibilidad en el App Store.</p></div>
-            <div class="features-grid">
-                <div class="feature-card"><h3 class="lang-en">Biblioteca y ventanas</h3><p class="lang-en">Explora las portadas en cuadrícula y filtra por libros en lectura, sin leer o terminados. Cada libro se abre en una ventana de lectura independiente; al abrirlo de nuevo se reutiliza su ventana.</p></div>
-                <div class="feature-card"><h3 class="lang-en">Ratón y trackpad</h3><p class="lang-en">En lectura paginada, pasa páginas con los botones anterior/siguiente, la rueda del ratón o un desplazamiento con dos dedos en el trackpad. La lectura continua conserva el desplazamiento nativo y los PDF ampliados conservan el movimiento nativo.</p></div>
-                <div class="feature-card"><h3 class="lang-en">Teclado y Apple Watch</h3><p class="lang-en">Usa las flechas, Espacio (siguiente) o Mayús + Espacio (anterior). ⌘⇧O abre el índice, ⌘F busca, ⌘⇧P abre los ajustes de lectura y Esc cierra los paneles. El control con Watch necesita el iPhone enlazado como intermediario en la misma red Wi-Fi y acceso Pro en iPhone y Mac.</p></div>
+        <section class="section-block" id="mac">
+            <div class="container split-showcase reverse">
+                <div>
+                    <img src="../assets/mac-study-en.jpg" alt="PagePilot 3.0 on Mac" class="showcase-img" loading="lazy">
+                </div>
+                <div>
+                    <div class="eyebrow">ESTUDIO NATIVO EN MAC</div>
+                    <h2 class="serif" style="font-size:clamp(1.8rem,3vw,2.45rem);line-height:1.18;margin-bottom:14px;">Abre libros en paralelo en tu Mac y pasa página desde la muñeca</h2>
+                    <p style="color:var(--muted);font-size:1.02rem;margin-bottom:24px;">En Mac, PagePilot 3.0 combina el lienzo del estudio con una estantería a dos columnas. Abre libros en ventanas independientes y controla las páginas con teclado, trackpad, iPhone o Apple Watch.</p>
+                    <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="store-cta btn-download" target="_blank" rel="noopener noreferrer">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/></svg>
+                        <span>Consíguelo en el App Store</span>
+                    </a>
+                </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <section class="how-it-works">
-        <div class="container">
-            <div class="section-title">
-                <h2 class="lang-en">Empiece en 3 sencillos pasos</h2>
-                <p class="lang-en">Sin necesidad de configuración. Configure una vez y lea sin manos para siempre.</p>
-            </div>
-            
-            <div class="steps-container">
-                <!-- Step 1 -->
-                <div class="step-item">
-                    <div class="step-number">1</div>
-                    <h3 class="lang-en">Importe sus libros</h3>
-                    <p class="lang-en">Importe sus libros EPUB o PDF mediante la transferencia Wi-Fi o el intercambio directo entre dispositivos.</p>
+        <section class="section-block" id="pro">
+            <div class="container">
+                <div class="section-head">
+                    <div class="eyebrow">CLARO Y HONESTO</div>
+                    <h2 class="serif">Generoso gratis. Ilimitado con Pro.</h2>
+                    <p>Sin anuncios ni cuentas obligatorias. Plan mensual, anual (con prueba gratuita) o compra única de por vida en el App Store.</p>
                 </div>
-                
-                <!-- Step 2 -->
-                <div class="step-item">
-                    <div class="step-number">2</div>
-                    <h3 class="lang-en">Abra la app del Watch</h3>
-                    <p class="lang-en">Abra PagePilot en su Apple Watch. El reloj y el teléfono se conectan automáticamente mediante Bluetooth.</p>
-                </div>
-                
-                <!-- Step 3 -->
-                <div class="step-item">
-                    <div class="step-number">3</div>
-                    <h3 class="lang-en">Lea y pase páginas</h3>
-                    <p class="lang-en">Toque el botón de control del reloj o gire la Digital Crown para pasar las páginas en su dispositivo móvil.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Pro Pricing Section -->
-    <section class="pricing" id="pricing">
-        <div class="container">
-            <div class="section-title">
-                <h2 class="lang-en">Elija su edición perfecta</h2>
-                <p class="lang-en">La función básica de pasar páginas con el Watch es gratuita para siempre. Pro desbloquea análisis avanzados y el paso de páginas en la tableta.</p>
-            </div>
-            
-            <div class="pricing-card">
-                <div class="pricing-badge">
-                    <span class="lang-en">MEJOR VALOR</span>
-                </div>
-                
-                <div class="pricing-header">
-                    <h3>PagePilot Pro</h3>
-                    <div class="price-box">
-                        <span class="price-currency lang-en">$</span>
-                        <span class="price-amount lang-en">4.99</span>
-                        <span class="price-duration lang-en">/ año</span>
-                    </div>
-                    <p class="lang-en">Mensual $0.99, anual $4.99 o de por vida $9.99.</p>
-                </div>
-                
-                <div class="comparison-grid">
-                    <!-- Column 1: Free Tier -->
-                    <div class="comparison-column">
-                        <h4 class="lang-en">Edición gratuita</h4>
-                        <ul class="comparison-list">
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-en">Pasar páginas básico con el Watch</span>
-                            </li>
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-en">Arrastrar y soltar local por Wi-Fi</span>
-                            </li>
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-en">Transferencia de iPhone a iPad</span>
-                            </li>
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-en">Hasta 10 libros en la estantería</span>
-                            </li>
-                            <li>
-                                <span class="list-badge free">Free</span>
-                                <span class="lang-en">Estadísticas básicas de lectura diarias</span>
-                            </li>
+                <div class="editions-grid">
+                    <div class="edition-card">
+                        <h3 class="serif">Gratis para siempre</h3>
+                        <ul class="edition-list">
+                            <li><span class="check-mark">✓</span><span>Pasar páginas con Apple Watch en iPhone gratis para siempre</span></li>
+<li><span class="check-mark">✓</span><span>Hasta 5 libros personales (el libro de muestra no cuenta) y 10 subrayados</span></li>
+<li><span class="check-mark">✓</span><span>Clásicos gratis, Archivos, Web a EPUB, Wi‑Fi, WebDAV y OPDS</span></li>
+<li><span class="check-mark">✓</span><span>Botones de volumen, mando Bluetooth, paso automático y voz TTS del sistema</span></li>
+<li><span class="check-mark">✓</span><span>Pases remotos de prueba en iPad y Mac más contador diario de lectura</span></li>
                         </ul>
                     </div>
-                    
-                    <!-- Column 2: Pro Tier -->
-                    <div class="comparison-column">
-                        <h4 class="lang-en">Ventajas de Pro</h4>
-                        <ul class="comparison-list">
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span>（不设上限）</span>
-                                <span class="lang-en"><b>Importación de libros sin límite</b></span>
-                            </li>
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span></span>
-                                <span class="lang-en"><b>Estadísticas semanales, mensuales y anuales</b></span>
-                            </li>
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span></span>
-                                <span class="lang-en"><b>Seguimiento de la racha de lectura</b></span>
-                            </li>
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span></span>
-                                <span class="lang-en"><b>Control remoto con el Watch para iPad</b></span>
-                            </li>
-                            <li>
-                                <span class="list-badge pro">Pro</span>
-                                <span class="pricing-list-icon">✓</span></span>
-                                <span class="lang-en"><b>Canales de soporte prioritarios</b></span>
-                            </li>
+                    <div class="edition-card pro">
+                        <h3 class="serif"><span>PagePilot Pro</span><span class="pro-tag">PRO</span></h3>
+                        <ul class="edition-list">
+                            <li><span class="check-mark">✦</span><span>Libros, subrayados y notas sin límite</span></li>
+<li><span class="check-mark">✦</span><span>Sincronización privada en iCloud para libros, progreso y citas entre iPhone, iPad y Mac</span></li>
+<li><span class="check-mark">✦</span><span>Control remoto ilimitado con Apple Watch y iPhone para iPad y Mac</span></li>
+<li><span class="check-mark">✦</span><span>Estadísticas completas por semana, mes y año + historial de sesiones</span></li>
                         </ul>
                     </div>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- Download Banner -->
-    <section class="download-banner">
-        <div class="container">
-            <h2 class="lang-en">Descargar en el App Store</h2>
-            <p class="lang-en">Lea en la cama, en el gimnasio o en un tren de alta velocidad con menos toques en la pantalla.</p>
-            
-            <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="btn-download" target="_blank" rel="noopener noreferrer">
-                <svg viewBox="0 0 24 24">
-                    <path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/>
-                </svg>
-                <span class="lang-en">Descargar en el App Store</span>
-            </a>
+        <section class="bottom-cta">
+            <div class="container">
+                <h2 class="serif">Entra esta noche en tu estudio de lectura</h2>
+                <p>Un breve libro ya te espera en el atril para probar tu primer paso de página sin manos.</p>
+                <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="store-cta btn-download" target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/></svg>
+                    <span>Consíguelo en el App Store</span>
+                </a>
+            </div>
+        </section>
+    </main>
 
-
-        </div>
-    </section>
-
-    <!-- Footer -->
-    <footer>
-        <div class="container footer-grid">
-            <p>&copy; 2026 PagePilot. All rights reserved. <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2026041359号-1A</a></p>
-            
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <div class="footer-copy">&copy; 2026 PagePilot. All rights reserved.</div>
             <div class="footer-links">
-                <a href="privacy.html" target="_blank" class="lang-en">Política de privacidad</a>
-                <a href="terms.html" target="_blank" class="lang-en">Términos de uso</a>
-                
+                <a href="privacy.html">Privacidad</a>
+                <a href="terms.html">Términos de uso</a>
                 <a href="mailto:return_panyang@163.com">return_panyang@163.com</a>
             </div>
         </div>
     </footer>
 
-    <!-- Interactive Mockup & Toggle Controller Logic -->
+    <div id="wechat-overlay" class="wechat-overlay" onclick="this.style.display='none'">
+        <div class="wechat-box">
+            <p style="margin-bottom:10px;">Toca el menú superior derecho <strong>•••</strong></p>
+            <p>Elige «Abrir en el navegador» para ir al App Store</p>
+        </div>
+    </div>
+
     <script>
-        // Language State Management
-        function toggleLanguage() {
-            const body = document.body;
-            const currentLang = body.getAttribute('data-lang');
-            const newLang = currentLang === 'zh' ? 'en' : 'zh';
-            body.setAttribute('data-lang', newLang);
-            localStorage.setItem('pagepilot-lang', newLang);
-        }
-
-        // Theme State Management
-        function toggleTheme() {
-            const body = document.body;
-            const currentTheme = body.getAttribute('data-theme');
-            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-            body.setAttribute('data-theme', newTheme);
-            localStorage.setItem('pagepilot-theme', newTheme);
-            
-            // Adjust header button icon styles
-            const sunIcon = document.querySelector('.theme-icon-dark');
-            const moonIcon = document.querySelector('.theme-icon-light');
-            const themeBtnText = document.getElementById('themeBtn').querySelectorAll('span');
-            
-            if (newTheme === 'light') {
-                sunIcon.style.display = 'none';
-                moonIcon.style.display = 'block';
-            } else {
-                sunIcon.style.display = 'block';
-                moonIcon.style.display = 'none';
+        let demoPage = 1;
+        function stepDemo(delta) {
+            const pages = document.querySelectorAll('#demoPages .rig-page');
+            if (!pages.length) return;
+            demoPage = ((demoPage - 1 + delta + pages.length) % pages.length) + 1;
+            pages.forEach(p => p.classList.toggle('active', Number(p.dataset.page) === demoPage));
+            const footer = document.getElementById('demoFooter');
+            if (footer && footer.dataset.tpl) {
+                footer.textContent = footer.dataset.tpl.replace('{n}', String(demoPage));
             }
+            const cue = document.querySelector('.try-cue');
+            if (cue) cue.style.opacity = '0.35';
         }
 
-        // Initialize state on page load
-        document.addEventListener('DOMContentLoaded', () => {
-            const storedLang = localStorage.getItem('pagepilot-lang');
-            const storedTheme = localStorage.getItem('pagepilot-theme');
-            
-            // Language-prefixed pages always keep their URL language.
-            if (!document.body.dataset.langFixed) {
-                // Detect browser language if not set
-                if (storedLang) {
-                    document.body.setAttribute('data-lang', storedLang);
+        function applyTheme(theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+            document.body.setAttribute('data-theme', theme);
+            const icon = document.getElementById('themeIcon');
+            const label = document.getElementById('themeLabel');
+            if (icon && label) {
+                if (theme === 'dark') {
+                    icon.textContent = '☀';
+                    label.textContent = label.dataset.light;
                 } else {
-                    const userLang = navigator.language || navigator.userLanguage;
-                    if (userLang.startsWith('en')) {
-                        document.body.setAttribute('data-lang', 'en');
-                    } else {
-                        document.body.setAttribute('data-lang', 'zh');
-                    }
+                    icon.textContent = '☾';
+                    label.textContent = label.dataset.dark;
                 }
             }
+        }
 
-            // Apply light/dark settings
-            if (storedTheme === 'light') {
-                toggleTheme(); // will switch it to light
-            }
+        function toggleTheme() {
+            document.body.classList.add('theme-anim');
+            const cur = document.documentElement.getAttribute('data-theme') || document.body.getAttribute('data-theme');
+            const next = cur === 'dark' ? 'light' : 'dark';
+            localStorage.setItem('pagepilot-theme', next);
+            applyTheme(next);
+        }
 
-            // WeChat Detection & Handling
-            const isWeChat = /MicroMessenger/i.test(navigator.userAgent);
-            if (isWeChat) {
+        (function init() {
+            const initial = document.documentElement.getAttribute('data-theme') || 'light';
+            applyTheme(initial);
+            if (/MicroMessenger/i.test(navigator.userAgent)) {
                 document.querySelectorAll('.btn-download').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
+                    btn.addEventListener('click', e => {
                         e.preventDefault();
                         document.getElementById('wechat-overlay').style.display = 'flex';
                     });
                 });
-                document.getElementById('wechat-overlay').addEventListener('click', () => {
-                    document.getElementById('wechat-overlay').style.display = 'none';
-                });
             }
-        });
-
-        // Interactive Watch & Phone Mockup Logic
-        let currentPage = 1;
-        const totalPages = 3;
-
-        function watchClickAction() {
-            // Remove click prompt once clicked
-            const prompt = document.querySelector('.click-prompt');
-            if (prompt) {
-                prompt.style.display = 'none';
-            }
-
-            // Animate Crown
-            const crown = document.querySelector('.watch-crown');
-            crown.style.background = '#1e78d9';
-            setTimeout(() => {
-                crown.style.background = '';
-            }, 150);
-
-            // Animate Active Watch Button Feedback
-            const watchBtn = document.querySelector('.watch-btn-action');
-            watchBtn.style.transform = 'scale(0.95)';
-            setTimeout(() => {
-                watchBtn.style.transform = '';
-            }, 100);
-
-            // Navigate Mockup Pages on the Phone Screen
-            const currentActivePage = document.getElementById(`page-${currentPage}`);
-            currentActivePage.classList.remove('active');
-            currentActivePage.classList.add('prev');
-
-            // Calculate next page
-            currentPage = currentPage + 1;
-            if (currentPage > totalPages) {
-                currentPage = 1;
-            }
-
-            // Update UI page number indicator
-            document.getElementById('currPageNum').textContent = currentPage;
-
-            const nextActivePage = document.getElementById(`page-${currentPage}`);
-            
-            // If wrapping back to page 1, clear all 'prev' states
-            if (currentPage === 1) {
-                for (let i = 1; i <= totalPages; i++) {
-                    const p = document.getElementById(`page-${i}`);
-                    p.classList.remove('prev');
-                }
-            }
-            
-            nextActivePage.classList.add('active');
-        }
+        })();
     </script>
-
-    <!-- WeChat Browser Guide Overlay -->
-    <div id="wechat-overlay" class="wechat-overlay">
-        <div class="wechat-arrow">
-            <svg width="80" height="80" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 80 C 40 80, 80 70, 80 20" />
-                <path d="M68 28 L 80 20 L 84 32" />
-            </svg>
-        </div>
-        <div class="wechat-text"></p> 即可正常跳转下载</p>
-            <p class="lang-en">Pulse el menú de la parte superior derecha <span>•••</span></p>
-            <p class="lang-en">y seleccione <strong>«Abrir en el navegador»</strong> para descargar</p>
-        </div>
-    </div>
 </body>
 </html>
