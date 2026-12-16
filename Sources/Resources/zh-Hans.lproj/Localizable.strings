@@ -1616,6 +1616,9 @@
 "rescue_offer_title" = "同样的书墙，便宜一点";
 "rescue_offer_subtitle" = "Pro 的每一样都在，只是价格低一点。";
 "rescue_offer_cta_format" = "以 %@ 开通";
+"rescue_offer_cta_renew" = "以 %@ 续一年";
+"rescue_offer_one_year" = "一年";
+"rescue_offer_other_plans" = "看看其他方案";
 "rescue_offer_decline" = "不用了";
 "manage_subscription_button" = "管理订阅";
 "pro_trial_until" = "Pro 试用到 %@";
@@ -1632,6 +1635,6 @@
 "pro_manage" = "管理或取消订阅";
 "desk_pro_look" = "看看";
 "manage_subscription_renews_format" = "自动续费中 · 下次续费：%@";
-"retention_offer_promo_disclosure" = "首期优惠价 %@，优惠期结束后按 %@ 自动续订，可随时在 Apple 账户设置中取消。";
+"retention_offer_promo_disclosure" = "一年 %@，之后每年 %@，自动续订，随时可取消";
 "settings_debug_preview_rescue" = "预览：弃单低价开通弹窗";
 "settings_debug_preview_retention" = "预览：订阅管理与续约挽留";

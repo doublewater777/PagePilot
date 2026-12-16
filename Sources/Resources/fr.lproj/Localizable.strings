@@ -1616,6 +1616,9 @@
 "rescue_offer_title" = "Le même mur de livres, pour moins cher";
 "rescue_offer_subtitle" = "Tout Pro est inclus. Seul le prix baisse.";
 "rescue_offer_cta_format" = "Débloquer Pro pour %@";
+"rescue_offer_cta_renew" = "Continuer pour %@";
+"rescue_offer_one_year" = "Un an";
+"rescue_offer_other_plans" = "Voir les autres offres";
 "rescue_offer_decline" = "Non merci";
 "manage_subscription_button" = "Gérer l’abonnement";
 "pro_trial_until" = "Votre essai Pro court jusqu’au %@";
@@ -1632,6 +1635,6 @@
 "pro_manage" = "Gérer ou annuler";
 "desk_pro_look" = "Voir";
 "manage_subscription_renews_format" = "Renouvellement auto · Prochaine échéance : %@";
-"retention_offer_promo_disclosure" = "Tarif promotionnel %@, puis renouvellement automatique à %@. Annulable dans les réglages Apple.";
+"retention_offer_promo_disclosure" = "Un an pour %@, puis %@ par an. Renouvellement automatique, annulable à tout moment.";
 "settings_debug_preview_rescue" = "Aperçu : offre abandon panier";
 "settings_debug_preview_retention" = "Aperçu : gestion & rétention";

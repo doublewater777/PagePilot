@@ -23,28 +23,28 @@ final class ProRetentionOfferTests: XCTestCase {
 
     // MARK: - Abandoned Checkout Rescue
 
-    func testAbandonedTier2YearlyResolvesCheaperBaseYearly() {
+    func testAbandonedTopYearlyResolvesTheNextPrice() {
         let abandoned = ProOfferCandidate(
-            productID: "com.panyang.PagePilot.pro.yearly.tier2",
+            productID: "com.panyang.PagePilot.pro.yearly.tier3",
             planKind: .yearly,
-            price: Decimal(string: "9.99")!,
-            displayPrice: "$9.99",
+            price: Decimal(string: "12.99")!,
+            displayPrice: "$12.99",
             offeringIdentifier: "default"
         )
         let candidates = [
             abandoned,
             ProOfferCandidate(
-                productID: "com.panyang.PagePilot.pro.yearly",
+                productID: "com.panyang.PagePilot.pro.yearly.tier2",
                 planKind: .yearly,
-                price: Decimal(string: "2.99")!,
-                displayPrice: "$2.99",
+                price: Decimal(string: "9.99")!,
+                displayPrice: "$9.99",
                 offeringIdentifier: "storekit_direct"
             ),
             ProOfferCandidate(
-                productID: "com.panyang.PagePilot.pro.monthly",
+                productID: "com.panyang.PagePilot.pro.monthly.tier2",
                 planKind: .monthly,
-                price: Decimal(string: "0.49")!,
-                displayPrice: "$0.49",
+                price: Decimal(string: "1.99")!,
+                displayPrice: "$1.99",
                 offeringIdentifier: "storekit_direct"
             ),
         ]
@@ -54,10 +54,10 @@ final class ProRetentionOfferTests: XCTestCase {
             candidates: candidates
         )
 
-        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly")
-        XCTAssertEqual(decision?.offerDisplayPrice, "$2.99")
-        XCTAssertEqual(decision?.referenceDisplayPrice, "$9.99")
-        XCTAssertEqual(decision?.savingsPercent, 70)
+        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly.tier2")
+        XCTAssertEqual(decision?.offerDisplayPrice, "$9.99")
+        XCTAssertEqual(decision?.referenceDisplayPrice, "$12.99")
+        XCTAssertEqual(decision?.savingsPercent, 23)
     }
 
     func testAbandonedDedicatedRescueOfferingTakesPriority() {
@@ -121,31 +121,16 @@ final class ProRetentionOfferTests: XCTestCase {
         XCTAssertNil(decision)
     }
 
-    func testAbandonedLifetimeFallsBackToCheaperYearlyWhenNoCheaperLifetimeExists() {
-        let abandoned = ProOfferCandidate(
-            productID: "com.panyang.PagePilot.pro.lifetime",
-            planKind: .lifetime,
-            price: Decimal(string: "19.99")!,
-            displayPrice: "$19.99",
-            offeringIdentifier: "default"
-        )
-        let candidates = [
-            abandoned,
-            ProOfferCandidate(
-                productID: "com.panyang.PagePilot.pro.yearly",
-                planKind: .yearly,
-                price: Decimal(string: "2.99")!,
-                displayPrice: "$2.99",
-                offeringIdentifier: "storekit_direct"
-            ),
-        ]
-
-        let decision = ProOfferSelectionPolicy.selectAbandonedCheckoutRescue(
-            abandoned: abandoned,
-            candidates: candidates
-        )
-        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly")
-        XCTAssertEqual(decision?.savingsPercent, 85)
+    func testNobodyIsLedDownToTheLowestPrices() {
+        func plan(_ id: String, _ kind: PaywallPlanKind, _ price: String) -> ProOfferCandidate {
+            ProOfferCandidate(productID: "com.panyang.PagePilot.pro." + id, planKind: kind, price: Decimal(string: price)!, displayPrice: "$" + price, offeringIdentifier: "storekit_direct")
+        }
+        let all = [plan("yearly", .yearly, "4.99"), plan("yearly.tier2", .yearly, "9.99"), plan("yearly.tier3", .yearly, "12.99"),
+                   plan("lifetime", .lifetime, "9.99"), plan("lifetime.tier2", .lifetime, "29.99"), plan("lifetime.tier3", .lifetime, "39.99")]
+        func offer(_ index: Int) -> String? {
+            ProOfferSelectionPolicy.selectAbandonedCheckoutRescue(abandoned: all[index], candidates: all)?.offerDisplayPrice
+        }
+        XCTAssertEqual((0..<6).map(offer), [nil, nil, "$9.99", nil, nil, "$29.99"])
     }
 
     // MARK: - Cancel Retention
@@ -182,10 +167,10 @@ final class ProRetentionOfferTests: XCTestCase {
         XCTAssertEqual(decision?.savingsPercent, 50)
     }
 
-    func testCancelRetentionDowngradesHigherTierSubscriptionToBaseSubscription() {
+    func testCancelRetentionMovesTheTopPlanToTheNextPrice() {
         let status = ProSubscriptionStatus(
             isActive: true,
-            productID: "com.panyang.PagePilot.pro.yearly.tier2",
+            productID: "com.panyang.PagePilot.pro.yearly.tier3",
             planKind: .yearly,
             willRenew: true,
             expirationDate: Date().addingTimeInterval(86400 * 30),
@@ -194,14 +179,14 @@ final class ProRetentionOfferTests: XCTestCase {
         )
         let candidates = [
             ProOfferCandidate(
-                productID: "com.panyang.PagePilot.pro.yearly.tier2",
+                productID: "com.panyang.PagePilot.pro.yearly.tier3",
                 planKind: .yearly,
                 price: Decimal(string: "68")!,
                 displayPrice: "¥68",
                 offeringIdentifier: "default"
             ),
             ProOfferCandidate(
-                productID: "com.panyang.PagePilot.pro.yearly",
+                productID: "com.panyang.PagePilot.pro.yearly.tier2",
                 planKind: .yearly,
                 price: Decimal(string: "28")!,
                 displayPrice: "¥28",
@@ -214,7 +199,7 @@ final class ProRetentionOfferTests: XCTestCase {
             candidates: candidates
         )
 
-        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly")
+        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly.tier2")
         XCTAssertNil(decision?.promotionalOfferID)
         XCTAssertEqual(decision?.offerDisplayPrice, "¥28")
         XCTAssertEqual(decision?.savingsPercent, 59)
@@ -249,7 +234,7 @@ final class ProRetentionOfferTests: XCTestCase {
     func testWinBackAppliesOnlyToLapsedSubscribers() {
         let lapsed = ProSubscriptionStatus(
             isActive: false,
-            productID: "com.panyang.PagePilot.pro.yearly.tier2",
+            productID: "com.panyang.PagePilot.pro.yearly.tier3",
             planKind: .yearly,
             willRenew: false,
             expirationDate: Date().addingTimeInterval(-86400),
@@ -258,7 +243,7 @@ final class ProRetentionOfferTests: XCTestCase {
         )
         let standard = [
             ProOfferCandidate(
-                productID: "com.panyang.PagePilot.pro.yearly.tier2",
+                productID: "com.panyang.PagePilot.pro.yearly.tier3",
                 planKind: .yearly,
                 price: Decimal(string: "9.99")!,
                 displayPrice: "$9.99",
@@ -267,7 +252,7 @@ final class ProRetentionOfferTests: XCTestCase {
         ]
         let all = standard + [
             ProOfferCandidate(
-                productID: "com.panyang.PagePilot.pro.yearly",
+                productID: "com.panyang.PagePilot.pro.yearly.tier2",
                 planKind: .yearly,
                 price: Decimal(string: "2.99")!,
                 displayPrice: "$2.99",
@@ -280,20 +265,41 @@ final class ProRetentionOfferTests: XCTestCase {
             standardProducts: standard,
             allCandidates: all
         )
-        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly")
+        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly.tier2")
         XCTAssertEqual(decision?.savingsPercent, 70)
 
         let brandNew = ProSubscriptionStatus.empty
         XCTAssertNil(ProOfferSelectionPolicy.selectWinBack(status: brandNew, standardProducts: standard, allCandidates: all))
     }
 
-    func testRescueCooldownEnforcesSessionAnd24HourLimits() {
+    func testRescueCooldownEnforcesSessionAndWeeklyLimits() {
         let now = Date()
         XCTAssertTrue(ProRescueCooldownPolicy.canPresentRescueOffer(alreadyShownInSession: false, lastShownDate: nil, now: now))
         XCTAssertFalse(ProRescueCooldownPolicy.canPresentRescueOffer(alreadyShownInSession: true, lastShownDate: nil, now: now))
-        XCTAssertFalse(ProRescueCooldownPolicy.canPresentRescueOffer(alreadyShownInSession: false, lastShownDate: now.addingTimeInterval(-3600), now: now))
-        XCTAssertTrue(ProRescueCooldownPolicy.canPresentRescueOffer(alreadyShownInSession: false, lastShownDate: now.addingTimeInterval(-25 * 3600), now: now))
+        XCTAssertFalse(ProRescueCooldownPolicy.canPresentRescueOffer(alreadyShownInSession: false, lastShownDate: now.addingTimeInterval(-2 * 86_400), now: now))
+        XCTAssertTrue(ProRescueCooldownPolicy.canPresentRescueOffer(alreadyShownInSession: false, lastShownDate: now.addingTimeInterval(-8 * 86_400), now: now))
         XCTAssertTrue(ProRescueCooldownPolicy.canPresentRescueOffer(alreadyShownInSession: true, lastShownDate: now, now: now, forceShow: true))
+    }
+
+    func testPeopleWhoLeaveTheTopPlanKeepItForLessInTheFirstYear() throws {
+        let first = TestStoreProductDiscount(identifier: "comeback", price: 9.99, localizedPriceString: "$9.99", paymentMode: .payUpFront,
+                                             subscriptionPeriod: .init(value: 1, unit: .year), numberOfPeriods: 1, type: .promotional)
+        let trial = TestStoreProductDiscount(identifier: "trial", price: 0, localizedPriceString: "$0", paymentMode: .freeTrial,
+                                             subscriptionPeriod: .init(value: 1, unit: .week), numberOfPeriods: 1, type: .introductory)
+        let product = ProPurchasableProduct(storeProduct: TestStoreProduct(
+            localizedTitle: "Pro", price: 12.99, localizedPriceString: "$12.99", productIdentifier: "com.panyang.PagePilot.pro.yearly.tier3",
+            productType: .autoRenewableSubscription, localizedDescription: "", subscriptionGroupIdentifier: "g",
+            subscriptionPeriod: .init(value: 1, unit: .year), introductoryDiscount: trial, discounts: [first], locale: Locale(identifier: "en_US")
+        ).toStoreProduct())
+        let leaving = ProSubscriptionStatus(isActive: true, productID: product.id, planKind: .yearly, willRenew: false,
+                                            expirationDate: Date().addingTimeInterval(86_400), isInTrial: true, hasPriorSubscription: true)
+        let decision = try XCTUnwrap(ProOfferSelectionPolicy.selectCancelRetention(status: leaving, candidates: [ProOfferBuilder.candidate(from: product)]))
+        let offer = try XCTUnwrap(ProOfferBuilder.materialize(decision: decision, kind: .cancelRetention, products: [product]))
+        XCTAssertTrue(offer.isFirstYear)
+        XCTAssertFalse(offer.isTrial)
+        XCTAssertEqual(offer.targetProductID, product.id)
+        XCTAssertEqual(offer.offerDisplayPrice, "$9.99")
+        XCTAssertTrue(offer.renewalDisclosure.contains("$9.99") && offer.renewalDisclosure.contains("$12.99"), "Both prices are named")
     }
 
     func testSubscriptionStatusDetectsCancelledPendingExpiryAndLapsedStates() throws {

@@ -25,6 +25,7 @@ struct AbandonedCheckoutRescueSheet: View {
     @State private var didAccept = false
 
     private var planTitle: String {
+        if offer.isFirstYear { return NSLocalizedString("rescue_offer_one_year", comment: "") }
         switch offer.planKind {
         case .yearly: return NSLocalizedString("paywall_option_yearly", comment: "")
         case .monthly: return NSLocalizedString("paywall_option_monthly", comment: "")
@@ -58,7 +59,7 @@ struct AbandonedCheckoutRescueSheet: View {
                         if isPurchasing {
                             ProgressView().tint(AppColors.primaryButtonForeground)
                         } else {
-                            Text(String(format: NSLocalizedString("rescue_offer_cta_format", comment: ""), offer.offerDisplayPrice))
+                            Text(String(format: NSLocalizedString(offer.kind == .cancelRetention && offer.isFirstYear ? "rescue_offer_cta_renew" : "rescue_offer_cta_format", comment: ""), offer.offerDisplayPrice))
                         }
                     }
                     .buttonStyle(PaintedButtonStyle())
@@ -338,10 +339,15 @@ struct ProStatusView: View {
     }
 
     private func openApplePage() {
+        let didRenew = status.willRenew
         Task {
             if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }),
                (try? await AppStore.showManageSubscriptions(in: scene)) != nil {
                 await load()
+                if didRenew, offer != nil, let end = status.expirationDate {
+                    ProDeskNotice.markNoticed(.leaving, end: end)
+                    manage()
+                }
             } else if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
                 await UIApplication.shared.open(url)
             }

@@ -578,6 +578,8 @@ struct HomeView: View {
     @State private var paywallPresentation: DeskPaywallPresentation?
     @State private var isInSight = false
     @State private var hasOfferedPro = false
+    /// The lower price for people who leave or have left
+    @State private var proOffer: ProResolvedOffer?
     /// The time for the reminder, while the desk asks about it
     @State private var suggestedTime: (hour: Int, minute: Int)?
     /// While the desk says that Pro ends soon
@@ -732,6 +734,14 @@ struct HomeView: View {
         .onChange(of: proPurchase.subscriptionStatus) { suggest() }
         .sheet(item: $paywallPresentation) { presentation in
             PaywallView(context: presentation.context, analyticsSource: presentation.source)
+        }
+        .sheet(item: $proOffer) { offer in
+            if offer.kind == .winBack {
+                AbandonedCheckoutRescueSheet(offer: offer, analyticsSource: "desk", decline: "rescue_offer_other_plans",
+                                             onDecline: { offerPro(.ended, source: "desk_pro_ended") }) {}
+            } else {
+                AbandonedCheckoutRescueSheet(offer: offer, analyticsSource: "desk") {}
+            }
         }
         .sheet(isPresented: Binding(get: { viewModel.proStatusSource != nil }, set: { if !$0 { viewModel.proStatusSource = nil } })) {
             ProStatusView(source: viewModel.proStatusSource ?? "")
@@ -1125,7 +1135,7 @@ struct HomeView: View {
 
     /// Nothing covers the desk, and no book is about to open.
     private var isFree: Bool {
-        isInSight && openingBookID == nil && paywallPresentation == nil && viewModel.proStatusSource == nil
+        isInSight && openingBookID == nil && paywallPresentation == nil && proOffer == nil && viewModel.proStatusSource == nil
             && !showSettingsSheet && !showAddContentSheet && microReadingBook == nil
     }
 
@@ -1138,10 +1148,18 @@ struct HomeView: View {
             let status = proPurchase.subscriptionStatus
             let notice = ProDeskNotice.notice(for: status, wantsTrialReminder: ReadingReminderScheduler.shared.wantsTrialReminder,
                                               lastNoticed: ProDeskNotice.lastNoticed())
-            if notice == .ended, !proPurchase.hasProAccess, let end = status.expirationDate {
+            if status.isCancelledPendingExpiry, let end = status.expirationDate, ProDeskNotice.lastNoticed()[ProDeskNotice.key(.leaving)] != end,
+               let offer = await proPurchase.resolveCancelRetentionOffer() {
+                guard isFree else { return }
+                ProDeskNotice.markNoticed(.leaving, end: end)
+                showOffer(offer)
+            } else if notice == .ended, !proPurchase.hasProAccess, let end = status.expirationDate {
+                // Where only the payment failed, a lower price is not the answer.
+                let offer = status.hasBillingIssue ? nil : await proPurchase.resolveWinBackOffer()
+                guard isFree else { return }
                 ProDeskNotice.markNoticed(.ended, end: end)
                 if status.isInTrial { Analytics.shared.log(.trialExpired) }
-                offerPro(.ended, source: "desk_pro_ended")
+                if let offer { showOffer(offer) } else { offerPro(.ended, source: "desk_pro_ended") }
             } else if case let .endsSoon(end) = notice {
                 withAnimation(.easeOut(duration: 0.2)) { proEnd = end }
             } else if let moment = offerMoment {
@@ -1155,6 +1173,12 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    private func showOffer(_ offer: ProResolvedOffer) {
+        hasOfferedPro = true
+        Analytics.shared.log(.retentionOfferShown(productID: offer.targetProductID, kind: offer.kind.rawValue, savingsPercent: offer.savingsPercent))
+        proOffer = offer
     }
 
     private func offerPro(_ context: PaywallContext, source: String) {

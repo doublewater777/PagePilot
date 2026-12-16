@@ -1616,6 +1616,9 @@
 "rescue_offer_title" = "Dieselbe Bücherwand, nur günstiger";
 "rescue_offer_subtitle" = "Alles aus Pro ist dabei. Nur der Preis ist niedriger.";
 "rescue_offer_cta_format" = "Pro für %@ freischalten";
+"rescue_offer_cta_renew" = "Für %@ verlängern";
+"rescue_offer_one_year" = "Ein Jahr";
+"rescue_offer_other_plans" = "Andere Angebote ansehen";
 "rescue_offer_decline" = "Nein, danke";
 "manage_subscription_button" = "Abo verwalten";
 "pro_trial_until" = "Dein Pro-Test läuft bis zum %@";
@@ -1632,6 +1635,6 @@
 "pro_manage" = "Verwalten oder kündigen";
 "desk_pro_look" = "Ansehen";
 "manage_subscription_renews_format" = "Verlängert automatisch · Nächste Abrechnung: %@";
-"retention_offer_promo_disclosure" = "Aktionspreis %@, danach automatische Verlängerung zu %@. Jederzeit in den Apple-Kontoeinstellungen kündbar.";
+"retention_offer_promo_disclosure" = "Ein Jahr für %@, danach %@ pro Jahr. Verlängert sich automatisch, jederzeit kündbar.";
 "settings_debug_preview_rescue" = "Vorschau: Abbruch-Angebot";
 "settings_debug_preview_retention" = "Vorschau: Abo & Rückgewinnung";

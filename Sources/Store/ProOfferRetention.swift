@@ -99,6 +99,8 @@ enum ProDeskNotice: Equatable {
     /// The trial becomes a subscription in a few days, or Pro stops then.
     case endsSoon(Date)
     case ended
+    /// Somebody has switched the renewal off. The lower price comes at once, while there is one.
+    case leaving
 
     static let soon: TimeInterval = 3 * 86400
 
@@ -114,7 +116,11 @@ enum ProDeskNotice: Equatable {
     }
 
     static func key(_ notice: ProDeskNotice) -> String {
-        notice == .ended ? "ended" : "ends_soon"
+        switch notice {
+        case .endsSoon: return "ends_soon"
+        case .ended: return "ended"
+        case .leaving: return "leaving"
+        }
     }
 
     private static let defaultsKey = "pagepilot_pro_notices"
@@ -208,6 +214,10 @@ struct ProResolvedOffer: Identifiable {
     let offerDisplayPrice: String
     let savingsPercent: Int
     let renewalDisclosure: String
+    /// Only the first year is cheaper.
+    var isFirstYear = false
+    /// Starts with the free trial
+    var isTrial = false
     let isDebugPreview: Bool
 
     var targetProductID: String {
@@ -269,6 +279,10 @@ enum ProOfferSelectionPolicy {
     static let rescueOfferingIDs: Set<String> = ["rescue_offer", "checkout_rescue", "exit_offer"]
     static let retentionOfferingIDs: Set<String> = ["retention_offer", "cancel_retention", "winback_offer"]
     static let minimumSavingsPercent = 10
+    /// The lowest regular prices are no discount: nobody who saw a higher one is led down to them.
+    static let neverOfferedIDs: Set<String> = [
+        ProPurchaseManager.monthlyProductID, ProPurchaseManager.yearlyProductID, ProPurchaseManager.lifetimeProductID,
+    ]
 
     /// Exact Decimal-based rounded discount percentage (e.g. 9.99 -> 2.99 = 70).
     static func savingsPercent(referencePrice: Decimal, offerPrice: Decimal) -> Int {
@@ -293,6 +307,7 @@ enum ProOfferSelectionPolicy {
 
         let cheaperCandidates = candidates.filter { candidate in
             candidate.productID != abandoned.productID
+                && !neverOfferedIDs.contains(candidate.productID)
                 && candidate.price > 0
                 && candidate.price < abandoned.price
                 && savingsPercent(referencePrice: abandoned.price, offerPrice: candidate.price) >= minimumSavingsPercent
@@ -305,18 +320,10 @@ enum ProOfferSelectionPolicy {
             return makeDecision(candidate: picked, reference: abandoned)
         }
 
-        // 2. Strictly cheaper approved SKU with the exact same billing cadence (e.g. yearly.tier2 -> yearly).
+        // 2. Strictly cheaper approved SKU with the exact same billing cadence (e.g. yearly.tier3 -> yearly.tier2).
         let sameKind = cheaperCandidates.filter { $0.planKind == abandoned.planKind }
         if let cheapestSameKind = sameKind.min(by: { $0.price < $1.price }) {
             return makeDecision(candidate: cheapestSameKind, reference: abandoned)
-        }
-
-        // 3. If user abandoned a Lifetime purchase and no cheaper Lifetime SKU exists, offer the cheapest Yearly SKU.
-        if abandoned.planKind == .lifetime {
-            let yearlyCheaper = cheaperCandidates.filter { $0.planKind == .yearly }
-            if let cheapestYearly = yearlyCheaper.min(by: { $0.price < $1.price }) {
-                return makeDecision(candidate: cheapestYearly, reference: abandoned)
-            }
         }
 
         return nil
@@ -367,6 +374,7 @@ enum ProOfferSelectionPolicy {
         let subscriptionCandidates = candidates.filter { candidate in
             candidate.planKind != .lifetime
                 && candidate.productID != currentProductID
+                && !neverOfferedIDs.contains(candidate.productID)
                 && candidate.price > 0
                 && candidate.price < refPrice
                 && savingsPercent(referencePrice: refPrice, offerPrice: candidate.price) >= minimumSavingsPercent
@@ -388,7 +396,7 @@ enum ProOfferSelectionPolicy {
             )
         }
 
-        // 3. Strictly cheaper approved subscription SKU with the exact same cadence (e.g. yearly.tier2 -> yearly).
+        // 3. Strictly cheaper approved subscription SKU with the exact same cadence (e.g. yearly.tier3 -> yearly.tier2).
         let sameKind = subscriptionCandidates.filter { $0.planKind == currentKind }
         if let cheapestSameKind = sameKind.min(by: { $0.price < $1.price }) {
             return ProOfferSelectionDecision(
@@ -443,6 +451,7 @@ enum ProOfferSelectionPolicy {
         let subscriptionCandidates = allCandidates.filter { candidate in
             candidate.planKind != .lifetime
                 && candidate.productID != anchor.productID
+                && !neverOfferedIDs.contains(candidate.productID)
                 && candidate.price > 0
                 && candidate.price < anchor.price
                 && savingsPercent(referencePrice: anchor.price, offerPrice: candidate.price) >= minimumSavingsPercent
@@ -500,7 +509,9 @@ enum ProOfferSelectionPolicy {
 
 enum ProRescueCooldownPolicy {
     static let lastShownKey = "pagepilot_rescue_offer_last_shown_at"
-    static let cooldownInterval: TimeInterval = 24 * 60 * 60
+    static let cooldownInterval: TimeInterval = 7 * 24 * 60 * 60
+    /// How often somebody has closed the paywall without buying
+    static let closedCountKey = "pagepilot_paywall_closed_count"
 
     static func canPresentRescueOffer(
         alreadyShownInSession: Bool,
@@ -565,6 +576,7 @@ enum ProOfferBuilder {
         decision: ProOfferSelectionDecision,
         kind: ProOfferKind,
         products: [ProPurchasableProduct],
+        isTrialEligible: Bool = false,
         bundle: Bundle = .main
     ) -> ProResolvedOffer? {
         guard let target = products.first(where: {
@@ -577,6 +589,8 @@ enum ProOfferBuilder {
             target.discounts.first(where: { $0.offerIdentifier == promoID })
         }
 
+        let isTrial = isTrialEligible && promoDiscount == nil && target.trialPeriod != nil
+
         let disclosure: String
         if let promoDiscount {
             disclosure = String(
@@ -588,8 +602,8 @@ enum ProOfferBuilder {
             disclosure = PaywallSubscriptionCopy.purchaseDisclosure(
                 kind: target.planKind,
                 displayPrice: target.displayPrice,
-                isTrialEligible: false,
-                trialPeriod: nil,
+                isTrialEligible: isTrial,
+                trialPeriod: isTrial ? target.trialPeriod : nil,
                 billingPeriod: target.billingPeriod,
                 bundle: bundle
             )
@@ -605,6 +619,8 @@ enum ProOfferBuilder {
             offerDisplayPrice: decision.offerDisplayPrice,
             savingsPercent: decision.savingsPercent,
             renewalDisclosure: disclosure,
+            isFirstYear: promoDiscount != nil,
+            isTrial: isTrial,
             isDebugPreview: false
         )
     }
@@ -612,12 +628,12 @@ enum ProOfferBuilder {
     #if DEBUG
     static func debugPreviewOffer(kind: ProOfferKind) -> ProResolvedOffer {
         let isChinese = AppAppearancePreferences.language == .simplifiedChinese
-        let reference = isChinese ? "¥68" : "$9.99"
-        let discounted = isChinese ? "¥28" : "$2.99"
-        let savings = isChinese ? 59 : 70
+        let reference = isChinese ? "¥88" : "$12.99"
+        let discounted = isChinese ? "¥68" : "$9.99"
+        let savings = 23
         let disclosure = String(
             format: NSLocalizedString("paywall_purchase_disclosure_paid", comment: ""),
-            isChinese ? "¥28 / 年" : "$2.99 / year"
+            isChinese ? "¥68 / 年" : "$9.99 / year"
         )
         return ProResolvedOffer(
             id: "debug:\(kind.rawValue)",

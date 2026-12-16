@@ -313,11 +313,14 @@ final class ProPurchaseManager: ObservableObject {
         ) else {
             return nil
         }
+        // The free trial belongs to the subscription group, so the cheaper plan starts with it, too.
+        let isTrialEligible = await trialEligibility(for: [abandonedProduct])[abandonedProduct.id] ?? false
 
         return ProOfferBuilder.materialize(
             decision: decision,
             kind: .abandonedCheckoutRescue,
-            products: available
+            products: available,
+            isTrialEligible: isTrialEligible
         )
     }
 
@@ -382,7 +385,7 @@ final class ProPurchaseManager: ObservableObject {
         Analytics.shared.log(.purchaseStarted(
             productID: offer.targetProductID,
             source: analyticsSource,
-            isTrial: false,
+            isTrial: offer.isTrial,
             offeringID: offer.offeringIdentifier
         ))
         do {
@@ -397,7 +400,7 @@ final class ProPurchaseManager: ObservableObject {
             Analytics.shared.log(.purchaseSucceeded(
                 productID: offer.targetProductID,
                 source: analyticsSource,
-                isTrial: false,
+                isTrial: offer.isTrial,
                 offeringID: offer.offeringIdentifier
             ))
             switch offer.kind {

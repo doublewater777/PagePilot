@@ -43,6 +43,8 @@ struct PaywallView: View {
     @State private var safariURL: IdentifiableURL?
     @State private var rescueOffer: ProResolvedOffer?
     @State private var hasOfferedRescueInSession = false
+    /// The lower price came when somebody was about to close the page.
+    @State private var isLeaving = false
 
     let context: PaywallContext
     let analyticsSource: String
@@ -123,10 +125,13 @@ struct PaywallView: View {
             PostReadingTrialOfferPolicy.markShown("paywall")
             Task {
                 await loadProductsIfNeeded()
+                await ProPurchaseManager.shared.loadOfferProducts()
             }
         }
         .onDisappear {
             if !didCompletePurchase {
+                let key = ProRescueCooldownPolicy.closedCountKey
+                UserDefaults.standard.set(UserDefaults.standard.integer(forKey: key) + 1, forKey: key)
                 Analytics.shared.log(.paywallDismissed(
                     source: analyticsSource,
                     selectedProductID: selectedProductID,
@@ -149,11 +154,14 @@ struct PaywallView: View {
         .sheet(item: $safariURL) { identifiableURL in
             SafariView(url: identifiableURL.url)
         }
-        .sheet(item: $rescueOffer) { offer in
+        .sheet(item: $rescueOffer, onDismiss: { if isLeaving, !didCompletePurchase { dismiss() } }) { offer in
             AbandonedCheckoutRescueSheet(
                 offer: offer,
                 analyticsSource: analyticsSource,
-                onPurchaseSuccess: { showOwnedPage(offersICloud: true) }
+                onPurchaseSuccess: {
+                    didCompletePurchase = true
+                    showOwnedPage(offersICloud: true)
+                }
             )
         }
     }
@@ -169,7 +177,7 @@ struct PaywallView: View {
                 .font(.system(.headline, design: .serif))
                 .foregroundStyle(layout.isWide ? AppColors.secondaryText : .white)
             Spacer()
-            Button { dismiss() } label: { RoundIcon(name: "xmark", onPainting: !layout.isWide) }
+            Button(action: leave) { RoundIcon(name: "xmark", onPainting: !layout.isWide) }
                 .accessibilityLabel(Text("paywall_close"))
                 .disabled(isPurchasing)
         } page: {
@@ -489,6 +497,35 @@ struct PaywallView: View {
         }
     }
 
+    /// Who closes the page for the second time hesitates, and sees the lower price first.
+    private func leave() {
+        guard context != .ended, UserDefaults.standard.integer(forKey: ProRescueCooldownPolicy.closedCountKey) > 0,
+              !ProPurchaseManager.shared.offerProducts.isEmpty else { return dismiss() }
+        Task {
+            isLeaving = true
+            if await !offerLowerPrice() { dismiss() }
+        }
+    }
+
+    /// A genuine lower price, at most once per session and once a week. Returns whether there is one.
+    @discardableResult
+    private func offerLowerPrice() async -> Bool {
+        guard ProRescueCooldownPolicy.canPresent(alreadyShownInSession: hasOfferedRescueInSession), let selectedProduct else { return false }
+        // A year costs more than a month, so the comparison is always with the yearly plan then.
+        let reference = selectedProduct.planKind == .monthly ? products.first { $0.planKind == .yearly } ?? selectedProduct : selectedProduct
+        guard let resolved = await ProPurchaseManager.shared.resolveAbandonedCheckoutRescue(for: reference) else { return false }
+        hasOfferedRescueInSession = true
+        ProRescueCooldownPolicy.markPresented()
+        Analytics.shared.log(.rescueOfferShown(
+            productID: resolved.targetProductID,
+            referenceProductID: reference.id,
+            savingsPercent: resolved.savingsPercent,
+            source: analyticsSource
+        ))
+        rescueOffer = resolved
+        return true
+    }
+
     private func purchase() {
         guard let selectedProduct = products.first(where: { $0.id == selectedProductID }) else { return }
         let isTrial = isTrialEligible(selectedProduct)
@@ -516,19 +553,7 @@ struct PaywallView: View {
                 showOwnedPage(offersICloud: true)
             } catch let error as ProPurchaseError where error == .userCancelled {
                 // Cancellation has already been recorded by the purchase manager.
-                // Offer a genuine strictly lower-priced plan at most once per session (respecting cooldown).
-                if ProRescueCooldownPolicy.canPresent(alreadyShownInSession: hasOfferedRescueInSession),
-                   let resolved = await ProPurchaseManager.shared.resolveAbandonedCheckoutRescue(for: selectedProduct) {
-                    hasOfferedRescueInSession = true
-                    ProRescueCooldownPolicy.markPresented()
-                    Analytics.shared.log(.rescueOfferShown(
-                        productID: resolved.targetProductID,
-                        referenceProductID: selectedProduct.id,
-                        savingsPercent: resolved.savingsPercent,
-                        source: analyticsSource
-                    ))
-                    rescueOffer = resolved
-                }
+                await offerLowerPrice()
             } catch let error as ProPurchaseError {
                 Analytics.shared.log(.purchaseFailed(
                     error: String(describing: error),
