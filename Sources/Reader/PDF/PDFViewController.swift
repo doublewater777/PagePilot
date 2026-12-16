@@ -41,6 +41,15 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         navigator.delegate = self
     }
 
+    /// Returns when there is a page on the screen.
+    func firstPageIsDrawn() async {
+        while navigator.pdfView?.currentPage == nil {
+            do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
+        }
+        // PDFKit does not tell when it has drawn the page.
+        try? await Task.sleep(for: .milliseconds(150))
+    }
+
     override func presentUserPreferences() {
         Task {
             do {
@@ -89,4 +98,9 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     }
 }
 
-extension PDFViewController: PDFNavigatorDelegate {}
+extension PDFViewController: PDFNavigatorDelegate {
+    /// The pages lie on the paper of the app, not on the cold gray of the system.
+    func navigator(_ navigator: PDFNavigatorViewController, setupPDFView view: PDFDocumentView) {
+        view.backgroundColor = AppColors.uiBackground
+    }
+}

@@ -128,7 +128,7 @@ struct TTSControls: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: 420)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(colorScheme == .dark ? .thickMaterial : .ultraThinMaterial, in: Capsule())
         .overlay(
             Capsule()
                 .stroke(
@@ -173,6 +173,8 @@ struct TTSSettings: View {
                     )
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppColors.paper.ignoresSafeArea())
             .navigationTitle(NSLocalizedString("tts_settings", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

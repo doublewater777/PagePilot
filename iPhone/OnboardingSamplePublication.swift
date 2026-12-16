@@ -55,7 +55,7 @@ enum OnboardingSamplePublication {
     }
 
     private static var localizedTitle: String {
-        localized("onboarding_sample_title", fallback: "PagePilot Sample")
+        localized("onboarding_sample_title", fallback: "A Quiet Beginning")
     }
 
     private static var languageCode: String {

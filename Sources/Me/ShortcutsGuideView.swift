@@ -46,7 +46,7 @@ struct ShortcutsGuideView: View {
         ShortcutIdea(
             id: "quotes",
             icon: "text.quote",
-            tint: AppColors.accentTeal,
+            tint: AppColors.accentBlue,
             titleKey: "shortcuts_idea_quotes_title",
             subtitleKey: "shortcuts_idea_quotes_desc"
         ),
@@ -74,13 +74,7 @@ struct ShortcutsGuideView: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(red: 0.25, green: 0.32, blue: 0.85), Color(red: 0.14, green: 0.58, blue: 0.72)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .fill(AppColors.accentGradient)
                         .frame(width: 44, height: 44)
                     Image(systemName: "square.stack.3d.up.fill")
                         .font(.system(size: 19, weight: .semibold))
@@ -116,8 +110,8 @@ struct ShortcutsGuideView: View {
                 .font(.system(size: 14, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(AppColors.accentBlue, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .foregroundStyle(.white)
+                .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .foregroundStyle(AppColors.primaryButtonForeground)
             }
             .buttonStyle(.plain)
             #endif

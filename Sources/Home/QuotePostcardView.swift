@@ -155,17 +155,17 @@ struct QuotePostcardView: View {
                             HStack(spacing: 8) {
                                 if isSaving {
                                     ProgressView()
-                                        .tint(.white)
+                                        .tint(AppColors.primaryButtonForeground)
                                 } else {
                                     Image(systemName: "square.and.arrow.down.fill")
                                 }
                                 Text(NSLocalizedString("share_card_save", comment: ""))
                             }
                             .font(.system(size: 15.5, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppColors.primaryButtonForeground)
                             .frame(maxWidth: .infinity)
                             .frame(height: 48)
-                            .background(AppColors.horizontalGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .disabled(isSaving)
                         .buttonStyle(PremiumButtonStyle())

@@ -16,59 +16,19 @@ import UIKit
 /// Follows Apple's core principle: decide layout from size classes, container bounds,
 /// and active reserved regions — never from device model names or orientation flags.
 enum DuoLayoutPolicy {
-    /// Shared maximum measure for readable cards, forms, and single-column controls.
-    static let readableContentMaxWidth: CGFloat = 560
-
-    // Desk split pane floors (budgeted strictly below iPhone Duo's 371.5pt trailing half
-    // so ArrangementView never blanks out when half-folded in Book pose).
-    static let deskPrimaryMinWidth: CGFloat = 300
-    static let deskPrimaryIdealWidth: CGFloat = 356
-    static let deskPrimaryMaxWidth: CGFloat = 420
-    static let deskSecondaryMinWidth: CGFloat = 320
-    static var deskSplitMinTotalWidth: CGFloat { deskPrimaryMinWidth + deskSecondaryMinWidth }
-
-    // Journal split pane floors (budgeted strictly below the 371.5pt half).
-    static let journalPrimaryMinWidth: CGFloat = 300
-    static let journalPrimaryIdealWidth: CGFloat = 372
-    static let journalPrimaryMaxWidth: CGFloat = 410
-    static let journalSecondaryMinWidth: CGFloat = 320
-    static var journalSplitMinTotalWidth: CGFloat { journalPrimaryMinWidth + journalSecondaryMinWidth }
-
-    /// Determines whether a container should enter a horizontal two-pane `ArrangementView`.
-    ///
-    /// Requires BOTH horizontal and vertical size classes to be `.regular` so Plus/Max
-    /// iPhones in landscape (regular width, compact height) remain on the single-column layout,
-    /// while iPhone Duo inner landscape (flat or folded) and iPad landscape enter two panes.
-    static func usesSplitPanes(
-        horizontalSizeClass: UserInterfaceSizeClass?,
-        verticalSizeClass: UserInterfaceSizeClass?,
-        viewportSize: CGSize,
-        minTotalWidth: CGFloat
-    ) -> Bool {
-        horizontalSizeClass == .regular
-            && verticalSizeClass == .regular
-            && viewportSize.width > viewportSize.height
-            && viewportSize.width >= minTotalWidth
+    /// Covers in one row of the shelf: four on an iPhone, up to six on an iPad.
+    static func bookshelfColumnCount(for availableWidth: CGFloat) -> Int {
+        min(6, max(3, Int((availableWidth + 14) / 84)))
     }
 
-    /// Computes bookshelf cover-grid columns from measured width using rounding rather than
-    /// truncation. When a vertical fold exists across a wide grid (`hasHinge`), prefers an
-    /// even column count so the 40pt hinge band lands cleanly in a gutter between covers.
-    static func bookshelfColumnCount(
-        for availableWidth: CGFloat,
-        hasHinge: Bool = false
-    ) -> Int {
-        guard availableWidth > 0 else { return 3 }
-        if availableWidth < 280 {
-            return 2
-        }
-        let targetItemWidth: CGFloat = 118
-        let spacing: CGFloat = 14
-        let fitted = max(3, min(7, Int(((availableWidth + spacing) / (targetItemWidth + spacing)).rounded())))
-        if hasHinge && availableWidth >= 520 && !fitted.isMultiple(of: 2) {
-            return min(6, fitted + 1)
-        }
-        return fitted
+    /// The part of the screen for the pages of a book. Where there is room for two, they meet in the middle:
+    /// the bar on one side of iPhone Duo must not push them off the fold.
+    static func pageFrame(in bounds: CGRect, insets: UIEdgeInsets) -> CGRect {
+        // Readium shows two from 50 em on.
+        let twoPages: CGFloat = 804
+        guard bounds.width >= twoPages else { return bounds.inset(by: insets) }
+        let side = min(max(insets.left, insets.right), (bounds.width - twoPages) / 2)
+        return bounds.inset(by: UIEdgeInsets(top: insets.top, left: side, bottom: insets.bottom, right: side))
     }
 
     /// Placement result for hand-positioned Reader floating controls (bottom dock / top micro pill)
@@ -196,14 +156,20 @@ private struct VerticalBarAwareReader271<Content: View>: View {
 }
 #endif
 
-/// Evaluates whether the current geometry proxy belongs to a hinged display (even while flat).
-extension GeometryProxy {
-    var hasDisplayHinge: Bool {
-        #if compiler(>=6.4.1)
+extension View {
+    // Keep the availability check in ViewBuilder. ToolbarContentBuilder's
+    // availability wrapper itself requires iOS 17.5, and these tabs launch on 17.0.
+    @ViewBuilder
+    func verticalBarActions<Actions: View>(visible: Bool, @ViewBuilder actions: () -> Actions) -> some View {
         if #available(iOS 27.1, *) {
-            return !reservedRegions(kind: .division, options: .includeInactive).isEmpty
+            self.toolbar {
+                if visible {
+                    ToolbarItemGroup(placement: .topBarTrailing, content: actions)
+                        .visibilityPriority(.high)
+                }
+            }
+        } else {
+            self
         }
-        #endif
-        return false
     }
 }

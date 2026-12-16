@@ -77,6 +77,8 @@ final class PagePilotPeerHost {
     private var restartWorkItem: DispatchWorkItem?
     private var advertisement = PagePilotPeerAdvertisement(name: "iPad", bookTitle: "")
     private var hasProAccess: () -> Bool = { false }
+    private var findPro: ((@escaping () -> Void) -> Void)?
+    private var lastProSearch = Date.distantPast
     private var handler: RequestHandler?
     private var peers: [ObjectIdentifier: Peer] = [:]
     private var lastRequestAt: Date?
@@ -103,11 +105,13 @@ final class PagePilotPeerHost {
     func start(
         advertisement: PagePilotPeerAdvertisement,
         hasProAccess: @escaping () -> Bool,
+        findPro: ((@escaping () -> Void) -> Void)? = nil,
         handler: @escaping RequestHandler
     ) {
         queue.async {
             self.isWanted = true
             self.hasProAccess = hasProAccess
+            self.findPro = findPro
             self.handler = handler
             self.applyAdvertisement(advertisement)
             self.startListenerIfNeeded()
@@ -255,6 +259,20 @@ final class PagePilotPeerHost {
             localIdentifier: localIdentifier(),
             hasProAccess: hasProAccess()
         ) {
+            if rejection == .proRequired, let findPro, Date().timeIntervalSince(lastProSearch) > 5 {
+                // The iPhone at the other end has Pro. Its owner may have bought it there a moment ago.
+                lastProSearch = Date()
+                var isAnswered = false
+                let answer = { [weak self, weak connection] in
+                    guard !isAnswered, let self, let connection else { return }
+                    isAnswered = true
+                    self.handle(frame, on: connection)
+                }
+                findPro { [queue] in queue.async(execute: answer) }
+                // The iPhone waits five seconds for the answer.
+                queue.asyncAfter(deadline: .now() + 3.5, execute: answer)
+                return
+            }
             send(PagePilotPeerResponse.failure(id: request.id, error: rejection), on: connection)
             if rejection == .proRequired, let action = request.action {
                 let source: WatchPageTurnActivity.Source = request.source == .iPhone ? .iPhone : .watch
@@ -360,7 +378,10 @@ final class PagePilotPeerClient {
     // MARK: Selection list
 
     /// Lists nearby iPads for the user to choose from. Never connects.
-    func discoverTargets(completion: @escaping (Result<[PagePilotNearbyTarget], PagePilotPeerError>) -> Void) {
+    func discoverTargets(
+        onUpdate: (([PagePilotNearbyTarget]) -> Void)? = nil,
+        completion: @escaping (Result<[PagePilotNearbyTarget], PagePilotPeerError>) -> Void
+    ) {
         queue.async {
             self.finishListDiscovery(.success([]))
             self.listTargets.removeAll()
@@ -399,11 +420,21 @@ final class PagePilotPeerClient {
                     client.listTargets[target.id] = target
                     client.knownEndpoints[target.id] = result.endpoint
                 }
+                // A found reader can be used while Bonjour finishes looking for others.
+                if let onUpdate {
+                    let targets = client.listTargets.values.sorted { $0.name < $1.name }
+                    DispatchQueue.main.async { onUpdate(targets) }
+                }
             }
             let timeout = DispatchWorkItem { [weak client = self, weak browser] in
                 guard let client, client.listBrowser === browser else { return }
                 let targets = client.listTargets.values.sorted { $0.name < $1.name }
-                client.finishListDiscovery(.success(targets))
+                // Without Wi-Fi or the local network permission the browser waits forever.
+                if targets.isEmpty, case .waiting = browser?.state {
+                    client.finishListDiscovery(.failure(.unreachable))
+                } else {
+                    client.finishListDiscovery(.success(targets))
+                }
             }
             self.listTimeout = timeout
             browser.start(queue: self.queue)

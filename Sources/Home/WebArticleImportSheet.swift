@@ -331,11 +331,11 @@ struct WebArticleImportSheet: View {
                 Text(NSLocalizedString("web_import_submit_button", comment: ""))
             }
             .font(.system(size: 15.5, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(canSubmit ? AppColors.primaryButtonForeground : .white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(
-                canSubmit ? AnyShapeStyle(AppColors.horizontalGradient) : AnyShapeStyle(Color.gray.opacity(0.35)),
+                canSubmit ? AnyShapeStyle(AppColors.primaryButtonFill) : AnyShapeStyle(Color.gray.opacity(0.35)),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
         }

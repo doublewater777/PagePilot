@@ -50,7 +50,7 @@ enum ReaderPaperPreset: String, CaseIterable, Identifiable {
     var uiBackgroundColor: UIColor {
         switch self {
         case .morningPaper:
-            return UIColor(red: 250 / 255, green: 249 / 255, blue: 246 / 255, alpha: 1) // #FAF9F6
+            return UIColor(red: 251 / 255, green: 246 / 255, blue: 234 / 255, alpha: 1) // #FBF6EA
         case .sepia:
             return AppColors.readerSepiaBackground // #F4ECD8
         case .eink:
@@ -63,7 +63,7 @@ enum ReaderPaperPreset: String, CaseIterable, Identifiable {
     var uiTextColor: UIColor {
         switch self {
         case .morningPaper:
-            return UIColor(red: 30 / 255, green: 31 / 255, blue: 33 / 255, alpha: 1) // #1E1F21
+            return UIColor(red: 42 / 255, green: 36 / 255, blue: 28 / 255, alpha: 1) // #2A241C
         case .sepia:
             return AppColors.readerSepiaText // #433422
         case .eink:
@@ -95,14 +95,8 @@ enum ReaderPaperPreset: String, CaseIterable, Identifiable {
     /// Applies this paper preset to an `EPUBPreferences` value.
     func apply(to preferences: inout EPUBPreferences) {
         preferences.theme = readiumTheme
-        switch self {
-        case .sepia:
-            preferences.backgroundColor = nil
-            preferences.textColor = nil
-        case .morningPaper, .eink, .midnightInk:
-            preferences.backgroundColor = ReadiumNavigator.Color(color: swiftUIBackground)
-            preferences.textColor = ReadiumNavigator.Color(color: swiftUITextColor)
-        }
+        preferences.backgroundColor = ReadiumNavigator.Color(color: swiftUIBackground)
+        preferences.textColor = ReadiumNavigator.Color(color: swiftUITextColor)
     }
 
     /// Applies this paper preset through Readium's preference editor bindings.
@@ -112,14 +106,8 @@ enum ReaderPaperPreset: String, CaseIterable, Identifiable {
         textColor: AnyPreference<ReadiumNavigator.Color>
     ) {
         theme.set(readiumTheme)
-        switch self {
-        case .sepia:
-            backgroundColor.clear()
-            textColor.clear()
-        case .morningPaper, .eink, .midnightInk:
-            backgroundColor.set(ReadiumNavigator.Color(color: swiftUIBackground))
-            textColor.set(ReadiumNavigator.Color(color: swiftUITextColor))
-        }
+        backgroundColor.set(ReadiumNavigator.Color(color: swiftUIBackground))
+        textColor.set(ReadiumNavigator.Color(color: swiftUITextColor))
     }
 
     func next() -> ReaderPaperPreset {
@@ -138,7 +126,8 @@ enum ReaderPaperPreset: String, CaseIterable, Identifiable {
             for preset in allCases where preset.matchesColor(candidate) {
                 return preset
             }
-            return nil
+            // Chosen when this paper was still paler
+            return UIColor(red: 250 / 255, green: 249 / 255, blue: 246 / 255, alpha: 1).isClose(to: candidate) ? .morningPaper : nil
         }
 
         switch preferences?.theme {
@@ -147,20 +136,40 @@ enum ReaderPaperPreset: String, CaseIterable, Identifiable {
         case .dark:
             return .midnightInk
         case .light:
-            return .morningPaper
+            // Plain white is none of the papers.
+            return nil
         case nil:
             return systemStyle == .dark ? .midnightInk : .morningPaper
         }
     }
 
     private func matchesColor(_ other: UIColor) -> Bool {
+        uiBackgroundColor.isClose(to: other)
+    }
+}
+
+private extension UIColor {
+    func isClose(to other: UIColor) -> Bool {
         var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
         var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
-        guard uiBackgroundColor.getRed(&r1, green: &g1, blue: &b1, alpha: &a1),
+        guard getRed(&r1, green: &g1, blue: &b1, alpha: &a1),
               other.getRed(&r2, green: &g2, blue: &b2, alpha: &a2) else {
             return false
         }
         return abs(r1 - r2) < 0.02 && abs(g1 - g2) < 0.02 && abs(b1 - b2) < 0.02
+    }
+}
+
+extension EPUBPreferences {
+    /// Until someone chooses a paper, the page is warm by day and dark at night. A theme without colors gets those
+    /// of our paper, because Readium's own parchment and night look different.
+    func withPaper(for style: UIUserInterfaceStyle) -> EPUBPreferences {
+        guard backgroundColor == nil,
+              let paper = ReaderPaperPreset.matching(preferences: self, systemStyle: style) else { return self }
+        var preferences = self
+        paper.apply(to: &preferences)
+        preferences.textColor = textColor ?? preferences.textColor
+        return preferences
     }
 }
 

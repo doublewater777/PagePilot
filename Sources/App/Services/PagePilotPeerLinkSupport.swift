@@ -53,31 +53,14 @@ enum PagePilotRelayIdentity {
 
 // MARK: - Selected iPad
 
-enum PagePilotNearbyPlatform: String, Equatable, Identifiable, CaseIterable {
-    case iPad = "ipad"
-    case mac = "mac"
-
-    var id: String { rawValue }
-    var isMac: Bool { self == .mac }
-    var systemImage: String { isMac ? "laptopcomputer" : "ipad.landscape" }
-}
-
 struct PagePilotNearbyTarget: Codable, Equatable, Identifiable {
     let id: String
     let name: String
     let bookTitle: String
     var platform: String? = nil
 
-    var devicePlatform: PagePilotNearbyPlatform {
-        platform == "mac" ? .mac : .iPad
-    }
-
-    var systemImage: String { platform == "mac" ? "desktopcomputer" : "ipad" }
-
-    func matches(_ filter: PagePilotNearbyPlatform?) -> Bool {
-        guard let filter else { return true }
-        return devicePlatform == filter
-    }
+    var isMac: Bool { platform == "mac" }
+    var systemImage: String { isMac ? "desktopcomputer" : "ipad" }
 
     static func from(serviceName: String, name: String?, bookTitle: String?, platform: String? = nil) -> Self? {
         guard let identifier = PagePilotRelayIdentity.identifier(fromServiceName: serviceName) else {
@@ -134,48 +117,6 @@ enum PagePilotRelayEntitlementLifecyclePolicy {
     static func action(isIPad: Bool, hasProAccess: Bool) -> PagePilotRelayEntitlementAction {
         guard isIPad else { return .noOp }
         return .start
-    }
-}
-
-/// Grants free users a bounded number of cross-device remote page turns
-/// (Phone Control / iPad-Watch relay) so they experience real value before
-/// hitting the Pro paywall.
-enum RemoteControlTrialQuota {
-    static let freeTurnLimit = 15
-    static let usedTurnsDefaultsKey = "pagepilot_remote_control_free_turns_used_v1"
-
-    static func usedTurns(defaults: UserDefaults = .standard) -> Int {
-        max(0, defaults.integer(forKey: usedTurnsDefaultsKey))
-    }
-
-    static func remainingFreeTurns(
-        hasProAccess: Bool,
-        defaults: UserDefaults = .standard
-    ) -> Int {
-        guard !hasProAccess else { return .max }
-        return max(0, freeTurnLimit - usedTurns(defaults: defaults))
-    }
-
-    static func canPerformRemoteTurn(
-        hasProAccess: Bool,
-        defaults: UserDefaults = .standard
-    ) -> Bool {
-        hasProAccess || remainingFreeTurns(hasProAccess: false, defaults: defaults) > 0
-    }
-
-    @discardableResult
-    static func recordSuccessfulFreeTurn(
-        hasProAccess: Bool,
-        defaults: UserDefaults = .standard
-    ) -> Int {
-        guard !hasProAccess else { return .max }
-        let updated = min(freeTurnLimit, usedTurns(defaults: defaults) + 1)
-        defaults.set(updated, forKey: usedTurnsDefaultsKey)
-        return max(0, freeTurnLimit - updated)
-    }
-
-    static func reset(defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: usedTurnsDefaultsKey)
     }
 }
 

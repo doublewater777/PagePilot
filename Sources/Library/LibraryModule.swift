@@ -4,7 +4,6 @@
 //  available in the top-level LICENSE file of the project.
 //
 
-import Combine
 import Foundation
 import ReadiumShared
 import ReadiumStreamer
@@ -44,7 +43,6 @@ final class LibraryModule: LibraryModuleAPI {
     private let lcp: LCPModuleAPI
     private let library: LibraryService
     private let factory: LibraryFactory
-    private var subscriptions = Set<AnyCancellable>()
 
     var service: LibraryService { library }
 

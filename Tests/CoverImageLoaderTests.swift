@@ -157,14 +157,54 @@ final class CoverImageLoaderTests: XCTestCase {
         XCTAssertFalse(lightInDarkSystem.isDarkSurface)
     }
 
+    func testBrandColorsKeepBlueActionsLegibleOnPaperAndDarkSurfaces() throws {
+        func luminance(_ color: UIColor) -> CGFloat {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+            XCTAssertTrue(color.getRed(&r, green: &g, blue: &b, alpha: nil))
+            func linear(_ channel: CGFloat) -> CGFloat {
+                channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        }
+
+        let tint = try XCTUnwrap(UIColor(named: "AccentColor"))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for contrast in [UIAccessibilityContrast.normal, .high] {
+                let traits = UITraitCollection(traitsFrom: [
+                    UITraitCollection(userInterfaceStyle: style),
+                    UITraitCollection(accessibilityContrast: contrast),
+                ])
+                // Catalog colors can come from different trait environments in a hosted test.
+                let blue = AppColors.uiAccentBlue.resolvedColor(with: traits)
+                XCTAssertEqual(blue, tint.resolvedColor(with: traits))
+                var green: CGFloat = 0, blueChannel: CGFloat = 0
+                XCTAssertTrue(blue.getRed(nil, green: &green, blue: &blueChannel, alpha: nil))
+                XCTAssertGreaterThan(blueChannel, green)
+                let foreground = luminance(blue)
+                for surface in [AppColors.uiBackground, AppColors.uiCardBackground] {
+                    let background = luminance(surface.resolvedColor(with: traits))
+                    let ratio = (max(foreground, background) + 0.05) / (min(foreground, background) + 0.05)
+                    XCTAssertGreaterThanOrEqual(ratio, 4.5)
+                }
+            }
+        }
+        for fill in AppColors.bindingCGColors {
+            XCTAssertGreaterThanOrEqual(1.05 / (luminance(UIColor(cgColor: fill)) + 0.05), 4.5)
+        }
+    }
+
     func testBundledEditorialAssetsExist() {
-        XCTAssertNotNil(UIImage(named: "OnboardingHeroArt"), "OnboardingHeroArt must be bundled in Assets.xcassets")
         XCTAssertNotNil(UIImage(named: "SampleBookCover"), "SampleBookCover must be bundled in Assets.xcassets")
         XCTAssertNotNil(UIImage(named: "EmptyLibraryArt"), "EmptyLibraryArt must be bundled in Assets.xcassets")
         XCTAssertNotNil(UIImage(named: "PaywallHeroArt"), "PaywallHeroArt must be bundled in Assets.xcassets")
-        let videoAsset = NSDataAsset(name: "OnboardingHeroVideo")
-        XCTAssertNotNil(videoAsset, "OnboardingHeroVideo dataset must be bundled in Assets.xcassets")
-        XCTAssertGreaterThan(videoAsset?.data.count ?? 0, 10_000)
+        for name in ["OnboardingHeroArt", "PilotLibrary", "PilotSync", "PilotJourney"] {
+            let light = UIImage(named: name, in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: .light))
+            let dark = UIImage(named: name, in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: .dark))
+            XCTAssertNotNil(light, name)
+            XCTAssertNotNil(dark, name)
+            XCTAssertEqual(light?.size, dark?.size, name)
+            XCTAssertNotEqual(light?.pngData(), dark?.pngData(), name)
+        }
     }
 
     func testMinimalEPUBPackagerOPFIncludesCoverWhenEnabled() {

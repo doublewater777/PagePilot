@@ -21,6 +21,13 @@ struct MeView: View {
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var showPaywall = false
     @State private var showPageTurnGuide = false
+    @State private var showManageSubscription = false
+    @State private var proactiveOffer: ProResolvedOffer?
+    @State private var presentingProactiveOffer: ProResolvedOffer?
+    #if DEBUG
+    @State private var debugRescuePreviewOffer: ProResolvedOffer?
+    @State private var showDebugRetentionPreview = false
+    #endif
     @State private var paywallContext: PaywallContext = .general
     @State private var paywallSource = "settings_upgrade_row"
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
@@ -72,6 +79,7 @@ struct MeView: View {
         .background(AppColors.background.ignoresSafeArea())
         .navigationTitle(NSLocalizedString("settings_title", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
+        .environment(\.locale, AppAppearancePreferences.locale)
         .id(localizationRefreshID)
         .onReceive(NotificationCenter.default.publisher(for: AppAppearancePreferences.languageDidChange)) { _ in
             localizationRefreshID = AppAppearancePreferences.language.rawValue
@@ -83,11 +91,55 @@ struct MeView: View {
             PageTurnGuideView(initialTopic: .watch)
                 .appSheetStyle(.content)
         }
+        .sheet(isPresented: $showManageSubscription) {
+            ProStatusView(source: "settings_pro_card")
+        }
+        .sheet(item: $presentingProactiveOffer) { offer in
+            AbandonedCheckoutRescueSheet(
+                offer: offer,
+                analyticsSource: "settings_winback",
+                onPurchaseSuccess: {
+                    proactiveOffer = nil
+                }
+            )
+        }
+        #if DEBUG
+        .sheet(item: $debugRescuePreviewOffer) { offer in
+            AbandonedCheckoutRescueSheet(
+                offer: offer,
+                analyticsSource: "debug_preview",
+                onPurchaseSuccess: {}
+            )
+        }
+        .sheet(isPresented: $showDebugRetentionPreview) {
+            ProStatusView(source: "debug_preview")
+        }
+        #endif
+        .task {
+            let status = await ProPurchaseManager.shared.refreshSubscriptionStatus(forceRefresh: false)
+            if status.isCancelledPendingExpiry {
+                proactiveOffer = await ProPurchaseManager.shared.resolveCancelRetentionOffer(forceRefresh: false)
+            } else if status.isLapsedSubscriber {
+                proactiveOffer = await ProPurchaseManager.shared.resolveWinBackOffer()
+            } else {
+                proactiveOffer = nil
+            }
+        }
         .onAppear {
-            if ProcessInfo.processInfo.arguments.contains("-ShowPaywall") && !Self.hasAutoShownPaywall {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-ShowPaywall") && !Self.hasAutoShownPaywall {
                 Self.hasAutoShownPaywall = true
                 showPaywall = true
             }
+            #if DEBUG
+            if args.contains("-ShowRescueOfferPreview") && !Self.hasAutoShownPaywall {
+                Self.hasAutoShownPaywall = true
+                debugRescuePreviewOffer = ProOfferBuilder.debugPreviewOffer(kind: .abandonedCheckoutRescue)
+            } else if args.contains("-ShowManageSubscriptionPreview") && !Self.hasAutoShownPaywall {
+                Self.hasAutoShownPaywall = true
+                showDebugRetentionPreview = true
+            }
+            #endif
         }
     }
 
@@ -105,12 +157,12 @@ struct MeView: View {
             Toggle(isOn: $launchDirectlyToReader) {
                 MeRow(
                     icon: "bolt.fill",
-                    iconColor: AppColors.accentTeal,
+                    iconColor: AppColors.accentBlue,
                     title: NSLocalizedString("settings_launch_to_reader", comment: ""),
                     subtitle: NSLocalizedString("settings_launch_to_reader_subtitle", comment: "")
                 )
             }
-            .tint(AppColors.accentTeal)
+            .tint(AppColors.actionFill)
 
             NavigationLink {
                 LazyView(ReadingGoalSettingsView())
@@ -142,7 +194,7 @@ struct MeView: View {
             } label: {
                 MeRow(
                     icon: "square.stack.3d.up.fill",
-                    iconColor: AppColors.accentTeal,
+                    iconColor: AppColors.accentBlue,
                     title: NSLocalizedString("settings_shortcuts_title", comment: "")
                 )
             }
@@ -209,12 +261,58 @@ struct MeView: View {
         }
     }
 
+    /// Until when, while that is not settled
+    private var proLine: String {
+        let status = proPurchase.subscriptionStatus
+        guard status.isAutoRenewingSubscription, status.isInTrial || !status.willRenew, let end = status.expirationDate else {
+            return CloudSyncL10n.text("pro_settings_active_body")
+        }
+        return String(format: NSLocalizedString(status.willRenew ? "pro_trial_until" : "pro_until", comment: ""), end.dayText)
+    }
+
+    /// The lower price for people whose Pro ends or has ended, while the store has one
+    @ViewBuilder
+    private var offerRow: some View {
+        let status = proPurchase.subscriptionStatus
+        if status.isCancelledPendingExpiry || status.isLapsedSubscriber, let offer = proactiveOffer {
+            Button { presentingProactiveOffer = offer } label: {
+                HStack {
+                    MeRow(
+                        icon: "tag.fill",
+                        iconColor: AppColors.accentBlue,
+                        title: NSLocalizedString("rescue_offer_title", comment: ""),
+                        trailingText: String(format: NSLocalizedString("rescue_offer_badge_format", comment: ""), offer.savingsPercent)
+                    )
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     @ViewBuilder
     private var proSection: some View {
         if proPurchase.hasProAccess {
             Section {
-                ProEntitlementCard()
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                Button { showManageSubscription = true } label: {
+                    ProStudyWords(title: "paywall_success_title", line: proLine)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(ProStudyBackground())
+
+                ProEntitlementCard(
+                    subscriptionStatus: proPurchase.subscriptionStatus,
+                    onManageSubscription: {
+                        showManageSubscription = true
+                    }
+                )
+                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+
+                offerRow
             }
         } else {
             Section {
@@ -224,54 +322,17 @@ struct MeView: View {
                     showPaywall = true
                 }) {
                     HStack(spacing: 14) {
-                        PilotOwlMascotView(
-                            mood: .celebrating,
-                            size: 58,
-                            animated: false,
-                            showSoftGlow: true
-                        )
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(NSLocalizedString("settings_upgrade_pro", comment: ""))
-                                .font(.system(size: 16.5, weight: .bold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.9)
-                            Text(CloudSyncL10n.text("pro_settings_upgrade_body"))
-                                .font(.system(size: 12.5, weight: .regular))
-                                .foregroundStyle(Color.white.opacity(0.84))
-                                .lineSpacing(1.5)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-
-                        Spacer(minLength: 4)
-
+                        ProStudyWords(title: "paywall_title", line: CloudSyncL10n.text("pro_settings_upgrade_body"))
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.7))
+                            .foregroundStyle(.white.opacity(0.8))
                     }
-                    .padding(.vertical, 6)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .listRowBackground(
-                    ZStack {
-                        LinearGradient(
-                            colors: colorScheme == .dark
-                                ? [Color(red: 28/255, green: 52/255, blue: 108/255), Color(red: 22/255, green: 84/255, blue: 92/255)]
-                                : [Color(red: 33/255, green: 68/255, blue: 148/255), Color(red: 28/255, green: 116/255, blue: 122/255)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        RadialGradient(
-                            colors: [Color.white.opacity(0.16), Color.clear],
-                            center: .topTrailing,
-                            startRadius: 8,
-                            endRadius: 190
-                        )
-                    }
-                )
+                .listRowBackground(ProStudyBackground())
+
+                offerRow
             }
         }
     }
@@ -304,7 +365,7 @@ struct MeView: View {
                     HStack {
                         MeRow(
                             icon: "cart.fill",
-                            iconColor: AppColors.accentTeal,
+                            iconColor: AppColors.accentBlue,
                             title: NSLocalizedString("settings_open_paywall", comment: "")
                         )
                         Spacer()
@@ -316,6 +377,44 @@ struct MeView: View {
                 }
                 .buttonStyle(.plain)
 
+                #if DEBUG
+                Button(action: {
+                    debugRescuePreviewOffer = ProOfferBuilder.debugPreviewOffer(kind: .abandonedCheckoutRescue)
+                }) {
+                    HStack {
+                        MeRow(
+                            icon: "tag.fill",
+                            iconColor: AppColors.accentTeal,
+                            title: NSLocalizedString("settings_debug_preview_rescue", comment: "")
+                        )
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    showDebugRetentionPreview = true
+                }) {
+                    HStack {
+                        MeRow(
+                            icon: "arrow.triangle.2.circlepath",
+                            iconColor: .orange,
+                            title: NSLocalizedString("settings_debug_preview_retention", comment: "")
+                        )
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                #endif
+
                 Toggle(
                     isOn: Binding(
                         get: { intelligenceEngine.simulationEnabled },
@@ -324,12 +423,12 @@ struct MeView: View {
                 ) {
                     MeRow(
                         icon: "sparkles",
-                        iconColor: AppColors.accentTeal,
+                        iconColor: AppColors.accentBlue,
                         title: NSLocalizedString("settings_debug_simulate_ai", comment: ""),
                         subtitle: nativeIntelligenceStatusText
                     )
                 }
-                .tint(AppColors.accentTeal)
+                .tint(AppColors.actionFill)
 
                 Button(role: .destructive, action: {
                     proPurchase.resetLocalPurchaseState()
@@ -376,7 +475,7 @@ struct MeView: View {
             } label: {
                 MeRow(
                     icon: "envelope.fill",
-                    iconColor: AppColors.accentTeal,
+                    iconColor: AppColors.accentBlue,
                     title: NSLocalizedString("settings_feedback_section", comment: "")
                 )
             }
@@ -480,12 +579,12 @@ private struct ReadingGoalSettingsView: View {
                                 Text(String(format: NSLocalizedString("home_minutes", comment: ""), preset))
                                     .font(.system(size: 13, weight: isSelected ? .bold : .semibold))
                                     .monospacedDigit()
-                                    .foregroundStyle(isSelected ? .white : AppColors.primaryText)
+                                    .foregroundStyle(isSelected ? AppColors.primaryButtonForeground : AppColors.primaryText)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 36)
                                     .background(
                                         isSelected
-                                            ? AnyShapeStyle(AppColors.horizontalGradient)
+                                            ? AnyShapeStyle(AppColors.primaryButtonFill)
                                             : AnyShapeStyle(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045)),
                                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     )
@@ -515,6 +614,7 @@ private struct ReadingGoalSettingsView: View {
                         title: NSLocalizedString("settings_reminder", comment: "")
                     )
                 }
+                .tint(AppColors.actionFill)
 
                 if reminderEnabled {
                     DatePicker(
@@ -555,7 +655,7 @@ private struct ReadingGoalSettingsView: View {
             Task {
                 if newValue {
                     ensureReminderTimeDefaults()
-                    let granted = await ReadingReminderScheduler.shared.requestAuthorization()
+                    let granted = await ReadingReminderScheduler.shared.requestAuthorization(source: "settings")
                     if granted {
                         await ReadingReminderScheduler.shared.reschedule()
                     } else {
@@ -782,77 +882,129 @@ private extension Bundle {
             return appLocalizedString(forKey: key, value: value, table: tableName)
         }
 
-        return bundle.appLocalizedString(forKey: key, value: value, table: tableName)
+        let sentinel = "\u{FFFF}__PAGEPILOT_MISSING__"
+        let localized = bundle.appLocalizedString(forKey: key, value: sentinel, table: tableName)
+        if localized != sentinel {
+            return localized
+        }
+        if AppAppearancePreferences.language != .english,
+           let enPath = Bundle.main.path(forResource: AppLanguage.english.rawValue, ofType: "lproj"),
+           let enBundle = Bundle(path: enPath) {
+            let fallback = enBundle.appLocalizedString(forKey: key, value: sentinel, table: tableName)
+            if fallback != sentinel {
+                return fallback
+            }
+        }
+        if let value, !value.isEmpty {
+            return value
+        }
+        return key
     }
 }
 
 // MARK: - Pro Entitlement Card
+
+private struct ProStudyWords: View {
+    let title: String
+    let line: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("settings_pro_unlocked")
+                .font(.system(.footnote, design: .serif, weight: .semibold))
+                .opacity(0.8)
+            Text(NSLocalizedString(title, comment: "").replacingOccurrences(of: "，", with: "，\n"))
+                .font(.serifTitle(size: 20))
+            Text(line.replacingOccurrences(of: "，", with: "，\n"))
+                .font(.footnote)
+                .opacity(0.8)
+        }
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 190, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The study of the paywall. It is dark where the words are.
+private struct ProStudyBackground: View {
+    var body: some View {
+        GeometryReader { proxy in
+            PaintedScene(name: "PaywallStudy", scale: 3.1, point: UnitPoint(x: 0.8, y: 0.53), spot: UnitPoint(x: 1, y: 0.5)) { _ in }
+                .frame(width: min(proxy.size.width * 0.82, proxy.size.height * 2.6))
+                .mask(LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: UnitPoint(x: 0.6, y: 0.5)))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .background(Color(red: 0.13, green: 0.075, blue: 0.04))
+    }
+}
 
 /// Presents owned Pro benefits as a reading perk block inside a normal Me-tab section
 /// (same width as other list rows — no nested card inset).
 private struct ProEntitlementCard: View {
     @Environment(\.colorScheme) private var colorScheme
 
+    let subscriptionStatus: ProSubscriptionStatus
+    let onManageSubscription: () -> Void
+
     private var benefits: [(icon: String, title: String)] {
         [
             ("icloud.fill", CloudSyncL10n.text("cloud_sync_section")),
             ("books.vertical.fill", NSLocalizedString("settings_pro_benefit_library", comment: "")),
             ("highlighter", NSLocalizedString("settings_pro_benefit_notes", comment: "")),
-            ("applewatch", NSLocalizedString("settings_pro_benefit_watch", comment: "")),
+            ("ipad.and.iphone", NSLocalizedString("settings_pro_benefit_watch", comment: "")),
         ]
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                PilotOwlMascotView(
-                    mood: .celebrating,
-                    size: 46,
-                    animated: false,
-                    showSoftGlow: true
-                )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(NSLocalizedString("settings_pro_unlocked", comment: ""))
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(CloudSyncL10n.text("pro_settings_active_body"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer(minLength: 0)
-
-                Text(NSLocalizedString("settings_pro_badge", comment: ""))
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(AppColors.horizontalGradient)
-                    .clipShape(Capsule())
-            }
-
-            Divider()
-
-            HStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(benefits.enumerated()), id: \.offset) { _, benefit in
                     VStack(spacing: 4) {
                         Image(systemName: benefit.icon)
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(AppColors.accentTeal)
+                            .foregroundColor(AppColors.accentBlue)
                             .frame(width: 28, height: 28)
-                            .background(AppColors.accentTeal.opacity(colorScheme == .dark ? 0.2 : 0.12))
+                            .background(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.2 : 0.12))
                             .clipShape(Circle())
 
                         Text(benefit.title)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .minimumScaleFactor(0.85)
                     }
                     .frame(maxWidth: .infinity)
                 }
+            }
+
+            if !subscriptionStatus.isLifetime {
+                Divider()
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onManageSubscription()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "creditcard")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(AppColors.secondaryText)
+                        Text(NSLocalizedString("manage_subscription_button", comment: ""))
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(AppColors.secondaryText)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(AppColors.tertiaryText)
+                    }
+                    .frame(minHeight: 30)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -907,6 +1059,8 @@ private struct MeRow: View {
                         .foregroundStyle(trailingTint ?? .secondary)
                         .lineLimit(1)
                 }
+                // The name may take a second line, the value is never cut.
+                .layoutPriority(1)
             }
         }
         .padding(.vertical, subtitle == nil ? 0 : 2)
@@ -959,7 +1113,7 @@ private struct ShareAppRow: View {
             HStack {
                 MeRow(
                     icon: "square.and.arrow.up",
-                    iconColor: .blue,
+                    iconColor: AppColors.accentBlue,
                     title: NSLocalizedString("settings_share_app", comment: "")
                 )
                 Spacer()
@@ -1102,7 +1256,7 @@ private struct AboutDetailView: View {
                     HStack {
                         MeRow(
                             icon: "lock.shield",
-                            iconColor: .blue,
+                            iconColor: AppColors.accentBlue,
                             title: NSLocalizedString("paywall_privacy_policy", comment: "")
                         )
                         Spacer()
@@ -1121,7 +1275,7 @@ private struct AboutDetailView: View {
                     HStack {
                         MeRow(
                             icon: "doc.text",
-                            iconColor: .blue,
+                            iconColor: AppColors.accentBlue,
                             title: NSLocalizedString("paywall_terms_of_use", comment: "")
                         )
                         Spacer()

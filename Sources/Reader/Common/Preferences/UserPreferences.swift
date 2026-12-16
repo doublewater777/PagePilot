@@ -77,6 +77,14 @@ struct ReaderThemeAppearance: Equatable {
         }
     }
 
+    /// The page a book opens on
+    @MainActor
+    static func nextPage(systemStyle: UIUserInterfaceStyle) async -> ReaderThemeAppearance {
+        // Colours are the same for every book.
+        let stored = try? await UserDefaultsUserPreferencesStore<EPUBPreferences>().preferences(for: Book.Id(rawValue: 0))
+        return resolve(preferences: (stored ?? .empty).withPaper(for: systemStyle), systemStyle: systemStyle)
+    }
+
     var cssHexBackground: String { backgroundColor.hexRGBString }
     var cssHexText: String { primaryTextColor.hexRGBString }
 }
@@ -115,7 +123,8 @@ final class UserPreferencesViewModel<
         bookId: Book.Id,
         preferences: P,
         configurable: C,
-        store: ST
+        store: ST,
+        shown: @escaping (P) -> P = { $0 }
     ) where C.Settings == S, C.Preferences == P, C.Editor == E, ST.Preferences == P {
         editor = configurable.editor(of: preferences)
         self.bookId = bookId
@@ -133,7 +142,7 @@ final class UserPreferencesViewModel<
             // First one is dropped to avoid refreshing the navigator when
             // opening the user preferences screen.
             .dropFirst()
-            .sink { configurable.submitPreferences($0) }
+            .sink { configurable.submitPreferences(shown($0)) }
             .store(in: &subscriptions)
     }
 
@@ -157,6 +166,10 @@ struct UserPreferences<
     @Environment(\.colorScheme) private var colorScheme
     @State private var screenBrightness: Double = Self.currentScreenBrightness()
     @State private var showAdvancedTypography = false
+    @ObservedObject private var bookFonts = BookFonts.shared
+    /// Chosen, but still on its way
+    @State private var awaitedFont: FontFamily?
+    @State private var fontDownloadFailed = false
 
     private let languages: [Language?] = [nil] + Language.all
         .map { $0.removingRegion() }
@@ -334,7 +347,7 @@ struct UserPreferences<
         let previewPrefs = EPUBPreferences(
             backgroundColor: backgroundColor.value,
             textColor: textColor.value,
-            theme: theme.value ?? theme.effectiveValue
+            theme: theme.value
         )
         let activePreset = ReaderPaperPreset.matching(
             preferences: previewPrefs,
@@ -482,20 +495,39 @@ struct UserPreferences<
                     HStack(spacing: 8) {
                         ForEach(Array(supportedFonts.enumerated()), id: \.offset) { _, family in
                             let isSelected = currentFont == family
+                            let needsDownload = bookFonts.needsDownload(family)
                             Button {
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                fontFamily.set(family)
-                                commit()
+                                awaitedFont = needsDownload ? family : nil
+                                if let family, needsDownload {
+                                    fetchFont(family)
+                                } else {
+                                    fontFamily.set(family)
+                                    commit()
+                                }
                             } label: {
                                 VStack(spacing: 4) {
                                     Text(specimen)
                                         .font(previewFont(for: family))
                                         .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.primaryText)
-                                    Text(fontDisplayName(for: family))
-                                        .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-                                        .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.secondaryText)
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
+                                        .frame(height: 22)
+                                    HStack(spacing: 3) {
+                                        Text(fontDisplayName(for: family))
+                                            .font(.system(size: 11, weight: isSelected ? .bold : .medium))
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                        if let family, needsDownload {
+                                            ZStack {
+                                                if bookFonts.arriving.contains(family) {
+                                                    ProgressView().controlSize(.mini)
+                                                } else {
+                                                    Image(systemName: "arrow.down.circle").font(.system(size: 11, weight: .medium))
+                                                }
+                                            }
+                                            .frame(width: 14, height: 14)
+                                        }
+                                    }
+                                    .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.secondaryText)
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 9)
@@ -515,10 +547,34 @@ struct UserPreferences<
                         }
                     }
                 }
+
+                if supportedFonts.contains(where: bookFonts.needsDownload) {
+                    Text(NSLocalizedString("reader_font_download_note", comment: ""))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(14)
         .panelCard(colorScheme: colorScheme)
+        .alert(NSLocalizedString("reader_font_download_failed", comment: ""), isPresented: $fontDownloadFailed) {}
+    }
+
+    /// The text changes as soon as the font has arrived, unless another one was chosen in the meantime.
+    private func fetchFont(_ family: FontFamily) {
+        Task {
+            do {
+                try await bookFonts.fetch(family)
+                guard awaitedFont == family, !bookFonts.needsDownload(family),
+                      let editor = model.editor as? EPUBPreferencesEditor else { return }
+                awaitedFont = nil
+                editor.fontFamily.set(family)
+                model.commit()
+            } catch {
+                fontDownloadFailed = true
+            }
+        }
     }
 
     private func layoutQuickCard(
@@ -888,7 +944,7 @@ struct UserPreferences<
     ) -> some View {
         Toggle(title, isOn: preference.binding(onSet: commit))
             .font(.system(size: 14, weight: .medium))
-            .tint(AppColors.accentBlue)
+            .tint(AppColors.actionFill)
             .opacity(preference.isEffective ? 1 : 0.5)
     }
 
@@ -994,13 +1050,13 @@ struct UserPreferences<
     private func previewFont(for family: FontFamily?) -> Font {
         switch family {
         case .songti:
-            return .custom("Songti SC", size: 17)
+            return bookFonts.specimen(.songti, size: 17) ?? .custom("Songti SC", size: 17)
         case .pingFang:
             return .custom("PingFang SC", size: 16)
         case .kaiti:
-            return .custom("Kaiti SC", size: 17)
+            return bookFonts.specimen(.kaiti, size: 17) ?? .custom("Kaiti SC", size: 17)
         case .yuanti:
-            return .custom("Yuanti SC", size: 16)
+            return bookFonts.specimen(.yuanti, size: 16) ?? .custom("Yuanti SC", size: 16)
         case .georgia:
             return .custom("Georgia", size: 17)
         case .palatino:

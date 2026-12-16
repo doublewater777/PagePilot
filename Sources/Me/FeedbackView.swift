@@ -2,8 +2,6 @@ import SwiftUI
 
 struct FeedbackView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-    @State private var isMailUnavailable = false
     @State private var message = ""
     @State private var sendState: FeedbackSendState = .idle
     @State private var isToastVisible = false
@@ -63,27 +61,35 @@ struct FeedbackView: View {
                     message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                     isMessageOverLimit
 
+                Text(NSLocalizedString("feedback_reply_hint", comment: ""))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
                 Button(action: submitFeedback) {
                     Group {
                         if sendState == .sending {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(AppColors.primaryButtonForeground)
                         } else {
                             Label(NSLocalizedString("feedback_submit", comment: ""), systemImage: "paperplane.fill")
                                 .font(.system(size: 15.5, weight: .semibold))
                         }
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.primaryButtonForeground)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
                     .background(
-                        AppColors.horizontalGradient.opacity(isSubmitDisabled ? 0.45 : 1.0),
+                        AppColors.primaryButtonFill.opacity(isSubmitDisabled ? 0.35 : 1.0),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
                 }
                 .buttonStyle(PremiumButtonStyle())
                 .disabled(isSubmitDisabled)
 
-                emailSection
+                if case .failed(let error) = sendState {
+                    Label(NSLocalizedString(error.localizationKey, comment: ""), systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
             }
             .frame(maxWidth: 600)
             .padding(20)
@@ -116,55 +122,22 @@ struct FeedbackView: View {
                 isToastVisible = false
                 return
             }
-            isToastVisible = true
             UIAccessibility.post(notification: .announcement, argument: NSLocalizedString(result.messageKey, comment: ""))
+            guard sendState == .sent else { return }
+            isToastVisible = true
             do {
-                try await Task.sleep(for: .seconds(sendState == .sent ? 2 : 3))
+                try await Task.sleep(for: .seconds(2))
             } catch {
                 return
             }
             isToastVisible = false
-            if sendState == .sent { dismiss() }
-        }
-    }
-
-    /// Email suits replies and screenshots; it opens the user's default mail app.
-    private var emailSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(String(format: NSLocalizedString("feedback_email_hint", comment: ""), FeedbackEmail.address))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Button {
-                composeEmail()
-            } label: {
-                Label(NSLocalizedString("feedback_email_button", comment: ""), systemImage: "envelope")
-                    .frame(maxWidth: .infinity, minHeight: 32)
-            }
-            .buttonStyle(.bordered)
-        }
-        .padding(.top, 8)
-        .alert(NSLocalizedString("settings_feedback_mail_error_title", comment: ""), isPresented: $isMailUnavailable) {
-            Button(NSLocalizedString("settings_feedback_copy_email", comment: "")) {
-                UIPasteboard.general.string = FeedbackEmail.address
-            }
-            Button(NSLocalizedString("cancel_button", comment: ""), role: .cancel) {}
-        } message: {
-            Text(String(format: NSLocalizedString("settings_feedback_mail_error_message", comment: ""), FeedbackEmail.address))
-        }
-    }
-
-    private func composeEmail() {
-        guard let url = FeedbackEmail.mailtoURL(message: message) else {
-            isMailUnavailable = true
-            return
-        }
-        openURL(url) { accepted in
-            if !accepted { isMailUnavailable = true }
+            dismiss()
         }
     }
 
     private func submitFeedback() {
-        guard let payload = try? FeedbackPayloadBuilder().build(message: message) else { return }
+        guard sendState != .sending, sendState != .sent,
+              let payload = try? FeedbackPayloadBuilder().build(message: message) else { return }
         isMessageFocused = false
         sendState = .sending
 

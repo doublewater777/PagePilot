@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: October 9, 2026**
+**Last updated: December 15, 2026**
 
 Pan Yang ("we", "us", or "our") built PagePilot as a free, open-source application. This Privacy Policy explains how we handle information when you use our app.
 
@@ -10,7 +10,7 @@ PagePilot does not automatically collect personal data. If you choose to submit 
 
 - **Privacy-preserving anonymous telemetry**: We may collect non-identifiable usage and performance metrics (such as app opens, feature funnel conversions, and device display traits like fold/unfold states) via our privacy-friendly PostHog instance to improve app stability and experience. No personal identifying information (PII), book text, or private notes are ever transmitted.
 - **No account required**: The app does not require registration or sign-in.
-- **No requested personal details**: We do not ask for your name, email, or location. Feedback includes only what you choose to write and the diagnostics described below.
+- **No requested personal details**: No name, email address, or location is required. Feedback includes only what you choose to write and the diagnostics described below.
 - **No reading content transmission**: Your reading content, bookmarks, highlights, and personal notes are never sent to any analytics server.
 
 ## Data Stored Locally on Your Device
@@ -29,7 +29,7 @@ The companion Apple Watch app communicates with the iPhone app locally via Watch
 
 ## Feedback
 
-When you submit feedback, PagePilot sends your message, app version, and operating system version to a dedicated feedback endpoint hosted on Tencent CloudBase. Feedback is stored there and forwarded to our private PagePilot feedback group in Feishu so we can investigate issues and suggestions. An app-instance identifier is used for rate limiting; only an hourly hash is stored in rate-limit records. Books, reading history, bookmarks, and notes are not attached to feedback.
+When you submit feedback, the app sends your message, app and OS versions, and an app instance ID for rate limiting. If your device region is set to mainland China, feedback is stored in Tencent CloudBase in Shanghai and sent to a private Feishu group. For other or unknown regions, Cloudflare forwards feedback to our Gmail inbox without using CloudBase or Feishu. You may include contact details if you want a reply. Books, reading history, bookmarks, and notes are not attached. The app instance ID is excluded from email. CloudBase stores only an hourly hash in rate-limit records.
 
 ## Third-Party Content
 

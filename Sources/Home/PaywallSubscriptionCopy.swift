@@ -132,89 +132,39 @@ enum PaywallSubscriptionCopy {
         }
     }
 
-    static func planSubtitle(
-        kind: PaywallPlanKind,
-        displayPrice: String,
-        isTrialEligible: Bool,
-        trialPeriod: PaywallTrialPeriod?,
-        billingPeriod: PaywallBillingPeriod?,
-        fallback: String,
-        bundle: Bundle = .main
-    ) -> String {
-        // Yearly keeps the savings comparison on the card; trial terms sit under the CTA.
-        switch kind {
-        case .monthly where isTrialEligible:
-            guard let trialPeriod, let billingPeriod else { return fallback }
-            return String(
-                format: localized("paywall_trial_duration_eligible_monthly", bundle: bundle),
-                durationPhrase(trialPeriod, forCTA: false, bundle: bundle),
-                subscriptionPricePhrase(
-                    displayPrice: displayPrice,
-                    billingPeriod: billingPeriod,
-                    bundle: bundle
-                )
-            )
-        default:
-            return fallback
-        }
-    }
-
-    /// Returns a prominent badge string (e.g. "7-Day Free Trial" / "1-Week Free Trial")
-    /// derived strictly from StoreKit's introductory offer period so plan cards immediately
-    /// surface free-trial availability without hardcoding duration numbers.
-    static func trialBadgeText(
-        kind: PaywallPlanKind,
-        isTrialEligible: Bool,
-        trialPeriod: PaywallTrialPeriod?,
-        bundle: Bundle = .main
-    ) -> String? {
-        guard kind != .lifetime, isTrialEligible, let trialPeriod else { return nil }
-        return String(
-            format: localized("paywall_trial_badge_format", bundle: bundle),
-            durationPhrase(trialPeriod, forCTA: true, bundle: bundle)
-        )
-    }
-
-    /// Formats the Day-N milestone label shown in the paywall trial timeline (e.g. "Day 5").
-    static func timelineReminderDayTitle(
-        trialPeriod: PaywallTrialPeriod,
-        bundle: Bundle = .main
-    ) -> String {
-        let dayNumber = TrialEndingReminderPolicy.reminderDayNumber(for: trialPeriod)
-        return String(
-            format: localized("paywall_timeline_day_format", bundle: bundle),
-            dayNumber
-        )
-    }
-
-    /// Formats the billing milestone label shown at the end of the trial timeline (e.g. "Day 7").
-    static func timelineEndDayTitle(
-        trialPeriod: PaywallTrialPeriod,
-        bundle: Bundle = .main
-    ) -> String {
-        let totalDays = TrialEndingReminderPolicy.totalDays(for: trialPeriod)
-        return String(
-            format: localized("paywall_timeline_day_format", bundle: bundle),
-            totalDays
-        )
-    }
-
     /// Formats the lead-days reminder copy (e.g. "Remind me 2 days before billing").
     static func timelineReminderToggleTitle(
         trialPeriod: PaywallTrialPeriod,
         bundle: Bundle = .main
     ) -> String {
-        let leadDays = TrialEndingReminderPolicy.leadDays(for: trialPeriod)
+        let leadDays = TrialEndingReminderPolicy.leadDays(ofTrial: TrialEndingReminderPolicy.totalDays(for: trialPeriod))
         return String(
             format: localized("paywall_timeline_remind_toggle", bundle: bundle),
             leadDays
         )
     }
 
-    private static func subscriptionPricePhrase(
+    /// On the card: the free days, or what twelve single months would cost more.
+    static func tag(
+        for kind: PaywallPlanKind,
+        trialPeriod: PaywallTrialPeriod?,
+        price: Decimal,
+        monthlyPrice: Decimal?,
+        bundle: Bundle = .main
+    ) -> String? {
+        if let trialPeriod {
+            return String(format: localized("paywall_tag_trial", bundle: bundle), TrialEndingReminderPolicy.totalDays(for: trialPeriod))
+        }
+        guard kind == .yearly, let monthlyPrice else { return nil }
+        let percent = ProOfferSelectionPolicy.savingsPercent(referencePrice: monthlyPrice * 12, offerPrice: price)
+        return percent < ProOfferSelectionPolicy.minimumSavingsPercent ? nil
+            : String(format: localized("rescue_offer_badge_format", bundle: bundle), percent)
+    }
+
+    static func subscriptionPricePhrase(
         displayPrice: String,
         billingPeriod: PaywallBillingPeriod,
-        bundle: Bundle
+        bundle: Bundle = .main
     ) -> String {
         if billingPeriod.value == 1 {
             return String(
@@ -274,58 +224,85 @@ enum PaywallSubscriptionCopy {
 /// moment the user has already experienced.
 enum PostReadingOfferValueAnchor: String, Equatable {
     case watchActivated = "watch_activated"
-    case remoteControlUsed = "remote_control_used"
     case firstReading = "first_reading"
 
     var subtitleKey: String {
         switch self {
         case .watchActivated:
             return "paywall_post_reading_subtitle_watch"
-        case .remoteControlUsed:
-            return "paywall_post_reading_subtitle_remote"
         case .firstReading:
             return "paywall_post_reading_subtitle"
         }
     }
 }
 
-/// Pure, testable policy deciding when to present the one-time soft trial invitation
-/// after a free user experiences their first real reading session ("Aha moment").
+/// Pure, testable policy deciding when the desk offers Pro on its own. It is always after some reading,
+/// and every moment comes once.
 enum PostReadingTrialOfferPolicy {
+    enum Moment: Equatable {
+        /// The first real reading session ("Aha moment")
+        case firstReading
+        /// The book on the desk has just been finished.
+        case finishedBook
+        /// So many days with some reading, all together
+        case days(Int)
+    }
+
     static let minimumReadingSeconds = 60
-    static let shownDefaultsKey = "pagepilot_post_reading_trial_offer_shown_v1"
+    static let milestones = [3, 10, 30, 100]
+    /// The day after an offer, or after any other look at the paywall, stays quiet.
+    static let daysBetween = 2
 
     static func valueAnchor(
-        isWatchActivated: Bool,
-        remoteTurnsUsed: Int
+        isWatchActivated: Bool
     ) -> PostReadingOfferValueAnchor {
         if isWatchActivated {
             return .watchActivated
         }
-        if remoteTurnsUsed > 0 {
-            return .remoteControlUsed
-        }
         return .firstReading
     }
 
-    static func shouldPresent(
+    static func moment(
         hasProAccess: Bool,
         todayReadingSeconds: Int,
-        hasAlreadyShown: Bool,
-        suppressForAutomatedLaunch: Bool,
-        hasActivatedCoreValue: Bool = true
-    ) -> Bool {
-        guard !hasProAccess, !hasAlreadyShown, !suppressForAutomatedLaunch, hasActivatedCoreValue else {
-            return false
+        daysRead: Int,
+        hasFinishedBook: Bool,
+        hasActivatedCoreValue: Bool,
+        shown: [String: Date],
+        today: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Moment? {
+        guard !hasProAccess, todayReadingSeconds >= minimumReadingSeconds else { return nil }
+        if let last = shown.values.max(),
+           let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: today)).day,
+           days < daysBetween { return nil }
+        if hasFinishedBook, shown[key(.finishedBook)] == nil { return .finishedBook }
+        // Only the latest milestone, so nobody gets an old one afterwards.
+        if let milestone = milestones.last(where: { $0 <= daysRead }), shown[key(.days(milestone))] == nil { return .days(daysRead) }
+        if hasActivatedCoreValue, shown[key(.firstReading)] == nil { return .firstReading }
+        return nil
+    }
+
+    static func key(_ moment: Moment) -> String {
+        switch moment {
+        case .firstReading: return "first_reading"
+        case .finishedBook: return "finished_book"
+        case let .days(days): return "days_\(milestones.last { $0 <= days } ?? 0)"
         }
-        return todayReadingSeconds >= minimumReadingSeconds
     }
 
-    static func markShown(defaults: UserDefaults = .standard) {
-        defaults.set(true, forKey: shownDefaultsKey)
+    private static let defaultsKey = "pagepilot_pro_offers_shown"
+
+    static func shown(defaults: UserDefaults = .standard) -> [String: Date] {
+        var shown = defaults.dictionary(forKey: defaultsKey) as? [String: Date] ?? [:]
+        // Until 2.0.3 there was only one offer, and no date for it.
+        if defaults.bool(forKey: "pagepilot_post_reading_trial_offer_shown_v1"), shown[key(.firstReading)] == nil {
+            shown[key(.firstReading)] = .distantPast
+        }
+        return shown
     }
 
-    static func hasAlreadyShown(defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: shownDefaultsKey)
+    static func markShown(_ key: String, defaults: UserDefaults = .standard, now: Date = Date()) {
+        defaults.set(shown(defaults: defaults).merging([key: now]) { $1 }, forKey: defaultsKey)
     }
 }

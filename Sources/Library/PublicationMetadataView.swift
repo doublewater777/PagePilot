@@ -176,11 +176,11 @@ struct PublicationMetadataView: View {
                         Text(NSLocalizedString(hasStarted ? "library_context_continue" : "library_context_open", comment: ""))
                             .font(.system(size: 15, weight: .semibold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.primaryButtonForeground)
                     .frame(maxWidth: 260)
                     .padding(.vertical, 13)
-                    .background(AppColors.horizontalGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: AppColors.accentBlue.opacity(0.24), radius: 12, y: 5)
+                    .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.12), radius: 10, y: 4)
                 }
                 .buttonStyle(.plain)
             }

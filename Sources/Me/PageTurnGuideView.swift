@@ -9,16 +9,14 @@ import UIKit
 
 enum PageTurnGuideTopic: Int, CaseIterable, Identifiable {
     case watch = 0
-    case airPodsHeadMotion = 1
-    case remoteControl = 2
-    case readerGestures = 3
+    case remoteControl = 1
+    case readerGestures = 2
 
     var id: Int { rawValue }
 
     var shortTitleKey: String {
         switch self {
         case .watch: return "guide_tab_watch"
-        case .airPodsHeadMotion: return "guide_tab_head_motion"
         case .remoteControl: return "guide_tab_remote"
         case .readerGestures: return "guide_tab_gestures"
         }
@@ -27,31 +25,20 @@ enum PageTurnGuideTopic: Int, CaseIterable, Identifiable {
     var iconName: String {
         switch self {
         case .watch: return "applewatch"
-        case .airPodsHeadMotion: return "airpods.pro"
         case .remoteControl: return "ipad.and.iphone"
         case .readerGestures: return "hand.tap"
-        }
-    }
-
-    var accentColor: Color {
-        switch self {
-        case .watch: return AppColors.accentBlue
-        case .airPodsHeadMotion: return AppColors.accentTeal
-        case .remoteControl: return .indigo
-        case .readerGestures: return AppColors.accentBlue
         }
     }
 }
 
 /// Interactive visual playbook teaching users how to turn pages with
-/// Apple Watch, AirPods Head Motion, Phone-to-iPad/Browser Remote, and on-screen Reader gestures.
+/// Apple Watch, Phone-to-iPad/Mac Remote, and on-screen Reader gestures.
 struct PageTurnGuideView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ObservedObject private var watchService = WatchPageTurnService.shared
-    @ObservedObject private var headphoneRemote = HeadphoneRemoteService.shared
 
     @State private var selectedTopic: PageTurnGuideTopic
     @Namespace private var topicNamespace
@@ -63,19 +50,16 @@ struct PageTurnGuideView: View {
     @State private var showDemoToolbar = false
 
     let onOpenWatchSettings: (() -> Void)?
-    let onOpenHeadphoneSettings: (() -> Void)?
-    let onOpenBrowserRemote: (() -> Void)?
+    let onOpenPhoneRemote: (() -> Void)?
 
     init(
         initialTopic: PageTurnGuideTopic = .watch,
         onOpenWatchSettings: (() -> Void)? = nil,
-        onOpenHeadphoneSettings: (() -> Void)? = nil,
-        onOpenBrowserRemote: (() -> Void)? = nil
+        onOpenPhoneRemote: (() -> Void)? = nil
     ) {
         _selectedTopic = State(initialValue: initialTopic)
         self.onOpenWatchSettings = onOpenWatchSettings
-        self.onOpenHeadphoneSettings = onOpenHeadphoneSettings
-        self.onOpenBrowserRemote = onOpenBrowserRemote
+        self.onOpenPhoneRemote = onOpenPhoneRemote
     }
 
     var body: some View {
@@ -88,7 +72,6 @@ struct PageTurnGuideView: View {
 
                 TabView(selection: $selectedTopic) {
                     watchGuidePage.tag(PageTurnGuideTopic.watch)
-                    headMotionGuidePage.tag(PageTurnGuideTopic.airPodsHeadMotion)
                     remoteControlGuidePage.tag(PageTurnGuideTopic.remoteControl)
                     readerGesturesGuidePage.tag(PageTurnGuideTopic.readerGestures)
                 }
@@ -101,6 +84,7 @@ struct PageTurnGuideView: View {
             }
             .background(AppColors.background.ignoresSafeArea())
             .navigationTitle(NSLocalizedString("guide_sheet_title", comment: ""))
+            .environment(\.locale, AppAppearancePreferences.locale)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -111,16 +95,11 @@ struct PageTurnGuideView: View {
             }
             .onAppear {
                 watchService.activate()
-                headphoneRemote.refreshConnectedHeadphoneName()
-                headphoneRemote.beginHeadMotionPreview()
                 if !reduceMotion {
                     withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
                         stagePhase = true
                     }
                 }
-            }
-            .onDisappear {
-                headphoneRemote.endHeadMotionPreview()
             }
         }
     }
@@ -146,13 +125,13 @@ struct PageTurnGuideView: View {
                                     .font(.system(size: 12, weight: isSelected ? .bold : .semibold))
                                     .lineLimit(1)
                             }
-                            .foregroundStyle(isSelected ? .white : AppColors.secondaryText)
+                            .foregroundStyle(isSelected ? AppColors.primaryButtonForeground : AppColors.secondaryText)
                             .padding(.horizontal, 9.5)
                             .padding(.vertical, 7.5)
                             .background {
                                 if isSelected {
                                     Capsule()
-                                        .fill(topic.accentColor)
+                                        .fill(AppColors.primaryButtonFill)
                                         .matchedGeometryEffect(id: "guideTopicPill", in: topicNamespace)
                                 } else {
                                     Capsule()
@@ -262,7 +241,7 @@ struct PageTurnGuideView: View {
 
                         // Digital Crown + subtle rotation glow
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(AppColors.accentBlue)
+                            .fill(AppColors.actionFill)
                             .frame(width: 6, height: 22)
                             .offset(x: 4, y: -18)
                             .scaleEffect(y: stagePhase ? 1.08 : 0.96)
@@ -307,6 +286,10 @@ struct PageTurnGuideView: View {
 
     private var watchStatusSummary: String {
         switch watchService.watchAvailability {
+        case .checking:
+            return NSLocalizedString("watch_checking_connection", comment: "")
+        case .connectionFailed:
+            return NSLocalizedString("watch_connection_failed_title", comment: "")
         case .ready:
             return NSLocalizedString("guide_watch_status_ready", comment: "")
         case .unreachable:
@@ -318,170 +301,7 @@ struct PageTurnGuideView: View {
         }
     }
 
-    // MARK: - Page 2: AirPods Head Motion
-
-    private var headMotionGuidePage: some View {
-        guideScrollContainer {
-            headMotionVisualStage
-
-            guideHeading(
-                title: NSLocalizedString("guide_head_motion_title", comment: ""),
-                subtitle: NSLocalizedString("guide_head_motion_subtitle", comment: "")
-            )
-
-            stepsCard(tint: AppColors.accentTeal, steps: [
-                GuideStepItem(
-                    icon: "airpods.pro",
-                    title: NSLocalizedString("guide_head_motion_step1_title", comment: ""),
-                    detail: NSLocalizedString("guide_head_motion_step1_detail", comment: "")
-                ),
-                GuideStepItem(
-                    icon: "arrow.left.and.right.circle",
-                    title: NSLocalizedString("guide_head_motion_step2_title", comment: ""),
-                    detail: NSLocalizedString("guide_head_motion_step2_detail", comment: "")
-                ),
-                GuideStepItem(
-                    icon: "music.note",
-                    title: NSLocalizedString("guide_head_motion_step3_title", comment: ""),
-                    detail: NSLocalizedString("guide_head_motion_step3_detail", comment: "")
-                ),
-            ])
-
-            // Direct 1-tap toggle / settings CTA right inside the guide
-            if !headphoneRemote.isHeadMotionEnabled {
-                Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
-                        headphoneRemote.isHeadMotionEnabled = true
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "airpods.pro")
-                            .font(.system(size: 15, weight: .semibold))
-                        Text(NSLocalizedString("guide_head_motion_enable_now", comment: ""))
-                            .font(.system(size: 15, weight: .bold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(AppColors.accentTeal, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(PremiumButtonStyle())
-            } else if let onOpenHeadphoneSettings {
-                secondaryActionButton(
-                    icon: "slider.horizontal.3",
-                    title: NSLocalizedString("guide_head_motion_tune_cta", comment: ""),
-                    tint: AppColors.accentTeal
-                ) {
-                    onOpenHeadphoneSettings()
-                    dismiss()
-                }
-            }
-        }
-    }
-
-    private var headMotionVisualStage: some View {
-        let isReceivingLive = headphoneRemote.isHeadMotionEnabled && headphoneRemote.hasReceivedLiveMotionSample
-        let isWaitingForAirPods = headphoneRemote.isHeadMotionEnabled && !headphoneRemote.hasReceivedLiveMotionSample
-        let threshold = max(3.0, headphoneRemote.headMotionThresholdDegrees)
-        let angle = headphoneRemote.headMotionAxis == .pitchNod
-            ? -headphoneRemote.liveHeadPitchDegrees
-            : -headphoneRemote.liveHeadYawDegrees
-        let normalized = max(-1.0, min(1.0, angle / max(threshold * 1.4, 8.0)))
-        let simulatedSwing: CGFloat = stagePhase ? 0.55 : -0.55
-
-        return stageCard(tint: AppColors.accentTeal) {
-            VStack(spacing: 14) {
-                HStack(spacing: 22) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AppColors.accentTeal.opacity(stagePhase ? 0.3 : 0.95))
-
-                    ZStack {
-                        Circle()
-                            .fill(AppColors.accentTeal.opacity(colorScheme == .dark ? 0.22 : 0.12))
-                            .frame(width: 74, height: 74)
-                        Image(systemName: "airpods.pro")
-                            .font(.system(size: 32, weight: .semibold))
-                            .foregroundStyle(AppColors.accentTeal)
-                            .rotationEffect(.degrees(isReceivingLive ? max(-20, min(20, angle * 0.6)) : (stagePhase ? 12 : -12)))
-                            .animation(.interactiveSpring(response: 0.22, dampingFraction: 0.8), value: angle)
-                    }
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AppColors.accentTeal.opacity(stagePhase ? 0.95 : 0.3))
-                }
-
-                // Live or simulated head angle horizon meter
-                VStack(spacing: 6) {
-                    GeometryReader { geo in
-                        let w = max(geo.size.width, 1)
-                        let mid = w / 2
-                        let ratio = isReceivingLive ? normalized : simulatedSwing
-                        let dotX = mid + CGFloat(ratio) * (mid - 10)
-                        let tickOffset = (mid - 10) * CGFloat(min(0.85, threshold / max(threshold * 1.4, 24.0)))
-
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.09))
-                                .frame(height: 6)
-
-                            Rectangle()
-                                .fill(AppColors.accentTeal.opacity(0.6))
-                                .frame(width: 2, height: 14)
-                                .position(x: mid - tickOffset, y: geo.size.height / 2)
-
-                            Rectangle()
-                                .fill(AppColors.accentTeal.opacity(0.6))
-                                .frame(width: 2, height: 14)
-                                .position(x: mid + tickOffset, y: geo.size.height / 2)
-
-                            Circle()
-                                .fill(abs(angle) >= threshold && isReceivingLive ? Color.green : AppColors.accentTeal)
-                                .frame(width: 14, height: 14)
-                                .shadow(color: AppColors.accentTeal.opacity(0.35), radius: 4, y: 1)
-                                .position(x: max(7, min(w - 7, dotX)), y: geo.size.height / 2)
-                                .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.8), value: dotX)
-                        }
-                    }
-                    .frame(height: 18)
-
-                    HStack {
-                        Text(NSLocalizedString("guide_head_motion_left_label", comment: ""))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(AppColors.secondaryText)
-                        Spacer()
-                        Text(
-                            headphoneRemote.isMotionAuthorizationDenied
-                                ? NSLocalizedString("headphone_motion_permission_denied", comment: "")
-                                : (isReceivingLive
-                                    ? String(format: NSLocalizedString("guide_head_motion_live_badge", comment: ""), Int(angle.rounded()))
-                                    : (isWaitingForAirPods
-                                        ? NSLocalizedString("headphone_remote_state_waiting", comment: "")
-                                        : NSLocalizedString("guide_head_motion_demo_badge", comment: "")))
-                        )
-                        .font(.system(size: 11, weight: .bold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .foregroundStyle(
-                            headphoneRemote.isMotionAuthorizationDenied
-                                ? .orange
-                                : (isReceivingLive ? AppColors.accentTeal : AppColors.secondaryText)
-                        )
-                        Spacer()
-                        Text(NSLocalizedString("guide_head_motion_right_label", comment: ""))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(AppColors.secondaryText)
-                    }
-                }
-                .padding(.horizontal, 10)
-            }
-        }
-    }
-
-    // MARK: - Page 3: Phone Remote to iPad / Desktop Browser
+    // MARK: - Page 2: Phone Remote to iPad / Mac
 
     private var remoteControlGuidePage: some View {
         guideScrollContainer {
@@ -510,13 +330,13 @@ struct PageTurnGuideView: View {
                 ),
             ])
 
-            if let onOpenBrowserRemote {
+            if let onOpenPhoneRemote {
                 secondaryActionButton(
                     icon: "ipad.and.iphone",
                     title: NSLocalizedString("guide_remote_cta", comment: ""),
                     tint: .indigo
                 ) {
-                    onOpenBrowserRemote()
+                    onOpenPhoneRemote()
                     dismiss()
                 }
             }
@@ -526,7 +346,7 @@ struct PageTurnGuideView: View {
     private var remoteVisualStage: some View {
         stageCard(tint: .indigo) {
             HStack(spacing: 18) {
-                // Mini Phone Trackpad
+                // Phone remote
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(AppColors.cardBackground)
                     .frame(width: 68, height: 108)
@@ -558,7 +378,7 @@ struct PageTurnGuideView: View {
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.indigo.opacity(stagePhase ? 0.9 : 0.35))
 
-                // Mini Desktop Browser / iPad screen scrolling smoothly
+                // Nearby reader
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(AppColors.cardBackground)
                     .frame(width: 132, height: 96)
@@ -705,7 +525,7 @@ struct PageTurnGuideView: View {
                             zoneHintBadge(icon: "chevron.right", title: NSLocalizedString("guide_gestures_zone_next", comment: ""))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                                 .padding(8)
-                                .background(AppColors.accentTeal.opacity(0.06))
+                                .background(AppColors.accentBlue.opacity(0.06))
                         }
                         .buttonStyle(.plain)
                     }
@@ -764,7 +584,7 @@ struct PageTurnGuideView: View {
             HStack(spacing: 6) {
                 ForEach(PageTurnGuideTopic.allCases) { topic in
                     Capsule()
-                        .fill(selectedTopic == topic ? selectedTopic.accentColor : Color.primary.opacity(0.16))
+                        .fill(selectedTopic == topic ? AppColors.actionFill : Color.primary.opacity(0.16))
                         .frame(width: selectedTopic == topic ? 20 : 6, height: 6)
                         .animation(.spring(response: 0.32, dampingFraction: 0.8), value: selectedTopic)
                 }
@@ -785,10 +605,10 @@ struct PageTurnGuideView: View {
                         Image(systemName: "arrow.right")
                             .font(.system(size: 12.5, weight: .bold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.primaryButtonForeground)
                     .padding(.horizontal, 20)
                     .frame(height: 42)
-                    .background(selectedTopic.accentColor, in: Capsule())
+                    .background(AppColors.primaryButtonFill, in: Capsule())
                 }
                 .buttonStyle(PremiumButtonStyle())
             } else {
@@ -798,10 +618,10 @@ struct PageTurnGuideView: View {
                 } label: {
                     Text(NSLocalizedString("guide_got_it", comment: ""))
                         .font(.system(size: 14.5, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppColors.primaryButtonForeground)
                         .padding(.horizontal, 22)
                         .frame(height: 42)
-                        .background(AppColors.horizontalGradient, in: Capsule())
+                        .background(AppColors.primaryButtonFill, in: Capsule())
                 }
                 .buttonStyle(PremiumButtonStyle())
             }

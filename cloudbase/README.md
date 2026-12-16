@@ -1,8 +1,12 @@
 # PagePilot Feedback
 
-Flow: `PagePilot -> pagepilotFeedback -> pagepilotUserFeedback -> private PagePilot Feishu group`.
+Mainland China (device region CN) and legacy builds: `PagePilot -> pagepilotFeedback -> pagepilotUserFeedback -> private PagePilot Feishu group`.
 
 The function uses a dedicated signature and collections. It accepts the message, app and OS versions, and an app-instance ID for rate limiting. Only an hourly hash of the instance ID is stored in rate-limit records. Limits match BeforeShow: five submissions per instance per hour, and 120 globally per hour.
+
+Other device regions (including unknown), iOS build 105 onward: PagePilot → Cloudflare Worker → private Gmail inbox. No Shanghai fallback, Feishu, or automatic replay. The worker limits requests by IP (5/minute), excludes instance IDs from email and acknowledges only after the email service accepts the message.
+
+Deploy the email worker separately from `edge/` using `wrangler deploy`. Provision `APP_SIGNATURE`, `MAIL_FROM` and `MAIL_TO` as Worker secrets. Use an enabled sender domain and a verified recipient. Keep addresses out of client code, responses and version control. Check an empty signed POST for `MESSAGE_REQUIRED` without sending mail.
 
 ## Local Checks
 

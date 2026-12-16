@@ -1,48 +1,66 @@
 import SwiftUI
 import UIKit
 
-/// Brand colors aligned with `docs/design-system.md`
-/// (静谧 / 流畅 / 领航 / 纯粹).
+/// Shared by the desk, native navigation, the reader and device controls.
 struct AppColors {
-    // MARK: Brand
+    // The global accent asset also drives SwiftUI controls that inherit their tint.
+    static let uiAccentBlue = UIColor(named: "AccentColor") ?? .systemBlue
+    static let accentBlue = Color(uiColor: uiAccentBlue)
+    static let uiBackground = UIColor(named: "AppLaunchBackground") ?? .systemBackground
+    static let paper = Color(uiColor: uiBackground)
+    static let background = paper
 
-    /// PagePilot Blue `#386EF2`
-    static let accentBlue = Color(red: 56 / 255, green: 110 / 255, blue: 242 / 255)
-    /// PagePilot Teal `#299E94`
-    static let accentTeal = Color(red: 41 / 255, green: 158 / 255, blue: 148 / 255)
-
-    /// Accent gradient start/end (same as brand pair for 135° 领航渐变).
-    static let accentGradientStart = accentBlue
-    static let accentGradientEnd = accentTeal
-
-    // MARK: Surfaces
-
-    /// UIKit equivalent of `background` (`#F6F8FC` / `#0F1013`).
-    static let uiBackground = UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 15 / 255, green: 16 / 255, blue: 19 / 255, alpha: 1)
+    /// Medium teal keeps status indicators distinct from primary labels.
+    static let uiAccentTeal = UIColor { traits in
+        if traits.accessibilityContrast == .high {
+            return traits.userInterfaceStyle == .dark ? .white : .black
         }
-        return UIColor(red: 246 / 255, green: 248 / 255, blue: 252 / 255, alpha: 1)
+        return traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.34, green: 0.78, blue: 0.69, alpha: 1)
+            : UIColor(red: 0.075, green: 0.42, blue: 0.38, alpha: 1)
     }
+    static let accentTeal = Color(uiColor: uiAccentTeal)
 
-    /// UIKit equivalent of `cardBackground` (`#FFFFFF` / `#1A1C20`).
+    // White labels need a deeper blue than the dark-mode foreground tint.
+    static let uiActionFill = UIColor(red: 53 / 255, green: 107 / 255, blue: 239 / 255, alpha: 1)
+    static let actionFill = Color(uiColor: uiActionFill)
+    static let uiBindingEnd = UIColor(red: 30 / 255, green: 78 / 255, blue: 190 / 255, alpha: 1)
+    static let bindingCGColors = [uiActionFill.cgColor, uiBindingEnd.cgColor]
+    private static let bindingColors = [actionFill, Color(uiColor: uiBindingEnd)]
+    static let binding = LinearGradient(colors: bindingColors, startPoint: .top, endPoint: .bottom)
+    static let accentGradient = LinearGradient(colors: bindingColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let horizontalGradient = LinearGradient(colors: bindingColors, startPoint: .leading, endPoint: .trailing)
+
+    // MARK: Primary Interactive Surface (Unified CTA & Active Pill Tokens)
+
+    /// Unified high-contrast surface for primary CTA buttons and active filter/tab pills:
+    /// editorial ink (black) in Light Mode, crisp light surface in Dark Mode.
+    static let uiPrimaryButtonFill = UIColor { traits in
+        if traits.accessibilityContrast == .high {
+            return traits.userInterfaceStyle == .dark ? .white : .black
+        }
+        return traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0.94, alpha: 1)
+            : UIColor(red: 20 / 255, green: 21 / 255, blue: 24 / 255, alpha: 1)
+    }
+    static let primaryButtonFill = Color(uiColor: uiPrimaryButtonFill)
+
+    /// Foreground ink paired with `primaryButtonFill`: white in Light Mode, deep ink in Dark Mode.
+    static let uiPrimaryButtonForeground = UIColor { traits in
+        if traits.accessibilityContrast == .high {
+            return traits.userInterfaceStyle == .dark ? .black : .white
+        }
+        return traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0.08, alpha: 1)
+            : .white
+    }
+    static let primaryButtonForeground = Color(uiColor: uiPrimaryButtonForeground)
+
     static let uiCardBackground = UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 26 / 255, green: 28 / 255, blue: 32 / 255, alpha: 1)
-        }
-        return .white
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 26 / 255, green: 28 / 255, blue: 32 / 255, alpha: 1)
+            : .white
     }
-
-    /// UIKit equivalent of `accentBlue` (`#386EF2`).
-    static let uiAccentBlue = UIColor(red: 56 / 255, green: 110 / 255, blue: 242 / 255, alpha: 1)
-
-    /// UIKit equivalent of `accentTeal` (`#299E94`).
-    static let uiAccentTeal = UIColor(red: 41 / 255, green: 158 / 255, blue: 148 / 255, alpha: 1)
-
-    /// Light `#F6F8FC` / Dark `#0F1013`
-    static let background = Color(uiColor: uiBackground)
-
-    /// Light `#FFFFFF` / Dark `#1A1C20`
     static let cardBackground = Color(uiColor: uiCardBackground)
 
     /// Reader theme surfaces (aligned with `docs/design-system.md`).
@@ -65,16 +83,13 @@ struct AppColors {
 
     /// Major card corner radius from design system.
     static let cardCornerRadius: CGFloat = 16
+}
 
-    static let accentGradient = LinearGradient(
-        colors: [accentGradientStart, accentGradientEnd],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    static let horizontalGradient = LinearGradient(
-        colors: [accentGradientStart, accentGradientEnd],
-        startPoint: .leading,
-        endPoint: .trailing
-    )
+extension Font {
+    /// Large titles. iOS has no Chinese serif, so Chinese uses the glyphs cut by scripts/make-title-font.py.
+    static func serifTitle(size: CGFloat, weight: Weight = .bold) -> Font {
+        AppAppearancePreferences.language == .simplifiedChinese
+            ? .custom("PagePilotSong-ExtraBold", fixedSize: size)
+            : .system(size: size, weight: weight, design: .serif)
+    }
 }

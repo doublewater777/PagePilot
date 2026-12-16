@@ -564,3 +564,42 @@ final class PageTurnPan: NSObject, UIGestureRecognizerDelegate {
         }
     }
 }
+
+/// On iPhone Duo a column beside the page holds the clock and the camera. A finger there turns the page
+/// like one on the page itself.
+final class PageTouchView: UIView, UIGestureRecognizerDelegate {
+    weak var page: UIView?
+    /// Gets the place of the tap in the coordinates of the page.
+    var onTapBesidePage: ((CGFloat) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        tap.delegate = self
+        addGestureRecognizer(tap)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit === self, let page else { return hit }
+        // The scroll view of the page, not its words: a link must not answer to a finger beside it.
+        let inPage = CGPoint(x: min(max(point.x - page.frame.minX, 1), page.bounds.width - 1), y: point.y - page.frame.minY)
+        var view = page.hitTest(inPage, with: event)
+        while let current = view, !(current is UIScrollView) { view = current.superview }
+        return view ?? hit
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let page, touch.view?.isDescendant(of: page) == true else { return false }
+        return !page.frame.contains(touch.location(in: self))
+    }
+
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        onTapBesidePage?(tap.location(in: page).x)
+    }
+}

@@ -74,9 +74,42 @@ final class PostHogAnalyticsTests: XCTestCase {
     }
 
     func testDefaultConfigurationResolvesGracefully() {
-        let config = PostHogConfiguration.resolveFromEnvironment()
-        XCTAssertNotNil(config.host)
-        XCTAssertTrue(config.isEnabled)
+        let testEnvConfig = PostHogConfiguration.resolveFromEnvironment()
+        XCTAssertNotNil(testEnvConfig.host)
+        XCTAssertFalse(testEnvConfig.isEnabled, "Unit test runs must disable live PostHog telemetry by default")
+
+        let appEnvConfig = PostHogConfiguration.resolveFromEnvironment(isRunningUnitTests: false)
+        XCTAssertNotNil(appEnvConfig.host)
+        XCTAssertTrue(appEnvConfig.isEnabled)
+    }
+
+    func testDisabledConfigurationDoesNotDispatchNetworkRequests() {
+        let client = PostHogAnalytics(
+            configuration: PostHogConfiguration(
+                apiKey: "phc_disabled_test",
+                host: URL(string: "https://us.i.posthog.com")!,
+                isEnabled: false,
+                debugLogging: false
+            ),
+            session: mockSession,
+            userDefaults: testUserDefaults
+        )
+        client.startObserving()
+        defer { client.stopObserving() }
+
+        let requestFired = expectation(description: "No network request should fire when disabled")
+        requestFired.isInverted = true
+        MockURLProtocol.onRequest = { _, _ in
+            requestFired.fulfill()
+        }
+
+        client.capture("purchase_succeeded", properties: ["source": "paywall_sheet"])
+        Analytics.shared.log(.purchaseStarted(productID: "com.panyang.PagePilot.pro.monthly"))
+
+        withExtendedLifetime(client) {
+            waitForExpectations(timeout: 0.5)
+        }
+        XCTAssertNil(MockURLProtocol.lastRequest)
     }
 
     func testDistinctIdPersistenceAndReset() {

@@ -1,4 +1,20 @@
 import Foundation
+import WatchConnectivity
+
+/// Both apps can receive several foreground and view events before activate() completes.
+struct WatchSessionActivation {
+    private(set) var isPending = false
+
+    mutating func beginIfNeeded(_ state: WCSessionActivationState) -> Bool {
+        guard state == .notActivated, !isPending else { return false }
+        isPending = true
+        return true
+    }
+
+    mutating func finish() {
+        isPending = false
+    }
+}
 
 enum WatchResponseKind: Equatable, Sendable {
     case status

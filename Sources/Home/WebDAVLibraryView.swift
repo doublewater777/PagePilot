@@ -181,7 +181,7 @@ struct WebDAVLibraryView: View {
                         } label: {
                             Label(NSLocalizedString("webdav_edit_button", comment: ""), systemImage: "pencil")
                         }
-                        .tint(.blue)
+                        .tint(AppColors.actionFill)
                     }
                 }
             } header: {
@@ -191,6 +191,7 @@ struct WebDAVLibraryView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
     }
 }
 
@@ -321,6 +322,8 @@ struct WebDAVAccountEditorView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppColors.background.ignoresSafeArea())
             .navigationTitle(
                 existingAccount == nil
                     ? NSLocalizedString("webdav_add_server", comment: "")
@@ -500,6 +503,7 @@ struct WebDAVDirectoryView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
                 .refreshable {
                     await loadDirectory()
                 }
@@ -565,10 +569,10 @@ struct WebDAVDirectoryView: View {
                 } label: {
                     Text(NSLocalizedString("webdav_open_book", comment: ""))
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppColors.primaryButtonForeground)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(AppColors.accentTeal, in: Capsule())
+                        .background(AppColors.primaryButtonFill, in: Capsule())
                 }
                 .buttonStyle(.plain)
             } else if item.isSupportedBook {

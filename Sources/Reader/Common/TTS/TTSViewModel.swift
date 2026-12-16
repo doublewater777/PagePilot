@@ -61,7 +61,6 @@ final class TTSViewModel: ObservableObject, Loggable {
     private var isNavigationSuspended = false
     private var navigationTask: Task<Void, Never>?
     private var remoteCommandTarget: Any?
-    private var isHoldingHeadphoneYield = false
 
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -227,10 +226,6 @@ final class TTSViewModel: ObservableObject, Loggable {
     }
 
     private func activateAudioSession() {
-        if !isHoldingHeadphoneYield {
-            isHoldingHeadphoneYield = true
-            HeadphoneRemoteService.shared.beginAudioPlaybackYield()
-        }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio)
         if #available(iOS 27.0, *) {
@@ -268,16 +263,9 @@ final class TTSViewModel: ObservableObject, Loggable {
 
     private func clearNowPlaying() {
         NowPlayingInfo.shared.clear()
-        if isHoldingHeadphoneYield {
-            isHoldingHeadphoneYield = false
-            HeadphoneRemoteService.shared.endAudioPlaybackYield()
-        }
     }
 
     deinit {
-        if isHoldingHeadphoneYield {
-            HeadphoneRemoteService.shared.endAudioPlaybackYield()
-        }
         if let target = remoteCommandTarget {
             MPRemoteCommandCenter.shared().togglePlayPauseCommand.removeTarget(target)
         }

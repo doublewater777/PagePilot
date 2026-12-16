@@ -37,13 +37,10 @@
 "cloud_sync_feature_annotations_subtitle" = "Marcadores, destacados y notas se sincronizan entre dispositivos.";
 "cloud_sync_feature_private_title" = "iCloud privado";
 "cloud_sync_feature_private_subtitle" = "Los originales y los datos de lectura se guardan en tu iCloud privado.";
-"cloud_sync_paywall_feature_subtitle" = "Libros, progreso, marcadores y notas";
 "cloud_sync_pro_title" = "Desbloquea iCloud con PagePilot PRO";
 "cloud_sync_pro_body" = "La sincronización con iCloud es una función PRO. Revisa cómo funciona más abajo y actualiza solo si encaja con tu forma de leer.";
-"pro_paywall_title" = "Sigue leyendo en todos tus dispositivos";
-"pro_paywall_subtitle" = "Sincroniza libros, progreso, marcadores y notas con iCloud, y desbloquea además biblioteca ilimitada, controles del Watch y estadísticas avanzadas.";
-"pro_settings_upgrade_body" = "Desbloquea iCloud, biblioteca ilimitada, controles del Watch y estadísticas avanzadas";
-"pro_settings_active_body" = "iCloud, biblioteca ilimitada, controles del Watch y estadísticas avanzadas están desbloqueados.";
+"pro_settings_upgrade_body" = "Todos los libros que quieras. El iPhone y el reloj pasan las páginas del iPad.";
+"pro_settings_active_body" = "Gracias. Disfruta de la lectura.";
 
 "drive_unavailable" = "Activa iCloud Drive y la sincronización de PagePilot e inténtalo de nuevo.";
 "drive_upload_pending" = "Espera a que termine la carga antes de eliminar la descarga.";

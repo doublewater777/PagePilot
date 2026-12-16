@@ -10,8 +10,8 @@ Generates 6-slide localized App Store screenshot sets across all 5 locales
   - APP_IPAD_PRO_3GEN_129 (2048x2732)
 
 Outputs alpha-free sRGB PNGs under:
-  - screenshots/export/cpp-ipad-v1/
-  - screenshots/export/cpp-stats-v1/
+  - screenshots/export/cpp-ipad-v2/
+  - screenshots/export/cpp-stats-v2/
 """
 
 import argparse
@@ -32,7 +32,7 @@ CPP_DEVICES = watch_cpp.CPP_DEVICES
 
 CAMPAIGNS = {
     "ipad": {
-        "out_root": REPO_ROOT / "screenshots" / "export" / "cpp-ipad-v1",
+        "out_root": REPO_ROOT / "screenshots" / "export" / "cpp-ipad-v2",
         "slides": [
             ("01_ipad_calm_desk", "02_desk_micro_reading", "relay_pill"),
             ("02_four_paper_presets", "03_paper_presets", None),
@@ -69,7 +69,7 @@ CAMPAIGNS = {
                     "subtitle": "记录每日阅读节律，选中金句一键生成暖纸明信片",
                 },
                 "06_all_formats_sync": {
-                    "badge": "EPUB · PDF · OPDS · ICLOUD",
+                    "badge": "EPUB · PDF · WEBDAV · ICLOUD",
                     "title": "全格式藏书，多端云同步",
                     "subtitle": "支持 Wi-Fi 传书与 iCloud 同步，打开即回上次阅读页",
                 },
@@ -205,7 +205,7 @@ CAMPAIGNS = {
         },
     },
     "stats": {
-        "out_root": REPO_ROOT / "screenshots" / "export" / "cpp-stats-v1",
+        "out_root": REPO_ROOT / "screenshots" / "export" / "cpp-stats-v2",
         "slides": [
             ("01_reading_heatmap", "04_journal_postcard", None),
             ("02_five_min_micro_read", "02_desk_micro_reading", None),

@@ -10,6 +10,15 @@ protocol ProEntitlementSource: AnyObject {
     func restorePurchases() async throws -> Bool
     func currentEntitlement() async throws -> Bool
     func syncPurchases() async throws -> Bool
+    func loadOfferProducts() async -> [ProPurchasableProduct]
+    func fetchSubscriptionStatus(forceRefresh: Bool) async -> ProSubscriptionStatus
+    func purchaseOffer(_ offer: ProResolvedOffer) async throws -> Bool
+}
+
+extension ProEntitlementSource {
+    func loadOfferProducts() async -> [ProPurchasableProduct] { [] }
+    func fetchSubscriptionStatus(forceRefresh: Bool) async -> ProSubscriptionStatus { .empty }
+    func purchaseOffer(_ offer: ProResolvedOffer) async throws -> Bool { throw ProPurchaseError.productNotFound }
 }
 
 enum RevenueCatConfiguration {
@@ -112,12 +121,109 @@ final class RevenueCatEntitlementSource: NSObject, ProEntitlementSource, Purchas
 
     func currentEntitlement() async throws -> Bool {
         try requireConfiguration()
-        return try await Self.validateEntitlement(Self.hasPro(in: try await Purchases.shared.customerInfo(fetchPolicy: .fetchCurrent)))
+        let hasPro = Self.hasPro(in: try await Purchases.shared.customerInfo(fetchPolicy: .fetchCurrent))
+        // Bought on another device after the first launch here. Apple knows it already, RevenueCat learns it now.
+        if !hasPro, try await Self.hasVerifiedLegacyPurchase() { return try await syncPurchases() }
+        return hasPro
     }
 
     func syncPurchases() async throws -> Bool {
         try requireConfiguration()
         return try await Self.validateEntitlement(Self.hasPro(in: try await Purchases.shared.syncPurchases()))
+    }
+
+    func loadOfferProducts() async -> [ProPurchasableProduct] {
+        RevenueCatConfiguration.configure()
+        guard Purchases.isConfigured else { return [] }
+
+        var collected: [ProPurchasableProduct] = []
+        var seenKey: Set<String> = []
+
+        if let offerings = try? await Purchases.shared.offerings() {
+            // Dedicated rescue/retention offerings take top priority, followed by all other offerings.
+            let sortedOfferings = offerings.all.values.sorted { lhs, rhs in
+                let lhsDedicated = ProOfferSelectionPolicy.rescueOfferingIDs.contains(lhs.identifier.lowercased())
+                    || ProOfferSelectionPolicy.retentionOfferingIDs.contains(lhs.identifier.lowercased())
+                let rhsDedicated = ProOfferSelectionPolicy.rescueOfferingIDs.contains(rhs.identifier.lowercased())
+                    || ProOfferSelectionPolicy.retentionOfferingIDs.contains(rhs.identifier.lowercased())
+                if lhsDedicated != rhsDedicated { return lhsDedicated }
+                return lhs.identifier < rhs.identifier
+            }
+            for offering in sortedOfferings {
+                for package in offering.availablePackages
+                where ProPurchaseManager.isProProductID(package.storeProduct.productIdentifier) {
+                    let key = "\(offering.identifier)|\(package.storeProduct.productIdentifier)"
+                    if seenKey.insert(key).inserted {
+                        collected.append(ProPurchasableProduct(package: package))
+                    }
+                }
+            }
+        }
+
+        // Also query StoreKit directly via RevenueCat for all approved Pro tier SKUs so lower-price
+        // approved plans (e.g. base yearly/monthly) are immediately available even before dedicated
+        // RevenueCat rescue/retention offerings are configured.
+        let directProducts = await Purchases.shared.products(ProPurchaseManager.allKnownProProductIDs)
+        for storeProduct in directProducts
+        where ProPurchaseManager.isProProductID(storeProduct.productIdentifier) {
+            let key = "storekit_direct|\(storeProduct.productIdentifier)"
+            if seenKey.insert(key).inserted {
+                collected.append(ProPurchasableProduct(storeProduct: storeProduct))
+            }
+        }
+
+        return collected
+    }
+
+    func fetchSubscriptionStatus(forceRefresh: Bool) async -> ProSubscriptionStatus {
+        RevenueCatConfiguration.configure()
+        guard Purchases.isConfigured else { return .empty }
+        do {
+            let policy: CacheFetchPolicy = forceRefresh ? .fetchCurrent : .cachedOrFetched
+            let info = try await Purchases.shared.customerInfo(fetchPolicy: policy)
+            return ProSubscriptionStatus.from(customerInfo: info)
+        } catch {
+            // Offline the last known state still counts.
+            let info = try? await Purchases.shared.customerInfo(fetchPolicy: .fromCacheOnly)
+            return info.map(ProSubscriptionStatus.from) ?? .empty
+        }
+    }
+
+    func purchaseOffer(_ offer: ProResolvedOffer) async throws -> Bool {
+        try requireConfiguration()
+        guard let target = offer.targetProduct else {
+            throw ProPurchaseError.productNotFound
+        }
+        do {
+            let result: PurchaseResultData
+            if let discount = offer.promotionalDiscount {
+                let signedOffer = try await Purchases.shared.promotionalOffer(
+                    forProductDiscount: discount,
+                    product: target.storeProduct
+                )
+                if let pkg = target.package {
+                    result = try await Purchases.shared.purchase(package: pkg, promotionalOffer: signedOffer)
+                } else {
+                    result = try await Purchases.shared.purchase(product: target.storeProduct, promotionalOffer: signedOffer)
+                }
+            } else if let pkg = target.package {
+                result = try await Purchases.shared.purchase(package: pkg)
+            } else {
+                result = try await Purchases.shared.purchase(product: target.storeProduct)
+            }
+
+            guard !result.userCancelled else { throw ProPurchaseError.userCancelled }
+            return Self.hasPro(in: result.customerInfo)
+        } catch let error as ProPurchaseError {
+            throw error
+        } catch {
+            guard (error as NSError).domain == ErrorCode.errorDomain else { throw error }
+            switch (error as NSError).code {
+            case ErrorCode.purchaseCancelledError.rawValue: throw ProPurchaseError.userCancelled
+            case ErrorCode.paymentPendingError.rawValue: throw ProPurchaseError.pending
+            default: throw error
+            }
+        }
     }
 
     static func validateEntitlement(_ hasPro: Bool) async throws -> Bool {

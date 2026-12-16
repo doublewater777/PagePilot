@@ -92,7 +92,7 @@ struct CloudSyncSettingsView: View {
                     Text(CloudSyncL10n.text("cloud_sync_toggle"))
                 } icon: {
                     Image(systemName: "icloud")
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(AppColors.accentBlue)
                 }
             }
 
@@ -146,9 +146,9 @@ struct CloudSyncSettingsView: View {
                 } else {
                     Image(systemName: "icloud.fill")
                         .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(AppColors.accentBlue)
                         .frame(width: 68, height: 68)
-                        .background(Color.blue.opacity(0.12))
+                        .background(AppColors.accentBlue.opacity(0.12))
                         .clipShape(Circle())
                 }
 
@@ -379,34 +379,6 @@ struct CloudSyncSettingsView: View {
                 forKey: CloudSyncPreferences.lastSuccessfulSyncKey
             ) as? Date
         }
-    }
-}
-
-private struct CloudSyncInfoView: View {
-    var body: some View {
-        List {
-            Section(CloudSyncL10n.text("cloud_sync_first_sync_title")) {
-                Text(CloudSyncL10n.text("cloud_sync_first_sync_body"))
-            }
-
-            Section(CloudSyncL10n.text("cloud_sync_conflicts_title")) {
-                Text(CloudSyncL10n.text("cloud_sync_conflicts_body"))
-            }
-
-            Section(CloudSyncL10n.text("cloud_sync_deletions_title")) {
-                Text(CloudSyncL10n.text("cloud_sync_deletions_body"))
-            }
-
-            Section(CloudSyncL10n.text("cloud_sync_privacy_title")) {
-                Text(CloudSyncL10n.text("cloud_sync_privacy_body"))
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle(CloudSyncL10n.text("cloud_sync_info_title"))
-        .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
     }
 }
 

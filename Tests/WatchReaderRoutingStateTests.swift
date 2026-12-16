@@ -2,6 +2,28 @@ import XCTest
 @testable import PagePilot
 
 final class WatchReaderRoutingStateTests: XCTestCase {
+    func testNoRelaySelectionGivesPhoneReadingHintInsteadOfConnectionFailure() {
+        let hint = WatchReaderRoutingState.relayHintKey(for: WatchPageTurnErrorCode.iPadNotSelected)
+        XCTAssertEqual(hint, "watch.hint.openBookIPhone")
+        XCTAssertEqual(WatchReaderRoutingState.relayHintKey(for: WatchPageTurnErrorCode.iPadNotFound), "watch.error.ipadNotFound")
+        let state = WatchReaderRoutingState(iPhoneReady: true, iPadError: hint ?? "")
+        XCTAssertTrue(state.visibleError.isEmpty)
+    }
+
+    func testConnectedPhoneWithNoOpenBookHasExplicitGuidanceAfterLiveStatus() {
+        for showCrownHint in [true, false] {
+            XCTAssertEqual(WatchRemoteLayoutMetrics.resolveTopSlot(
+                isConnected: true, isConnecting: false, readerReady: false,
+                activeReaderCount: 0, bookTitle: "", lastError: "",
+                hasReceivedStatus: true, showCrownHint: showCrownHint
+            ), .connectedIdle)
+        }
+        XCTAssertEqual(WatchRemoteLayoutMetrics.resolveTopSlot(
+            isConnected: false, isConnecting: false, readerReady: false,
+            activeReaderCount: 0, bookTitle: "", lastError: "", hasReceivedStatus: true
+        ), .disconnected)
+    }
+
     func testTransportFailureInvalidatesStaleReadersAndShowsError() {
         var state = WatchReaderRoutingState(
             iPhoneReady: false,

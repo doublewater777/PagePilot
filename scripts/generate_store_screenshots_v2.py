@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """
-PagePilot 2.0 App Store Screenshot Studio Generator
-Renders cohesive 5-slide marketing screenshot sets for:
+PagePilot 2.0.4 App Store Screenshot Studio Generator
+Renders cohesive localized marketing screenshot sets for:
   - APP_IPHONE_65 (1284x2778)
   - APP_IPHONE_67 (1290x2796, also valid for APP_IPHONE_69)
   - APP_IPAD_PRO_3GEN_129 (2048x2732)
   - APP_DESKTOP (2880x1800)
 across all 5 locales: zh-Hans, en-US, es-ES, fr-FR, de-DE.
 
-Uses AI-generated studio backdrops, AI-generated literary book covers,
-real localized Apple Watch screenshots, and exact PagePilot 2.0 UI tokens.
+- zh-Hans: 5 slides with 3-tab navigation (书房 / 翻页 / 印记), zero Public Library
+  or public OPDS catalog mentions for China Mainland App Review compliance.
+- Overseas (en-US, es-ES, fr-FR, de-DE): 6 slides with 4-tab navigation including
+  the Free Public Domain Library & OPDS showcase.
+
+Uses studio backdrops, literary book covers, real localized Apple Watch screenshots,
+real Pilot Owl mascot artwork, and exact PagePilot 2.0.4 unified design tokens.
 Outputs alpha-free sRGB PNGs validated by `asc screenshots validate`.
 """
 
@@ -28,7 +33,7 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ART_DIR = REPO_ROOT / "screenshots" / "art"
 WATCH_DIR = REPO_ROOT / "screenshots" / "watch"
-OUT_ROOT = REPO_ROOT / "screenshots" / "export" / "store-v2"
+OUT_ROOT = REPO_ROOT / "screenshots" / "export" / "store-v3"
 CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 SRGB_ICC = Path("/System/Library/ColorSync/Profiles/sRGB IEC61966-2.1.icc")
 
@@ -48,6 +53,14 @@ APP_ICON = (
     / "AppIcon.appiconset"
     / "Icon-1024.png"
 )
+MASCOT_OWL = (
+    REPO_ROOT
+    / "Sources"
+    / "Resources"
+    / "Assets.xcassets"
+    / "MascotOwlCelebrating.imageset"
+    / "MascotOwlCelebrating@2x.png"
+)
 
 DEVICES = {
     "APP_IPHONE_65": {"w": 1284, "h": 2778, "family": "iphone"},
@@ -63,9 +76,24 @@ SLIDES = [
     "03_paper_presets",
     "04_journal_postcard",
     "05_ecosystem_sync",
+    "06_public_library",
+]
+
+SLIDES_CHINA = [
+    "01_handsfree_watch",
+    "02_desk_micro_reading",
+    "03_paper_presets",
+    "04_journal_postcard",
+    "05_ecosystem_sync",
 ]
 
 LOCALES = ["zh-Hans", "en-US", "es-ES", "fr-FR", "de-DE"]
+
+
+def slides_for_locale(locale: str) -> list:
+    if locale == "zh-Hans":
+        return list(SLIDES_CHINA)
+    return list(SLIDES)
 
 # ---------------------------------------------------------------------------
 # Localized Marketing Copy & Authentic PagePilot 2.0 In-App UI Strings
@@ -76,14 +104,14 @@ COPY = {
         "lang": "zh-Hans",
         "slides": {
             "01_handsfree_watch": {
-                "badge": "PAGEPILOT 2.0 · 解放双手",
+                "badge": "PAGEPILOT · 解放双手",
                 "title": "抬手翻页，枕边免触",
                 "subtitle": "Apple Watch 轻点与旋钮隔空翻页，防误触锁屏更安心",
             },
             "02_desk_micro_reading": {
                 "badge": "全新书房 · 5 分钟微阅读",
                 "title": "书房归位，随时微读",
-                "subtitle": "此刻书桌与精装书架一屏融合，零散片刻也能续读",
+                "subtitle": "领航员伴读、此刻书桌与精装书架一屏融合，零散片刻也能续读",
             },
             "03_paper_presets": {
                 "badge": "4 组护眼纸感预设",
@@ -98,20 +126,28 @@ COPY = {
             "05_ecosystem_sync": {
                 "badge": "全平台协同 · 极简传书",
                 "title": "多端同步，直入正文",
-                "subtitle": "iPhone、iPad 与 Mac 原生适配，支持直入续读与 Wi-Fi 传书",
+                "subtitle": "iPhone、iPad 与 Mac 原生适配，支持直入续读、Wi-Fi 与 WebDAV",
             },
         },
         "ui": {
             "desk_tab": "书房",
+            "library_tab": "",
+            "remote_tab": "翻页",
             "journal_tab": "印记",
+            "show_library_tab": False,
             "today_progress": "今日已读 24 / 30 分钟",
+            "today_pill": "今日 24 分钟",
+            "mascot_title": "专注伴读中",
+            "mascot_sub": "已连读 14 天 · 再读 6 分钟完成今日目标",
+            "mascot_streak": "14",
+            "journal_micro_btn": "读 5 分钟",
             "watch_pill": "Watch",
             "hero_kicker": "此刻书桌",
             "continue_btn": "翻开续读",
             "micro_btn": "5 分钟微读",
             "journal_hint": "查看阅读日历与书摘 ›",
             "bookshelf": "精装书架",
-            "filters": ["全部", "在读", "未读", "已读"],
+            "filters": ["全部图书 5", "正在阅读 2", "未读 2", "已读完"],
             "books": [
                 {"title": "晨雾与纸页", "author": "林砚舟", "progress": "42%", "pct": 42, "chapter": "第四章 · 静水微光"},
                 {"title": "海风笔记本", "author": "陈听澜", "progress": "68%", "pct": 68, "chapter": "第七章 · 盐雾回廊"},
@@ -161,8 +197,8 @@ COPY = {
             "settings_icloud_val": "已同步",
             "settings_wifi": "Wi-Fi 传书",
             "settings_wifi_val": "局域网秒传",
-            "settings_opds": "OPDS 书库",
-            "settings_opds_val": "2 个书源",
+            "settings_opds": "WebDAV 网盘",
+            "settings_opds_val": "私人云库",
             "settings_tts": "语音朗读 TTS",
             "settings_tts_val": "系统全语种",
             "formats_label": "全格式原生阅读",
@@ -178,14 +214,14 @@ COPY = {
         "lang": "en",
         "slides": {
             "01_handsfree_watch": {
-                "badge": "PAGEPILOT 2.0 · HANDS-FREE",
+                "badge": "PAGEPILOT · HANDS-FREE",
                 "title": "Turn Pages Hands-Free",
                 "subtitle": "Flip with Apple Watch or Digital Crown, protected by Bedside Lock",
             },
             "02_desk_micro_reading": {
                 "badge": "UNIFIED DESK · 5M MICRO READ",
                 "title": "Your Calm Reading Desk",
-                "subtitle": "Active book, 5-minute sessions & hardcover shelf in one quiet view",
+                "subtitle": "Pilot Owl companion, active book & hardcover shelf in one quiet view",
             },
             "03_paper_presets": {
                 "badge": "FOUR TACTILE PAPER PRESETS",
@@ -202,18 +238,31 @@ COPY = {
                 "title": "In Sync Across Every Screen",
                 "subtitle": "Resume straight to your last page with iCloud, Wi-Fi Transfer & OPDS",
             },
+            "06_public_library": {
+                "badge": "FREE LIBRARY · OPDS CATALOGS",
+                "title": "Free Classics, Ready Offline",
+                "subtitle": "Browse 70,000+ public-domain classics & built-in OPDS catalogs in one tap",
+            },
         },
         "ui": {
             "desk_tab": "Desk",
+            "library_tab": "Library",
+            "remote_tab": "Page Turn",
             "journal_tab": "Journal",
+            "show_library_tab": True,
             "today_progress": "Read 24 / 30 min today",
+            "today_pill": "24 min",
+            "mascot_title": "Pilot Owl Companion",
+            "mascot_sub": "14-day streak · 6 min left for today’s goal",
+            "mascot_streak": "14",
+            "journal_micro_btn": "5m Read",
             "watch_pill": "Watch",
             "hero_kicker": "CURRENTLY READING",
             "continue_btn": "Continue Reading",
             "micro_btn": "5m Micro Read",
             "journal_hint": "View rhythm & quote box ›",
             "bookshelf": "Bookshelf",
-            "filters": ["All", "Reading", "Unread", "Finished"],
+            "filters": ["All 5", "Reading 2", "Unread 2", "Finished"],
             "books": [
                 {"title": "Morning Mist & Paper", "author": "Claire Vance", "progress": "42%", "pct": 42, "chapter": "Chapter 4 · Quiet Harbor"},
                 {"title": "Harbor Breeze Notebook", "author": "Milo Mercer", "progress": "68%", "pct": 68, "chapter": "Chapter 7 · Salt Terrace"},
@@ -264,7 +313,7 @@ COPY = {
             "settings_wifi": "Wi-Fi Transfer",
             "settings_wifi_val": "Browser drop",
             "settings_opds": "OPDS Catalogs",
-            "settings_opds_val": "2 catalogs",
+            "settings_opds_val": "6 built-in",
             "settings_tts": "Read Aloud (TTS)",
             "settings_tts_val": "System voices",
             "formats_label": "EVERY FORMAT READY",
@@ -274,20 +323,37 @@ COPY = {
             "mac_formats_section": "LIBRARY",
             "mac_import_local": "Import Books",
             "mac_sync_badge": "iCloud synced · 42%",
+            "public_library": {
+                "title": "Free Library",
+                "subtitle": "Public domain classics · Free to read offline",
+                "search": "Search classics, authors, or topics…",
+                "categories": ["Popular", "Fiction", "Sci-Fi", "Philosophy", "History"],
+                "get_btn": "Get Free",
+                "in_shelf": "In Shelf",
+                "footer": "Public domain EPUBs powered by Project Gutenberg & OPDS",
+                "books": [
+                    {"title": "Pride and Prejudice", "author": "Jane Austen", "tag": "EPUB", "saved": True},
+                    {"title": "Frankenstein", "author": "Mary Shelley", "tag": "EPUB", "saved": False},
+                    {"title": "Moby-Dick", "author": "Herman Melville", "tag": "EPUB", "saved": False},
+                    {"title": "Meditations", "author": "Marcus Aurelius", "tag": "EPUB", "saved": True},
+                    {"title": "The Odyssey", "author": "Homer", "tag": "EPUB", "saved": False},
+                    {"title": "Sherlock Holmes", "author": "A. Conan Doyle", "tag": "EPUB", "saved": False},
+                ],
+            },
         },
     },
     "es-ES": {
         "lang": "es",
         "slides": {
             "01_handsfree_watch": {
-                "badge": "PAGEPILOT 2.0 · MANOS LIBRES",
+                "badge": "PAGEPILOT · MANOS LIBRES",
                 "title": "Pasa páginas sin tocar",
                 "subtitle": "Controla con tu Apple Watch y lee tranquilo con bloqueo nocturno",
             },
             "02_desk_micro_reading": {
                 "badge": "ESTUDIO UNIFICADO · 5 MIN EXPRÉS",
                 "title": "Tu estudio de lectura",
-                "subtitle": "Lectura actual, sesiones de 5 minutos y estantería en una vista",
+                "subtitle": "Pilot Owl, lectura actual y estantería en una vista serena",
             },
             "03_paper_presets": {
                 "badge": "4 ESTILOS DE PAPEL CURADOS",
@@ -302,20 +368,33 @@ COPY = {
             "05_ecosystem_sync": {
                 "badge": "IPHONE · IPAD · MAC",
                 "title": "Sincronizado en todo Apple",
-                "subtitle": "Reanuda al abrir con iCloud, envío por Wi-Fi y todos tus formatos",
+                "subtitle": "Reanuda al abrir con iCloud, envío por Wi-Fi y catálogos OPDS",
+            },
+            "06_public_library": {
+                "badge": "BIBLIOTECA LIBRE · OPDS",
+                "title": "Clásicos gratis sin conexión",
+                "subtitle": "Explora clásicos de dominio público y fuentes OPDS en un toque",
             },
         },
         "ui": {
             "desk_tab": "Estudio",
+            "library_tab": "Biblioteca",
+            "remote_tab": "Pasar página",
             "journal_tab": "Diario",
+            "show_library_tab": True,
             "today_progress": "Hoy 24 / 30 min",
+            "today_pill": "24 min",
+            "mascot_title": "Compañero Pilot Owl",
+            "mascot_sub": "Racha de 14 días · Faltan 6 min para tu meta",
+            "mascot_streak": "14",
+            "journal_micro_btn": "Leer 5 min",
             "watch_pill": "Watch",
             "hero_kicker": "LEYENDO AHORA",
             "continue_btn": "Continuar leyendo",
             "micro_btn": "5 min exprés",
             "journal_hint": "Ver ritmo y citas ›",
             "bookshelf": "Estantería",
-            "filters": ["Todo", "Leyendo", "Sin leer", "Leídos"],
+            "filters": ["Todo 5", "Leyendo 2", "Sin leer 2", "Leídos"],
             "books": [
                 {"title": "Niebla y papel", "author": "Clara Miró", "progress": "42%", "pct": 42, "chapter": "Capítulo 4 · Puerto calmo"},
                 {"title": "Cuaderno de brisa", "author": "Mateo Soler", "progress": "68%", "pct": 68, "chapter": "Capítulo 7 · Terraza sur"},
@@ -366,7 +445,7 @@ COPY = {
             "settings_wifi": "Transferencia Wi-Fi",
             "settings_wifi_val": "Desde navegador",
             "settings_opds": "Catálogos OPDS",
-            "settings_opds_val": "2 catálogos",
+            "settings_opds_val": "6 catálogos",
             "settings_tts": "Lectura en voz alta",
             "settings_tts_val": "Voces del sistema",
             "formats_label": "TODOS TUS FORMATOS",
@@ -376,20 +455,37 @@ COPY = {
             "mac_formats_section": "BIBLIOTECA",
             "mac_import_local": "Importar libros",
             "mac_sync_badge": "iCloud al día · 42%",
+            "public_library": {
+                "title": "Biblioteca libre",
+                "subtitle": "Clásicos de dominio público · Gratis sin conexión",
+                "search": "Buscar clásicos, autores o temas…",
+                "categories": ["Español", "Populares", "Ficción", "Ciencia ficción", "Filosofía"],
+                "get_btn": "Obtener",
+                "in_shelf": "En estantería",
+                "footer": "EPUB de dominio público con Project Gutenberg y OPDS",
+                "books": [
+                    {"title": "Don Quijote", "author": "M. de Cervantes", "tag": "EPUB", "saved": True},
+                    {"title": "La Regenta", "author": "Leopoldo Alas", "tag": "EPUB", "saved": False},
+                    {"title": "Orgullo y prejuicio", "author": "Jane Austen", "tag": "EPUB", "saved": False},
+                    {"title": "Meditaciones", "author": "Marco Aurelio", "tag": "EPUB", "saved": True},
+                    {"title": "La Odisea", "author": "Homero", "tag": "EPUB", "saved": False},
+                    {"title": "Frankenstein", "author": "Mary Shelley", "tag": "EPUB", "saved": False},
+                ],
+            },
         },
     },
     "fr-FR": {
         "lang": "fr",
         "slides": {
             "01_handsfree_watch": {
-                "badge": "PAGEPILOT 2.0 · MAINS LIBRES",
+                "badge": "PAGEPILOT · MAINS LIBRES",
                 "title": "Lisez les mains libres",
                 "subtitle": "Tournez les pages via Apple Watch avec verrouillage anti-touches",
             },
             "02_desk_micro_reading": {
                 "badge": "BUREAU UNIFIÉ · SESSION 5 MIN",
                 "title": "Votre bureau de lecture",
-                "subtitle": "Livre en cours, lecture de 5 min et bibliothèque reliée réunis",
+                "subtitle": "Compagnon Pilot Owl, livre en cours et bibliothèque réunis",
             },
             "03_paper_presets": {
                 "badge": "4 STYLES DE PAPIER CALIBRÉS",
@@ -406,18 +502,31 @@ COPY = {
                 "title": "Fluide sur tous vos écrans",
                 "subtitle": "Reprise immédiate au lancement, iCloud, transfert Wi-Fi et OPDS",
             },
+            "06_public_library": {
+                "badge": "BIBLIOTHÈQUE LIBRE · OPDS",
+                "title": "Classiques gratuits hors ligne",
+                "subtitle": "Explorez les grands classiques du domaine public et sources OPDS",
+            },
         },
         "ui": {
             "desk_tab": "Bureau",
+            "library_tab": "Catalogue",
+            "remote_tab": "Tourner",
             "journal_tab": "Carnet",
+            "show_library_tab": True,
             "today_progress": "Lu 24 / 30 min aujourd’hui",
+            "today_pill": "24 min",
+            "mascot_title": "Compagnon Pilot Owl",
+            "mascot_sub": "Série de 14 jours · 6 min pour l’objectif du jour",
+            "mascot_streak": "14",
+            "journal_micro_btn": "Lire 5 min",
             "watch_pill": "Watch",
             "hero_kicker": "LECTURE EN COURS",
             "continue_btn": "Reprendre la lecture",
             "micro_btn": "Lecture 5 min",
             "journal_hint": "Voir le rythme et les citations ›",
             "bookshelf": "Bibliothèque",
-            "filters": ["Tout", "En cours", "Non lus", "Terminés"],
+            "filters": ["Tout 5", "En cours 2", "Non lus 2", "Terminés"],
             "books": [
                 {"title": "Brume et papier", "author": "Claire Valois", "progress": "42%", "pct": 42, "chapter": "Chapitre 4 · Port calme"},
                 {"title": "Carnet de brise", "author": "Milo Delacroix", "progress": "68%", "pct": 68, "chapter": "Chapitre 7 · Terrasse sud"},
@@ -468,7 +577,7 @@ COPY = {
             "settings_wifi": "Transfert Wi-Fi",
             "settings_wifi_val": "Via navigateur",
             "settings_opds": "Catalogues OPDS",
-            "settings_opds_val": "2 sources",
+            "settings_opds_val": "5 sources",
             "settings_tts": "Lecture vocale (TTS)",
             "settings_tts_val": "Voix système",
             "formats_label": "TOUS VOS FORMATS",
@@ -478,20 +587,37 @@ COPY = {
             "mac_formats_section": "BIBLIOTHÈQUE",
             "mac_import_local": "Importer des livres",
             "mac_sync_badge": "iCloud à jour · 42 %",
+            "public_library": {
+                "title": "Bibliothèque libre",
+                "subtitle": "Classiques du domaine public · Gratuits hors ligne",
+                "search": "Rechercher classiques, auteurs ou thèmes…",
+                "categories": ["Français", "Populaires", "Romans", "Science-fiction", "Philosophie"],
+                "get_btn": "Obtenir",
+                "in_shelf": "Ajouté",
+                "footer": "EPUB du domaine public via Project Gutenberg & OPDS",
+                "books": [
+                    {"title": "Les Misérables", "author": "Victor Hugo", "tag": "EPUB", "saved": True},
+                    {"title": "Monte-Cristo", "author": "Alexandre Dumas", "tag": "EPUB", "saved": False},
+                    {"title": "Madame Bovary", "author": "Gustave Flaubert", "tag": "EPUB", "saved": False},
+                    {"title": "Pensées", "author": "Blaise Pascal", "tag": "EPUB", "saved": True},
+                    {"title": "Vingt mille lieues", "author": "Jules Verne", "tag": "EPUB", "saved": False},
+                    {"title": "Germinal", "author": "Émile Zola", "tag": "EPUB", "saved": False},
+                ],
+            },
         },
     },
     "de-DE": {
         "lang": "de",
         "slides": {
             "01_handsfree_watch": {
-                "badge": "PAGEPILOT 2.0 · FREIHAND",
+                "badge": "PAGEPILOT · FREIHAND",
                 "title": "Freihändig umblättern",
                 "subtitle": "Per Apple Watch & Digital Crown blättern – geschützt im Bettmodus",
             },
             "02_desk_micro_reading": {
                 "badge": "LESETISCH · 5-MIN.-FOKUS",
                 "title": "Dein ruhiger Lesetisch",
-                "subtitle": "Aktuelles Buch, 5-Min.-Fokus und Bücherregal in einer Ansicht",
+                "subtitle": "Pilot Owl Begleiter, aktuelles Buch und Bücherregal in einer Ansicht",
             },
             "03_paper_presets": {
                 "badge": "4 KURATIERTE PAPIERSTILE",
@@ -508,18 +634,31 @@ COPY = {
                 "title": "Synchron auf jedem Gerät",
                 "subtitle": "Direkt weiterlesen mit iCloud-Sync, WLAN-Übertragung & OPDS",
             },
+            "06_public_library": {
+                "badge": "FREIE BIBLIOTHEK · OPDS",
+                "title": "Klassiker gratis offline lesen",
+                "subtitle": "Gemeinfreie Klassiker & kuratierte OPDS-Kataloge direkt laden",
+            },
         },
         "ui": {
             "desk_tab": "Lesetisch",
+            "library_tab": "Bibliothek",
+            "remote_tab": "Umblättern",
             "journal_tab": "Journal",
+            "show_library_tab": True,
             "today_progress": "Heute 24 / 30 Min.",
+            "today_pill": "24 Min.",
+            "mascot_title": "Pilot Owl Begleiter",
+            "mascot_sub": "14-Tage-Serie · Noch 6 Min. bis zum Tagesziel",
+            "mascot_streak": "14",
+            "journal_micro_btn": "5 Min. lesen",
             "watch_pill": "Watch",
             "hero_kicker": "AKTUELLES BUCH",
             "continue_btn": "Weiterlesen",
             "micro_btn": "5 Min. Fokus",
             "journal_hint": "Rhythmus & Zitate ansehen ›",
             "bookshelf": "Bücherregal",
-            "filters": ["Alle", "Aktiv", "Ungelesen", "Fertig"],
+            "filters": ["Alle 5", "Aktiv 2", "Ungelesen 2", "Fertig"],
             "books": [
                 {"title": "Morgennebel & Papier", "author": "Klara Lindner", "progress": "42%", "pct": 42, "chapter": "Kapitel 4 · Stiller Hafen"},
                 {"title": "Hafenbrise Notizen", "author": "Milo Berger", "progress": "68%", "pct": 68, "chapter": "Kapitel 7 · Südterrasse"},
@@ -570,7 +709,7 @@ COPY = {
             "settings_wifi": "WLAN-Übertragung",
             "settings_wifi_val": "Per Browser",
             "settings_opds": "OPDS-Kataloge",
-            "settings_opds_val": "2 Quellen",
+            "settings_opds_val": "6 Quellen",
             "settings_tts": "Vorlesen (TTS)",
             "settings_tts_val": "Systemstimmen",
             "formats_label": "ALLE FORMATE BEREIT",
@@ -580,6 +719,23 @@ COPY = {
             "mac_formats_section": "BIBLIOTHEK",
             "mac_import_local": "Bücher importieren",
             "mac_sync_badge": "iCloud aktuell · 42 %",
+            "public_library": {
+                "title": "Freie Bibliothek",
+                "subtitle": "Gemeinfreie Klassiker · Kostenlos offline lesen",
+                "search": "Klassiker, Autoren oder Themen suchen…",
+                "categories": ["Deutsch", "Beliebt", "Romane", "Sci-Fi", "Philosophie"],
+                "get_btn": "Laden",
+                "in_shelf": "Im Regal",
+                "footer": "Gemeinfreie EPUBs via Project Gutenberg & OPDS",
+                "books": [
+                    {"title": "Faust", "author": "J. W. von Goethe", "tag": "EPUB", "saved": True},
+                    {"title": "Die Verwandlung", "author": "Franz Kafka", "tag": "EPUB", "saved": False},
+                    {"title": "Effi Briest", "author": "Theodor Fontane", "tag": "EPUB", "saved": False},
+                    {"title": "Grimms Märchen", "author": "Brüder Grimm", "tag": "EPUB", "saved": True},
+                    {"title": "Die Odyssee", "author": "Homer", "tag": "EPUB", "saved": False},
+                    {"title": "Frankenstein", "author": "Mary Shelley", "tag": "EPUB", "saved": False},
+                ],
+            },
         },
     },
 }
@@ -665,6 +821,7 @@ def discover_assets():
         },
         "covers": cover_uris,
         "app_icon": file_data_uri(APP_ICON),
+        "mascot": file_data_uri(MASCOT_OWL) if MASCOT_OWL.exists() else "",
         "watch": watch_map,
     }
 
@@ -690,6 +847,13 @@ ICO_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 ICO_HEADPHONES = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>'
 ICO_BOOKMARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>'
 ICO_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>'
+ICO_LIBRARY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M8 7h8M8 11h6"/></svg>'
+ICO_REMOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="3.5"/><circle cx="12" cy="10" r="2.2"/><path d="M10 16h4"/></svg>'
+ICO_SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'
+ICO_MORE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/></svg>'
+ICO_ARROW_RIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+ICO_DOWNLOAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'
+ICO_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
 
 
 # ---------------------------------------------------------------------------
@@ -718,18 +882,38 @@ def status_bar_html(dark_text=True, is_ipad=False):
 
 
 def tab_bar_html(ui, active="desk"):
-    d_cls = "tab-item active" if active == "desk" else "tab-item"
-    j_cls = "tab-item active" if active == "journal" else "tab-item"
+    items = [
+        ("desk", ICO_BOOK, ui["desk_tab"]),
+    ]
+    if ui.get("show_library_tab") and ui.get("library_tab"):
+        items.append(("library", ICO_LIBRARY, ui["library_tab"]))
+    items.append(("remote", ICO_REMOTE, ui.get("remote_tab", "Turn")))
+    items.append(("journal", ICO_JOURNAL, ui["journal_tab"]))
+
+    cls_extra = "four-tabs" if len(items) == 4 else "three-tabs"
+    tabs_html = "".join(
+        f'<div class="tab-item {"active" if key == active else ""}">{ico}<span>{esc(label)}</span></div>'
+        for key, ico, label in items
+    )
     return f"""
-    <div class="ios-tabbar">
-      <div class="{d_cls}">{ICO_BOOK}<span>{esc(ui['desk_tab'])}</span></div>
-      <div class="{j_cls}">{ICO_JOURNAL}<span>{esc(ui['journal_tab'])}</span></div>
+    <div class="ios-tabbar {cls_extra}">
+      {tabs_html}
     </div>"""
 
 
 def sidebar_html(ui, active="desk", is_mac=False):
-    d_cls = "sb-nav-item active" if active == "desk" else "sb-nav-item"
-    j_cls = "sb-nav-item active" if active == "journal" else "sb-nav-item"
+    nav_items = [
+        ("desk", ICO_BOOK, ui["desk_tab"]),
+    ]
+    if ui.get("show_library_tab") and ui.get("library_tab"):
+        nav_items.append(("library", ICO_LIBRARY, ui["library_tab"]))
+    nav_items.append(("remote", ICO_REMOTE, ui.get("remote_tab", "Turn")))
+    nav_items.append(("journal", ICO_JOURNAL, ui["journal_tab"]))
+
+    nav_html = "".join(
+        f'<div class="sb-nav-item {"active" if key == active else ""}">{ico}<span>{esc(label)}</span></div>'
+        for key, ico, label in nav_items
+    )
     extra = ""
     if is_mac:
         extra = f"""
@@ -745,8 +929,7 @@ def sidebar_html(ui, active="desk", is_mac=False):
         <span>PagePilot</span>
       </div>
       <div class="sb-section-lbl">{esc(ui['mac_sidebar_section'])}</div>
-      <div class="{d_cls}">{ICO_BOOK}<span>{esc(ui['desk_tab'])}</span></div>
-      <div class="{j_cls}">{ICO_JOURNAL}<span>{esc(ui['journal_tab'])}</span></div>
+      {nav_html}
       {extra}
       <div class="sb-footer-pill">
         <span class="green-dot"></span>
@@ -819,42 +1002,65 @@ def screen_desk(ui, assets, family="iphone"):
         for i, f in enumerate(ui["filters"])
     )
 
+    mascot_img = (
+        f'<img class="mascot-avatar" src="{assets["mascot"]}" alt="">'
+        if assets.get("mascot")
+        else ""
+    )
+
     body = f"""
     <div class="desk-main">
       <div class="desk-top-row">
-        <div>
-          <div class="desk-page-title">{esc(ui['desk_tab'])}</div>
-          <div class="desk-progress-sub">{esc(ui['today_progress'])}</div>
-        </div>
+        <div class="desk-page-title serif-title">{esc(ui['desk_tab'])}</div>
         <div class="desk-top-actions">
-          <span class="watch-status-pill"><span class="green-dot"></span>{esc(ui['watch_pill'])}</span>
+          <span class="time-pill"><span class="time-ring"><i></i></span><span>{esc(ui['today_pill'])}</span></span>
           <span class="icon-circle">{ICO_PLUS}</span>
           <span class="icon-circle">{ICO_GEAR}</span>
         </div>
       </div>
 
-      <div class="hero-reading-card">
-        <div class="hero-cover-wrap">
-          <img src="{covers[0]}" alt="">
-          <div class="spine-crease"></div>
+      <div class="mascot-bar">
+        {mascot_img}
+        <div class="mascot-copy">
+          <div class="mascot-title-row">
+            <span class="mascot-title">{esc(ui['mascot_title'])}</span>
+            <span class="streak-pill">🔥 {esc(ui['mascot_streak'])}</span>
+          </div>
+          <div class="mascot-sub">{esc(ui['mascot_sub'])}</div>
         </div>
-        <div class="hero-info">
-          <div class="hero-kicker">{esc(ui['hero_kicker'])}</div>
-          <div class="hero-book-title">{esc(book0['title'])}</div>
-          <div class="hero-book-meta">{esc(book0['author'])} · {esc(book0['chapter'])}</div>
-          <div class="hero-prog-row">
-            <div class="hero-prog-track"><div class="hero-prog-fill" style="width:42%"></div></div>
-            <span class="hero-prog-pct">42%</span>
+        <span class="mascot-chev">›</span>
+      </div>
+
+      <div class="hero-reading-card">
+        <div class="hero-top-split">
+          <div class="hero-cover-wrap">
+            <img src="{covers[0]}" alt="">
+            <div class="spine-crease"></div>
           </div>
-          <div class="hero-cta-row">
-            <div class="cta-primary">{ICO_PLAY}<span>{esc(ui['continue_btn'])}</span></div>
-            <div class="cta-secondary">{ICO_TIMER}<span>{esc(ui['micro_btn'])}</span></div>
+          <div class="hero-info">
+            <div class="hero-kicker">{esc(ui['hero_kicker'])}</div>
+            <div class="hero-book-title">{esc(book0['title'])}</div>
+            <div class="hero-book-meta">{esc(book0['author'])} · {esc(book0['chapter'])}</div>
+            <div class="hero-prog-row">
+              <div class="hero-prog-track"><div class="hero-prog-fill" style="width:42%"></div></div>
+              <span class="hero-prog-pct">42%</span>
+            </div>
           </div>
+        </div>
+        <div class="hero-cta-row">
+          <div class="cta-primary"><span>{esc(ui['continue_btn'])}</span>{ICO_ARROW_RIGHT}</div>
+          <div class="cta-secondary">{ICO_TIMER}<span>{esc(ui['micro_btn'])}</span></div>
         </div>
       </div>
 
-      <div class="shelf-header-row">
-        <div class="shelf-title">{esc(ui['bookshelf'])}</div>
+      <div class="shelf-block">
+        <div class="shelf-header-row">
+          <div class="shelf-title">{esc(ui['bookshelf'])}</div>
+          <div class="shelf-header-icons">
+            <span class="mini-circle">{ICO_SEARCH}</span>
+            <span class="mini-circle">{ICO_MORE}</span>
+          </div>
+        </div>
         <div class="filter-row">{filters_html}</div>
       </div>
 
@@ -979,10 +1185,11 @@ def screen_journal(ui, family="iphone"):
     <div class="journal-main">
       <div class="desk-top-row">
         <div>
-          <div class="desk-page-title">{esc(ui['journal_tab'])}</div>
+          <div class="desk-page-title serif-title">{esc(ui['journal_tab'])}</div>
           <div class="desk-progress-sub">{esc(ui['journal_subtitle'])}</div>
         </div>
         <div class="desk-top-actions">
+          <span class="journal-micro-cta">{ICO_PLAY}<span>{esc(ui['journal_micro_btn'])}</span></span>
           <span class="icon-circle">{ICO_GEAR}</span>
         </div>
       </div>
@@ -1081,7 +1288,7 @@ def screen_settings_sync(ui, assets, family="iphone"):
             <img class="mini-app-icon" src="{assets['app_icon']}" alt="">
             <div>
               <div class="settings-title">{esc(ui['settings_title'])}</div>
-              <div class="settings-sub">PagePilot 2.0 · iCloud Sync</div>
+              <div class="settings-sub">PagePilot · iCloud Sync</div>
             </div>
           </div>
         </div>
@@ -1119,6 +1326,92 @@ def screen_settings_sync(ui, assets, family="iphone"):
           </div>
         </div>
       </div>
+    </div>"""
+
+
+def screen_public_library(ui, assets, family="iphone"):
+    is_mac = family == "mac"
+    is_ipad = family == "ipad"
+    pl = ui["public_library"]
+    cats_html = "".join(
+        f'<span class="filter-chip {"active" if i == 0 else ""}">{esc(c)}</span>'
+        for i, c in enumerate(pl["categories"])
+    )
+    palettes = [
+        ("linear-gradient(155deg, #243656 0%, #141E30 100%)", "#F4E9D5"),
+        ("linear-gradient(155deg, #2B4C48 0%, #162B29 100%)", "#EDF5F1"),
+        ("linear-gradient(155deg, #5B332C 0%, #2F1A17 100%)", "#F8EAE2"),
+        ("linear-gradient(155deg, #3A3852 0%, #1E1D2D 100%)", "#EFEBF9"),
+        ("linear-gradient(155deg, #47412D 0%, #242116 100%)", "#F6F1DF"),
+        ("linear-gradient(155deg, #1E3D59 0%, #0F2233 100%)", "#E8F2FA"),
+    ]
+    books = pl["books"][: (5 if is_mac else 6)]
+    cols = 5 if is_mac else 3
+    cards_html = []
+    for idx, b in enumerate(books):
+        bg, ink = palettes[idx % len(palettes)]
+        btn_cls = "pl-pill saved" if b["saved"] else "pl-pill get"
+        btn_ico = ICO_CHECK if b["saved"] else ICO_DOWNLOAD
+        btn_lbl = pl["in_shelf"] if b["saved"] else pl["get_btn"]
+        cards_html.append(
+            f"""
+            <div class="pl-card">
+              <div class="pl-cover" style="background:{bg};color:{ink}">
+                <div class="spine-crease"></div>
+                <div class="pl-cover-frame">
+                  <div class="pl-cover-tag">{esc(b['tag'])}</div>
+                  <div class="pl-cover-title">{esc(b['title'])}</div>
+                  <div class="pl-cover-rule"></div>
+                  <div class="pl-cover-author">{esc(b['author'])}</div>
+                </div>
+              </div>
+              <div class="book-title">{esc(b['title'])}</div>
+              <div class="book-author">{esc(b['author'])}</div>
+              <div class="{btn_cls}">{btn_ico}<span>{esc(btn_lbl)}</span></div>
+            </div>"""
+        )
+
+    body = f"""
+    <div class="desk-main pl-main">
+      <div class="desk-top-row">
+        <div>
+          <div class="desk-page-title serif-title">{esc(pl['title'])}</div>
+          <div class="desk-progress-sub">{esc(pl['subtitle'])}</div>
+        </div>
+      </div>
+
+      <div class="pl-search-bar">
+        {ICO_SEARCH}
+        <span>{esc(pl['search'])}</span>
+      </div>
+
+      <div class="filter-row">{cats_html}</div>
+
+      <div class="shelf-grid cols-{cols} pl-grid">
+        {''.join(cards_html)}
+      </div>
+
+      <div class="pl-footer-note">
+        <span class="green-dot"></span>
+        <span>{esc(pl['footer'])}</span>
+      </div>
+    </div>"""
+
+    if is_mac or is_ipad:
+        sb_top = "" if is_mac else status_bar_html(dark_text=True, is_ipad=True)
+        return f"""
+        <div class="screen app-bg split-screen">
+          {sb_top}
+          <div class="split-body">
+            {sidebar_html(ui, active="library", is_mac=is_mac)}
+            {body}
+          </div>
+        </div>"""
+    return f"""
+    <div class="screen app-bg">
+      {status_bar_html(dark_text=True, is_ipad=False)}
+      {body}
+      {tab_bar_html(ui, active="library")}
     </div>"""
 
 
@@ -1214,7 +1507,7 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
     if slide_key in ("01_handsfree_watch", "03_paper_presets"):
         mood = "dark"
         header_theme = "light-text"
-    elif slide_key in ("02_desk_micro_reading", "04_journal_postcard"):
+    elif slide_key in ("02_desk_micro_reading", "04_journal_postcard", "06_public_library"):
         mood = "warm"
         header_theme = "dark-text"
     else:
@@ -1246,6 +1539,11 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
             <div class="mac-stage stage-postcard">
               {mac_window_wrap(screen_journal(ui, "mac"), f"PagePilot — {ui['journal_tab']}", "mac-win-hero")}
               {floating_postcard_html(ui, compact=False)}
+            </div>"""
+        elif slide_key == "06_public_library":
+            stage = f"""
+            <div class="mac-stage">
+              {mac_window_wrap(screen_public_library(ui, assets, "mac"), f"PagePilot — {ui['public_library']['title']}", "mac-win-hero")}
             </div>"""
         else:
             # Slide 05 Mac: Dual-window Mac (Desk + Reader) + companion synced iPhone!
@@ -1279,6 +1577,9 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
         elif slide_key == "04_journal_postcard":
             inner = screen_journal(ui, family)
             accent = floating_postcard_html(ui, compact=(family == "iphone"))
+        elif slide_key == "06_public_library":
+            inner = screen_public_library(ui, assets, family)
+            accent = ""
         else:
             inner = screen_settings_sync(ui, assets, family)
             if is_duo:
@@ -1481,7 +1782,7 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
     height: 100%;
     border-radius: 50px;
     overflow: hidden;
-    background: #F6F8FC;
+    background: #FAF7F1;
     position: relative;
   }}
   .ipad-frame .device-screen-clip {{
@@ -1544,7 +1845,7 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
     flex-direction: column;
     overflow: hidden;
   }}
-  .app-bg {{ background: #F6F8FC; color: #16181F; }}
+  .app-bg {{ background: #FAF7F1; color: #141518; }}
 
   /* ---------------- Status Bar & Tab Bar ---------------- */
   .status-bar {{
@@ -1586,23 +1887,26 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
 
   .ios-tabbar {{
     position: absolute;
-    left: 20px; right: 20px; bottom: 16px;
-    height: 62px;
-    border-radius: 31px;
-    background: rgba(255, 255, 255, 0.88);
+    left: 16px; right: 16px; bottom: 14px;
+    height: 60px;
+    border-radius: 30px;
+    background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(22px);
-    box-shadow: 0 10px 28px rgba(18, 28, 48, 0.10), inset 0 0 0 1px rgba(255,255,255,0.85);
+    box-shadow: 0 10px 28px rgba(18, 24, 36, 0.10), inset 0 0 0 1px rgba(255,255,255,0.92);
     display: flex;
     align-items: center;
     justify-content: space-around;
-    padding: 0 28px;
+    padding: 0 16px;
     z-index: 6;
   }}
+  .ios-tabbar.four-tabs {{ padding: 0 10px; }}
   .tab-item {{
     display: flex; flex-direction: column; align-items: center; gap: 3px;
-    color: #7D8596; font-size: 11.5px; font-weight: 600;
+    color: #7D8492; font-size: 11px; font-weight: 600; min-width: 0;
   }}
-  .tab-item svg {{ width: 21px; height: 21px; }}
+  .ios-tabbar.four-tabs .tab-item {{ font-size: 10px; }}
+  .tab-item span {{ white-space: nowrap; }}
+  .tab-item svg {{ width: 20px; height: 20px; }}
   .tab-item.active {{ color: #386EF2; }}
 
   /* ---------------- Split Sidebar (iPad & Mac) ---------------- */
@@ -1610,15 +1914,15 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
   .split-body {{ flex: 1; display: flex; min-height: 0; }}
   .app-sidebar {{
     width: 196px;
-    background: #EEF2F8;
-    border-right: 1px solid rgba(20, 28, 46, 0.07);
+    background: #F2ECE2;
+    border-right: 1px solid rgba(20, 24, 34, 0.07);
     padding: 18px 14px;
     display: flex;
     flex-direction: column;
     gap: 5px;
     flex-shrink: 0;
   }}
-  .mac-sb {{ width: 214px; background: rgba(240, 243, 249, 0.96); }}
+  .mac-sb {{ width: 214px; background: #F2ECE2; }}
   .sb-brand {{
     display: flex; align-items: center; gap: 8px;
     font-size: 15px; font-weight: 720; color: #16181F;
@@ -1839,70 +2143,130 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
     white-space: nowrap;
   }}
 
-  /* ---------------- Slide 02: Desk & Bookshelf ---------------- */
+  /* ---------------- Slide 02: Desk & Bookshelf (2.0.4 Unified Tokens) ---------------- */
   .desk-main, .journal-main {{
     flex: 1;
-    padding: 18px 22px 92px;
+    padding: 14px 20px 88px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
     min-width: 0;
   }}
   .family-ipad .desk-main, .family-ipad .journal-main {{
-    padding: 22px 26px 26px;
-    gap: 18px;
+    padding: 20px 26px 24px;
+    gap: 14px;
   }}
   .family-mac .desk-main, .family-mac .journal-main {{
-    padding: 18px 26px 22px;
-    gap: 15px;
+    padding: 12px 24px 14px;
+    gap: 9px;
   }}
+  .family-mac .mascot-bar {{ padding: 7px 12px; border-radius: 13px; }}
+  .family-mac .mascot-avatar {{ width: 32px; height: 32px; border-radius: 9px; }}
+  .family-mac .hero-reading-card {{ padding: 11px 14px; gap: 9px; border-radius: 16px; }}
+  .family-mac .hero-cover-wrap {{ width: 58px; }}
+  .family-mac .cta-primary, .family-mac .cta-secondary {{ padding: 8px 12px; font-size: 12px; }}
+  .family-mac .shelf-grid.cols-5 {{ gap: 13px; }}
   .desk-top-row {{
-    display: flex; justify-content: space-between; align-items: flex-start;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
   }}
   .desk-page-title {{
-    font-size: 30px; font-weight: 760; letter-spacing: -0.025em; color: #16181F; line-height: 1.1;
+    font-size: 30px; font-weight: 760; letter-spacing: -0.025em; color: #141518; line-height: 1.08;
+  }}
+  .serif-title {{
+    font-family: "New York", "Songti SC", "STSong", Georgia, serif;
   }}
   .family-mac .desk-page-title {{ font-size: 25px; }}
   .desk-progress-sub {{
-    font-size: 13px; color: #677082; margin-top: 4px; font-weight: 500;
+    font-size: 12.5px; color: #6B6F78; margin-top: 3px; font-weight: 500;
   }}
-  .desk-top-actions {{ display: flex; align-items: center; gap: 8px; }}
-  .watch-status-pill {{
+  .desk-top-actions {{ display: flex; align-items: center; gap: 7px; flex-shrink: 0; }}
+  .time-pill {{
     display: inline-flex; align-items: center; gap: 6px;
     padding: 6px 11px; border-radius: 999px;
     background: #FFFFFF;
-    box-shadow: 0 2px 10px rgba(20, 28, 46, 0.06);
-    font-size: 12px; font-weight: 640; color: #1E2430;
+    box-shadow: 0 2px 10px rgba(20, 21, 24, 0.06), inset 0 0 0 1px rgba(20, 21, 24, 0.06);
+    font-size: 12px; font-weight: 660; color: #141518;
+    white-space: nowrap;
+  }}
+  .time-ring {{
+    width: 15px; height: 15px; border-radius: 50%;
+    background: conic-gradient(#386EF2 0% 80%, rgba(56, 110, 242, 0.18) 80% 100%);
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }}
+  .time-ring i {{
+    width: 9px; height: 9px; border-radius: 50%; background: #FFFFFF; display: block;
   }}
   .icon-circle {{
     width: 32px; height: 32px; border-radius: 50%;
     background: #FFFFFF;
-    box-shadow: 0 2px 10px rgba(20, 28, 46, 0.06);
+    box-shadow: 0 2px 10px rgba(20, 21, 24, 0.06), inset 0 0 0 1px rgba(20, 21, 24, 0.06);
     display: inline-flex; align-items: center; justify-content: center;
-    color: #2B3240;
+    color: #1F2229;
   }}
-  .icon-circle svg {{ width: 16px; height: 16px; }}
+  .icon-circle svg {{ width: 15px; height: 15px; }}
+  .mini-circle {{
+    width: 28px; height: 28px; border-radius: 50%;
+    background: rgba(20, 21, 24, 0.055);
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #464B56;
+  }}
+  .mini-circle svg {{ width: 14px; height: 14px; }}
+
+  /* Standalone Pilot Owl Companion Row */
+  .mascot-bar {{
+    background: #FFFFFF;
+    border-radius: 16px;
+    padding: 10px 13px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    box-shadow: 0 6px 18px rgba(20, 21, 24, 0.05), inset 0 0 0 1px rgba(20, 21, 24, 0.05);
+  }}
+  .mascot-avatar {{
+    width: 40px; height: 40px; border-radius: 12px;
+    object-fit: cover; flex-shrink: 0;
+    background: #F4EFE6;
+  }}
+  .mascot-copy {{ flex: 1; min-width: 0; }}
+  .mascot-title-row {{ display: flex; align-items: center; gap: 6px; }}
+  .mascot-title {{ font-size: 13.5px; font-weight: 700; color: #141518; }}
+  .streak-pill {{
+    display: inline-flex; align-items: center; gap: 2px;
+    padding: 2px 7px; border-radius: 999px;
+    background: rgba(235, 118, 42, 0.13); color: #C25812;
+    font-size: 11px; font-weight: 720;
+  }}
+  .mascot-sub {{
+    font-size: 11.5px; color: #6B6F78; margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }}
+  .mascot-chev {{ font-size: 17px; color: #AEB4C0; font-weight: 500; }}
 
   .hero-reading-card {{
     background: #FFFFFF;
     border-radius: 20px;
-    padding: 16px;
+    padding: 14px;
     display: flex;
-    gap: 16px;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 10px 26px rgba(20, 21, 24, 0.065), inset 0 0 0 1px rgba(20, 21, 24, 0.05);
+  }}
+  .hero-top-split {{
+    display: flex;
+    gap: 14px;
     align-items: center;
-    box-shadow: 0 10px 28px rgba(22, 34, 62, 0.07), inset 0 0 0 1px rgba(22, 34, 62, 0.04);
   }}
   .hero-cover-wrap {{
     position: relative;
-    width: 96px;
+    width: 78px;
     aspect-ratio: 2 / 3;
-    border-radius: 9px;
+    border-radius: 8px;
     overflow: hidden;
     flex-shrink: 0;
-    box-shadow: 0 10px 22px rgba(28, 22, 14, 0.24);
+    box-shadow: 0 8px 18px rgba(28, 22, 14, 0.22);
   }}
-  .family-ipad .hero-cover-wrap {{ width: 112px; }}
-  .family-mac .hero-cover-wrap {{ width: 92px; }}
+  .family-ipad .hero-cover-wrap {{ width: 92px; }}
+  .family-mac .hero-cover-wrap {{ width: 72px; }}
   .hero-cover-wrap img, .cover-wrap img {{
     width: 100%; height: 100%; object-fit: cover; display: block;
   }}
@@ -1912,59 +2276,138 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
   }}
   .hero-info {{ flex: 1; min-width: 0; }}
   .hero-kicker {{
-    font-size: 10.5px; font-weight: 740; letter-spacing: 0.08em;
+    font-size: 10.5px; font-weight: 740; letter-spacing: 0.07em;
     color: #299E94; text-transform: uppercase;
   }}
   .hero-book-title {{
-    font-size: 19px; font-weight: 740; color: #16181F; margin-top: 3px;
+    font-family: "New York", "Songti SC", Georgia, serif;
+    font-size: 19px; font-weight: 740; color: #141518; margin-top: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }}
   .hero-book-meta {{
-    font-size: 12.5px; color: #6B7280; margin-top: 3px;
+    font-size: 12px; color: #6B707C; margin-top: 3px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }}
   .hero-prog-row {{
-    display: flex; align-items: center; gap: 8px; margin: 11px 0 13px;
+    display: flex; align-items: center; gap: 8px; margin-top: 10px;
   }}
   .hero-prog-track {{
-    flex: 1; height: 5px; border-radius: 3px; background: rgba(22, 24, 31, 0.07); overflow: hidden;
+    flex: 1; height: 5px; border-radius: 3px; background: rgba(20, 21, 24, 0.08); overflow: hidden;
   }}
   .hero-prog-fill {{
     height: 100%; border-radius: 3px;
     background: linear-gradient(90deg, #386EF2, #299E94);
   }}
-  .hero-prog-pct {{ font-size: 11.5px; font-weight: 700; color: #386EF2; }}
-  .hero-cta-row {{ display: flex; gap: 8px; flex-wrap: nowrap; }}
+  .hero-prog-pct {{ font-size: 12px; font-weight: 720; color: #386EF2; }}
+  .hero-cta-row {{ display: flex; gap: 9px; flex-wrap: nowrap; width: 100%; }}
   .cta-primary {{
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 9px 14px; border-radius: 12px;
-    background: linear-gradient(135deg, #386EF2, #299E94);
-    color: #FFFFFF; font-size: 12.5px; font-weight: 660;
-    box-shadow: 0 6px 16px rgba(56, 110, 242, 0.28);
+    flex: 1.35;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 11px 14px; border-radius: 13px;
+    background: #141518;
+    color: #FFFFFF; font-size: 13px; font-weight: 680;
+    box-shadow: 0 6px 14px rgba(20, 21, 24, 0.18);
     white-space: nowrap;
   }}
-  .cta-primary svg {{ width: 11px; height: 11px; }}
+  .cta-primary svg {{ width: 14px; height: 14px; }}
   .cta-secondary {{
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 9px 12px; border-radius: 12px;
-    background: rgba(56, 110, 242, 0.09);
-    color: #2B5DE0; font-size: 12.5px; font-weight: 640;
+    flex: 1;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 11px 12px; border-radius: 13px;
+    background: rgba(41, 158, 148, 0.12);
+    color: #18756D; font-size: 12.5px; font-weight: 660;
     white-space: nowrap;
   }}
-  .cta-secondary svg {{ width: 13px; height: 13px; }}
-
-  .shelf-header-row {{
-    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  .cta-secondary svg {{ width: 14px; height: 14px; }}
+  .journal-micro-cta {{
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 7px 13px; border-radius: 999px;
+    background: #141518; color: #FFFFFF;
+    font-size: 12px; font-weight: 680;
+    box-shadow: 0 4px 12px rgba(20, 21, 24, 0.16);
+    white-space: nowrap;
   }}
-  .shelf-title {{ font-size: 17px; font-weight: 730; color: #16181F; }}
-  .filter-row {{ display: flex; gap: 6px; }}
+  .journal-micro-cta svg {{ width: 10px; height: 10px; }}
+
+  .shelf-block {{ display: flex; flex-direction: column; gap: 8px; }}
+  .shelf-header-row {{
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }}
+  .shelf-header-icons {{ display: flex; gap: 7px; }}
+  .shelf-title {{ font-size: 16.5px; font-weight: 740; color: #141518; }}
+  .filter-row {{ display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; }}
   .filter-chip {{
-    padding: 5px 10px; border-radius: 999px;
-    font-size: 11.5px; font-weight: 600;
-    background: rgba(22, 24, 31, 0.055); color: #5D6575;
+    padding: 6px 11px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 620;
+    background: rgba(20, 21, 24, 0.055); color: #595E6A;
+    white-space: nowrap;
   }}
   .filter-chip.active {{
-    background: #1B202C; color: #FFFFFF;
+    background: #141518; color: #FFFFFF;
+  }}
+
+  /* ---------------- Slide 06: Free Public Domain Library (Overseas Only) ---------------- */
+  .pl-main {{ gap: 12px; }}
+  .pl-search-bar {{
+    display: flex; align-items: center; gap: 9px;
+    padding: 10px 14px; border-radius: 13px;
+    background: #FFFFFF;
+    box-shadow: inset 0 0 0 1px rgba(20, 21, 24, 0.08);
+    color: #828894; font-size: 12.5px; font-weight: 500;
+  }}
+  .pl-search-bar svg {{ width: 15px; height: 15px; flex-shrink: 0; }}
+  .pl-grid {{ gap: 13px; }}
+  .pl-card {{ display: flex; flex-direction: column; min-width: 0; }}
+  .pl-cover {{
+    position: relative;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    border-radius: 10px;
+    overflow: hidden;
+    padding: 11px 10px 10px 14px;
+    display: flex;
+    box-shadow: 0 10px 22px rgba(20, 24, 34, 0.18);
+  }}
+  .pl-cover-frame {{
+    flex: 1;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 5px;
+    padding: 9px 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }}
+  .pl-cover-tag {{
+    font-size: 8.5px; font-weight: 740; letter-spacing: 0.12em; opacity: 0.68;
+  }}
+  .pl-cover-title {{
+    font-family: "New York", "Songti SC", Georgia, serif;
+    font-size: 13.5px; font-weight: 720; line-height: 1.24;
+  }}
+  .family-ipad .pl-cover-title {{ font-size: 15.5px; }}
+  .pl-cover-rule {{
+    width: 24px; height: 1.5px; background: currentColor; opacity: 0.38; margin: 4px 0;
+  }}
+  .pl-cover-author {{
+    font-size: 10px; opacity: 0.80; font-weight: 550;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }}
+  .pl-pill {{
+    margin-top: 6px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    padding: 5px 8px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 680;
+    white-space: nowrap;
+  }}
+  .pl-pill svg {{ width: 11px; height: 11px; }}
+  .pl-pill.get {{ background: #141518; color: #FFFFFF; }}
+  .pl-pill.saved {{ background: rgba(56, 110, 242, 0.11); color: #265CE0; }}
+  .pl-footer-note {{
+    margin-top: auto;
+    display: inline-flex; align-items: center; gap: 7px; align-self: center;
+    padding: 6px 12px; border-radius: 999px;
+    background: rgba(20, 21, 24, 0.045);
+    color: #5D626E; font-size: 11px; font-weight: 580;
   }}
   .shelf-grid {{
     display: grid; gap: 14px;
@@ -2552,9 +2995,18 @@ def render_one(job):
         f"--screenshot={raw_png}",
         html_file.as_uri(),
     ]
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
-    if res.returncode != 0 or not raw_png.exists():
-        raise RuntimeError(f"Chrome failed on {locale}/{device_key}/{slide_key}: {res.stderr.decode()[:300]}")
+    last_err = ""
+    for attempt in range(3):
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+        if res.returncode == 0 and raw_png.exists():
+            break
+        last_err = res.stderr.decode(errors="ignore")[:300]
+        if raw_png.exists():
+            raw_png.unlink()
+        import time
+        time.sleep(0.6 * (attempt + 1))
+    else:
+        raise RuntimeError(f"Chrome failed on {locale}/{device_key}/{slide_key}: {last_err}")
 
     # Convert to exact target dimensions, RGB (no alpha), and embed sRGB ICC
     im = Image.open(raw_png)
@@ -2581,17 +3033,20 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--locales", nargs="*", default=LOCALES)
     parser.add_argument("--devices", nargs="*", default=list(DEVICES.keys()))
-    parser.add_argument("--slides", nargs="*", default=SLIDES)
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--slides", nargs="*", default=None)
+    parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
 
     assets = discover_assets()
-    tmp_dir = Path(tempfile.mkdtemp(prefix="pp_store_v2_"))
+    tmp_dir = Path(tempfile.mkdtemp(prefix="pp_store_v3_"))
     try:
         jobs = []
         for loc in args.locales:
+            loc_slides = slides_for_locale(loc) if args.slides is None else [
+                s for s in args.slides if not (loc == "zh-Hans" and s == "06_public_library")
+            ]
             for dev in args.devices:
-                for slide in args.slides:
+                for slide in loc_slides:
                     html_str = build_slide_html(loc, dev, slide, assets)
                     out_path = OUT_ROOT / loc / dev / f"{slide}.png"
                     jobs.append((loc, dev, slide, html_str, out_path, tmp_dir))

@@ -2,6 +2,30 @@ import XCTest
 @testable import PagePilot
 
 final class WatchCommandOutcomeStateTests: XCTestCase {
+    func testIdleTurnDoesNotObscureReaderWhenABookOpens() {
+        for code in [WatchPageTurnErrorCode.iPadNotSelected, WatchPageTurnErrorCode.proRequired,
+                     WatchPageTurnErrorCode.navigatorNotReady] {
+            var state = WatchCommandOutcomeState()
+            state.begin(commandID: "idle")
+            state.recordFailure(commandID: "idle", destination: .iPhone, error: "",
+                                code: WatchPageTurnErrorCode.navigatorNotReady)
+            state.recordFailure(commandID: "idle", destination: .iPad, error: "Open a book", code: code)
+            XCTAssertTrue(state.allRoutesFinished)
+            XCTAssertEqual(state.visibleError(fallback: "", defaultCommandError: "Send failed"), "")
+            XCTAssertEqual(state.visibleError(fallback: "Disconnected"), "Disconnected")
+        }
+    }
+
+    func testIdleIPhoneDoesNotHideRelayDeliveryFailure() {
+        var state = WatchCommandOutcomeState()
+        state.begin(commandID: "relay")
+        state.recordFailure(commandID: "relay", destination: .iPhone, error: "",
+                            code: WatchPageTurnErrorCode.navigatorNotReady)
+        state.recordFailure(commandID: "relay", destination: .iPad, error: "Timeout",
+                            code: WatchPageTurnErrorCode.relayTimeout)
+        XCTAssertEqual(state.visibleError(fallback: ""), "Timeout")
+    }
+
     func testSingleRouteFailureWaitsForOtherFanoutResult() {
         var state = WatchCommandOutcomeState()
         state.begin(commandID: "cmd")

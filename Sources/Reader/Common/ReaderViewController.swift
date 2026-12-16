@@ -72,6 +72,7 @@ struct ReaderSessionLifecycle {
         let startedUptime: TimeInterval
         let startProgression: Double
         var watchPageTurns: Int = 0
+        var hadCommittedCheckpoint: Bool = false
     }
 
     struct FinishedSession {
@@ -82,6 +83,7 @@ struct ReaderSessionLifecycle {
         let elapsedSeconds: Int
         let startProgression: Double
         let watchPageTurns: Int
+        let hadCommittedCheckpoint: Bool
     }
 
     struct Checkpoint {
@@ -159,6 +161,12 @@ struct ReaderSessionLifecycle {
         activeSession = session
     }
 
+    mutating func markCheckpointCommitted(sessionID: String) {
+        guard var session = activeSession, session.sessionID == sessionID else { return }
+        session.hadCommittedCheckpoint = true
+        activeSession = session
+    }
+
     private mutating func startIfNeeded(
         at startedAt: Date,
         progression: Double,
@@ -192,8 +200,30 @@ struct ReaderSessionLifecycle {
             endedAt: endedAt,
             elapsedSeconds: elapsedSeconds(since: session),
             startProgression: session.startProgression,
-            watchPageTurns: session.watchPageTurns
+            watchPageTurns: session.watchPageTurns,
+            hadCommittedCheckpoint: session.hadCommittedCheckpoint
         )
+    }
+}
+
+enum ReaderSessionRecordingPolicy {
+    static let minimumUnengagedSeconds = ReadingSessionSummaryPolicy.minimumSessionFloorSeconds
+
+    static func shouldRecord(
+        elapsedSeconds: Int,
+        startProgression: Double,
+        endProgression: Double,
+        watchPageTurns: Int,
+        hadCommittedCheckpoint: Bool
+    ) -> Bool {
+        guard elapsedSeconds > 0 else { return false }
+        if hadCommittedCheckpoint || elapsedSeconds >= minimumUnengagedSeconds {
+            return true
+        }
+        if watchPageTurns > 0 {
+            return true
+        }
+        return abs(endProgression - startProgression) > 1e-6
     }
 }
 
@@ -268,18 +298,6 @@ enum ReadingSessionSummaryLayoutPolicy {
 }
 
 private enum SummaryColors {
-    static let accentBlue = UIColor(red: 56 / 255, green: 110 / 255, blue: 242 / 255, alpha: 1)
-    static let accentTeal = UIColor(red: 41 / 255, green: 158 / 255, blue: 148 / 255, alpha: 1)
-    static let background = UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 15 / 255, green: 16 / 255, blue: 19 / 255, alpha: 1)
-            : UIColor(red: 246 / 255, green: 248 / 255, blue: 252 / 255, alpha: 1)
-    }
-    static let cardBackground = UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 26 / 255, green: 28 / 255, blue: 32 / 255, alpha: 1)
-            : .white
-    }
     static let cardBorder = UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor.white.withAlphaComponent(0.06)
@@ -290,7 +308,7 @@ private enum SummaryColors {
 private final class SummaryCardView: UIView {
     init() {
         super.init(frame: .zero)
-        backgroundColor = SummaryColors.cardBackground
+        backgroundColor = AppColors.uiCardBackground
         layer.cornerRadius = 16
         layer.cornerCurve = .continuous
         layer.borderWidth = 1
@@ -317,7 +335,7 @@ private final class SummaryActionRowButton: UIButton {
         isAccessibilityElement = true
         accessibilityLabel = title
         accessibilityTraits = .button
-        backgroundColor = SummaryColors.cardBackground
+        backgroundColor = AppColors.uiCardBackground
         layer.cornerRadius = 14
         layer.cornerCurve = .continuous
         layer.borderWidth = 1
@@ -411,10 +429,7 @@ private final class SummaryBrandButton: UIButton {
     }
 
     private func setup() {
-        gradientLayer.colors = [
-            SummaryColors.accentBlue.cgColor,
-            SummaryColors.accentTeal.cgColor,
-        ]
+        gradientLayer.colors = AppColors.bindingCGColors
         gradientLayer.startPoint = CGPoint(x: 0, y: 0)
         gradientLayer.endPoint = CGPoint(x: 1, y: 1)
         gradientLayer.cornerRadius = 14
@@ -472,7 +487,7 @@ final class ReadingSessionSummaryViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        view.backgroundColor = SummaryColors.background
+        view.backgroundColor = AppColors.uiBackground
         view.accessibilityViewIsModal = true
 
         let scrollView = UIScrollView()
@@ -523,14 +538,14 @@ final class ReadingSessionSummaryViewController: UIViewController {
 
         let timerIconContainer = UIView()
         timerIconContainer.translatesAutoresizingMaskIntoConstraints = false
-        timerIconContainer.backgroundColor = SummaryColors.accentBlue.withAlphaComponent(0.12)
+        timerIconContainer.backgroundColor = AppColors.uiAccentBlue.withAlphaComponent(0.12)
         timerIconContainer.layer.cornerRadius = 18
         timerIconContainer.layer.cornerCurve = .continuous
         let timerIcon = UIImageView(image: UIImage(
             systemName: "timer",
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
         ))
-        timerIcon.tintColor = SummaryColors.accentBlue
+        timerIcon.tintColor = AppColors.uiAccentBlue
         timerIcon.translatesAutoresizingMaskIntoConstraints = false
         timerIconContainer.addSubview(timerIcon)
 
@@ -604,7 +619,7 @@ final class ReadingSessionSummaryViewController: UIViewController {
 
         let progressFill = UIView()
         progressFill.translatesAutoresizingMaskIntoConstraints = false
-        progressFill.backgroundColor = SummaryColors.accentTeal
+        progressFill.backgroundColor = AppColors.uiAccentBlue
         progressFill.layer.cornerRadius = 3
         progressTrack.addSubview(progressFill)
 
@@ -629,7 +644,7 @@ final class ReadingSessionSummaryViewController: UIViewController {
                 systemName: "applewatch",
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .medium)
             ))
-            watchIcon.tintColor = SummaryColors.accentBlue
+            watchIcon.tintColor = AppColors.uiAccentBlue
             watchIcon.contentMode = .scaleAspectFit
             watchRow.addArrangedSubview(watchIcon)
 
@@ -682,7 +697,7 @@ final class ReadingSessionSummaryViewController: UIViewController {
                 systemName: isComplete ? "checkmark.circle.fill" : "target",
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
             ))
-            goalIcon.tintColor = isComplete ? SummaryColors.accentTeal : SummaryColors.accentBlue
+            goalIcon.tintColor = isComplete ? AppColors.uiAccentTeal : AppColors.uiAccentBlue
             goalIcon.contentMode = .scaleAspectFit
             goalRow.addArrangedSubview(goalIcon)
 
@@ -701,7 +716,7 @@ final class ReadingSessionSummaryViewController: UIViewController {
         historyButton = SummaryActionRowButton(
             title: NSLocalizedString("reader_session_summary_history_action", comment: ""),
             iconName: "chart.bar.xaxis",
-            tintColor: SummaryColors.accentBlue
+            tintColor: AppColors.uiAccentBlue
         )
         historyButton.addTarget(self, action: #selector(openHistory), for: .touchUpInside)
         historyButton.accessibilityIdentifier = "readingSessionSummary.history"
@@ -710,7 +725,7 @@ final class ReadingSessionSummaryViewController: UIViewController {
         predictionButton = SummaryActionRowButton(
             title: NSLocalizedString("reader_session_summary_prediction_action", comment: ""),
             iconName: "speedometer",
-            tintColor: SummaryColors.accentTeal
+            tintColor: AppColors.uiAccentBlue
         )
         predictionButton.addTarget(self, action: #selector(openPrediction), for: .touchUpInside)
         predictionButton.accessibilityIdentifier = "readingSessionSummary.prediction"
@@ -748,21 +763,6 @@ final class ReadingSessionSummaryViewController: UIViewController {
         ])
     }
 
-    private func makeInsightButton(
-        title: String,
-        action: Selector,
-        accessibilityIdentifier: String
-    ) -> UIButton {
-        let button = SummaryActionRowButton(
-            title: title,
-            iconName: "chart.bar.xaxis",
-            tintColor: SummaryColors.accentBlue
-        )
-        button.addTarget(self, action: action, for: .touchUpInside)
-        button.accessibilityIdentifier = accessibilityIdentifier
-        return button
-    }
-
     private func makeLabel(text: String, textStyle: UIFont.TextStyle) -> UILabel {
         let label = UILabel()
         label.text = text
@@ -792,6 +792,9 @@ final class ReadingSessionSummaryViewController: UIViewController {
 
     private static func durationText(seconds: Int) -> String {
         let formatter = DateComponentsFormatter()
+        var calendar = Calendar.current
+        calendar.locale = AppAppearancePreferences.locale
+        formatter.calendar = calendar
         formatter.unitsStyle = .abbreviated
         formatter.maximumUnitCount = 2
         formatter.allowedUnits = seconds >= 3600
@@ -804,6 +807,7 @@ final class ReadingSessionSummaryViewController: UIViewController {
 
     private static func percentText(_ progression: Double) -> String {
         let formatter = NumberFormatter()
+        formatter.locale = AppAppearancePreferences.locale
         formatter.numberStyle = .percent
         formatter.maximumFractionDigits = 0
 
@@ -1203,10 +1207,21 @@ class ReaderViewController<N: Navigator>: UIViewController,
         }
     }
 
+    /// An open sidebar leaves the page the whole screen, and comes back when the book is closed.
+    /// Not on an upright screen, where it would cover half of the desk.
+    private var hasHiddenSidebar = false
+
     private func setMainTabBarHidden(_ hidden: Bool, animated: Bool) {
         guard let tabBarController else { return }
 
         if #available(iOS 18.0, *) {
+            if hidden, !tabBarController.sidebar.isHidden {
+                hasHiddenSidebar = true
+                tabBarController.sidebar.isHidden = true
+            } else if !hidden, hasHiddenSidebar {
+                hasHiddenSidebar = false
+                tabBarController.sidebar.isHidden = tabBarController.view.bounds.width < tabBarController.view.bounds.height
+            }
             tabBarController.setTabBarHidden(hidden, animated: animated)
         } else {
             tabBarController.tabBar.isHidden = hidden
@@ -1243,8 +1258,10 @@ class ReaderViewController<N: Navigator>: UIViewController,
             elapsedSeconds: checkpoint.elapsedSeconds,
             recordedAt: observedAt,
             bookId: checkpoint.bookId
-        ) { success in
-            if !success {
+        ) { [weak self] success in
+            if success {
+                self?.readingSessionLifecycle.markCheckpointCommitted(sessionID: checkpoint.sessionID)
+            } else {
                 print("ReaderViewController: reading checkpoint persistence failed; retry on next tick")
             }
         }
@@ -1281,6 +1298,19 @@ class ReaderViewController<N: Navigator>: UIViewController,
                 watchPageTurns: finishedSession.watchPageTurns
             )
             : nil
+
+        let endProgression = detailedSession?.endProgression
+            ?? navigator.currentLocation?.locations.totalProgression
+            ?? finishedSession.startProgression
+        guard ReaderSessionRecordingPolicy.shouldRecord(
+            elapsedSeconds: finishedSession.elapsedSeconds,
+            startProgression: finishedSession.startProgression,
+            endProgression: endProgression,
+            watchPageTurns: finishedSession.watchPageTurns,
+            hadCommittedCheckpoint: finishedSession.hadCommittedCheckpoint
+        ) else {
+            return
+        }
 
         if let detailedSession, detailedSession.durationSeconds > 0 {
             Task {

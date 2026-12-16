@@ -24,9 +24,9 @@ struct MicroReadingStartSheet: View {
                 VStack(spacing: 10) {
                     Image(systemName: "timer")
                         .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(AppColors.accentTeal)
+                        .foregroundStyle(AppColors.accentBlue)
                         .frame(width: 52, height: 52)
-                        .background(AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.1))
+                        .background(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.18 : 0.1))
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                     Text(NSLocalizedString("micro_reading_title", comment: ""))
@@ -54,13 +54,13 @@ struct MicroReadingStartSheet: View {
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(
-                                    selectedMinutes == minutes ? Color.white : AppColors.primaryText
+                                    selectedMinutes == minutes ? AppColors.primaryButtonForeground : AppColors.primaryText
                                 )
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
                                 .background(
                                     selectedMinutes == minutes
-                                        ? AnyShapeStyle(AppColors.horizontalGradient)
+                                        ? AnyShapeStyle(AppColors.primaryButtonFill)
                                         : AnyShapeStyle(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.16 : 0.08))
                                 )
                                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
@@ -89,10 +89,10 @@ struct MicroReadingStartSheet: View {
                             )
                         )
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppColors.primaryButtonForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
-                        .background(AppColors.horizontalGradient)
+                        .background(AppColors.primaryButtonFill)
                         .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     }
                     .buttonStyle(.plain)

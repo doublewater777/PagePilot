@@ -156,13 +156,25 @@ final class LibraryService: Loggable {
 
     // MARK: Importation
 
-    /// Imports a bunch of publications.
+    /// Imports a bunch of publications. One that cannot be read does not keep the others away.
     func importPublications(from sourceURLs: [URL], sender: UIViewController) async throws {
+        var failures: [(name: String, error: Error)] = []
         for url in sourceURLs {
-            guard let url = url.anyURL.absoluteURL else {
+            guard let source = url.anyURL.absoluteURL else {
                 continue
             }
-            try await importPublication(from: url, sender: sender, progress: { _ in })
+            do {
+                try await importPublication(from: source, sender: sender, progress: { _ in })
+            } catch LibraryError.bookLimitReached {
+                throw LibraryError.bookLimitReached
+            } catch {
+                failures.append((url.lastPathComponent, error))
+            }
+        }
+        if sourceURLs.count == 1, let failure = failures.first {
+            throw failure.error
+        } else if !failures.isEmpty {
+            throw LibraryError.importsFailed(failures.map(\.name))
         }
     }
 
@@ -182,6 +194,7 @@ final class LibraryService: Loggable {
     func importPublication(
         from url: AbsoluteURL,
         sender: UIViewController? = nil,
+        keepsCover: Bool = true,
         progress: @escaping (Double) -> Void = { _ in }
     ) async throws -> Book {
         importActivity.begin()
@@ -295,7 +308,7 @@ final class LibraryService: Loggable {
         try await ensureCanImport(additionalBookCount: 1)
 
         let title = pub.metadata.title ?? url.url.deletingPathExtension().lastPathComponent
-        let coverPath = try await importCover(of: pub)
+        let coverPath = keepsCover ? try await importCover(of: pub) : nil
 
         var movedFileURL: FileURL?
         if let file = url.fileURL {

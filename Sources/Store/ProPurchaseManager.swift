@@ -73,6 +73,8 @@ final class ProPurchaseManager: ObservableObject {
 
     private var foregroundObserver: NSObjectProtocol?
     private(set) var products: [ProStoreProduct] = []
+    private(set) var offerProducts: [ProPurchasableProduct] = []
+    @Published private(set) var subscriptionStatus: ProSubscriptionStatus = .empty
     @MainActor private var entitlementRefreshTask: Task<Bool, Never>?
 
     // MARK: - Access & Developer Override
@@ -158,8 +160,7 @@ final class ProPurchaseManager: ObservableObject {
         defaults: UserDefaults = .standard,
         automaticallyStart: Bool = true,
         accessDidChange: @escaping @MainActor (Bool) -> Void = { _ in
-            // Keep nearby iPad/Mac discovery & advertising active for both Pro and free-trial users;
-            // command execution enforces Pro / free-trial quota at the action boundary.
+            // Keep discovery available to everyone. Remote commands require Pro.
             WatchPageTurnService.shared.enableIPadRelay()
             WatchPageTurnService.shared.prepareIPadRelay()
         }
@@ -219,6 +220,13 @@ final class ProPurchaseManager: ObservableObject {
         return products
     }
 
+    /// "$4.99/year", while the store has told us
+    @MainActor
+    func pricePhrase(of productID: String?) -> String? {
+        guard let product = products.first(where: { $0.id == productID }), let period = product.billingPeriod else { return nil }
+        return PaywallSubscriptionCopy.subscriptionPricePhrase(displayPrice: product.displayPrice, billingPeriod: period)
+    }
+
     // MARK: - Purchase
 
     func trialEligibility(for products: [ProStoreProduct]) async -> [String: Bool] {
@@ -268,6 +276,156 @@ final class ProPurchaseManager: ObservableObject {
     }
 
     @MainActor private var isProcessingPurchase = false
+
+    // MARK: - Rescue & Cancel Retention Offers
+
+    @discardableResult
+    @MainActor
+    func refreshSubscriptionStatus(forceRefresh: Bool = false) async -> ProSubscriptionStatus {
+        let fetched = await source.fetchSubscriptionStatus(forceRefresh: forceRefresh)
+        if fetched != subscriptionStatus {
+            subscriptionStatus = fetched
+        }
+        return fetched
+    }
+
+    @discardableResult
+    @MainActor
+    func loadOfferProducts(forceReload: Bool = false) async -> [ProPurchasableProduct] {
+        if !forceReload, !offerProducts.isEmpty {
+            return offerProducts
+        }
+        let fetched = await source.loadOfferProducts()
+        offerProducts = fetched
+        return fetched
+    }
+
+    @MainActor
+    func resolveAbandonedCheckoutRescue(for abandonedProduct: ProStoreProduct) async -> ProResolvedOffer? {
+        let available = await loadOfferProducts()
+        guard !available.isEmpty else { return nil }
+
+        let abandonedCandidate = ProOfferBuilder.candidate(from: ProPurchasableProduct(proStoreProduct: abandonedProduct))
+        let candidates = available.map(ProOfferBuilder.candidate(from:))
+        guard let decision = ProOfferSelectionPolicy.selectAbandonedCheckoutRescue(
+            abandoned: abandonedCandidate,
+            candidates: candidates
+        ) else {
+            return nil
+        }
+
+        return ProOfferBuilder.materialize(
+            decision: decision,
+            kind: .abandonedCheckoutRescue,
+            products: available
+        )
+    }
+
+    @MainActor
+    func resolveCancelRetentionOffer(forceRefresh: Bool = false) async -> ProResolvedOffer? {
+        let status = await refreshSubscriptionStatus(forceRefresh: forceRefresh)
+        guard status.isAutoRenewingSubscription else { return nil }
+
+        let available = await loadOfferProducts(forceReload: forceRefresh)
+        guard !available.isEmpty else { return nil }
+
+        let candidates = available.map(ProOfferBuilder.candidate(from:))
+        guard let decision = ProOfferSelectionPolicy.selectCancelRetention(
+            status: status,
+            candidates: candidates
+        ) else {
+            return nil
+        }
+
+        return ProOfferBuilder.materialize(
+            decision: decision,
+            kind: .cancelRetention,
+            products: available
+        )
+    }
+
+    @MainActor
+    func resolveWinBackOffer() async -> ProResolvedOffer? {
+        let status = await refreshSubscriptionStatus(forceRefresh: false)
+        guard status.isLapsedSubscriber else { return nil }
+
+        let standard = products.isEmpty ? await loadProducts() : products
+        let available = await loadOfferProducts()
+        guard !standard.isEmpty, !available.isEmpty else { return nil }
+
+        let standardCandidates = standard.map { ProOfferBuilder.candidate(from: ProPurchasableProduct(proStoreProduct: $0)) }
+        let allCandidates = available.map(ProOfferBuilder.candidate(from:))
+        guard let decision = ProOfferSelectionPolicy.selectWinBack(
+            status: status,
+            standardProducts: standardCandidates,
+            allCandidates: allCandidates
+        ) else {
+            return nil
+        }
+
+        return ProOfferBuilder.materialize(
+            decision: decision,
+            kind: .winBack,
+            products: available
+        )
+    }
+
+    @MainActor
+    func purchaseOffer(
+        _ offer: ProResolvedOffer,
+        source analyticsSource: String
+    ) async throws {
+        guard !isProcessingPurchase else { throw ProPurchaseError.pending }
+        isProcessingPurchase = true
+        defer { isProcessingPurchase = false }
+
+        Analytics.shared.log(.purchaseStarted(
+            productID: offer.targetProductID,
+            source: analyticsSource,
+            isTrial: false,
+            offeringID: offer.offeringIdentifier
+        ))
+        do {
+            let hasPro = try await source.purchaseOffer(offer)
+            guard hasPro else { throw ProPurchaseError.verificationFailed }
+            defaults.set(true, forKey: Self.migrationKey)
+            if overrideMode == .forcedFree {
+                defaults.removeObject(forKey: overrideKey)
+            }
+            await updateProAccess(hasPro)
+            _ = await refreshSubscriptionStatus(forceRefresh: true)
+            Analytics.shared.log(.purchaseSucceeded(
+                productID: offer.targetProductID,
+                source: analyticsSource,
+                isTrial: false,
+                offeringID: offer.offeringIdentifier
+            ))
+            switch offer.kind {
+            case .abandonedCheckoutRescue:
+                Analytics.shared.log(.rescueOfferAccepted(
+                    productID: offer.targetProductID,
+                    savingsPercent: offer.savingsPercent,
+                    source: analyticsSource
+                ))
+            case .cancelRetention, .winBack:
+                Analytics.shared.log(.retentionOfferAccepted(
+                    productID: offer.targetProductID,
+                    kind: offer.kind.rawValue,
+                    savingsPercent: offer.savingsPercent
+                ))
+            }
+        } catch ProPurchaseError.userCancelled {
+            Analytics.shared.log(.purchaseCancelled(
+                productID: offer.targetProductID,
+                source: analyticsSource,
+                offeringID: offer.offeringIdentifier
+            ))
+            throw ProPurchaseError.userCancelled
+        } catch ProPurchaseError.pending {
+            Analytics.shared.log(.purchasePending)
+            throw ProPurchaseError.pending
+        }
+    }
 
     // MARK: - Restore
 
@@ -331,6 +489,7 @@ final class ProPurchaseManager: ObservableObject {
                     defaults.set(true, forKey: Self.migrationKey)
                 }
                 await updateProAccess(hasPro)
+                _ = await refreshSubscriptionStatus(forceRefresh: false)
                 return hasProAccess
             } catch {
                 print("Entitlement sync failed (keeping current Pro state \(hasProAccess)): \(error)")
@@ -381,6 +540,20 @@ extension ProPurchaseManager {
     static var proProductIDs: Set<String> {
         [monthlyProductID, yearlyProductID, lifetimeProductID]
     }
+
+    /// Full approved App Store Connect Pro product catalog (base + pricing tiers) queried by
+    /// rescue and cancel-retention flows to locate strictly lower-priced real plans.
+    static let allKnownProProductIDs: [String] = [
+        monthlyProductID,
+        "com.panyang.PagePilot.pro.monthly.tier2",
+        "com.panyang.PagePilot.pro.monthly.tier3",
+        yearlyProductID,
+        "com.panyang.PagePilot.pro.yearly.tier2",
+        "com.panyang.PagePilot.pro.yearly.tier3",
+        lifetimeProductID,
+        "com.panyang.PagePilot.pro.lifetime.tier2",
+        "com.panyang.PagePilot.pro.lifetime.tier3",
+    ]
 
     /// Matches canonical Pro products as well as RevenueCat A/B experiment tier IDs
     /// (e.g. `com.panyang.PagePilot.pro.yearly.tier2`, `.lifetime.tier2`).

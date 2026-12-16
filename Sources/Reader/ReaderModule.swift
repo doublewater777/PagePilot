@@ -109,7 +109,11 @@ final class ReaderModule: ReaderModuleAPI {
             viewController.title = book.title
             navigationController.setViewControllers([viewController], animated: false)
             #else
-            navigationController.pushViewController(viewController, animated: true)
+            if let opening = BookOpening.current {
+                opening.push(viewController, in: navigationController)
+            } else {
+                navigationController.pushViewController(viewController, animated: true)
+            }
             #endif
 
             if let session = MicroReadingLaunchStore.consume(for: bookId) {

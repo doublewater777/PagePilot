@@ -18,3 +18,7 @@
 "watch.error.openIPhone" = "Ouvrez PagePilot sur l’iPhone";
 "watch.error.generic" = "Impossible de tourner la page. Réessayez.";
 "watch.error.proRequired" = "Pour tourner les pages sur iPad / Mac, PagePilot Pro doit être installé sur l’iPhone.";
+
+/* Apple Watch connection */
+"watch.error.unlockIPhone" = "Déverrouillez d’abord l’iPhone";
+"watch.error.installOnIPhone" = "Installez PagePilot sur l’iPhone";

@@ -12,13 +12,7 @@ import UIKit
 struct WatchSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var doubleTapPageTurn: Bool
-    @State private var selectedIPadName: String?
-    @State private var selectedReaderIcon = "ipad.landscape"
-    @State private var isTurningPage = false
     @State private var showPaywall = false
-    @State private var paywallSource = "watch_settings_upgrade"
-    @State private var showPhoneControl = false
-    @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
 
     init() {
@@ -30,15 +24,11 @@ struct WatchSettingsView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 deviceChainSection
-                nearbyIPadControlCard
                 doubleTapGestureCard
                 WatchPageTurnRecentSection(
                     entries: watchService.activityLog.entries,
                     emptyText: "page_turn_recent_empty_phone",
-                    onProRequested: {
-                        paywallSource = "watch_recent_turns_pro_entry"
-                        showPaywall = true
-                    }
+                    onProRequested: { showPaywall = true }
                 )
             }
             .padding(.horizontal, 18)
@@ -49,23 +39,15 @@ struct WatchSettingsView: View {
         }
         .background(AppColors.background.ignoresSafeArea())
         .navigationTitle(NSLocalizedString("watch_settings_title", comment: ""))
+        .environment(\.locale, AppAppearancePreferences.locale)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .iPadWatchRelay, analyticsSource: paywallSource)
+            PaywallView(context: .iPadWatchRelay, analyticsSource: "watch_recent_turns_pro_entry")
         }
-        .fullScreenCover(isPresented: $showPhoneControl) {
-            PhoneControlView(initialDestination: .nearbyDevice)
-        }
-        .onAppear {
-            watchService.activate()
-            let target = PagePilotNearbySelectionStore.selectedTarget()
-            selectedIPadName = target?.name
-            selectedReaderIcon = target?.systemImage ?? "ipad.landscape"
-            WatchPageTurnService.shared.prepareIPadRelay()
-        }
+        .onAppear { watchService.activate() }
     }
 
-    // MARK: - Card 1: 3-Device Visual Chain (Watch -> iPhone -> iPad / Mac)
+    // MARK: - Watch connection
 
     private var deviceChainSection: some View {
         let watchReady = watchService.watchAvailability == .ready
@@ -88,31 +70,52 @@ struct WatchSettingsView: View {
                     iconActive: true
                 )
 
-                PageTurnChainConnector(isReady: iPadReady)
-
-                PageTurnChainNode(
-                    systemImage: selectedReaderIcon,
-                    pillText: iPadPillText,
-                    pillTint: iPadReady ? AppColors.accentTeal : AppColors.secondaryText,
-                    iconActive: iPadReady
-                )
+                if watchService.isIPadLinkConnected, let reader = PagePilotNearbySelectionStore.selectedTarget() {
+                    PageTurnChainConnector(isReady: true)
+                    PageTurnChainNode(
+                        systemImage: reader.systemImage,
+                        pillText: LocalizedStringKey(reader.name),
+                        pillTint: AppColors.accentTeal,
+                        iconActive: true
+                    )
+                }
             }
             .padding(.top, 4)
 
             if !watchReady {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: statusIcon)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AppColors.accentBlue)
-                        .frame(width: 24, height: 24)
+                    Group {
+                        if watchService.watchAvailability == .checking {
+                            ProgressView()
+                        } else {
+                            Image(systemName: statusIcon)
+                        }
+                    }
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AppColors.accentBlue)
+                    .frame(width: 24, height: 24)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(statusTitle)
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(AppColors.primaryText)
-                        Text(statusDetail)
-                            .font(.system(size: 12))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if watchService.watchAvailability != .checking {
+                            Text(statusDetail)
+                                .font(.system(size: 12))
+                                .foregroundStyle(AppColors.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if watchService.watchAvailability != .unsupported {
+                                Button {
+                                    watchService.refreshWatchConnection()
+                                } label: {
+                                    Label("onboarding_watch_retry_connection", systemImage: "arrow.clockwise")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(minHeight: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(AppColors.accentBlue)
+                                .accessibilityIdentifier("watch.retryConnection")
+                            }
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -134,12 +137,12 @@ struct WatchSettingsView: View {
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
     }
 
-    private var iPadReady: Bool {
-        selectedIPadName != nil && watchService.isIPadLinkConnected
-    }
-
     private var watchChainDetail: LocalizedStringKey {
         switch watchService.watchAvailability {
+        case .checking:
+            return "watch_checking_badge"
+        case .connectionFailed:
+            return "watch_status_disconnected"
         case .unsupported, .unpaired:
             return "page_turn_chain_watch_unpaired"
         case .appNotInstalled:
@@ -151,132 +154,7 @@ struct WatchSettingsView: View {
         }
     }
 
-    private var iPadPillText: LocalizedStringKey {
-        if let selectedIPadName {
-            return LocalizedStringKey(selectedIPadName)
-        }
-        return "iPad / Mac"
-    }
-
-    // MARK: - Card 2: Nearby iPad / Mac Selection & Test Pad
-
-    private var nearbyIPadControlCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            NavigationLink {
-                NearbyIPadSelectionView()
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "ipad.landscape")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AppColors.accentBlue)
-                        .frame(width: 26, height: 26)
-                    Text(LocalizedStringKey("nearby_ipad_choose"))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AppColors.primaryText)
-                    Spacer(minLength: 8)
-                    Text(selectedIPadName ?? NSLocalizedString("page_turn_chain_ipad_none", comment: ""))
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(AppColors.secondaryText)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(AppColors.tertiaryText)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Divider()
-                .opacity(colorScheme == .dark ? 0.35 : 0.6)
-
-            // Tactile Prev / Next test buttons
-            HStack(spacing: 10) {
-                pageTurnButton(.prev, title: "nearby_ipad_prev", systemImage: "chevron.left", isNext: false)
-                pageTurnButton(.next, title: "nearby_ipad_next", systemImage: "chevron.right", isNext: true)
-            }
-
-            // Full-width soft blue CTA to open Phone Control Pad
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showPhoneControl = true
-            } label: {
-                HStack(spacing: 6) {
-                    Text(LocalizedStringKey("phone_control_open_remote"))
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(AppColors.accentBlue)
-                    if !RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: proPurchase.hasProAccess) {
-                        Text("Pro")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(AppColors.accentBlue, in: Capsule())
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(
-                    AppColors.accentBlue.opacity(colorScheme == .dark ? 0.18 : 0.10),
-                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                )
-            }
-            .buttonStyle(PremiumButtonStyle())
-
-            Text(LocalizedStringKey(proPurchase.hasProAccess ? "nearby_ipad_instructions_pro" : "nearby_ipad_instructions"))
-                .font(.system(size: 12))
-                .foregroundStyle(AppColors.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
-        )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
-    }
-
-    private func pageTurnButton(_ command: PageCommand, title: String, systemImage: String, isNext: Bool) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            isTurningPage = true
-            watchService.turnSelectedIPadPage(command) { _ in
-                isTurningPage = false
-                if !RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: proPurchase.hasProAccess) {
-                    showPaywall = true
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if !isNext {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 12.5, weight: .semibold))
-                }
-                Text(LocalizedStringKey(title))
-                    .font(.system(size: 14, weight: .semibold))
-                if isNext {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 12.5, weight: .semibold))
-                }
-            }
-            .foregroundStyle(AppColors.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 42)
-            .background(
-                Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.025),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.10), lineWidth: 0.85)
-            )
-        }
-        .buttonStyle(PremiumButtonStyle())
-        .disabled(isTurningPage)
-    }
-
-    // MARK: - Card 3: Double Tap Gesture Card
+    // MARK: - Double Tap Gesture
 
     private var doubleTapGestureCard: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -313,7 +191,7 @@ struct WatchSettingsView: View {
                     }
                 ))
                 .labelsHidden()
-                .tint(AppColors.accentTeal)
+                .tint(AppColors.actionFill)
                 .accessibilityLabel(NSLocalizedString("watch_double_tap_toggle", comment: ""))
             }
         }
@@ -335,7 +213,7 @@ struct WatchSettingsView: View {
             return "applewatch.slash"
         case .appNotInstalled:
             return "square.and.arrow.down"
-        case .unreachable:
+        case .checking, .connectionFailed, .unreachable:
             return "applewatch"
         case .ready:
             return "checkmark.circle"
@@ -344,6 +222,10 @@ struct WatchSettingsView: View {
 
     private var statusTitle: LocalizedStringKey {
         switch watchService.watchAvailability {
+        case .checking:
+            return "watch_checking_connection"
+        case .connectionFailed:
+            return "watch_connection_failed_title"
         case .unsupported, .unpaired:
             return "onboarding_watch_unpaired_title"
         case .appNotInstalled:
@@ -357,6 +239,8 @@ struct WatchSettingsView: View {
 
     private var statusDetail: LocalizedStringKey {
         switch watchService.watchAvailability {
+        case .checking, .connectionFailed:
+            return "watch_connection_failed_detail"
         case .unsupported, .unpaired:
             return "onboarding_watch_unpaired_detail"
         case .appNotInstalled:
@@ -560,147 +444,153 @@ struct WatchPageTurnRecentSection: View {
         }
     }
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        formatter.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-        return formatter
-    }()
-
     private static func relativeTime(_ date: Date, now: Date) -> String {
         let elapsed = max(0, now.timeIntervalSince(date))
         if elapsed < 10 {
             return NSLocalizedString("page_turn_just_now", comment: "")
         }
-        return relativeFormatter.localizedString(for: date, relativeTo: now)
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        formatter.locale = AppAppearancePreferences.locale
+        return formatter.localizedString(for: date, relativeTo: now)
     }
 }
 
-struct NearbyIPadSelectionView: View {
-    let platformFilter: PagePilotNearbyPlatform?
-
-    init(platformFilter: PagePilotNearbyPlatform? = nil) {
-        self.platformFilter = platformFilter
-    }
-
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var proPurchase = ProPurchaseManager.shared
+/// The iPads around. One tap connects one, and from then on the watch and the iPhone turn its pages.
+/// The remote starts with this list, and the page turn tab shows it in a sheet.
+struct NearbyIPadList: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
+    @ObservedObject private var watchService = WatchPageTurnService.shared
+    let layout: PaintedLayout
+    let onConnected: () -> Void
     @State private var targets: [PagePilotNearbyTarget] = []
-    @State private var isScanning = false
-    @State private var connectingIdentifier: String?
-    @State private var errorKey: String?
-    @State private var selectedIdentifier = PagePilotNearbySelectionStore.selectedTarget()?.id
+    @State private var searches = 0
+    @State private var isSearching = false
+    @State private var hasSearched = false
+    @State private var isBlocked = false
+    @State private var connectingID: String?
+    @State private var couldNotConnect = false
+    @State private var showPaywall = false
 
-    private var filteredTargets: [PagePilotNearbyTarget] {
-        targets.filter { $0.matches(platformFilter) }
+    private var title: String {
+        if !targets.isEmpty { return "remote_found_title" }
+        return hasSearched ? "remote_none_title" : "remote_find_title"
     }
 
-    private var navigationTitleKey: String {
-        switch platformFilter {
-        case .iPad: return "nearby_choose_ipad_title"
-        case .mac: return "nearby_choose_mac_title"
-        case nil: return "nearby_ipad_choose"
-        }
-    }
-
-    private var emptyMessageKey: String {
-        switch platformFilter {
-        case .iPad: return "nearby_ipad_empty_ipad"
-        case .mac: return "nearby_ipad_empty_mac"
-        case nil: return "nearby_ipad_empty"
-        }
+    private var line: String {
+        if !targets.isEmpty { return couldNotConnect ? "nearby_ipad_connect_failed" : "remote_found_line" }
+        return isBlocked ? "nearby_ipad_search_failed" : "remote_find_line"
     }
 
     var body: some View {
-        List {
-            Section {
-                ForEach(filteredTargets) { target in
-                    Button {
-                        connect(target)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: target.systemImage)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(AppColors.accentBlue)
-                                .frame(width: 24)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(target.name)
-                                    .foregroundStyle(AppColors.primaryText)
-                                if !target.bookTitle.isEmpty {
-                                    Text(target.bookTitle)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            if connectingIdentifier == target.id {
-                                ProgressView()
-                            } else if selectedIdentifier == target.id {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(AppColors.accentTeal)
-                            }
+        RemoteNotice {
+            PaintedWords(title: NSLocalizedString(title, comment: ""), layout: layout) {
+                PaintedText(line, font: layout.textFont)
+            }
+            if targets.isEmpty {
+                Group {
+                    if isBlocked {
+                        Button("settings_reminder_open_settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         }
+                        .buttonStyle(PaintedButtonStyle())
+                    } else {
+                        ProgressView().controlSize(.large)
                     }
-                    .disabled(connectingIdentifier != nil || isScanning)
                 }
-                if isScanning {
-                    HStack {
-                        ProgressView()
-                        Text(LocalizedStringKey("nearby_ipad_searching"))
-                    }
-                } else if filteredTargets.isEmpty, errorKey == nil {
-                    Text(LocalizedStringKey(emptyMessageKey))
-                        .foregroundStyle(.secondary)
-                }
-                if let errorKey {
-                    Text(LocalizedStringKey(errorKey))
-                        .foregroundStyle(.secondary)
-                }
-            } footer: {
-                Text(LocalizedStringKey(proPurchase.hasProAccess ? "nearby_ipad_instructions_pro" : "nearby_ipad_instructions"))
+                .frame(minHeight: 56)
+                .padding(.top, 26)
+            } else {
+                list.padding(.top, 20)
+                Button("nearby_ipad_refresh") { searches += 1 }
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(AppColors.accentBlue)
+                    .frame(minHeight: 48)
+                    .disabled(isSearching || connectingID != nil)
             }
-            Section {
-                Button(LocalizedStringKey("nearby_ipad_refresh"), action: scan)
-                    .disabled(isScanning || connectingIdentifier != nil)
-            }
+            ProNote(key: "phone_control_pro_banner") { showPaywall = true }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .frame(maxWidth: 600)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppColors.background.ignoresSafeArea())
-        .navigationTitle(LocalizedStringKey(navigationTitleKey))
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: scan)
-        .onDisappear { PagePilotPeerClient.shared.cancelDiscovery() }
+        .task(id: searches) { await search() }
+        .onDisappear {
+            connectingID = nil
+            PagePilotPeerClient.shared.cancelDiscovery()
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView(context: .iPadWatchRelay, analyticsSource: "nearby_ipad_pro_note")
+        }
     }
 
-    private func scan() {
-        isScanning = true
-        targets = []
-        errorKey = nil
-        PagePilotPeerClient.shared.discoverTargets { result in
-            isScanning = false
-            switch result {
-            case .success(let discovered):
-                targets = discovered
-            case .failure:
-                errorKey = "nearby_ipad_search_failed"
+    private var list: some View {
+        VStack(spacing: 0) {
+            ForEach(targets) { target in
+                let isConnected = isConnected(target)
+                if target != targets.first { Divider().padding(.leading, 56) }
+                TurnRow(icon: target.systemImage, title: target.name,
+                        detail: target.bookTitle.isEmpty ? NSLocalizedString("remote_no_book", comment: "")
+                            : String(format: NSLocalizedString("remote_reading_format", comment: ""), target.bookTitle),
+                        label: isConnected ? "settings_watch_connected" : "turn_connect_button", isBusy: connectingID == target.id) {
+                    if isConnected { onConnected() } else { connect(target) }
+                }
+                .disabled(connectingID != nil)
             }
         }
+        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.paintedRim(false, colorScheme), lineWidth: 0.75))
+        .padding(1)
+    }
+
+    /// Goes on until an iPad shows up, so nobody has to ask again after opening PagePilot there.
+    private func search() async {
+        isSearching = true
+        defer { isSearching = false }
+        repeat {
+            let result = await withCheckedContinuation { continuation in
+                PagePilotPeerClient.shared.discoverTargets(onUpdate: { found in
+                    if connectingID == nil, !found.isEmpty { targets = found }
+                }) { continuation.resume(returning: $0) }
+            }
+            guard !Task.isCancelled else { return }
+            hasSearched = true
+            switch result {
+            case .success(let found):
+                isBlocked = false
+                if connectingID == nil { targets = found }
+            case .failure:
+                isBlocked = true
+                try? await Task.sleep(for: .seconds(1))
+            }
+        } while targets.isEmpty && !Task.isCancelled
+    }
+
+    private func isConnected(_ target: PagePilotNearbyTarget) -> Bool {
+        watchService.isIPadLinkConnected && PagePilotNearbySelectionStore.selectedTarget()?.id == target.id
     }
 
     private func connect(_ target: PagePilotNearbyTarget) {
-        connectingIdentifier = target.id
-        errorKey = nil
-        WatchPageTurnService.shared.connectNearbyIPad(target) { connected in
-            connectingIdentifier = nil
+        connectingID = target.id
+        couldNotConnect = false
+        watchService.connectNearbyIPad(target) { connected in
+            guard connectingID == target.id else { return }
+            connectingID = nil
             if connected {
-                selectedIdentifier = target.id
-                dismiss()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                onConnected()
             } else {
-                errorKey = "nearby_ipad_connect_failed"
+                couldNotConnect = true
+                searches += 1
             }
+        }
+    }
+}
+
+/// The list in a sheet of its own.
+struct NearbyIPadSelectionView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        RemoteSheet { layout in
+            NearbyIPadList(layout: layout) { dismiss() }
         }
     }
 }

@@ -95,13 +95,15 @@ final class PagePilotPeerLinkTests: XCTestCase {
             for: status, localIdentifier: secondID, hasProAccess: true
         ), .wrongTarget)
 
-        let command = PagePilotPeerRequest(target: firstID, kind: .command, action: .next)
-        XCTAssertNil(PagePilotPeerHostValidation.rejection(
-            for: command, localIdentifier: firstID, hasProAccess: true
-        ))
-        XCTAssertEqual(PagePilotPeerHostValidation.rejection(
-            for: command, localIdentifier: firstID, hasProAccess: false
-        ), .proRequired)
+        for source in [PagePilotPeerRequestSource.watch, .iPhone] {
+            let command = PagePilotPeerRequest(target: firstID, kind: .command, action: .next, source: source)
+            XCTAssertEqual(PagePilotPeerHostValidation.rejection(
+                for: command, localIdentifier: firstID, hasProAccess: false
+            ), .proRequired)
+            XCTAssertNil(PagePilotPeerHostValidation.rejection(
+                for: command, localIdentifier: firstID, hasProAccess: true
+            ))
+        }
     }
 
     func testErrorsMapToExistingWatchCodesAndRetryOnlyDroppedLinks() {
@@ -294,11 +296,15 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
 
         let done = expectation(description: "discovery")
         var targets: [PagePilotNearbyTarget] = []
-        client.discoverTargets { result in
+        var foundBeforeCompletion = Set<String>()
+        client.discoverTargets(onUpdate: { found in
+            foundBeforeCompletion.formUnion(found.map { $0.id })
+        }) { result in
             targets = (try? result.get()) ?? []
             done.fulfill()
         }
         wait(for: [done], timeout: 8)
+        XCTAssertTrue(foundBeforeCompletion.isSuperset(of: [firstID, secondID]))
 
         XCTAssertTrue(Set(targets.map(\.id)).isSuperset(of: [firstID, secondID]))
         XCTAssertEqual(targets.first { $0.id == firstID }?.bookTitle, "Dune")
@@ -349,6 +355,31 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
 
         XCTAssertEqual(result?.failureValue, .proRequired)
         XCTAssertEqual(received.all, [])
+    }
+
+    /// Pro was bought on the iPhone a moment ago, so the first turn finds it on the iPad.
+    func testHostLooksForProBeforeItRejectsATurn() throws {
+        var hasPro = false
+        var searches = 0
+        let host = PagePilotPeerHost(serviceType: serviceType, localIdentifier: { [firstID] in firstID }, restartDelay: 0.2)
+        host.start(
+            advertisement: PagePilotPeerAdvertisement(name: "Test iPad", bookTitle: "Dune"),
+            hasProAccess: { hasPro },
+            findPro: { done in
+                searches += 1
+                hasPro = true
+                done()
+            },
+            handler: { _, reply in reply(["ok": true, "didTurnPage": true]) }
+        )
+        hosts.append(host)
+        let client = makeClient()
+
+        for _ in 1...2 {
+            let payload = try XCTUnwrap(send(client, to: firstID, kind: .command, action: .next)).get()
+            XCTAssertEqual(payload["didTurnPage"] as? Bool, true)
+        }
+        XCTAssertEqual(searches, 1)
     }
 
     func testClientReconnectsAfterTheIPadRestarts() throws {

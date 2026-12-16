@@ -92,7 +92,7 @@ final class ContextualProConversionTests: XCTestCase {
         let source = try Self.source(named: "Sources/Home/PaywallView.swift")
 
         XCTAssertTrue(source.contains("a.planKind.displayOrder < b.planKind.displayOrder"))
-        XCTAssertTrue(source.contains("products.first(where: { $0.planKind == .yearly })"))
+        XCTAssertTrue(source.contains("products.first(where: { $0.planKind == (prefersOnce ? .lifetime : .yearly) })"))
         XCTAssertEqual(PaywallPlanKind.yearly.displayOrder, 0)
         XCTAssertEqual(PaywallPlanKind.monthly.displayOrder, 1)
         XCTAssertEqual(PaywallPlanKind.lifetime.displayOrder, 2)
@@ -133,39 +133,47 @@ final class ContextualProConversionTests: XCTestCase {
             "Sources/Resources/de.lproj/Localizable.strings",
         ]
         let keys = [
-            "paywall_trial_badge_format",
+            "paywall_title",
+            "paywall_ipad_watch_title",
+            "paywall_cloud_sync_title",
+            "paywall_point_books",
+            "paywall_point_notes",
+            "paywall_point_watch",
+            "stats_locked_title",
+            "stats_locked_line",
             "paywall_book_limit_title",
             "paywall_book_limit_subtitle",
             "paywall_notes_limit_title",
             "paywall_notes_limit_subtitle",
-            "paywall_stats_title",
-            "paywall_stats_subtitle",
             "paywall_post_reading_title",
             "paywall_post_reading_subtitle",
             "paywall_post_reading_subtitle_watch",
-            "paywall_post_reading_subtitle_remote",
-            "paywall_post_reading_chip_remote",
             "onboarding_watch_badge_ready",
             "onboarding_watch_badge_open_watch",
             "onboarding_watch_badge_install",
             "onboarding_watch_badge_not_worn",
             "onboarding_watch_open_watch_app",
             "onboarding_watch_try_phone_remote",
-            "paywall_timeline_today_title",
-            "paywall_timeline_today_subtitle",
-            "paywall_timeline_day_format",
             "paywall_timeline_remind_toggle",
-            "paywall_timeline_end_subtitle_format",
-            "paywall_zero_due_today",
             "paywall_success_icloud_prompt",
             "paywall_success_enable_icloud",
             "paywall_success_later",
-            "paywall_trial_reminder_notif_title",
-            "paywall_trial_reminder_notif_body",
+            "paywall_success_trial_reminded",
+            "paywall_success_trial_desk",
+            "paywall_success_trial",
+            "paywall_finished_title",
+            "paywall_days_title",
+            "paywall_ended_title",
+            "paywall_ended_reading_line",
+            "paywall_ended_payment_line",
+            "pro_trial_until",
+            "pro_trial_notice",
+            "pro_trial_notice_reading",
+            "pro_until",
             "desk_pro_trial_pill",
-            "phone_control_free_trial_banner_format",
+            "phone_control_pro_banner",
+            "ipad_page_turn_pro_required",
             "onboarding_watch_retry_connection",
-            "desk_sample_only_import_title",
             "desk_sample_only_import_subtitle",
             "desk_sample_only_import_files",
         ]
@@ -214,19 +222,14 @@ final class ContextualProConversionTests: XCTestCase {
 
     func testPostReadingOfferValueAnchorPrioritizesHandsFreeExperience() {
         XCTAssertEqual(
-            PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: true, remoteTurnsUsed: 5),
+            PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: true),
             .watchActivated
         )
         XCTAssertEqual(
-            PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: false, remoteTurnsUsed: 3),
-            .remoteControlUsed
-        )
-        XCTAssertEqual(
-            PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: false, remoteTurnsUsed: 0),
+            PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: false),
             .firstReading
         )
         XCTAssertEqual(PostReadingOfferValueAnchor.watchActivated.subtitleKey, "paywall_post_reading_subtitle_watch")
-        XCTAssertEqual(PostReadingOfferValueAnchor.remoteControlUsed.subtitleKey, "paywall_post_reading_subtitle_remote")
         XCTAssertEqual(PostReadingOfferValueAnchor.firstReading.subtitleKey, "paywall_post_reading_subtitle")
     }
 

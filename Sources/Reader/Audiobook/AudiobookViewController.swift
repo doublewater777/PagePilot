@@ -53,7 +53,6 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
 
     private lazy var readerController =
         UIHostingController(rootView: AudiobookReader(model: model))
-    private var isHoldingHeadphoneYield = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -66,10 +65,6 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
         readerController.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         readerController.didMove(toParent: self)
 
-        if !isHoldingHeadphoneYield {
-            isHoldingHeadphoneYield = true
-            HeadphoneRemoteService.shared.beginAudioPlaybackYield()
-        }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio)
         if #available(iOS 27.0, *) {
@@ -82,29 +77,11 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
         setupCommandCenterControls()
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        if !isHoldingHeadphoneYield {
-            isHoldingHeadphoneYield = true
-            HeadphoneRemoteService.shared.beginAudioPlaybackYield()
-        }
-    }
-
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
 
         navigator.pause()
         clearNowPlaying()
-        if isHoldingHeadphoneYield {
-            isHoldingHeadphoneYield = false
-            HeadphoneRemoteService.shared.endAudioPlaybackYield()
-        }
-    }
-
-    deinit {
-        if isHoldingHeadphoneYield {
-            HeadphoneRemoteService.shared.endAudioPlaybackYield()
-        }
     }
 
     override func presentUserPreferences() {

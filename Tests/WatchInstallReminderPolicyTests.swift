@@ -1,7 +1,44 @@
+import SwiftUI
+import UIKit
 import XCTest
 @testable import PagePilot
 
 final class WatchInstallReminderPolicyTests: XCTestCase {
+    func testActivationDoesNotReportUnpairedOrConnectedBeforeWatchStateIsAvailable() {
+        for state in [WatchAvailability.checking, .connectionFailed] {
+            XCTAssertFalse(shouldShow(step: .reader, availability: state))
+            XCTAssertFalse(shouldShow(step: .completed, availability: state))
+            XCTAssertFalse(state.hasKnownInstallation)
+        }
+        XCTAssertEqual(WatchAvailability.resolve(
+            activation: .notActivated, pending: true, paired: false, installed: false, reachable: false
+        ), .checking)
+        XCTAssertEqual(WatchAvailability.resolve(
+            activation: .inactive, pending: false, paired: true, installed: true, reachable: true
+        ), .checking)
+        XCTAssertEqual(WatchAvailability.resolve(
+            activation: .notActivated, pending: false, paired: false, installed: false, reachable: false
+        ), .connectionFailed)
+        XCTAssertTrue(WatchGuideActionPolicy.showsReconnectAction(for: .connectionFailed))
+        XCTAssertFalse(WatchGuideActionPolicy.showsReconnectAction(for: .checking))
+    }
+
+    func testActivatedSessionTracksPairingInstallationAndLiveReachability() {
+        for (paired, installed, reachable, expected) in [
+            (false, false, false, WatchAvailability.unpaired),
+            (true, false, false, .appNotInstalled),
+            (true, true, false, .unreachable),
+            (true, true, true, .ready),
+            (true, true, false, .unreachable)
+        ] {
+            let state = WatchAvailability.resolve(
+                activation: .activated, pending: false, paired: paired, installed: installed, reachable: reachable
+            )
+            XCTAssertEqual(state, expected)
+            XCTAssertTrue(state.hasKnownInstallation)
+        }
+    }
+
     func testFirstReaderOnboardingShowsAllWatchActivationStates() {
         let step = OnboardingFlow.Step.reader
 
@@ -164,6 +201,19 @@ final class WatchInstallReminderPolicyTests: XCTestCase {
         XCTAssertGreaterThan(longTermCopy, onboardingCopy)
     }
 
+    func testPhoneRemoteControlsStayInTheRemoteHub() throws {
+        let settings = try Self.watchSettingsSource()
+        let hub = try Self.source(named: "Sources/Me/RemoteHubView.swift")
+        let remote = try Self.source(named: "Sources/Me/PhoneControlView.swift")
+        for action in ["NearbyIPadSelectionView(", "PhoneControlView(", "sendPhoneControlCommand("] {
+            XCTAssertFalse(settings.contains(action), action)
+        }
+        XCTAssertTrue(hub.contains("NearbyIPadSelectionView("))
+        XCTAssertTrue(hub.contains("PhoneControlView("))
+        XCTAssertFalse(hub.contains("sendPhoneControlCommand("))
+        XCTAssertTrue(remote.contains("sendPhoneControlCommand("))
+    }
+
     func testWatchSettingsIsStableRecoverySurfaceForAllWatchStates() throws {
         let source = try Self.watchSettingsSource()
 
@@ -246,12 +296,12 @@ final class WatchInstallReminderPolicyTests: XCTestCase {
 
         XCTAssertGreaterThanOrEqual(
             Self.occurrences(of: "guard !hasFinished, !isOpeningReader else { return }", in: source),
-            3,
-            "Sample, file, and alternative-source imports must stop once Reader opening begins."
+            2,
+            "External files and publication selection must stop once Reader opening begins."
         )
         XCTAssertGreaterThanOrEqual(
             Self.occurrences(of: "guard !Task.isCancelled, !hasFinished, !isOpeningReader else { return }", in: source),
-            2,
+            1,
             "Async import completions must not overwrite the publication captured for Reader opening."
         )
     }
@@ -266,6 +316,85 @@ final class WatchInstallReminderPolicyTests: XCTestCase {
         )
 
         XCTAssertGreaterThan(dismissTarget, collapsedGuide)
+    }
+
+    func testPageTurnDevicesExposeThreeCleanEntriesAndCoexistingInputs() {
+        XCTAssertEqual(PageTurnDevice.allCases, [.watch, .keys, .remote])
+        let devices = PageTurnDevices(
+            isReceiver: false,
+            watch: .ready,
+            keysEnabled: true,
+            phoneLinked: true
+        )
+        XCTAssertEqual(devices.summary.count, 2)
+        XCTAssertTrue(devices.summary.contains(NSLocalizedString("home_watch_ready", comment: "")))
+        XCTAssertTrue(devices.summary.contains(devices.detail(for: .remote)))
+        XCTAssertEqual(devices.detail(for: .keys), NSLocalizedString("turn_device_test_keys", comment: ""))
+
+        let tablet = PageTurnDevices(
+            isReceiver: true,
+            watch: .unsupported,
+            keysEnabled: false,
+            phoneLinked: false
+        )
+        XCTAssertTrue(tablet.summary.isEmpty)
+        XCTAssertFalse(tablet.watchReady)
+        XCTAssertEqual(tablet.detail(for: .remote), NSLocalizedString("turn_device_receive", comment: ""))
+        XCTAssertEqual(tablet.detail(for: .watch), NSLocalizedString("turn_device_watch_relay", comment: ""))
+        XCTAssertEqual(tablet.detail(for: .keys), NSLocalizedString("settings_status_off", comment: ""))
+    }
+
+    @MainActor
+    func testDevicePickerFitsNarrowWindowsAndIncludesLightAndDarkArtwork() {
+        for asset in PageTurnDevice.allCases.map(\.image) {
+            for style: UIUserInterfaceStyle in [.light, .dark] {
+                XCTAssertNotNil(UIImage(named: asset, in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: style)), asset)
+            }
+        }
+        for size: DynamicTypeSize in [.large, .accessibility2] {
+            let host = UIHostingController(rootView: PageTurnDeviceList { _ in }.dynamicTypeSize(size))
+            for width: CGFloat in [284, 339, 544] {
+                let measured = host.sizeThatFits(in: CGSize(width: width, height: 4000))
+                XCTAssertLessThanOrEqual(measured.width, width + 1)
+                XCTAssertGreaterThanOrEqual(measured.height, 44 * 3)
+            }
+        }
+    }
+
+    func testGuideTopicsAndLocalizationKeysExistAcrossAllLocales() {
+        XCTAssertEqual(PageTurnGuideTopic.allCases, [.watch, .remoteControl, .readerGestures])
+        let requiredKeys = [
+            "done_button",
+            "settings_status_off",
+            "turn_devices_title",
+            "turn_devices_hint",
+            "turn_device_keys",
+            "turn_device_remote",
+            "turn_device_remote_linked",
+            "turn_device_receive",
+            "remote_tab",
+            "guide_sheet_title",
+            "guide_tab_watch",
+            "guide_tab_remote",
+            "guide_tab_gestures",
+            "guide_settings_row_subtitle",
+            "guide_remote_step3_title",
+            "guide_remote_step3_detail",
+            "guide_gestures_excerpt_3",
+            "guide_gestures_step3_detail",
+        ]
+        let bundle = Bundle(for: WatchPageTurnService.self)
+        for locale in ["en", "zh-Hans", "de", "es", "fr"] {
+            guard let path = bundle.path(forResource: "Localizable", ofType: "strings", inDirectory: "\(locale).lproj"),
+                  let dict = NSDictionary(contentsOfFile: path) as? [String: String] else {
+                XCTFail("Missing Localizable.strings for \(locale)")
+                continue
+            }
+            for key in requiredKeys {
+                XCTAssertNotNil(dict[key], "Missing key \(key) in \(locale)")
+                XCTAssertFalse(dict[key]?.isEmpty ?? true, "Empty key \(key) in \(locale)")
+            }
+        }
     }
 
     private func shouldShow(

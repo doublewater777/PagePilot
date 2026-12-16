@@ -25,7 +25,7 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
         )
         XCTAssertEqual(
             enText,
-            "7-day free trial, then $4.99/year. Automatically renews unless canceled in App Store subscription settings."
+            "Nothing to pay today. 7-day free trial, then $4.99/year. Automatically renews unless canceled in App Store subscription settings."
         )
 
         let zhText = PaywallSubscriptionCopy.purchaseDisclosure(
@@ -38,7 +38,7 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
         )
         XCTAssertEqual(
             zhText,
-            "7 天免费试用，之后 ¥28/年，自动续订。可随时在 App Store 订阅设置中取消。"
+            "今天不扣费，7 天后 ¥28/年，自动续订，随时可取消"
         )
     }
 
@@ -54,7 +54,7 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
         )
         XCTAssertEqual(
             text,
-            "1-month free trial, then $4.99/year. Automatically renews unless canceled in App Store subscription settings."
+            "Nothing to pay today. 1-month free trial, then $4.99/year. Automatically renews unless canceled in App Store subscription settings."
         )
         XCTAssertFalse(text.contains("7-day"))
     }
@@ -74,7 +74,7 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
                 billingPeriod: yearlyBillingPeriod,
                 bundle: english
             ),
-            "1-week free trial, then $4.99/year. Automatically renews unless canceled in App Store subscription settings."
+            "Nothing to pay today. 1-week free trial, then $4.99/year. Automatically renews unless canceled in App Store subscription settings."
         )
         XCTAssertTrue(
             PaywallSubscriptionCopy.purchaseDisclosure(
@@ -230,7 +230,7 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
                 trialPeriod: sevenDays,
                 bundle: chinese
             ),
-            "开始 7 天免费试用"
+            "免费试 7 天"
         )
         XCTAssertEqual(
             PaywallSubscriptionCopy.buyButtonText(
@@ -264,7 +264,7 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
         )
         XCTAssertEqual(
             disclosure,
-            "1-month free trial, then $0.99/month. Automatically renews unless canceled in App Store subscription settings."
+            "Nothing to pay today. 1-month free trial, then $0.99/month. Automatically renews unless canceled in App Store subscription settings."
         )
         XCTAssertEqual(
             PaywallSubscriptionCopy.buyButtonText(
@@ -277,84 +277,10 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
         )
     }
 
-    func testMonthlyEligibleSubtitleUsesInjectedDuration() throws {
-        let english = try localizedBundle("en")
-        let subtitle = PaywallSubscriptionCopy.planSubtitle(
-            kind: .monthly,
-            displayPrice: "$0.99",
-            isTrialEligible: true,
-            trialPeriod: oneMonth,
-            billingPeriod: monthlyBillingPeriod,
-            fallback: "$0.99/month",
-            bundle: english
-        )
-        XCTAssertEqual(subtitle, "1-month free, then $0.99/month")
-    }
-
-    func testYearlyPlanSubtitleKeepsDiscountComparisonWhenTrialEligible() throws {
-        let english = try localizedBundle("en")
-        let subtitle = PaywallSubscriptionCopy.planSubtitle(
-            kind: .yearly,
-            displayPrice: "$4.99",
-            isTrialEligible: true,
-            trialPeriod: sevenDays,
-            billingPeriod: yearlyBillingPeriod,
-            fallback: "Only $0.42/month, save 16%",
-            bundle: english
-        )
-        XCTAssertEqual(subtitle, "Only $0.42/month, save 16%")
-    }
-
-    func testTrialDisclosureDoesNotRepeatPlanSubtitle() throws {
-        let english = try localizedBundle("en")
-        let chinese = try localizedBundle("zh-Hans")
-
-        let enSubtitle = PaywallSubscriptionCopy.planSubtitle(
-            kind: .yearly,
-            displayPrice: "$4.99",
-            isTrialEligible: true,
-            trialPeriod: sevenDays,
-            billingPeriod: yearlyBillingPeriod,
-            fallback: "Only $0.42/month, save 16%",
-            bundle: english
-        )
-        let enDisclosure = PaywallSubscriptionCopy.purchaseDisclosure(
-            kind: .yearly,
-            displayPrice: "$4.99",
-            isTrialEligible: true,
-            trialPeriod: sevenDays,
-            billingPeriod: yearlyBillingPeriod,
-            bundle: english
-        )
-        XCTAssertEqual(enSubtitle, "Only $0.42/month, save 16%")
-        XCTAssertFalse(enDisclosure.hasPrefix(enSubtitle), enDisclosure)
-
-        let zhSubtitle = PaywallSubscriptionCopy.planSubtitle(
-            kind: .yearly,
-            displayPrice: "¥28",
-            isTrialEligible: true,
-            trialPeriod: sevenDays,
-            billingPeriod: yearlyBillingPeriod,
-            fallback: "仅 ¥2.3/月，省 16%",
-            bundle: chinese
-        )
-        let zhDisclosure = PaywallSubscriptionCopy.purchaseDisclosure(
-            kind: .yearly,
-            displayPrice: "¥28",
-            isTrialEligible: true,
-            trialPeriod: sevenDays,
-            billingPeriod: yearlyBillingPeriod,
-            bundle: chinese
-        )
-        XCTAssertEqual(zhSubtitle, "仅 ¥2.3/月，省 16%")
-        XCTAssertFalse(zhDisclosure.hasPrefix(zhSubtitle), zhDisclosure)
-        XCTAssertNotEqual(zhSubtitle, zhDisclosure)
-    }
-
     func testThreeDayTrialDisclosureAcrossLanguages() throws {
         let expected: [String: (trial: String, renew: String, cta: String)] = [
             "en": ("3-day free trial, then ¥28/year", "Automatically renews", "Start 3-Day Free Trial"),
-            "zh-Hans": ("3 天免费试用，之后 ¥28/年", "自动续订", "开始 3 天免费试用"),
+            "zh-Hans": ("3 天后 ¥28/年", "自动续订", "免费试 3 天"),
             "de": ("3 Tage kostenlos, danach ¥28/Jahr", "Verlängert sich automatisch", "3-tägige kostenlose Testphase starten"),
             "es": ("Prueba gratuita de 3 días, luego ¥28/año", "Se renueva automáticamente", "Empieza la prueba gratuita de 3 días"),
             "fr": ("Essai gratuit de 3 jours, puis ¥28/an", "Renouvellement automatique", "Commencer l’essai gratuit de 3 jours"),
@@ -386,7 +312,7 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
     func testSupportedLanguagesKeepTrialPriceAndRenewalTogether() throws {
         let expected: [String: (trial: String, renew: String)] = [
             "en": ("7-day free trial, then ¥28/year", "Automatically renews"),
-            "zh-Hans": ("7 天免费试用，之后 ¥28/年", "自动续订"),
+            "zh-Hans": ("7 天后 ¥28/年", "自动续订"),
             "de": ("7 Tage kostenlos, danach ¥28/Jahr", "Verlängert sich automatisch"),
             "es": ("Prueba gratuita de 7 días, luego ¥28/año", "Se renueva automáticamente"),
             "fr": ("Essai gratuit de 7 jours, puis ¥28/an", "Renouvellement automatique"),
@@ -407,104 +333,72 @@ final class PaywallSubscriptionCopyTests: XCTestCase {
         }
     }
 
-    func testTrialBadgeTextReflectsStoreKitDurationAndSkipsIneligibleOrLifetime() throws {
-        let english = try localizedBundle("en")
-        let chinese = try localizedBundle("zh-Hans")
-
-        XCTAssertEqual(
-            PaywallSubscriptionCopy.trialBadgeText(
-                kind: .yearly,
-                isTrialEligible: true,
-                trialPeriod: sevenDays,
-                bundle: english
-            ),
-            "7-Day Free Trial"
-        )
-        XCTAssertEqual(
-            PaywallSubscriptionCopy.trialBadgeText(
-                kind: .yearly,
-                isTrialEligible: true,
-                trialPeriod: oneWeek,
-                bundle: chinese
-            ),
-            "1 周免费试用"
-        )
-        XCTAssertNil(
-            PaywallSubscriptionCopy.trialBadgeText(
-                kind: .monthly,
-                isTrialEligible: false,
-                trialPeriod: sevenDays,
-                bundle: english
-            )
-        )
-        XCTAssertNil(
-            PaywallSubscriptionCopy.trialBadgeText(
-                kind: .lifetime,
-                isTrialEligible: true,
-                trialPeriod: sevenDays,
-                bundle: english
-            )
-        )
-    }
-
     func testTrialEndingReminderPolicyComputesLeadDaysAndFireDate() throws {
         XCTAssertEqual(TrialEndingReminderPolicy.totalDays(for: oneWeek), 7)
-        XCTAssertEqual(TrialEndingReminderPolicy.leadDays(for: oneWeek), 2)
-        XCTAssertEqual(TrialEndingReminderPolicy.reminderDayNumber(for: oneWeek), 5)
+        XCTAssertEqual(TrialEndingReminderPolicy.leadDays(ofTrial: 7), 2)
 
         XCTAssertEqual(TrialEndingReminderPolicy.totalDays(for: threeDays), 3)
-        XCTAssertEqual(TrialEndingReminderPolicy.leadDays(for: threeDays), 1)
-        XCTAssertEqual(TrialEndingReminderPolicy.reminderDayNumber(for: threeDays), 2)
+        XCTAssertEqual(TrialEndingReminderPolicy.leadDays(ofTrial: 3), 1)
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 21, minute: 30)))
-        let fireDate = try XCTUnwrap(TrialEndingReminderPolicy.fireDate(for: oneWeek, from: start, calendar: calendar))
+        let end = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 21, minute: 30)))
+        let fireDate = try XCTUnwrap(TrialEndingReminderPolicy.fireDate(endingAt: end, totalDays: 7, calendar: calendar))
         let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
         XCTAssertEqual(components.day, 6)
         XCTAssertEqual(components.hour, 10)
         XCTAssertEqual(components.minute, 0)
+        XCTAssertNil(TrialEndingReminderPolicy.fireDate(endingAt: end, totalDays: 0, calendar: calendar), "The store's test trials last minutes")
     }
 
-    func testPostReadingTrialOfferPolicyGatesOnFreeReadingAndOnceOnly() {
-        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
-            hasProAccess: true,
-            todayReadingSeconds: 180,
-            hasAlreadyShown: false,
-            suppressForAutomatedLaunch: false
-        ))
-        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
-            hasProAccess: false,
-            todayReadingSeconds: 30,
-            hasAlreadyShown: false,
-            suppressForAutomatedLaunch: false
-        ))
-        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
-            hasProAccess: false,
-            todayReadingSeconds: 120,
-            hasAlreadyShown: true,
-            suppressForAutomatedLaunch: false
-        ))
-        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
-            hasProAccess: false,
-            todayReadingSeconds: 120,
-            hasAlreadyShown: false,
-            suppressForAutomatedLaunch: true
-        ))
-        XCTAssertFalse(PostReadingTrialOfferPolicy.shouldPresent(
-            hasProAccess: false,
-            todayReadingSeconds: 120,
-            hasAlreadyShown: false,
-            suppressForAutomatedLaunch: false,
-            hasActivatedCoreValue: false
-        ))
-        XCTAssertTrue(PostReadingTrialOfferPolicy.shouldPresent(
-            hasProAccess: false,
-            todayReadingSeconds: 60,
-            hasAlreadyShown: false,
-            suppressForAutomatedLaunch: false,
-            hasActivatedCoreValue: true
-        ))
+    func testTagNamesTheFreeDaysOrTheRealSaving() throws {
+        let english = try localizedBundle("en")
+        func tag(_ kind: PaywallPlanKind, trial: PaywallTrialPeriod? = nil, price: String, monthly: String? = "0.99") -> String? {
+            PaywallSubscriptionCopy.tag(for: kind, trialPeriod: trial, price: Decimal(string: price)!,
+                                        monthlyPrice: monthly.flatMap { Decimal(string: $0) }, bundle: english)
+        }
+        XCTAssertEqual(tag(.yearly, trial: oneWeek, price: "4.99"), "7 days free")
+        XCTAssertEqual(tag(.yearly, price: "4.99"), "Save 58%")
+        XCTAssertNil(tag(.yearly, price: "11.49"), "Too little to boast about")
+        XCTAssertNil(tag(.yearly, price: "4.99", monthly: nil))
+        XCTAssertNil(tag(.monthly, price: "0.99"))
+        XCTAssertNil(tag(.lifetime, price: "9.99"))
+    }
+
+    func testDeskOffersProOnceForEveryMomentAndOnlyAfterReading() {
+        let today = Date(timeIntervalSince1970: 1_800_000_000)
+        func day(_ ago: Int) -> Date { today.addingTimeInterval(TimeInterval(-86_400 * ago)) }
+        func moment(pro: Bool = false, seconds: Int = 60, days: Int = 1, finished: Bool = false, activated: Bool = true,
+                    shown: [String: Date] = [:]) -> PostReadingTrialOfferPolicy.Moment? {
+            PostReadingTrialOfferPolicy.moment(hasProAccess: pro, todayReadingSeconds: seconds, daysRead: days, hasFinishedBook: finished,
+                                               hasActivatedCoreValue: activated, shown: shown, today: today)
+        }
+        XCTAssertEqual(moment(), .firstReading)
+        XCTAssertNil(moment(pro: true))
+        XCTAssertNil(moment(seconds: 59))
+        XCTAssertNil(moment(activated: false), "The sample alone is no reason")
+        XCTAssertNil(moment(shown: ["first_reading": day(9)]))
+
+        XCTAssertEqual(moment(days: 3, shown: ["first_reading": day(2)]), .days(3))
+        XCTAssertNil(moment(days: 3, shown: ["first_reading": day(1)]), "Quiet on the day after an offer")
+        XCTAssertNil(moment(days: 3, shown: ["first_reading": day(9), "paywall": day(0)]), "Quiet after any look at the paywall")
+        XCTAssertNil(moment(days: 9, shown: ["first_reading": day(9), "days_3": day(6)]))
+        XCTAssertEqual(moment(days: 12, shown: ["first_reading": day(9), "days_3": day(6)]), .days(12))
+        XCTAssertNil(moment(days: 45, shown: ["first_reading": day(60), "days_30": day(15)]), "Old milestones do not come back")
+
+        XCTAssertEqual(moment(days: 3, finished: true), .finishedBook)
+        XCTAssertNil(moment(finished: true, shown: ["finished_book": day(30), "first_reading": day(40)]))
+        XCTAssertEqual(PostReadingTrialOfferPolicy.key(.days(45)), "days_30")
+    }
+
+    func testOfferFromEarlierVersionsCountsAsShown() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
+        defer { defaults.removePersistentDomain(forName: #function) }
+        XCTAssertTrue(PostReadingTrialOfferPolicy.shown(defaults: defaults).isEmpty)
+        defaults.set(true, forKey: "pagepilot_post_reading_trial_offer_shown_v1")
+        XCTAssertEqual(PostReadingTrialOfferPolicy.shown(defaults: defaults), ["first_reading": .distantPast])
+        PostReadingTrialOfferPolicy.markShown("days_3", defaults: defaults, now: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(PostReadingTrialOfferPolicy.shown(defaults: defaults).keys.sorted(), ["days_3", "first_reading"])
     }
 
     private func localizedBundle(_ language: String) throws -> Bundle {

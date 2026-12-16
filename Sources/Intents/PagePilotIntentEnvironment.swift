@@ -60,6 +60,8 @@ final class AppIntentNavigationCoordinator {
     enum Destination: Equatable {
         case openBook(bookId: Book.Id, microReadingMinutes: Int?)
         case openJournal
+        /// What the subscription does next, on the desk
+        case openProStatus
     }
 
     static let shared = AppIntentNavigationCoordinator()
@@ -237,13 +239,10 @@ final class AppIntentNavigationCoordinator {
             }
 
         case .openJournal:
-            app.tabBarController?.selectedIndex = 2
-            PostHogAnalytics.shared.screen("journal")
-            #if targetEnvironment(macCatalyst)
-            if let scene = app.tabBarController?.viewIfLoaded?.window?.windowScene {
-                UIApplication.shared.requestSceneSessionActivation(scene.session, userActivity: nil, options: nil)
-            }
-            #endif
+            app.selectTab(.journal)
+
+        case .openProStatus:
+            app.showProStatus()
         }
     }
 

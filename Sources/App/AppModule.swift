@@ -12,6 +12,13 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+enum MainAppTab: String, CaseIterable {
+    case desk
+    case publicLibrary = "public_library"
+    case remote
+    case journal
+}
+
 /// Base module delegate, that sub-modules' delegate can extend.
 /// Provides basic shared functionalities.
 protocol ModuleDelegate: AnyObject {
@@ -30,9 +37,29 @@ final class AppModule {
     var reader: ReaderModuleAPI!
     var home: HomeModuleAPI!
 
-    /// Root navigation controller for the unified Remote ("遥控") tab.
+    let remotePresentation = RemoteHubPresentation()
     private(set) lazy var remoteRootViewController: UINavigationController = {
-        let hostingController = UIHostingController(rootView: RemoteHubView())
+        remotePresentation.openLibrary = { [weak self] in
+            Task { @MainActor in self?.selectTab(.desk) }
+        }
+        let hostingController = PaintedHostingController(page: RemoteHubView(presentation: remotePresentation))
+        hostingController.view.backgroundColor = AppColors.uiBackground
+        let nav = JournalNavigationController(rootViewController: hostingController)
+        nav.view.backgroundColor = AppColors.uiBackground
+        return nav
+    }()
+
+    /// Root navigation controller for the overseas-only Public Domain Library ("公开书库") tab.
+    /// Lazily instantiated only when regional compliance gating allows it.
+    private(set) lazy var publicLibraryRootViewController: UINavigationController = {
+        let view = PublicLibraryView(
+            bookRepository: books,
+            libraryService: library.service,
+            onOpenBook: { [weak self] book in
+                self?.openBook(book)
+            }
+        )
+        let hostingController = PaintedHostingController(page: view)
         hostingController.view.backgroundColor = AppColors.uiBackground
         let nav = JournalNavigationController(rootViewController: hostingController)
         nav.view.backgroundColor = AppColors.uiBackground
@@ -41,7 +68,7 @@ final class AppModule {
 
     /// Root navigation controller for the unified Journal ("印记") tab.
     private(set) lazy var journalRootViewController: UINavigationController = {
-        let hostingController = UIHostingController(rootView: JournalView())
+        let hostingController = PaintedHostingController(page: JournalView())
         hostingController.view.backgroundColor = AppColors.uiBackground
         let nav = JournalNavigationController(rootViewController: hostingController)
         nav.view.backgroundColor = AppColors.uiBackground
@@ -113,14 +140,6 @@ final class AppModule {
 
         Self.shared = self
 
-        BrowserRemoteServer.shared.onReceivePageFromBrowser = { [weak self] url, title, html, ack in
-            guard let self else {
-                ack(false, nil, "App unavailable")
-                return
-            }
-            self.importPageFromBrowserRemote(url: url, title: title, html: html, ack: ack)
-        }
-
         // Defer RevenueCat + StoreKit verification + CloudKit sync until right after the
         // first frame paints so cold launch stays instantaneous and never acts on a stale
         // cached Pro flag before verification.
@@ -175,6 +194,13 @@ final class AppModule {
         host.present(controller, animated: true)
     }
 
+    /// From the reminder before the trial ends
+    @MainActor
+    func showProStatus() {
+        selectTab(.desk)
+        home.showProStatus(source: "trial_notification")
+    }
+
     /// Opens a book in the Reader, optionally navigating to a specific locator.
     @MainActor
     func openBook(_ book: Book, locator: Locator? = nil, microReadingMinutes: Int? = nil) {
@@ -191,7 +217,12 @@ final class AppModule {
     /// Opens a book in the Reader and awaits full publication validation & presentation,
     /// throwing on failure (used by App Intents so Shortcuts accurately reports failures).
     @MainActor
-    func openBookAndAwait(_ book: Book, locator: Locator? = nil, microReadingMinutes: Int? = nil) async throws {
+    func openBookAndAwait(
+        _ book: Book,
+        locator: Locator? = nil,
+        microReadingMinutes: Int? = nil,
+        in navigationController: UINavigationController? = nil
+    ) async throws {
         guard let bookId = book.id else {
             throw LibraryError.bookNotFound
         }
@@ -200,9 +231,9 @@ final class AppModule {
             pendingNavigationTarget = (bookId, locator)
         }
 
-        let nav = preferredReaderNavigationController()
+        let nav = navigationController ?? preferredReaderNavigationController()
         if nav === home.rootViewController {
-            tabBarController?.selectedIndex = 0
+            selectTab(.desk)
         }
         nav.popToRootViewController(animated: false)
 
@@ -239,49 +270,6 @@ final class AppModule {
         home.rootViewController
     }
 
-    private func importPageFromBrowserRemote(
-        url: URL,
-        title: String,
-        html: String?,
-        ack: @escaping (Bool, String?, String?) -> Void
-    ) {
-        Task {
-            do {
-                let result: WebArticleConversionResult
-                if let html, !html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    result = try await WebArticleToEPUBConverter.convertPreFetchedHTML(
-                        html,
-                        url: url,
-                        fallbackTitle: title
-                    )
-                } else {
-                    result = try await WebArticleToEPUBConverter.convert(url: url)
-                }
-                defer { try? FileManager.default.removeItem(at: result.epubURL) }
-                guard let absoluteURL = result.epubURL.anyURL.absoluteURL else {
-                    ack(false, nil, "Invalid EPUB file path")
-                    return
-                }
-                let importedBook = try await self.library.service.importPublication(
-                    from: absoluteURL,
-                    sender: nil,
-                    progress: { _ in }
-                )
-                PostHogAnalytics.shared.capture("book_imported", properties: [
-                    "count": 1,
-                    "source": "browser_remote_extension",
-                    "source_host": result.sourceHost ?? "",
-                    "embedded_images": result.embeddedImageCount,
-                ])
-                ack(true, importedBook.title, nil)
-            } catch LibraryError.bookLimitReached {
-                ack(false, nil, NSLocalizedString("library_book_limit_title", comment: ""))
-            } catch {
-                ack(false, nil, error.localizedDescription)
-            }
-        }
-    }
-
     @MainActor
     private func topMostPresenter() -> UIViewController? {
         var top: UIViewController? = tabBarController ?? home.rootViewController
@@ -291,21 +279,33 @@ final class AppModule {
         return top
     }
 
+    /// Brings files to the desk, where the new books show up.
     @MainActor
-    fileprivate func presentBookLimitPaywall(from vc: UIViewController) {
-        let alert = UIAlertController(
-            title: NSLocalizedString("library_book_limit_title", comment: ""),
-            message: String(format: NSLocalizedString("library_book_limit_message", comment: ""), ProPurchaseManager.freeBookLimit),
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: NSLocalizedString("cancel_button", comment: ""), style: .cancel))
-        alert.addAction(UIAlertAction(title: NSLocalizedString("library_book_limit_upgrade", comment: ""), style: .default) { _ in
-            let paywall = UIHostingController(rootView: PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"))
-            paywall.modalPresentationStyle = .formSheet
-            vc.present(paywall, animated: true)
-        })
-        vc.present(alert, animated: true)
+    func importFiles(_ urls: [URL]) {
+        let vc = home.rootViewController
+        Task {
+            NotificationCenter.default.post(name: .deskImportDidChange, object: true)
+            defer { NotificationCenter.default.post(name: .deskImportDidChange, object: false) }
+            do {
+                try await library.service.importPublications(from: urls, sender: vc)
+                PostHogAnalytics.shared.capture("book_imported", properties: [
+                    "count": urls.count,
+                    "source": "file_picker"
+                ])
+            } catch LibraryError.bookLimitReached {
+                let paywall = UIHostingController(rootView: PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"))
+                paywall.modalPresentationStyle = .formSheet
+                vc.present(paywall, animated: true)
+            } catch {
+                presentError(UserError(error), from: vc)
+            }
+        }
     }
+}
+
+extension Notification.Name {
+    /// The object says whether files are on their way to the desk.
+    static let deskImportDidChange = Notification.Name("PagePilotDeskImportDidChange")
 }
 
 fileprivate final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
@@ -317,24 +317,8 @@ fileprivate final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelega
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        guard !urls.isEmpty, let module else { return }
-        let vc = module.home.rootViewController
-
-        Task {
-            do {
-                try await module.library.service.importPublications(from: urls, sender: vc)
-                PostHogAnalytics.shared.capture("book_imported", properties: [
-                    "count": urls.count,
-                    "source": "file_picker"
-                ])
-            } catch LibraryError.bookLimitReached {
-                await MainActor.run {
-                    module.presentBookLimitPaywall(from: vc)
-                }
-            } catch {
-                module.presentError(UserError(error), from: vc)
-            }
-        }
+        guard !urls.isEmpty else { return }
+        module?.importFiles(urls)
     }
 }
 
@@ -362,12 +346,32 @@ extension AppModule: LibraryModuleDelegate {
 extension AppModule: ReaderModuleDelegate {}
 
 extension AppModule: HomeModuleDelegate {
-    func homeDidSelectContinueReading(bookId: Book.Id) {
-        openBookFromHome(bookId: bookId)
+    @MainActor
+    func homeDidSelectContinueReading(bookId: Book.Id) async {
+        await openBookFromHome(bookId: bookId)
     }
 
-    func homeDidSelectMicroReading(bookId: Book.Id, minutes: Int) {
-        openBookFromHome(bookId: bookId, microReadingMinutes: minutes)
+    @MainActor
+    func homeDidSelectMicroReading(bookId: Book.Id, minutes: Int) async {
+        await openBookFromHome(bookId: bookId, microReadingMinutes: minutes)
+    }
+
+    @MainActor
+    func homeDidRequestSample() async {
+        let nav = home.rootViewController
+        do {
+            if let id = try await books.getByIdentifier(OnboardingSamplePublication.identifier)?.id {
+                await openBookFromHome(bookId: id)
+                return
+            }
+            let url = try await OnboardingSamplePublication.makeURL()
+            guard let source = url.anyURL.absoluteURL else { throw LibraryError.importFailed(URLError(.badURL)) }
+            let book = try await library.importPublication(from: source, sender: nav)
+            guard let id = book.id else { throw LibraryError.bookNotFound }
+            await openBookFromHome(bookId: id)
+        } catch {
+            presentError(UserError(error), from: nav)
+        }
     }
 
     func homeDidSelectGoToLibrary() {
@@ -394,7 +398,7 @@ extension AppModule: HomeModuleDelegate {
                 onImported: { [weak self] book in
                     guard let self, let bookId = book.id else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        self.openBookFromHome(bookId: bookId)
+                        Task { await self.openBookFromHome(bookId: bookId) }
                     }
                 }
             )
@@ -412,7 +416,7 @@ extension AppModule: HomeModuleDelegate {
                 onOpenBook: { [weak self] book in
                     guard let self, let bookId = book.id else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        self.openBookFromHome(bookId: bookId)
+                        Task { await self.openBookFromHome(bookId: bookId) }
                     }
                 }
             )
@@ -444,12 +448,29 @@ extension AppModule: HomeModuleDelegate {
     }
 
     func homeDidRequestOPDSFeeds() {
+        presentOPDSFeeds(from: home.rootViewController)
+    }
+
+    private func presentOPDSFeeds(from presenter: UIViewController) {
         DispatchQueue.main.async {
             PostHogAnalytics.shared.screen("opds_catalog")
-            let vc = OPDSFeedListViewController(feeds: self.opdsFeeds, library: self.library.service)
+            weak var navController: UINavigationController?
+            let vc = OPDSFeedListViewController(
+                feeds: self.opdsFeeds,
+                library: self.library.service,
+                onPublicationImported: { [weak self] book in
+                    guard let self, let bookId = book.id else { return }
+                    navController?.dismiss(animated: true) {
+                        Task { @MainActor in
+                            await self.openBookFromHome(bookId: bookId)
+                        }
+                    }
+                }
+            )
             let nav = UINavigationController(rootViewController: vc)
+            navController = nav
             nav.modalPresentationStyle = .formSheet
-            self.home.rootViewController.present(nav, animated: true)
+            presenter.present(nav, animated: true)
         }
     }
 
@@ -487,14 +508,17 @@ extension AppModule: HomeModuleDelegate {
         }
     }
 
-    func homeDidRequestDeleteBooks(_ books: [Book]) async {
+    @MainActor
+    func homeDidRequestDeleteBooks(_ books: [Book]) async -> [Book] {
+        var failed: [Book] = []
         for book in books {
             do {
                 try await library.service.remove(book)
             } catch {
-                print("AppModule: failed to delete book \(book.title): \(error)")
+                failed.append(book)
             }
         }
+        return failed
     }
 
     func homeDidRequestSettings() {
@@ -503,9 +527,46 @@ extension AppModule: HomeModuleDelegate {
         }
     }
 
+    /// Selects a main application tab safely regardless of whether 3 or 4 tabs are currently visible.
+    @MainActor
+    func selectTab(_ tab: MainAppTab) {
+        guard let tabBar = tabBarController else { return }
+        if #available(iOS 18.0, *) {
+            if let target = tabBar.tab(forIdentifier: tab.rawValue) {
+                tabBar.selectedTab = target
+                PostHogAnalytics.shared.screen(tab.rawValue)
+            }
+        } else if let viewControllers = tabBar.viewControllers {
+            let targetVC: UIViewController?
+            switch tab {
+            case .desk: targetVC = home.rootViewController
+            case .publicLibrary:
+                targetVC = PublicLibraryAvailabilityService.shared.isAvailable ? publicLibraryRootViewController : nil
+            case .remote: targetVC = remoteRootViewController
+            case .journal: targetVC = journalRootViewController
+            }
+            if let targetVC, let index = viewControllers.firstIndex(where: { $0 === targetVC }) {
+                tabBar.selectedIndex = index
+                PostHogAnalytics.shared.screen(tab.rawValue)
+            }
+        }
+        #if targetEnvironment(macCatalyst)
+        if let scene = tabBar.viewIfLoaded?.window?.windowScene {
+            UIApplication.shared.requestSceneSessionActivation(scene.session, userActivity: nil, options: nil)
+        }
+        #endif
+    }
+
     func homeDidRequestJournal() {
         Task { @MainActor in
-            tabBarController?.selectedIndex = 2
+            selectTab(.journal)
+        }
+    }
+
+    func homeDidRequestPublicLibrary() {
+        Task { @MainActor in
+            guard PublicLibraryAvailabilityService.shared.isAvailable else { return }
+            selectTab(.publicLibrary)
         }
     }
 
@@ -543,22 +604,18 @@ extension AppModule: HomeModuleDelegate {
         }
     }
 
-    private func openBookFromHome(bookId: Book.Id, microReadingMinutes: Int? = nil) {
-        Task { @MainActor in
-            let nav = home.rootViewController
-            do {
-                guard let book = try await books.get(bookId) else { return }
-                guard let pub = try await library.openBook(book, sender: nav) else { return }
-                if let microReadingMinutes {
-                    MicroReadingLaunchStore.prepare(
-                        bookId: bookId,
-                        minutes: microReadingMinutes
-                    )
-                }
-                reader.presentPublication(publication: pub, book: book, in: nav)
-            } catch {
-                presentError(UserError(error), from: nav)
+    @MainActor
+    private func openBookFromHome(bookId: Book.Id, microReadingMinutes: Int? = nil) async {
+        let nav = home.rootViewController
+        do {
+            guard let book = try await books.get(bookId) else { throw LibraryError.bookNotFound }
+            guard let pub = try await library.openBook(book, sender: nav) else { return }
+            if let microReadingMinutes {
+                MicroReadingLaunchStore.prepare(bookId: bookId, minutes: microReadingMinutes)
             }
+            try await reader.presentPublicationAndAwait(publication: pub, book: book, in: nav)
+        } catch {
+            presentError(UserError(error), from: nav)
         }
     }
 }

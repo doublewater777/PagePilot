@@ -49,7 +49,6 @@ final class DeviceTransferService: NSObject, ObservableObject {
     private var server: ReadiumGCDWebServer?
     private var browser: NetServiceBrowser?
     private var services: [NetService] = []
-    private var publishedService: NetService?
 
     private override init() {}
 

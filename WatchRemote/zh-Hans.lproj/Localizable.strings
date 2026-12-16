@@ -18,3 +18,7 @@
 "watch.error.openIPhone" = "请在 iPhone 上打开 PagePilot";
 "watch.error.generic" = "翻页失败，请重试";
 "watch.error.proRequired" = "控制 iPad / Mac 翻页需要 iPhone 上的 PagePilot Pro";
+
+/* Apple Watch connection */
+"watch.error.unlockIPhone" = "请先解锁 iPhone";
+"watch.error.installOnIPhone" = "请在 iPhone 上安装 PagePilot";

@@ -25,7 +25,10 @@ public extension FontFamily {
 
 class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController> {
     private let preferencesStore: AnyUserPreferencesStore<EPUBPreferences>
+    /// As stored
     private var latestPreferences: EPUBPreferences
+    /// As the pages got them
+    private var shownPreferences: EPUBPreferences
     private let selectionMenuPresenter = ReaderTextSelectionMenuPresenter()
     private var colorPickerPopover: UIHostingController<HighlightContextMenu>?
 
@@ -42,6 +45,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
         preferencesStore: AnyUserPreferencesStore<EPUBPreferences>
     ) throws {
         let templates = HTMLDecorationTemplate.defaultTemplates()
+        shownPreferences = Self.shown(initialPreferences, style: UITraitCollection.current.userInterfaceStyle)
 
         let resources = FileURL(url: Bundle.main.resourceURL!)!
 
@@ -49,7 +53,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
             publication: publication,
             initialLocation: locator,
             config: EPUBNavigatorViewController.Configuration(
-                preferences: initialPreferences,
+                preferences: shownPreferences,
                 editingActions: ReaderEditingActions.epubConfiguration,
                 decorationTemplates: templates,
                 fontFamilyDeclarations: [
@@ -69,7 +73,8 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
                     ).eraseToAnyHTMLFontFamilyDeclaration(),
                     CSSFontFamilyDeclaration(
                         fontFamily: .songti,
-                        alternates: [FontFamily("STSong"), .serif]
+                        alternates: [FontFamily("STSong"), .serif],
+                        fontFaces: BookFonts.pageFaces(.songti)
                     ).eraseToAnyHTMLFontFamilyDeclaration(),
                     CSSFontFamilyDeclaration(
                         fontFamily: .pingFang,
@@ -77,11 +82,13 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
                     ).eraseToAnyHTMLFontFamilyDeclaration(),
                     CSSFontFamilyDeclaration(
                         fontFamily: .kaiti,
-                        alternates: [FontFamily("STKaiti"), .serif]
+                        alternates: [FontFamily("STKaiti"), .serif],
+                        fontFaces: BookFonts.pageFaces(.kaiti)
                     ).eraseToAnyHTMLFontFamilyDeclaration(),
                     CSSFontFamilyDeclaration(
                         fontFamily: .yuanti,
-                        alternates: [.sansSerif]
+                        alternates: [.sansSerif],
+                        fontFaces: BookFonts.pageFaces(.yuanti)
                     ).eraseToAnyHTMLFontFamilyDeclaration(),
                     CSSFontFamilyDeclaration(
                         fontFamily: .georgia,
@@ -110,31 +117,53 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
     override func viewDidLoad() {
         super.viewDidLoad()
         selectionMenuPresenter.attach(to: navigator.view, viewController: self)
-        applyPreferencesToChrome(latestPreferences)
+        applyPreferencesToChrome()
 
         preferencesStore.preferencesPublisher(for: bookId)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] prefs in
-                guard let self else { return }
-                let didChange = self.latestPreferences != prefs
-                self.latestPreferences = prefs
-                if didChange {
-                    self.navigator.submitPreferences(prefs)
-                }
-                self.applyPreferencesToChrome(prefs)
-            }
+            .sink { [weak self] in self?.show($0) }
             .store(in: &subscriptions)
+
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
+            self.show(self.latestPreferences)
+        }
     }
 
-    private func applyPreferencesToChrome(_ preferences: EPUBPreferences) {
+    private func show(_ preferences: EPUBPreferences) {
+        latestPreferences = preferences
+        let shown = Self.shown(preferences, style: traitCollection.userInterfaceStyle)
+        if shown != shownPreferences {
+            shownPreferences = shown
+            navigator.submitPreferences(shown)
+        }
+        applyPreferencesToChrome()
+    }
+
+    /// The stored preferences with a paper, even if nobody chose one, and without a font that still has to be downloaded.
+    /// A page that has asked for a missing font once does not ask again.
+    private static func shown(_ preferences: EPUBPreferences, style: UIUserInterfaceStyle) -> EPUBPreferences {
+        var preferences = preferences.withPaper(for: style)
+        if BookFonts.shared.needsDownload(preferences.fontFamily) { preferences.fontFamily = nil }
+        return preferences
+    }
+
+    /// Returns when the text of the first page is on the screen.
+    func firstPageIsDrawn() async {
+        // As long as the navigator counts the positions it has no page to ask.
+        while case .failure = await navigator.evaluateJavaScript("0") {
+            do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
+        }
+    }
+
+    private func applyPreferencesToChrome() {
         let appearance = ReaderThemeAppearance.resolve(
-            preferences: preferences,
+            preferences: shownPreferences,
             systemStyle: traitCollection.userInterfaceStyle
         )
         updateReaderThemeAppearance(appearance)
 
         let activePreset = ReaderPaperPreset.matching(
-            preferences: preferences,
+            preferences: shownPreferences,
             systemStyle: traitCollection.userInterfaceStyle
         )
         updateActivePaperPreset(activePreset)
@@ -152,11 +181,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
                 var prefs = try await preferencesStore.preferences(for: bookId)
                 preset.apply(to: &prefs)
                 try await preferencesStore.savePreferences(prefs, of: bookId)
-                await MainActor.run {
-                    self.navigator.submitPreferences(prefs)
-                    self.latestPreferences = prefs
-                    self.applyPreferencesToChrome(prefs)
-                }
+                await MainActor.run { self.show(prefs) }
             } catch {
                 moduleDelegate?.presentError(UserError(error), from: self)
             }
@@ -165,7 +190,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
 
     override func cycleQuickReaderTheme() {
         let current = ReaderPaperPreset.matching(
-            preferences: latestPreferences,
+            preferences: shownPreferences,
             systemStyle: traitCollection.userInterfaceStyle
         ) ?? .morningPaper
         applyPaperPreset(current.next())
@@ -181,7 +206,8 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
                         bookId: bookId,
                         preferences: preferences,
                         configurable: navigator,
-                        store: preferencesStore
+                        store: preferencesStore,
+                        shown: { [weak self] in Self.shown($0, style: self?.traitCollection.userInterfaceStyle ?? .unspecified) }
                     ),
                     onClose: {
                         self.dismiss(animated: true)
@@ -380,7 +406,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
         }
 
         let appearance = ReaderThemeAppearance.resolve(
-            preferences: latestPreferences,
+            preferences: shownPreferences,
             systemStyle: traitCollection.userInterfaceStyle
         )
         let content = (try? clean(content, .none())) ?? ""
