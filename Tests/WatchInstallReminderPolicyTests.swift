@@ -70,6 +70,46 @@ final class WatchInstallReminderPolicyTests: XCTestCase {
         )
     }
 
+    func testEffectiveInstalledOverridesStaleFalseWhenWatchReachableOrTrafficSeen() {
+        XCTAssertFalse(WatchAvailability.effectiveInstalled(
+            reportedInstalled: false,
+            reachable: false,
+            hasReceivedLiveWatchTraffic: false
+        ))
+        XCTAssertTrue(WatchAvailability.effectiveInstalled(
+            reportedInstalled: false,
+            reachable: true,
+            hasReceivedLiveWatchTraffic: false
+        ))
+        XCTAssertTrue(WatchAvailability.effectiveInstalled(
+            reportedInstalled: false,
+            reachable: false,
+            hasReceivedLiveWatchTraffic: true
+        ))
+        XCTAssertTrue(WatchAvailability.effectiveInstalled(
+            reportedInstalled: true,
+            reachable: false,
+            hasReceivedLiveWatchTraffic: false
+        ))
+    }
+
+    func testCompletedWatchTurnPermanentlySuppressesAllReaderWatchPrompts() {
+        for step in [OnboardingFlow.Step.watchIntro, .choosePublication, .reader, .completed] {
+            for availability in [WatchAvailability.appNotInstalled, .unreachable, .ready] {
+                XCTAssertFalse(
+                    WatchGuidePresentationPolicy.shouldShow(
+                        isPhone: true,
+                        onboardingStep: step,
+                        availability: availability,
+                        installReminderDismissed: false,
+                        hasCompletedWatchTurn: true
+                    ),
+                    "Should stay hidden once Watch has turned a page (\(step), \(availability))"
+                )
+            }
+        }
+    }
+
     func testOnboardingGuideIgnoresLongTermReminderDismissal() {
         XCTAssertTrue(
             WatchGuidePresentationPolicy.shouldShow(

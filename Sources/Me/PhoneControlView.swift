@@ -28,7 +28,7 @@ extension View {
         task(id: id) { @MainActor in
             guard id != nil, let targetID, let turn = snapshot.wrappedValue,
                   turn.ok, turn.readerReady, turn.didTurnPage == true else { return }
-            for delay in [350, 700, 1400] {
+            for delay in [180, 520] {
                 do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 guard PagePilotNearbySelectionStore.selectedTarget()?.id == targetID else { return }
                 let status = await withCheckedContinuation { continuation in
@@ -160,7 +160,9 @@ struct PhoneControlView: View {
                                   snapshot: readerSnapshot)
     }
 
-    @State private var isSending: Bool = false
+    @State private var inFlightTurns: Int = 0
+    @State private var sessionEpoch: UUID = UUID()
+    private var isSending: Bool { inFlightTurns > 0 }
     @State private var pendingTurnCommands: [PageCommand] = []
     @State private var lastPressedDirection: PageCommand?
     @State private var isChoosing: Bool = false
@@ -224,10 +226,14 @@ struct PhoneControlView: View {
         }
         .task(id: keepsAsking) {
             while keepsAsking {
-                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
                 guard !Task.isCancelled, keepsAsking else { return }
                 fetchRemoteStatus()
             }
+        }
+        .onChange(of: watchService.latestIPadSnapshot) { _, pushed in
+            guard inForeground, !isChoosing, let pushed, selectedTarget != nil else { return }
+            readerSnapshot = pushed
         }
         .sheet(isPresented: $showPaywall, onDismiss: refreshSelectedDeviceAndStatus) {
             PaywallView(context: .iPadWatchRelay, analyticsSource: paywallSource)
@@ -459,8 +465,10 @@ struct PhoneControlView: View {
         playDistinctTurnHaptic(for: command)
         flashPressedDirection(command)
 
-        if isSending {
-            if pendingTurnCommands.count < 3 {
+        // Pipeline up to 3 turns directly onto the ordered TCP connection at 0ms
+        // so rapid consecutive taps never wait behind a round-trip lock.
+        if inFlightTurns >= 3 {
+            if pendingTurnCommands.count < 2 {
                 pendingTurnCommands.append(command)
             }
             return
@@ -470,24 +478,23 @@ struct PhoneControlView: View {
     }
 
     private func drainNextQueuedTurn() {
-        guard !pendingTurnCommands.isEmpty else { return }
-        guard canControlRemote else {
-            pendingTurnCommands.removeAll()
-            return
+        while inFlightTurns < 3, !pendingTurnCommands.isEmpty {
+            guard canControlRemote else {
+                pendingTurnCommands.removeAll()
+                return
+            }
+            let nextCommand = pendingTurnCommands.removeFirst()
+            dispatchTurn(nextCommand, inputMethod: .tap)
         }
-        let nextCommand = pendingTurnCommands.removeFirst()
-        dispatchTurn(nextCommand, inputMethod: .tap)
     }
 
     private func dispatchTurn(_ command: PageCommand, inputMethod: PhoneControlInputMethod) {
-        isSending = true
-        let id = UUID()
-        requestID = id
+        inFlightTurns += 1
+        let epoch = sessionEpoch
         let targetID = selectedTarget?.id
         watchService.sendPhoneControlCommand(command) { snapshot in
-            guard requestID == id else { return }
-            requestID = nil
-            isSending = false
+            guard sessionEpoch == epoch else { return }
+            inFlightTurns = max(0, inFlightTurns - 1)
             guard targetID == PagePilotNearbySelectionStore.selectedTarget()?.id else {
                 refreshSelectedDeviceAndStatus()
                 return
@@ -543,8 +550,9 @@ struct PhoneControlView: View {
     }
 
     private func invalidateRemoteRequests() {
+        sessionEpoch = UUID()
         requestID = nil
-        isSending = false
+        inFlightTurns = 0
         pendingTurnCommands.removeAll()
         turnFeedback = nil
     }
@@ -552,7 +560,7 @@ struct PhoneControlView: View {
     private func refreshSelectedDeviceAndStatus() {
         invalidateRemoteRequests()
         selectedTarget = PagePilotNearbySelectionStore.selectedTarget()
-        readerSnapshot = nil
+        readerSnapshot = watchService.isIPadLinkConnected ? watchService.latestIPadSnapshot : nil
         watchService.prepareIPadRelay()
         fetchRemoteStatus()
     }

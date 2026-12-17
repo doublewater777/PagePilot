@@ -28,9 +28,10 @@ enum WatchGuidePresentationPolicy {
         isPhone: Bool,
         onboardingStep: OnboardingFlow.Step,
         availability: WatchAvailability,
-        installReminderDismissed: Bool
+        installReminderDismissed: Bool,
+        hasCompletedWatchTurn: Bool = false
     ) -> Bool {
-        guard isPhone else { return false }
+        guard isPhone, !hasCompletedWatchTurn else { return false }
 
         if onboardingStep == .reader {
             switch availability {
@@ -563,7 +564,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             isPhone: isPhone,
             onboardingStep: flow.step,
             availability: availability,
-            installReminderDismissed: watchInstallReminderStore.isDismissed
+            installReminderDismissed: watchInstallReminderStore.isDismissed,
+            hasCompletedWatchTurn: flow.isWatchSetupComplete || WatchPageTurnService.shared.hasVerifiedWatchTurn
         )
 
         if shouldShow,
@@ -630,8 +632,15 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private func showOnboardingIPadHintIfNeeded() {
         guard PagePilotReaderHost.isSupported else { return }
         let store = OnboardingProgressStore()
-        let flow = store.load(platform: .iPad)
+        var flow = store.load(platform: .iPad)
         guard flow.platform == .iPad, flow.step == .reader else { return }
+        if WatchPageTurnService.shared.peerHostState.connectedPeerCount > 0
+            || !WatchPageTurnService.shared.activityLog.entries.isEmpty
+            || WatchPageTurnService.shared.hasVerifiedWatchTurn {
+            flow.finish()
+            store.save(flow)
+            return
+        }
 
         let hint = OnboardingIPadReaderHintView(onDismiss: { [weak self] in
             let store = OnboardingProgressStore()
@@ -659,6 +668,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     private func completeOnboardingWatchGuide() {
+        didDismissWatchGuideThisSession = true
         let store = OnboardingProgressStore()
         var flow = store.load(platform: .iPhone)
         flow.didCompleteWatchPageTurn()

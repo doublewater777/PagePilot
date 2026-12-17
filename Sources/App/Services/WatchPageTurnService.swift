@@ -37,6 +37,17 @@ enum WatchAvailability {
     }
 
     // Pairing, installation and reachability are only valid after activation.
+    // On iOS/watchOS (especially with WKRunsIndependentlyOfCompanionApp = true or
+    // TestFlight installs), WCSession.isWatchAppInstalled can cache a stale `false`
+    // even while the Watch app is actively reachable or sending live messages.
+    static func effectiveInstalled(
+        reportedInstalled: Bool,
+        reachable: Bool,
+        hasReceivedLiveWatchTraffic: Bool
+    ) -> Bool {
+        reportedInstalled || reachable || hasReceivedLiveWatchTraffic
+    }
+
     static func resolve(
         activation: WCSessionActivationState,
         pending: Bool,
@@ -93,6 +104,8 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     @Published private(set) var peerHostState = PagePilotPeerHostState()
     /// iPhone: whether the link to the selected iPad is open right now.
     @Published private(set) var isIPadLinkConnected = false
+    /// iPhone: latest live status pushed or fetched from the selected iPad / Mac.
+    @Published private(set) var latestIPadSnapshot: PhoneControlSnapshot?
     /// Recent page turns from the Watch or the iPhone buttons, newest first.
     @Published private(set) var activityLog = WatchPageTurnActivityLog()
 
@@ -128,11 +141,18 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         return UIApplication.shared.applicationState == .active
     }
 
+    private static let liveWatchTrafficDefaultsKey = "watch_has_received_live_traffic_v1"
+    private static let verifiedWatchTurnDefaultsKey = "watch_has_verified_page_turn_v1"
     private var watchActivation = WatchSessionActivation()
     private var canRetryWatchActivation = false
     private let commandDedupWindow: TimeInterval = 8.0
     private var recentCommandIDs: [String: Date] = [:]
     private var lifecycleObservers: [NSObjectProtocol] = []
+    private var progressBroadcastWorkItem: DispatchWorkItem?
+    private var lastProgressBroadcastAt: ContinuousClock.Instant = .now - .seconds(5)
+    private let backgroundKeepWarmDuration: TimeInterval = 22.0
+    private var relayKeepWarmTask: UIBackgroundTaskIdentifier = .invalid
+    private var relayKeepWarmExpiryWorkItem: DispatchWorkItem?
 
     private override init() {
         super.init()
@@ -140,7 +160,18 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             self?.peerHostState = state
         }
         PagePilotPeerClient.shared.onConnectionChange = { [weak self] connected in
-            self?.isIPadLinkConnected = connected
+            guard let self else { return }
+            self.isIPadLinkConnected = connected
+            if !connected {
+                self.latestIPadSnapshot = nil
+            }
+        }
+        PagePilotPeerClient.shared.onStatusPush = { [weak self] payload in
+            guard let self else { return }
+            var enriched = payload
+            enriched["route"] = WatchPageTurnRoute.iPhoneRelay
+            self.latestIPadSnapshot = PhoneControlSnapshot(payload: enriched)
+            self.pushLiveStatusToWatch(target: WatchPageTurnSettings.ControlTarget.iPad.rawValue, payload: enriched)
         }
         observeAppLifecycle()
     }
@@ -153,11 +184,17 @@ final class WatchPageTurnService: NSObject, ObservableObject {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                self?.turnGeneration += 1
-                // A socket may not survive suspension. Watch commands that wake
-                // the app reconnect on demand instead of waiting on a dead link.
+                guard let self else { return }
+                self.turnGeneration += 1
+                self.broadcastLocalReaderState()
                 if UIDevice.current.userInterfaceIdiom == .phone {
-                    PagePilotPeerClient.shared.reset()
+                    if PagePilotNearbySelectionStore.selectedTarget() != nil {
+                        // Keep the selected iPad link warm for active bedside Watch turns;
+                        // cleanly tear down before iOS suspension if idle for 22s.
+                        self.extendBackgroundRelayLease()
+                    } else {
+                        PagePilotPeerClient.shared.reset()
+                    }
                 }
             },
             center.addObserver(
@@ -165,20 +202,104 @@ final class WatchPageTurnService: NSObject, ObservableObject {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                self?.refreshWatchConnection()
+                guard let self else { return }
+                self.endBackgroundRelayLease(resetClient: false)
+                self.refreshWatchConnection()
+                self.broadcastLocalReaderState()
             },
             center.addObserver(
                 forName: UIApplication.willEnterForegroundNotification,
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
+                guard let self else { return }
+                self.endBackgroundRelayLease(resetClient: false)
                 if PagePilotReaderHost.isSupported {
-                    self?.enableIPadRelay()
+                    self.enableIPadRelay()
                 } else {
-                    self?.prepareIPadRelay()
+                    self.prepareIPadRelay()
                 }
             }
         ]
+    }
+
+    /// Holds a rolling 22-second background lease on iPhone while relaying Watch commands
+    /// to an iPad / Mac so consecutive turns reuse the hot <2ms TCP connection even when
+    /// the iPhone screen is locked.
+    private func extendBackgroundRelayLease() {
+        guard UIDevice.current.userInterfaceIdiom == .phone,
+              UIApplication.shared.applicationState != .active else {
+            return
+        }
+        if relayKeepWarmTask == .invalid {
+            relayKeepWarmTask = UIApplication.shared.beginBackgroundTask(withName: "PagePilot.WatchRelayKeepWarm") { [weak self] in
+                DispatchQueue.main.async {
+                    self?.endBackgroundRelayLease(resetClient: true)
+                }
+            }
+        }
+        relayKeepWarmExpiryWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.endBackgroundRelayLease(resetClient: true)
+        }
+        relayKeepWarmExpiryWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + backgroundKeepWarmDuration, execute: work)
+    }
+
+    private func endBackgroundRelayLease(resetClient: Bool) {
+        relayKeepWarmExpiryWorkItem?.cancel()
+        relayKeepWarmExpiryWorkItem = nil
+        if resetClient, UIDevice.current.userInterfaceIdiom == .phone,
+           UIApplication.shared.applicationState != .active {
+            PagePilotPeerClient.shared.reset()
+        }
+        if relayKeepWarmTask != .invalid {
+            let task = relayKeepWarmTask
+            relayKeepWarmTask = .invalid
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+
+    private func broadcastLocalReaderState(throttled: Bool = false) {
+        if throttled {
+            let elapsed = ContinuousClock.now - lastProgressBroadcastAt
+            if elapsed < .milliseconds(120) {
+                guard progressBroadcastWorkItem == nil else { return }
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.progressBroadcastWorkItem = nil
+                    self.emitLocalReaderStateNow()
+                }
+                progressBroadcastWorkItem = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+                return
+            }
+        }
+        progressBroadcastWorkItem?.cancel()
+        progressBroadcastWorkItem = nil
+        emitLocalReaderStateNow()
+    }
+
+    private func emitLocalReaderStateNow() {
+        lastProgressBroadcastAt = .now
+        let payload = localStatusPayload(route: WatchPageTurnRoute.direct)
+        if PagePilotReaderHost.isSupported {
+            PagePilotPeerHost.shared.update(advertisement: currentAdvertisement)
+            PagePilotPeerHost.shared.broadcastStatus(payload)
+        } else if UIDevice.current.userInterfaceIdiom == .phone {
+            pushLiveStatusToWatch(target: WatchPageTurnSettings.ControlTarget.iPhone.rawValue, payload: payload)
+        }
+    }
+
+    private func pushLiveStatusToWatch(target: String, payload: [String: Any]) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage(
+            ["action": "pushStatus", "target": target, "payload": payload],
+            replyHandler: nil,
+            errorHandler: nil
+        )
     }
 
     func refreshWatchConnection(allowRetry: Bool = true) {
@@ -192,10 +313,58 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         updateWatchAvailability(session)
     }
 
+    var hasReceivedLiveWatchTraffic: Bool {
+        UserDefaults.standard.bool(forKey: Self.liveWatchTrafficDefaultsKey)
+    }
+
+    var hasVerifiedWatchTurn: Bool {
+        UserDefaults.standard.bool(forKey: Self.verifiedWatchTurnDefaultsKey)
+            || UserDefaults.standard.integer(forKey: "review_watchPageTurnCount") > 0
+            || OnboardingProgressStore().load(platform: .iPhone).isWatchSetupComplete
+    }
+
+    private func recordLiveWatchTraffic() {
+        let defaults = UserDefaults.standard
+        let wasRecorded = defaults.bool(forKey: Self.liveWatchTrafficDefaultsKey)
+        if !wasRecorded {
+            defaults.set(true, forKey: Self.liveWatchTrafficDefaultsKey)
+        }
+        if WCSession.isSupported() {
+            updateWatchAvailability(WCSession.default)
+        }
+    }
+
+    @MainActor
+    func markWatchTurnCompleted(origin: WatchPageTurnOrigin) {
+        UserDefaults.standard.set(true, forKey: Self.liveWatchTrafficDefaultsKey)
+        UserDefaults.standard.set(true, forKey: Self.verifiedWatchTurnDefaultsKey)
+        let store = OnboardingProgressStore()
+        var flow = store.load(platform: .iPhone)
+        if !flow.isWatchSetupComplete || flow.step != .completed {
+            flow.didCompleteWatchPageTurn()
+            store.save(flow)
+        }
+        recordSuccessfulWatchPageTurn(origin: origin)
+        if WCSession.isSupported() {
+            updateWatchAvailability(WCSession.default)
+        }
+    }
+
     private func updateWatchAvailability(_ session: WCSession) {
+        if session.activationState == .activated, !session.isPaired {
+            UserDefaults.standard.removeObject(forKey: Self.liveWatchTrafficDefaultsKey)
+        }
+        if session.activationState == .activated, session.isReachable {
+            UserDefaults.standard.set(true, forKey: Self.liveWatchTrafficDefaultsKey)
+        }
+        let installed = WatchAvailability.effectiveInstalled(
+            reportedInstalled: session.isWatchAppInstalled,
+            reachable: session.isReachable,
+            hasReceivedLiveWatchTraffic: hasReceivedLiveWatchTraffic
+        )
         let next = WatchAvailability.resolve(
             activation: session.activationState, pending: watchActivation.isPending,
-            paired: session.isPaired, installed: session.isWatchAppInstalled, reachable: session.isReachable
+            paired: session.isPaired, installed: installed, reachable: session.isReachable
         )
         guard next != watchAvailability else { return }
         watchAvailability = next
@@ -272,6 +441,8 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     @MainActor
     private func handlePeerRequest(_ request: PagePilotPeerRequest, reply: @escaping ([String: Any]) -> Void) {
         switch request.kind {
+        case .ping:
+            reply(["ok": true, "pong": true])
         case .status:
             reply(localStatusPayload(route: WatchPageTurnRoute.direct))
         case .command:
@@ -446,7 +617,9 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             return
         }
 
-        // A Watch command may wake a suspended iPhone; finish the relay first.
+        // A Watch command may wake a suspended iPhone; finish the relay and keep
+        // the iPad TCP link warm across consecutive bedside page turns.
+        extendBackgroundRelayLease()
         var backgroundTask = UIBackgroundTaskIdentifier.invalid
         backgroundTask = UIApplication.shared.beginBackgroundTask {
             UIApplication.shared.endBackgroundTask(backgroundTask)
@@ -464,13 +637,16 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             switch result {
             case .success(var payload):
                 payload["route"] = WatchPageTurnRoute.iPhoneRelay
+                self.latestIPadSnapshot = PhoneControlSnapshot(payload: payload)
                 replyHandler?(payload)
             case .failure(let error):
-                replyHandler?(self.errorPayload(
+                let errPayload = self.errorPayload(
                     route: WatchPageTurnRoute.iPhoneRelay,
                     code: error.watchErrorCode,
                     message: "Reader relay failed: \(error.rawValue)"
-                ))
+                )
+                self.latestIPadSnapshot = PhoneControlSnapshot(payload: errPayload)
+                replyHandler?(errPayload)
             }
             if backgroundTask != .invalid {
                 UIApplication.shared.endBackgroundTask(backgroundTask)
@@ -491,10 +667,11 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         updateProgress(title: title, progression: progress)
 
         // Also (re)starts the host when Pro was granted after activate(), and
-        // advertises the open book so the iPhone list can show it.
+        // advertises + broadcasts the open book immediately to connected peers.
         if PagePilotReaderHost.isSupported {
             enableIPadRelay()
         }
+        broadcastLocalReaderState()
     }
 
     /// Call this from VisualReaderViewController when it disappears.
@@ -507,10 +684,9 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         context["currentBookProgress"] = 0.0
         updateApplicationContextSafely(context)
         // Keep the host running so the iPhone link survives; commands return
-        // NAVIGATOR_NOT_READY until another Reader opens.
-        if PagePilotReaderHost.isSupported {
-            PagePilotPeerHost.shared.update(advertisement: currentAdvertisement)
-        }
+        // NAVIGATOR_NOT_READY until another Reader opens, and connected remotes
+        // receive the closed-book push immediately.
+        broadcastLocalReaderState()
     }
 
     func beginPageTurnSuppression() -> UUID {
@@ -525,10 +701,11 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         pageTurnSuppressionToken = nil
     }
 
-    /// Update reading progress on the watch
+    /// Update reading progress on the watch and connected remotes
     func updateProgress(title: String, progression: Double?) {
         self.currentBookTitle = title
         self.currentBookProgress = progression ?? 0.0
+        broadcastLocalReaderState(throttled: true)
 
         guard watchAvailability == .ready || watchAvailability == .unreachable else { return }
         var context = WatchPageTurnSettings().watchContext
@@ -541,11 +718,18 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     private func updateApplicationContextSafely(_ context: [String: Any]) {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
-        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        let installed = WatchAvailability.effectiveInstalled(
+            reportedInstalled: session.isWatchAppInstalled,
+            reachable: session.isReachable,
+            hasReceivedLiveWatchTraffic: hasReceivedLiveWatchTraffic
+        )
+        guard session.activationState == .activated, session.isPaired, installed else { return }
         do {
             try session.updateApplicationContext(context)
         } catch let error as WCError where error.code == .watchAppNotInstalled {
-            // Expected when the Watch app is not installed; no need to log.
+            if !session.isReachable {
+                UserDefaults.standard.removeObject(forKey: Self.liveWatchTrafficDefaultsKey)
+            }
         } catch {
             print("WatchPageTurnService: Failed to update application context: \(error)")
         }
@@ -573,9 +757,9 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             completion?(payload)
         }
 
-        // The Watch can send the next tap before the animation finishes.
-        // Allow two waiting taps, but never replay a long crown backlog.
-        guard !isPageTurnSuppressed, scheduledTurns < 3 else {
+        // The Watch or iPhone Remote can pipeline taps before the animation finishes.
+        // Allow up to four waiting taps while never replaying an unbounded crown backlog.
+        guard !isPageTurnSuppressed, scheduledTurns < 5 else {
             replyWithoutTurning()
             return
         }
@@ -606,22 +790,29 @@ final class WatchPageTurnService: NSObject, ObservableObject {
                 ))
                 return
             }
-            let succeeded: Bool
-            switch command {
-            case .next:
-                succeeded = await PageTurnAnimator.turn(navigator: navigator, direction: .forward)
-            case .prev:
-                succeeded = await PageTurnAnimator.turn(navigator: navigator, direction: .backward)
+
+            var didReply = false
+            @MainActor func completeOnce(_ succeeded: Bool) {
+                guard !didReply else { return }
+                didReply = true
+                if succeeded {
+                    self.markWatchTurnCompleted(origin: origin)
+                }
+                var payload = self.localStatusPayload(route: WatchPageTurnRoute.direct)
+                payload["pageDirection"] = command.rawValue
+                payload["didTurnPage"] = succeeded
+                completion?(payload)
             }
 
-            if succeeded {
-                self.recordSuccessfulWatchPageTurn(origin: origin)
-            }
-
-            var payload = self.localStatusPayload(route: WatchPageTurnRoute.direct)
-            payload["pageDirection"] = command.rawValue
-            payload["didTurnPage"] = succeeded
-            completion?(payload)
+            let direction: PageTurnDirection = command == .next ? .forward : .backward
+            let finalSucceeded = await PageTurnAnimator.turn(
+                navigator: navigator,
+                direction: direction,
+                onCommit: { succeeded in
+                    completeOnce(succeeded)
+                }
+            )
+            completeOnce(finalSucceeded)
         }
     }
 
@@ -707,12 +898,17 @@ extension WatchPageTurnService: WCSessionDelegate {
 
     @MainActor
     private func handleMessageOnMain(_ message: [String: Any], replyHandler: (([String: Any]) -> Void)?) {
+        recordLiveWatchTraffic()
         guard let action = message["action"] as? String else {
             replyHandler?(["status": "ignored", "reason": "invalid message"])
             return
         }
 
         let targetRawValue = message["target"] as? String
+        if targetRawValue == "auto", UIDevice.current.userInterfaceIdiom == .phone {
+            handleUnifiedWatchMessage(action: action, message: message, replyHandler: replyHandler)
+            return
+        }
         let target = targetRawValue.flatMap(WatchPageTurnSettings.ControlTarget.init(rawValue:))
             ?? .iPhone
 
@@ -743,6 +939,9 @@ extension WatchPageTurnService: WCSessionDelegate {
             case .iPad where UIDevice.current.userInterfaceIdiom == .phone:
                 relayToSelectedIPad(.command, action: command, commandID: commandID) { [weak self] payload in
                     MainActor.assumeIsolated {
+                        if payload["didTurnPage"] as? Bool == true {
+                            self?.markWatchTurnCompleted(origin: .iPadRelay)
+                        }
                         self?.recordActivity(
                             command, commandID: commandID, source: .watch, destination: .iPad, payload: payload
                         )
@@ -784,6 +983,84 @@ extension WatchPageTurnService: WCSessionDelegate {
                 handleCommand(command, completion: replyHandler)
             default:
                 replyHandler?(["status": "ignored", "reason": "unsupported target"])
+            }
+
+        default:
+            replyHandler?(["status": "ignored", "reason": "unknown action"])
+        }
+    }
+
+    /// Single-packet Watch <-> iPhone handler ("target": "auto") that cuts Watch BLE
+    /// radio round-trips from 6-8 packets per turn down to 2 packets (1 request + 1 reply)
+    /// while executing local iPhone and remote iPad turns concurrently.
+    @MainActor
+    private func handleUnifiedWatchMessage(
+        action: String,
+        message: [String: Any],
+        replyHandler: (([String: Any]) -> Void)?
+    ) {
+        switch action {
+        case "status":
+            let local = localStatusPayload(route: WatchPageTurnRoute.direct)
+            guard PagePilotNearbySelectionStore.selectedTarget() != nil else {
+                let unselected = errorPayload(
+                    route: WatchPageTurnRoute.iPhoneRelay,
+                    code: WatchPageTurnErrorCode.iPadNotSelected,
+                    message: "Select an iPad or Mac in iPhone Watch Page Turn settings first"
+                )
+                replyHandler?(["unified": true, "iphone": local, "ipad": unselected])
+                return
+            }
+            relayToSelectedIPad(.status) { [weak self] ipadPayload in
+                let latestLocal = self?.localStatusPayload(route: WatchPageTurnRoute.direct) ?? local
+                replyHandler?(["unified": true, "iphone": latestLocal, "ipad": ipadPayload])
+            }
+
+        case "turnPage":
+            guard let directionString = message["direction"] as? String,
+                  let command = PageCommand(rawValue: directionString) else {
+                replyHandler?(["status": "ignored", "reason": "invalid page command"])
+                return
+            }
+            let commandID = message["commandId"] as? String
+            let group = DispatchGroup()
+            var iPhoneReply: [String: Any] = [:]
+            var iPadReply: [String: Any] = [:]
+
+            group.enter()
+            if isReaderReady {
+                handleCommand(command) { [weak self] payload in
+                    MainActor.assumeIsolated {
+                        self?.recordActivity(command, commandID: commandID, source: .watch, destination: .iPhone, payload: payload)
+                        iPhoneReply = payload
+                        group.leave()
+                    }
+                }
+            } else {
+                let payload = errorPayload(
+                    route: WatchPageTurnRoute.direct,
+                    code: WatchPageTurnErrorCode.navigatorNotReady,
+                    message: "reader is not ready"
+                )
+                recordActivity(command, commandID: commandID, source: .watch, destination: .iPhone, payload: payload)
+                iPhoneReply = payload
+                group.leave()
+            }
+
+            group.enter()
+            relayToSelectedIPad(.command, action: command, commandID: commandID) { [weak self] payload in
+                DispatchQueue.main.async {
+                    if payload["didTurnPage"] as? Bool == true {
+                        self?.markWatchTurnCompleted(origin: .iPadRelay)
+                    }
+                    self?.recordActivity(command, commandID: commandID, source: .watch, destination: .iPad, payload: payload)
+                    iPadReply = payload
+                    group.leave()
+                }
+            }
+
+            group.notify(queue: .main) {
+                replyHandler?(["unified": true, "iphone": iPhoneReply, "ipad": iPadReply])
             }
 
         default:
