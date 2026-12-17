@@ -136,8 +136,8 @@ STORE_COPY = {
             "Four calibrated paper themes with wireless iPhone & Mac control.",
         ),
         "free_library": (
-            "FREE CLASSICS · OPDS",
-            "Free Classics, Ready to Read",
+            "WORLD CLASSICS · OPDS",
+            "Timeless Classics, Ready to Read",
             "Thousands of public-domain books and OPDS catalogs, one tap away.",
         ),
         "wall_journal": (
@@ -154,7 +154,7 @@ STORE_COPY = {
     "de-DE": {
         "watch_hero": (
             "APPLE WATCH STEUERUNG",
-            "Freihändig blättern per Watch",
+            "Freihändig am Handgelenk blättern",
             "Digital Crown drehen oder tippen – iPhone & iPad blättern um.",
         ),
         "study_desk": (
@@ -168,8 +168,8 @@ STORE_COPY = {
             "Vier augenschonende Papierstile und kabellose Fernbedienung.",
         ),
         "free_library": (
-            "GRATIS-KLASSIKER · OPDS",
-            "Klassiker gratis sofort lesen",
+            "WELTKLASSIKER · OPDS",
+            "Weltklassiker sofort lesen",
             "Gemeinfreie Weltliteratur und OPDS-Kataloge mit einem Tipp.",
         ),
         "wall_journal": (
@@ -200,8 +200,8 @@ STORE_COPY = {
             "Quatre papiers calibrés jour et nuit et contrôle à distance.",
         ),
         "free_library": (
-            "CLASSIQUES GRATUITS · OPDS",
-            "Des classiques gratuits à lire",
+            "GRANDS CLASSIQUES · OPDS",
+            "Les grands classiques à portée de main",
             "Grands textes du domaine public et catalogues OPDS en un geste.",
         ),
         "wall_journal": (
@@ -232,8 +232,8 @@ STORE_COPY = {
             "Cuatro estilos de papel calibrados y mando inalámbrico en mano.",
         ),
         "free_library": (
-            "CLÁSICOS GRATIS · OPDS",
-            "Clásicos gratis listos para leer",
+            "GRANDES CLÁSICOS · OPDS",
+            "Grandes clásicos listos para leer",
             "Libros de dominio público y catálogos OPDS a un solo toque.",
         ),
         "wall_journal": (
@@ -1214,6 +1214,12 @@ def screen_library(locale, W, H, ipad=False, mac=False):
             S(locale, "public_library_cat_philosophy"),
         ]
     chips = "".join(f'<span class="{"on" if i == 0 else ""}">{esc(c)}</span>' for i, c in enumerate(cats))
+    lib_subline = {
+        "en-US": "Timeless public-domain literature.",
+        "de-DE": "Gemeinfreie Weltliteratur.",
+        "fr-FR": "Chefs-d’œuvre du domaine public.",
+        "es-ES": "Obras maestras de dominio público.",
+    }.get(locale, S(locale, "public_library_headline"))
 
     if mac:
         cols = 4
@@ -1231,7 +1237,7 @@ def screen_library(locale, W, H, ipad=False, mac=False):
             {tabbar(locale, "lib", False, True)}
             <div class="mac-col">
               <div class="big serif center" style="margin-top:12px">{esc(S(locale, "public_library_headline"))}</div>
-              <div class="line center">{esc(S(locale, "public_library_free_line"))} · OPDS</div>
+              <div class="line center">{esc(lib_subline)} · OPDS</div>
               <div class="search"><i>{I_SEARCH}</i>{esc(S(locale, "public_library_search_placeholder"))}</div>
               <div class="chips">{chips}</div>
               <div class="shelf libshelf" style="gap:18px;--ch:{cw * 1.38}px;justify-content:center">
@@ -1260,7 +1266,7 @@ def screen_library(locale, W, H, ipad=False, mac=False):
     {topbar(S(locale, "public_library_tab"), glass(I_GEAR), ipad)}
     <div class="col" style="top:{hero_h - 32}px">
       <div class="big serif center">{esc(S(locale, "public_library_headline"))}</div>
-      <div class="line center">{esc(S(locale, "public_library_free_line"))} <i class="tiny">{I_INFO}</i></div>
+      <div class="line center">{esc(lib_subline)} <i class="tiny">{I_INFO}</i></div>
       <div class="search"><i>{I_SEARCH}</i>{esc(S(locale, "public_library_search_placeholder"))}</div>
       <div class="chips">{chips}</div>
       <div class="shelf libshelf" style="gap:{gap}px;--ch:{cw * 1.38}px;justify-content:center">
