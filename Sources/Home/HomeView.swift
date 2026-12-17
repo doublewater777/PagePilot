@@ -307,6 +307,17 @@ final class HomeViewModel: ObservableObject {
                 self?.statsRefreshID = UUID()
             }
             .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .merge(
+                with: NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification),
+                NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+            )
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.statsRefreshID = UUID()
+            }
+            .store(in: &cancellables)
     }
 
     /// Re-evaluate continue-reading using current books + MRU list.
@@ -416,17 +427,21 @@ final class HomeViewModel: ObservableObject {
 
     /// Progress towards daily goal (0.0 to 1.0+)
     var dailyProgress: Double {
-        min(Double(todayReadingMinutes) / Double(dailyReadingGoalMinutes), 1.0)
+        min(Double(todayReadingSeconds) / Double(max(1, dailyReadingGoalMinutes) * 60), 1.0)
     }
 
     /// A first session has been counted. Before that, "0 minutes today" only looks like a chore.
     var hasReadBefore: Bool {
-        statsStore.snapshot(for: .summary).totalSeconds >= 60
+        statsStore.snapshot(for: .summary).totalSeconds > 0
     }
 
     /// Formatted reading time string
     var formattedReadingTime: String {
-        String(format: NSLocalizedString("home_minutes", comment: ""), todayReadingMinutes)
+        let seconds = todayReadingSeconds
+        if seconds > 0, seconds < 60 {
+            return NSLocalizedString("journal_habit_under_minute", comment: "")
+        }
+        return String(format: NSLocalizedString("home_minutes", comment: ""), seconds / 60)
     }
 
     func canAccessStats(_ scope: ReadingStatsScope) -> Bool {
@@ -716,6 +731,7 @@ struct HomeView: View {
         .id(localizationRefreshID)
         .onAppear {
             isInSight = true
+            viewModel.statsRefreshID = UUID()
             viewModel.refreshContinueReading()
             suggest()
         }
@@ -1182,7 +1198,7 @@ struct HomeView: View {
     private func readingTimeButton(onPainting: Bool) -> some View {
         let seconds = viewModel.todayReadingSeconds
         let goal = viewModel.dailyReadingGoalMinutes
-        let minutes = String(format: NSLocalizedString("home_minutes", comment: ""), seconds / 60)
+        let minutes = viewModel.formattedReadingTime
         let today = String(format: NSLocalizedString("home_reading_time_today", comment: ""), minutes)
         let progress = min(1, Double(seconds) / Double(max(1, goal) * 60))
         return Button {

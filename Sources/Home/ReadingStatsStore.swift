@@ -285,6 +285,35 @@ final class ReadingStatsStore {
         Self.ioQueue.sync { replayPendingFinalCheckpoints() }
     }
 
+    /// Idempotently merges detailed `ReadingSession` rows (e.g. synced from iPad / Mac via iCloud
+    /// or restored from SQLite) into the daily aggregate store without double-counting any
+    /// session already committed via local Reader checkpoints.
+    @discardableResult
+    func mergeReadingSessions(_ sessions: [ReadingSession]) -> Bool {
+        guard !sessions.isEmpty else { return true }
+        return Self.ioQueue.sync {
+            commitReadingSessions(sessions)
+        }
+    }
+
+    func enqueueMergeReadingSessions(
+        _ sessions: [ReadingSession],
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        guard !sessions.isEmpty else {
+            if let completion {
+                DispatchQueue.main.async { completion(true) }
+            }
+            return
+        }
+        Self.ioQueue.async {
+            let success = self.commitReadingSessions(sessions)
+            if let completion {
+                DispatchQueue.main.async { completion(success) }
+            }
+        }
+    }
+
     // The following helpers are called only from the process-wide IO queue.
     private func readPendingFinalCheckpoints() throws -> [String: PendingFinalReadingCheckpoint] {
         // Only a genuinely absent journal means "no pending entries".
@@ -396,13 +425,89 @@ final class ReadingStatsStore {
         defer { signposter.endInterval("CheckpointPersist", interval) }
 
         var statsByDate = loadStatsByDate()
+        guard applyCheckpointDelta(
+            to: &statsByDate,
+            sessionID: sessionID,
+            startedAt: startedAt,
+            elapsedSeconds: elapsedSeconds,
+            recordedAt: recordedAt,
+            bookId: bookId
+        ) else {
+            return true
+        }
+
+        guard save(statsByDate) else { return false }
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .readingStatsDidChange, object: self)
+        }
+        return true
+    }
+
+    private func commitReadingSessions(_ sessions: [ReadingSession]) -> Bool {
+        var statsByDate = loadStatsByDate()
+        var didMutate = false
+
+        let ordered = sessions.sorted {
+            if $0.startedAt == $1.startedAt {
+                return $0.sessionID < $1.sessionID
+            }
+            return $0.startedAt < $1.startedAt
+        }
+
+        for session in ordered {
+            guard !session.sessionID.isEmpty, session.durationSeconds > 0 else { continue }
+            let committed = statsByDate.values.compactMap {
+                $0.checkpointedSessionSeconds?[session.sessionID]
+            }.max() ?? 0
+            guard session.durationSeconds > committed else { continue }
+
+            let recordedAt: Date
+            if committed == 0, session.endedAt >= session.startedAt {
+                let activeSpanEnd = session.startedAt.addingTimeInterval(TimeInterval(session.durationSeconds))
+                recordedAt = min(session.endedAt, activeSpanEnd)
+            } else {
+                recordedAt = session.endedAt
+            }
+
+            if applyCheckpointDelta(
+                to: &statsByDate,
+                sessionID: session.sessionID,
+                startedAt: session.startedAt,
+                elapsedSeconds: session.durationSeconds,
+                recordedAt: recordedAt,
+                bookId: session.bookId
+            ) {
+                didMutate = true
+            }
+        }
+
+        guard didMutate else { return true }
+        guard save(statsByDate) else { return false }
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .readingStatsDidChange, object: self)
+        }
+        return true
+    }
+
+    /// Mutates `statsByDate` with any uncommitted seconds beyond the existing cursor for `sessionID`.
+    /// Returns `true` when new seconds were applied, or `false` if already up to date.
+    private func applyCheckpointDelta(
+        to statsByDate: inout [String: DailyReadingStat],
+        sessionID: String,
+        startedAt: Date,
+        elapsedSeconds: Int,
+        recordedAt: Date,
+        bookId: Book.Id
+    ) -> Bool {
+        guard !sessionID.isEmpty, elapsedSeconds > 0 else { return false }
+
         let existingAnchor = statsByDate.first {
             $0.value.checkpointedSessionSeconds?[sessionID] != nil
         }?.key
         let committed = statsByDate.values.compactMap {
             $0.checkpointedSessionSeconds?[sessionID]
         }.max() ?? 0
-        guard elapsedSeconds > committed else { return true }
+        guard elapsedSeconds > committed else { return false }
 
         let delta = elapsedSeconds - committed
         // Anchor THIS delta at the observed wall time. startedAt + uptime
@@ -464,11 +569,6 @@ final class ReadingStatsStore {
         observations[sessionID] = recordedAt
         anchor.checkpointedSessionObservedAt = observations
         statsByDate[anchorKey] = anchor
-
-        guard save(statsByDate) else { return false }
-        DispatchQueue.main.async {
-            NotificationCenter.default.post(name: .readingStatsDidChange, object: self)
-        }
         return true
     }
 

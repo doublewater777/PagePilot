@@ -17,6 +17,10 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
     private let model: AudiobookViewModel
     private let preferencesStore: AnyUserPreferencesStore<AudioPreferences>
 
+    override var isContinuousReadingActive: Bool {
+        model.playback.state == .playing
+    }
+
     init(
         publication: Publication,
         locator: Locator?,

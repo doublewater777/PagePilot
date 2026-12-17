@@ -25,9 +25,9 @@ struct ReadingPeriod {
     /// The hour with the most reading, once a few days can show a habit
     let favoriteHour: Int?
 
-    init(scope: ReadingStatsScope, date: Date, days: [DailyReadingStat], calendar: Calendar = .current) {
+    init(scope: ReadingStatsScope, date: Date, days: [DailyReadingStat], calendar: Calendar = .autoupdatingCurrent) {
         func entries(in interval: DateInterval) -> [DailyReadingStat] {
-            let keys = Self.key(interval.start)...Self.key(interval.end.addingTimeInterval(-1))
+            let keys = Self.key(interval.start, calendar: calendar)...Self.key(interval.end.addingTimeInterval(-1), calendar: calendar)
             return days.filter { keys.contains($0.dateKey) && $0.seconds > 0 }
         }
 
@@ -65,21 +65,21 @@ struct ReadingPeriod {
     }
 
     /// Everything read from that day on
-    static func reading(since date: Date, in days: [DailyReadingStat]) -> (seconds: Int, books: [(id: String, seconds: Int)]) {
-        let stats = days.filter { $0.dateKey >= key(date) }
+    static func reading(
+        since date: Date,
+        in days: [DailyReadingStat],
+        calendar: Calendar = .autoupdatingCurrent
+    ) -> (seconds: Int, books: [(id: String, seconds: Int)]) {
+        let startKey = key(date, calendar: calendar)
+        let stats = days.filter { $0.dateKey >= startKey }
         return (stats.reduce(0) { $0 + $1.seconds }, books(in: stats))
     }
 
-    /// The same key that the store uses for a day
-    private static func key(_ date: Date) -> String { formatter.string(from: date) }
-
-    private static let formatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
+    /// The same key that the store uses for a day, honoring the supplied calendar & timezone.
+    private static func key(_ date: Date, calendar: Calendar = .autoupdatingCurrent) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
 }
 
 /// What you read lies on the desk: how long, on which days and with which books.
@@ -135,6 +135,13 @@ struct ReadingStatsView: View {
         }
         .onAppear(perform: loadDays)
         .onReceive(NotificationCenter.default.publisher(for: .readingStatsDidChange)) { _ in loadDays() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            date = Date()
+            loadDays()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            loadDays()
+        }
         .task { await loadBooks() }
     }
 
@@ -287,10 +294,13 @@ struct ReadingStatsView: View {
             return period.daysRead == 1 ? NSLocalizedString("stats_one_day_read", comment: "")
                 : String(format: NSLocalizedString("stats_days_read_format", comment: ""), period.daysRead)
         }
-        guard period.interval.contains(Date()) else { return nil }
-        let left = dailyGoalMinutes - period.totalSeconds / 60
-        return left > 0 ? String(format: NSLocalizedString("stats_goal_remaining_message", comment: ""), left)
-            : NSLocalizedString("stats_goal_complete_message", comment: "")
+        guard period.interval.contains(Date()), dailyGoalMinutes > 0 else { return nil }
+        if ReadingGoalPolicy.goalReached(todaySeconds: period.totalSeconds, goalMinutes: dailyGoalMinutes) {
+            return NSLocalizedString("stats_goal_complete_message", comment: "")
+        }
+        let remainingSeconds = max(0, dailyGoalMinutes * 60 - period.totalSeconds)
+        let left = max(1, (remainingSeconds + 59) / 60)
+        return String(format: NSLocalizedString("stats_goal_remaining_message", comment: ""), left)
     }
 
     private func lockedWords(_ layout: PaintedLayout) -> some View {

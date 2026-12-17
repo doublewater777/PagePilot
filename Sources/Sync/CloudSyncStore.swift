@@ -24,10 +24,16 @@ final class CloudSyncStore {
     private let db: Database
 
     private let drive: PublicationDrive
+    private let readingStatsStore: ReadingStatsStore?
 
-    init(db: Database, drive: PublicationDrive = .shared) {
+    init(
+        db: Database,
+        drive: PublicationDrive = .shared,
+        readingStatsStore: ReadingStatsStore? = nil
+    ) {
         self.drive = drive
         self.db = db
+        self.readingStatsStore = readingStatsStore
     }
 
     // MARK: - Bootstrap / durable outbox
@@ -745,10 +751,10 @@ final class CloudSyncStore {
             return false
         }
 
-        return try await db.write { db in
+        let outcome: (localWins: Bool, mergedSession: ReadingSession?) = try await db.write { db in
             guard let book = try Book.filter(Book.Columns.syncID == bookSyncID).fetchOne(db),
                   let bookID = book.id
-            else { return false }
+            else { return (false, nil) }
 
             if var local = try ReadingSession
                 .filter(ReadingSession.Columns.sessionID == sessionID)
@@ -765,12 +771,12 @@ final class CloudSyncStore {
                 if matches {
                     local.needsSync = false
                     try local.save(db)
-                    return false
+                    return (false, local)
                 }
 
                 local.needsSync = true
                 try local.save(db)
-                return true
+                return (true, local)
             }
 
             let session = ReadingSession(
@@ -778,14 +784,20 @@ final class CloudSyncStore {
                 bookId: bookID,
                 startedAt: startedAt,
                 endedAt: endedAt,
+                measuredDurationSeconds: duration,
                 startProgression: startProgression,
                 endProgression: endProgression,
                 watchPageTurns: watchPageTurns,
                 needsSync: false
             )
             try session.insert(db)
-            return false
+            return (false, session)
         }
+
+        if let mergedSession = outcome.mergedSession {
+            readingStatsStore?.enqueueMergeReadingSessions([mergedSession])
+        }
+        return outcome.localWins
     }
 
     // MARK: - Deferred child records

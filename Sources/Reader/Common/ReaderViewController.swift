@@ -64,13 +64,45 @@ private final class ReadingFinalCheckpointBackgroundTask {
     deinit { end() }
 }
 
+private final class ReaderActivityTouchRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    var onActivity: (() -> Void)?
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        onActivity?()
+        state = .failed
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+}
+
 struct ReaderSessionLifecycle {
+    /// Maximum continuous unengaged time credited after the last reading signal
+    /// (page turn, touch/scroll, or active TTS / Auto-Turn / Audiobook playback).
+    /// Prevents leaving an unlocked screen open unattended from inflating today's reading minutes.
+    static let defaultIdleTimeoutSeconds: TimeInterval = 180
+
     struct ActiveSession {
         let bookId: Book.Id
         let sessionID: String
         let startedAt: Date
         let startedUptime: TimeInterval
         let startProgression: Double
+        var accumulatedActiveSeconds: TimeInterval = 0
+        var lastActivityUptime: TimeInterval
         var watchPageTurns: Int = 0
         var hadCommittedCheckpoint: Bool = false
     }
@@ -94,15 +126,18 @@ struct ReaderSessionLifecycle {
     }
 
     private let bookId: Book.Id
+    private let idleTimeoutSeconds: TimeInterval
     private let systemUptime: () -> TimeInterval
     private(set) var isReaderVisible = false
     private var activeSession: ActiveSession?
 
     init(
         bookId: Book.Id,
+        idleTimeoutSeconds: TimeInterval = Self.defaultIdleTimeoutSeconds,
         systemUptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.bookId = bookId
+        self.idleTimeoutSeconds = idleTimeoutSeconds
         self.systemUptime = systemUptime
     }
 
@@ -116,10 +151,33 @@ struct ReaderSessionLifecycle {
         )
     }
 
+    private func activeSegmentSeconds(
+        since lastActivityUptime: TimeInterval,
+        at nowUptime: TimeInterval
+    ) -> TimeInterval {
+        let delta = nowUptime - lastActivityUptime
+        guard delta.isFinite, delta > 0 else { return 0 }
+        guard idleTimeoutSeconds.isFinite, idleTimeoutSeconds > 0 else { return delta }
+        return min(delta, idleTimeoutSeconds)
+    }
+
     private func elapsedSeconds(since session: ActiveSession) -> Int {
-        let elapsed = systemUptime() - session.startedUptime
+        let nowUptime = systemUptime()
+        let elapsed = session.accumulatedActiveSeconds
+            + activeSegmentSeconds(since: session.lastActivityUptime, at: nowUptime)
         guard elapsed.isFinite, elapsed > 0 else { return 0 }
         return Int(min(elapsed.rounded(.down), Double(Int.max)))
+    }
+
+    mutating func recordReadingActivity() {
+        guard var session = activeSession else { return }
+        let nowUptime = systemUptime()
+        session.accumulatedActiveSeconds += activeSegmentSeconds(
+            since: session.lastActivityUptime,
+            at: nowUptime
+        )
+        session.lastActivityUptime = max(session.lastActivityUptime, nowUptime)
+        activeSession = session
     }
 
     mutating func readerDidAppear(
@@ -157,6 +215,12 @@ struct ReaderSessionLifecycle {
 
     mutating func recordSuccessfulWatchPageTurn(origin: WatchPageTurnOrigin) {
         guard var session = activeSession else { return }
+        let nowUptime = systemUptime()
+        session.accumulatedActiveSeconds += activeSegmentSeconds(
+            since: session.lastActivityUptime,
+            at: nowUptime
+        )
+        session.lastActivityUptime = max(session.lastActivityUptime, nowUptime)
         session.watchPageTurns += 1
         activeSession = session
     }
@@ -178,12 +242,15 @@ struct ReaderSessionLifecycle {
             return nil
         }
 
+        let nowUptime = systemUptime()
         let session = ActiveSession(
             bookId: bookId,
             sessionID: UUID().uuidString.lowercased(),
             startedAt: startedAt,
-            startedUptime: systemUptime(),
-            startProgression: progression
+            startedUptime: nowUptime,
+            startProgression: progression,
+            accumulatedActiveSeconds: 0,
+            lastActivityUptime: nowUptime
         )
         activeSession = session
         return session
@@ -1093,6 +1160,13 @@ class ReaderViewController<N: Navigator>: UIViewController,
     private var readingCheckpointTimer: Timer?
 
     var supportsDetailedReadingSessions: Bool { false }
+    /// Subclasses return `true` while non-touch continuous reading is actively progressing
+    /// (e.g. Text-to-Speech, Auto-Turn, or Audiobook playback) so the idle cap stays warm.
+    var isContinuousReadingActive: Bool { false }
+
+    func noteReadingActivity() {
+        readingSessionLifecycle.recordReadingActivity()
+    }
     private var suppressedReadingProgress: Locator?
     private(set) var isReadingProgressPersistenceSuppressed = false
 
@@ -1157,6 +1231,13 @@ class ReaderViewController<N: Navigator>: UIViewController,
         NotificationCenter.default.addObserver(self, selector: #selector(readerWindowDidBecomeKey(_:)), name: UIWindow.didBecomeKeyNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(readerWindowDidResignKey(_:)), name: UIWindow.didResignKeyNotification, object: nil)
         #endif
+
+        let activityTouchRecognizer = ReaderActivityTouchRecognizer(target: nil, action: nil)
+        activityTouchRecognizer.onActivity = { [weak self] in
+            self?.noteReadingActivity()
+        }
+        view.addGestureRecognizer(activityTouchRecognizer)
+
         LastReadBooks.record(id: bookId.rawValue)
     }
 
@@ -1191,6 +1272,9 @@ class ReaderViewController<N: Navigator>: UIViewController,
             || isBeingDismissed
             || navigationController?.isBeingDismissed == true
 
+        if isContinuousReadingActive {
+            readingSessionLifecycle.recordReadingActivity()
+        }
         finishReadingSession(
             readingSessionLifecycle.readerWillDisappear(at: Date()),
             isVisibleReaderExit: isReaderExit
@@ -1198,10 +1282,20 @@ class ReaderViewController<N: Navigator>: UIViewController,
         setMainTabBarHidden(false, animated: animated)
         if isReaderExit,
            UIApplication.shared.applicationState == .active {
-            PostHogAnalytics.shared.capture("reader_closed", properties: [
-                "book_id": bookId.rawValue
-            ])
-            ReviewPromptManager.shared.tryPromptReview()
+            let reportExit = { [bookId] in
+                PostHogAnalytics.shared.capture("reader_closed", properties: [
+                    "book_id": bookId.rawValue
+                ])
+                ReviewPromptManager.shared.tryPromptReview()
+            }
+            if let coordinator = transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { context in
+                    guard !context.isCancelled else { return }
+                    reportExit()
+                }
+            } else {
+                reportExit()
+            }
         }
     }
 
@@ -1248,6 +1342,9 @@ class ReaderViewController<N: Navigator>: UIViewController,
     }
 
     private func persistReadingCheckpoint() {
+        if isContinuousReadingActive {
+            readingSessionLifecycle.recordReadingActivity()
+        }
         guard let checkpoint = readingSessionLifecycle.currentCheckpoint() else { return }
         let observedAt = Date()
         ReadingStatsStore.shared.enqueueReadingCheckpoint(
@@ -1378,8 +1475,20 @@ class ReaderViewController<N: Navigator>: UIViewController,
         }
 
         if shouldCelebrateGoal {
-            ReadingGoalCelebration.markCelebratedToday()
-            toast(NSLocalizedString("reader_goal_reached", comment: ""), on: view, duration: 2)
+            let hostView = navigationController?.view ?? view
+            let celebrateGoal = { [weak hostView] in
+                guard let hostView else { return }
+                ReadingGoalCelebration.markCelebratedToday()
+                toast(NSLocalizedString("reader_goal_reached", comment: ""), on: hostView, duration: 2)
+            }
+            if let coordinator = transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { context in
+                    guard !context.isCancelled else { return }
+                    celebrateGoal()
+                }
+            } else {
+                celebrateGoal()
+            }
         }
 
         if let summary {
@@ -1455,6 +1564,9 @@ class ReaderViewController<N: Navigator>: UIViewController,
         // Backgrounding ends the active interval without changing visibility,
         // so didBecomeActive can start a fresh interval only if this Reader
         // is still on screen.
+        if isContinuousReadingActive {
+            readingSessionLifecycle.recordReadingActivity()
+        }
         finishReadingSession(
             readingSessionLifecycle.applicationDidEnterBackground(at: Date()),
             isVisibleReaderExit: false
@@ -1598,6 +1710,7 @@ class ReaderViewController<N: Navigator>: UIViewController,
     // MARK: - NavigatorDelegate
 
     func navigator(_ navigator: Navigator, locationDidChange locator: Locator) {
+        noteReadingActivity()
         refreshBookmarkButtonState()
         guard !isReadingProgressPersistenceSuppressed else {
             suppressedReadingProgress = locator

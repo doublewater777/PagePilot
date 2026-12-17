@@ -39,8 +39,12 @@ final actor CloudSyncService: CKSyncEngineDelegate {
     private var configuring = false
     private var accountAvailable = true
 
-    init(db: Database, defaults: UserDefaults = .standard) {
-        store = CloudSyncStore(db: db)
+    init(
+        db: Database,
+        defaults: UserDefaults = .standard,
+        readingStatsStore: ReadingStatsStore? = .shared
+    ) {
+        store = CloudSyncStore(db: db, readingStatsStore: readingStatsStore)
         self.defaults = defaults
     }
 

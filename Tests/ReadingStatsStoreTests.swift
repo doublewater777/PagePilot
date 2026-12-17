@@ -728,6 +728,132 @@ final class ReadingStatsStoreTests: XCTestCase {
         }
     }
 
+    func testMergeReadingSessionsAddsRemoteSessionsWithoutDoubleCountingLocalCheckpoints() {
+        let todayStart = date(2026, 6, 4, 10, 0, 0)
+        let store = makeStore()
+        let localBook = Book.Id(rawValue: 101)
+        let remoteBook = Book.Id(rawValue: 202)
+
+        // Local iPhone session already committed via live Reader checkpoints (5 minutes).
+        XCTAssertTrue(store.recordReadingCheckpoint(
+            sessionID: "local-iphone-session",
+            startedAt: todayStart,
+            elapsedSeconds: 300,
+            recordedAt: todayStart.addingTimeInterval(300),
+            bookId: localBook
+        ))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: todayStart), 300)
+
+        let localRow = ReadingSession(
+            sessionID: "local-iphone-session",
+            bookId: localBook,
+            startedAt: todayStart,
+            endedAt: todayStart.addingTimeInterval(300),
+            measuredDurationSeconds: 300,
+            startProgression: 0.1,
+            endProgression: 0.2,
+            watchPageTurns: 4,
+            needsSync: false
+        )
+        let remoteIPadRow = ReadingSession(
+            sessionID: "remote-ipad-session",
+            bookId: remoteBook,
+            startedAt: todayStart.addingTimeInterval(3600),
+            endedAt: todayStart.addingTimeInterval(3600 + 900),
+            measuredDurationSeconds: 900,
+            startProgression: 0.3,
+            endProgression: 0.5,
+            watchPageTurns: 18,
+            needsSync: false
+        )
+
+        XCTAssertTrue(store.mergeReadingSessions([localRow, remoteIPadRow]))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: todayStart), 1200)
+        let snapshot = store.snapshot(for: .day, referenceDate: todayStart)
+        XCTAssertEqual(snapshot.sessions, 2)
+        XCTAssertEqual(snapshot.dailyStats.first?.bookSeconds?["101"], 300)
+        XCTAssertEqual(snapshot.dailyStats.first?.bookSeconds?["202"], 900)
+
+        // Re-merging (e.g. on next app launch) is completely idempotent.
+        XCTAssertTrue(store.mergeReadingSessions([localRow, remoteIPadRow]))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: todayStart), 1200)
+        XCTAssertEqual(store.snapshot(for: .day, referenceDate: todayStart).sessions, 2)
+    }
+
+    func testMergeReadingSessionsAnchorsIdleCappedSessionToActiveWindow() {
+        let lateNight = date(2026, 6, 4, 23, 50, 0)
+        let store = makeStore()
+        // Active for 5 minutes (23:50 -> 23:55), then left idle across midnight until 00:20.
+        let session = ReadingSession(
+            sessionID: "idle-capped-remote",
+            bookId: Book.Id(rawValue: 7),
+            startedAt: lateNight,
+            endedAt: lateNight.addingTimeInterval(30 * 60),
+            measuredDurationSeconds: 300,
+            startProgression: 0.2,
+            endProgression: 0.25,
+            watchPageTurns: 3,
+            needsSync: false
+        )
+        XCTAssertTrue(store.mergeReadingSessions([session]))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: date(2026, 6, 4, 12, 0, 0)), 300)
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: date(2026, 6, 5, 12, 0, 0)), 0)
+    }
+
+    func testReaderSessionLifecycleCapsUnattendedIdleScreenTimeAndResumesOnNextActivity() throws {
+        var uptime = 100.0
+        var lifecycle = ReaderSessionLifecycle(
+            bookId: Book.Id(rawValue: 88),
+            idleTimeoutSeconds: 180,
+            systemUptime: { uptime }
+        )
+        let start = date(2026, 6, 4, 15, 0, 0)
+        XCTAssertNotNil(lifecycle.readerDidAppear(
+            at: start,
+            progression: 0.1,
+            applicationIsActive: true
+        ))
+
+        // Read page 1 for 45s, then turn page.
+        uptime = 145
+        lifecycle.recordReadingActivity()
+        XCTAssertEqual(lifecycle.currentCheckpoint()?.elapsedSeconds, 45)
+
+        // Leave screen open unattended for 30 minutes (1800s): capped at +180s (225s total).
+        uptime = 1945
+        XCTAssertEqual(lifecycle.currentCheckpoint()?.elapsedSeconds, 225)
+
+        // User returns, turns a page via Watch, and reads for 60 more seconds.
+        lifecycle.recordSuccessfulWatchPageTurn(origin: .direct)
+        uptime = 2005
+        let finished = try XCTUnwrap(lifecycle.readerWillDisappear(at: start.addingTimeInterval(1905)))
+        XCTAssertEqual(finished.elapsedSeconds, 285)
+        XCTAssertEqual(finished.watchPageTurns, 1)
+    }
+
+    func testReadingPeriodUsesInjectedCalendarTimeZone() {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let storePath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingPeriodTZ-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: storePath) }
+
+        let store = ReadingStatsStore(defaults: defaults, calendar: tokyo, storageURL: storePath)
+        // 2026-06-04 16:30 UTC is 2026-06-05 01:30 JST.
+        let instant = ISO8601DateFormatter().date(from: "2026-06-04T16:30:00Z")!
+        XCTAssertTrue(store.recordReadingCheckpoint(
+            sessionID: "tz-check",
+            startedAt: instant.addingTimeInterval(-120),
+            elapsedSeconds: 120,
+            recordedAt: instant,
+            bookId: Book.Id(rawValue: 9)
+        ))
+
+        let allDays = store.snapshot(for: .summary, referenceDate: instant).dailyStats
+        let period = ReadingPeriod(scope: .day, date: instant, days: allDays, calendar: tokyo)
+        XCTAssertEqual(period.totalSeconds, 120)
+    }
+
     private func makeStore() -> ReadingStatsStore {
         ReadingStatsStore(defaults: defaults, calendar: calendar, storageURL: storageURL)
     }

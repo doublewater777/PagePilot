@@ -71,6 +71,9 @@ struct WatchInstallReminderStore {
 /// Base class for the reader view controller of a `VisualNavigator`.
 class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewController<N>, VisualNavigatorDelegate, ReaderPositionIndicatorProviding {
     override var supportsDetailedReadingSessions: Bool { true }
+    override var isContinuousReadingActive: Bool {
+        ttsViewModel?.state.isPlaying == true || autoTurnController.shouldKeepScreenAwake
+    }
 
     // MARK: - Keyboard shortcuts (Mac Catalyst)
 

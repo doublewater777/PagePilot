@@ -156,7 +156,11 @@ final class AppModule {
         // Defer RevenueCat + StoreKit verification + CloudKit sync until right after the
         // first frame paints so cold launch stays instantaneous and never acts on a stale
         // cached Pro flag before verification.
-        Task { [cloudSync] in
+        let readingSessionsRepo = readingSessions
+        Task { [cloudSync, readingSessionsRepo] in
+            if let existingSessions = try? await readingSessionsRepo.all(), !existingSessions.isEmpty {
+                ReadingStatsStore.shared.enqueueMergeReadingSessions(existingSessions)
+            }
             try? await Task.sleep(nanoseconds: 150_000_000)
             await MainActor.run {
                 RevenueCatConfiguration.configure()
