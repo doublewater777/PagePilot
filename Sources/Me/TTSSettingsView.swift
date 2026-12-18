@@ -250,8 +250,9 @@ private struct VoicePickerView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(AppColors.background.ignoresSafeArea())
         .navigationTitle(NSLocalizedString("tts_settings_voice_section", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
     }

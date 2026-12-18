@@ -50,7 +50,15 @@ enum FeedbackSubmissionError: Error, Equatable {
 
 struct FeedbackSubmissionService {
     var session: URLSession = .shared
-    var endpoint: URL = URL(string: "https://beforeshow-d2g0gv0zz4cc249dc-1312569550.ap-shanghai.app.tcloudbase.com/pagepilotFeedback")!
+    private static let direct = URL(string: "https://beforeshow-d2g0gv0zz4cc249dc-1312569550.ap-shanghai.app.tcloudbase.com/pagepilotFeedback")!
+
+    private static let mailWorker = URL(string: "https://pagepilot-feedback.panyang20020203.workers.dev/pagepilotFeedback")!
+    var regionCode: String? = Locale.current.region?.identifier
+
+    // Never fail over between destinations. Only the mainland service stores feedback in CloudBase.
+    var endpoint: URL {
+        regionCode?.uppercased() == "CN" ? Self.direct : Self.mailWorker
+    }
 
     @MainActor
     func submit(_ payload: FeedbackPayload) async throws {
@@ -101,30 +109,5 @@ struct FeedbackSubmissionService {
 
     private struct BackendError: Decodable {
         let code: String
-    }
-}
-
-/// Email route for feedback that needs a reply or attachments.
-enum FeedbackEmail {
-    static let address = "return_panyang@163.com"
-
-    static func mailtoURL(message: String, bundle: Bundle = .main) -> URL? {
-        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        let device = UIDevice.current
-        let body = [
-            message.trimmingCharacters(in: .whitespacesAndNewlines),
-            "",
-            "—",
-            "\(NSLocalizedString("feedback_body_device_info", comment: "")): \(device.model), \(device.systemName) \(device.systemVersion), PagePilot \(version) (\(build))"
-        ].joined(separator: "\n")
-        var components = URLComponents()
-        components.scheme = "mailto"
-        components.path = address
-        components.queryItems = [
-            URLQueryItem(name: "subject", value: NSLocalizedString("feedback_subject_other", comment: "")),
-            URLQueryItem(name: "body", value: body)
-        ]
-        return components.url
     }
 }

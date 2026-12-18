@@ -95,13 +95,15 @@ final class PagePilotPeerLinkTests: XCTestCase {
             for: status, localIdentifier: secondID, hasProAccess: true
         ), .wrongTarget)
 
-        let command = PagePilotPeerRequest(target: firstID, kind: .command, action: .next)
-        XCTAssertNil(PagePilotPeerHostValidation.rejection(
-            for: command, localIdentifier: firstID, hasProAccess: true
-        ))
-        XCTAssertEqual(PagePilotPeerHostValidation.rejection(
-            for: command, localIdentifier: firstID, hasProAccess: false
-        ), .proRequired)
+        for source in [PagePilotPeerRequestSource.watch, .iPhone] {
+            let command = PagePilotPeerRequest(target: firstID, kind: .command, action: .next, source: source)
+            XCTAssertEqual(PagePilotPeerHostValidation.rejection(
+                for: command, localIdentifier: firstID, hasProAccess: false
+            ), .proRequired)
+            XCTAssertNil(PagePilotPeerHostValidation.rejection(
+                for: command, localIdentifier: firstID, hasProAccess: true
+            ))
+        }
     }
 
     func testErrorsMapToExistingWatchCodesAndRetryOnlyDroppedLinks() {
@@ -206,6 +208,33 @@ final class PagePilotPeerLinkTests: XCTestCase {
         XCTAssertEqual(PagePilotRelayEntitlementLifecyclePolicy.action(isIPad: false, hasProAccess: true), .noOp)
         XCTAssertEqual(PagePilotRelayEntitlementLifecyclePolicy.action(isIPad: false, hasProAccess: false), .noOp)
     }
+
+    func testReconnectScheduleStartsSubSecondAndResetsOnReady() {
+        var schedule = PagePilotReconnectSchedule()
+        XCTAssertEqual(schedule.nextDelay(), 0.10, accuracy: 0.001)
+        XCTAssertEqual(schedule.nextDelay(), 0.25, accuracy: 0.001)
+        XCTAssertEqual(schedule.nextDelay(), 0.60, accuracy: 0.001)
+        XCTAssertEqual(schedule.nextDelay(), 1.20, accuracy: 0.001)
+        XCTAssertEqual(schedule.nextDelay(), 2.00, accuracy: 0.001)
+        XCTAssertEqual(schedule.nextDelay(), 2.00, accuracy: 0.001)
+        schedule.reset()
+        XCTAssertEqual(schedule.nextDelay(), 0.10, accuracy: 0.001)
+    }
+
+    func testPingAndPushFramesValidateCleanly() throws {
+        let ping = PagePilotPeerRequest(target: firstID, kind: .ping)
+        XCTAssertNil(PagePilotPeerHostValidation.rejection(
+            for: ping, localIdentifier: firstID, hasProAccess: false
+        ))
+        XCTAssertEqual(PagePilotPeerHostValidation.rejection(
+            for: ping, localIdentifier: secondID, hasProAccess: true
+        ), .wrongTarget)
+
+        let pushFrame = PagePilotPeerPush.status(["ok": true, "readerReady": true, "bookTitle": "Solaris"])
+        let parsed = try XCTUnwrap(PagePilotPeerPush.parseStatus(pushFrame))
+        XCTAssertEqual(parsed["bookTitle"] as? String, "Solaris")
+        XCTAssertNil(PagePilotPeerPush.parseStatus(["id": "1", "push": "status", "payload": [:]]))
+    }
 }
 
 /// Real Network.framework traffic between a host and a client in one process.
@@ -294,11 +323,15 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
 
         let done = expectation(description: "discovery")
         var targets: [PagePilotNearbyTarget] = []
-        client.discoverTargets { result in
+        var foundBeforeCompletion = Set<String>()
+        client.discoverTargets(onUpdate: { found in
+            foundBeforeCompletion.formUnion(found.map { $0.id })
+        }) { result in
             targets = (try? result.get()) ?? []
             done.fulfill()
         }
         wait(for: [done], timeout: 8)
+        XCTAssertTrue(foundBeforeCompletion.isSuperset(of: [firstID, secondID]))
 
         XCTAssertTrue(Set(targets.map(\.id)).isSuperset(of: [firstID, secondID]))
         XCTAssertEqual(targets.first { $0.id == firstID }?.bookTitle, "Dune")
@@ -351,6 +384,31 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
         XCTAssertEqual(received.all, [])
     }
 
+    /// Pro was bought on the iPhone a moment ago, so the first turn finds it on the iPad.
+    func testHostLooksForProBeforeItRejectsATurn() throws {
+        var hasPro = false
+        var searches = 0
+        let host = PagePilotPeerHost(serviceType: serviceType, localIdentifier: { [firstID] in firstID }, restartDelay: 0.2)
+        host.start(
+            advertisement: PagePilotPeerAdvertisement(name: "Test iPad", bookTitle: "Dune"),
+            hasProAccess: { hasPro },
+            findPro: { done in
+                searches += 1
+                hasPro = true
+                done()
+            },
+            handler: { _, reply in reply(["ok": true, "didTurnPage": true]) }
+        )
+        hosts.append(host)
+        let client = makeClient()
+
+        for _ in 1...2 {
+            let payload = try XCTUnwrap(send(client, to: firstID, kind: .command, action: .next)).get()
+            XCTAssertEqual(payload["didTurnPage"] as? Bool, true)
+        }
+        XCTAssertEqual(searches, 1)
+    }
+
     func testClientReconnectsAfterTheIPadRestarts() throws {
         let (host, received) = startHost(id: firstID)
         let client = makeClient()
@@ -373,6 +431,67 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
         let payload = try XCTUnwrap(send(client, to: firstID, kind: .command, action: .next, timeout: 15)).get()
 
         XCTAssertEqual(payload["didTurnPage"] as? Bool, true)
+        XCTAssertEqual(received.all, ["status", "next"])
+    }
+
+    func testHostBroadcastsLiveStatusPushToConnectedClientImmediately() throws {
+        let (host, _) = startHost(id: firstID)
+        let client = makeClient()
+        let pushArrived = expectation(description: "live status push")
+        var pushedBook = ""
+        client.onStatusPush = { payload in
+            if let title = payload["bookTitle"] as? String, title == "Hyperion" {
+                pushedBook = title
+                pushArrived.fulfill()
+            }
+        }
+
+        _ = try XCTUnwrap(send(client, to: firstID, kind: .status)).get()
+        host.broadcastStatus(["ok": true, "readerReady": true, "bookTitle": "Hyperion", "bookProgress": 0.37])
+
+        wait(for: [pushArrived], timeout: 1.0)
+        XCTAssertEqual(pushedBook, "Hyperion")
+        XCTAssertEqual(host.totalAcceptedConnections, 1)
+    }
+
+    func testPipelinedBurstOfTwentyPageTurnsCompletesRapidlyOnSingleConnection() throws {
+        let (host, received) = startHost(id: firstID)
+        let client = makeClient()
+        _ = try XCTUnwrap(send(client, to: firstID, kind: .status)).get()
+
+        let count = 20
+        let allDone = expectation(description: "20 pipelined turns")
+        allDone.expectedFulfillmentCount = count
+        let startedAt = ContinuousClock.now
+
+        for idx in 0..<count {
+            let cmd: PageCommand = idx.isMultiple(of: 2) ? .next : .prev
+            client.send(to: firstID, kind: .command, action: cmd, commandID: "burst-\(idx)") { result in
+                XCTAssertEqual((try? result.get())?["didTurnPage"] as? Bool, true)
+                allDone.fulfill()
+            }
+        }
+
+        wait(for: [allDone], timeout: 2.0)
+        let elapsed = ContinuousClock.now - startedAt
+        XCTAssertLessThan(elapsed, .milliseconds(500))
+        XCTAssertEqual(received.all.count, 1 + count)
+        XCTAssertEqual(host.totalAcceptedConnections, 1)
+    }
+
+    func testClientResetRetainsCachedEndpointForInstantWakeReconnect() throws {
+        let (_, received) = startHost(id: firstID)
+        let client = makeClient()
+        _ = try XCTUnwrap(send(client, to: firstID, kind: .status)).get()
+
+        // Simulates background suspension teardown followed by an immediate Watch wake relay.
+        client.reset()
+        let startedAt = ContinuousClock.now
+        let payload = try XCTUnwrap(send(client, to: firstID, kind: .command, action: .next)).get()
+        let elapsed = ContinuousClock.now - startedAt
+
+        XCTAssertEqual(payload["didTurnPage"] as? Bool, true)
+        XCTAssertLessThan(elapsed, .milliseconds(600))
         XCTAssertEqual(received.all, ["status", "next"])
     }
 }

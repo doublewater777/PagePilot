@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var crownValue: Double = 0.0
     @State private var crownAccumulator = WatchCrownTurnAccumulator()
     @EnvironmentObject var connectivityManager: WatchConnectivityManager
+    @Environment(\.scenePhase) private var scenePhase
 
     private var baseThreshold: Double {
         connectivityManager.crownSensitivity
@@ -25,6 +26,7 @@ struct ContentView: View {
             activeReaderCount: connectivityManager.activeReaderCount,
             bookTitle: connectivityManager.bookTitle,
             lastError: connectivityManager.lastError,
+            hasReceivedStatus: connectivityManager.hasReceivedStatus,
             showCrownHint: connectivityManager.shouldShowCrownHint
         )
     }
@@ -53,7 +55,8 @@ struct ContentView: View {
             }
         )
         #endif
-        .onAppear {
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            guard phase == .active else { return }
             #if DEBUG
             if CommandLine.arguments.contains("-mockReading") {
                 connectivityManager.isReachable = true
@@ -154,6 +157,21 @@ struct ContentView: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 4)
 
+        case .connectedIdle:
+            VStack(spacing: 2) {
+                Label("watch.iphoneConnected", systemImage: "checkmark.circle.fill")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.green)
+                    .lineLimit(1)
+                Text(LocalizedStringKey(connectivityManager.isRelayConnected
+                    ? "watch.hint.openBookIPad" : "watch.hint.openBookIPhone"))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            .font(.caption2)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.7)
+
         case .multiReader:
             VStack(spacing: 3) {
                 Image(systemName: "ipad.and.iphone")
@@ -199,7 +217,7 @@ struct ContentView: View {
             HStack(alignment: .center, spacing: 6) {
                 Text(String(format: "%.0f%%", clampedBookProgress * 100))
                     .font(.system(.headline, design: .rounded).weight(.bold))
-                    .foregroundStyle(Color.pagePilotBlue)
+                    .foregroundStyle(Color.accentColor)
                     .monospacedDigit()
 
                 Spacer(minLength: 2)
@@ -213,9 +231,9 @@ struct ContentView: View {
             GeometryReader { barProxy in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.pagePilotBlue.opacity(0.24))
+                        .fill(Color.accentColor.opacity(0.24))
                     Capsule()
-                        .fill(Color.pagePilotBlue)
+                        .fill(Color.accentColor)
                         .frame(width: barProxy.size.width * clampedBookProgress)
                 }
             }
@@ -279,7 +297,7 @@ struct ContentView: View {
             }
             .buttonStyle(
                 WatchPageTurnButtonStyle(
-                    fill: Color.pagePilotBlue,
+                    fill: Color(red: 53 / 255, green: 107 / 255, blue: 239 / 255),
                     height: metrics.nextButtonHeight
                 )
             )
@@ -356,15 +374,6 @@ private struct WatchPageTurnButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Capsule())
     }
-}
-
-// MARK: - Color Palette (Aligned with docs/design-system.md)
-
-extension Color {
-    /// PagePilot Blue `#386EF2` (领航蓝 - 品牌主色 / Watch 翻页控制)
-    static let pagePilotBlue = Color(red: 56 / 255, green: 110 / 255, blue: 242 / 255)
-    /// PagePilot Teal `#299E94` (流畅绿)
-    static let pagePilotTeal = Color(red: 41 / 255, green: 158 / 255, blue: 148 / 255)
 }
 
 #if DEBUG

@@ -13,8 +13,11 @@ final class OPDSFeedListViewController: UIViewController {
     private let library: LibraryService
     private let onPublicationImported: ((Book) -> Void)?
     private var feeds: [OPDSFeed] = []
+    private var recommendedFeeds: [RecommendedOPDSFeed] = []
     private var subscriptions = Set<AnyCancellable>()
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+
+    private var hasRecommendedSection: Bool { !recommendedFeeds.isEmpty }
 
     init(
         feeds: OPDSFeedRepository,
@@ -33,7 +36,8 @@ final class OPDSFeedListViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = NSLocalizedString("opds_my_feeds", comment: "")
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = AppColors.uiBackground
+        tableView.backgroundColor = .clear
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .close,
@@ -57,6 +61,17 @@ final class OPDSFeedListViewController: UIViewController {
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
 
+        recommendedFeeds = RecommendedOPDSCatalogs.currentRegionFeeds()
+
+        PublicLibraryAvailabilityService.shared.$isAvailable
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.recommendedFeeds = RecommendedOPDSCatalogs.currentRegionFeeds()
+                self?.tableView.reloadData()
+                self?.updateBackgroundView()
+            }
+            .store(in: &subscriptions)
+
         feedsRepo.observeAll()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] completion in
@@ -77,7 +92,7 @@ final class OPDSFeedListViewController: UIViewController {
     }
 
     private func updateBackgroundView() {
-        if feeds.isEmpty {
+        if feeds.isEmpty && recommendedFeeds.isEmpty {
             let empty = OPDSEmptyView(
                 title: NSLocalizedString("opds_empty_title", comment: ""),
                 subtitle: NSLocalizedString("opds_empty_subtitle", comment: ""),
@@ -158,14 +173,60 @@ final class OPDSFeedListViewController: UIViewController {
 }
 
 extension OPDSFeedListViewController: UITableViewDataSource, UITableViewDelegate {
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { feeds.count }
+    private func isRecommendedSection(_ section: Int) -> Bool {
+        hasRecommendedSection && section == 0
+    }
+
+    func numberOfSections(in tableView: UITableView) -> Int {
+        hasRecommendedSection ? 2 : 1
+    }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        if isRecommendedSection(section) {
+            return NSLocalizedString("opds_section_recommended", comment: "")
+        }
+        return hasRecommendedSection
+            ? NSLocalizedString("opds_section_custom", comment: "")
+            : nil
+    }
+
+    func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        if isRecommendedSection(section) {
+            return NSLocalizedString("opds_section_recommended_footer", comment: "")
+        }
+        if hasRecommendedSection && feeds.isEmpty {
+            return NSLocalizedString("opds_empty_subtitle", comment: "")
+        }
+        return nil
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        if isRecommendedSection(section) {
+            return recommendedFeeds.count
+        }
+        return feeds.count
+    }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
+        var content = UIListContentConfiguration.subtitleCell()
+
+        if isRecommendedSection(indexPath.section) {
+            let recommended = recommendedFeeds[indexPath.row]
+            content.text = recommended.localizedTitle
+            content.secondaryText = recommended.localizedSubtitle
+            content.secondaryTextProperties.color = .secondaryLabel
+            content.image = UIImage(systemName: recommended.iconName)
+            content.imageProperties.tintColor = AppColors.uiAccentBlue
+            cell.contentConfiguration = content
+            cell.accessoryType = .disclosureIndicator
+            return cell
+        }
+
         let feed = feeds[indexPath.row]
-        var content = cell.defaultContentConfiguration()
         content.text = feed.title
         content.secondaryText = feed.url
+        content.secondaryTextProperties.color = .secondaryLabel
         content.image = UIImage(systemName: "books.vertical")
         cell.contentConfiguration = content
         cell.accessoryType = .disclosureIndicator
@@ -174,7 +235,12 @@ extension OPDSFeedListViewController: UITableViewDataSource, UITableViewDelegate
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        let feed = feeds[indexPath.row]
+        let feed: OPDSFeed
+        if isRecommendedSection(indexPath.section) {
+            feed = recommendedFeeds[indexPath.row].toOPDSFeed()
+        } else {
+            feed = feeds[indexPath.row]
+        }
         let browse = OPDSBrowseViewController(
             feed: feed,
             library: library,
@@ -183,7 +249,12 @@ extension OPDSFeedListViewController: UITableViewDataSource, UITableViewDelegate
         navigationController?.pushViewController(browse, animated: true)
     }
 
+    func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        !isRecommendedSection(indexPath.section)
+    }
+
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard !isRecommendedSection(indexPath.section) else { return nil }
         let delete = UIContextualAction(style: .destructive, title: NSLocalizedString("remove_button", comment: "")) { [weak self] _, _, done in
             guard let self, let id = self.feeds[indexPath.row].id else { done(false); return }
             Task {
@@ -195,6 +266,7 @@ extension OPDSFeedListViewController: UITableViewDataSource, UITableViewDelegate
     }
 
     func tableView(_ tableView: UITableView, accessoryButtonTappedForRowWith indexPath: IndexPath) {
+        guard !isRecommendedSection(indexPath.section) else { return }
         let feed = feeds[indexPath.row]
         presentFeedEditor(title: feed.title, url: feed.url) { [weak self] newTitle, newURL in
             guard let self, let id = feed.id else { return }

@@ -187,6 +187,54 @@ final class CloudSyncSupportTests: XCTestCase {
         XCTAssertEqual(sessions.first?.needsSync, false)
     }
 
+    func testRemoteReadingSessionPreservesMeasuredDurationAndUpdatesReadingStatsStore() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CloudSyncStatsMerge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let suiteName = "CloudSyncStatsMerge-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let statsURL = directory.appendingPathComponent("daily-stats-v1.json")
+        let statsStore = ReadingStatsStore(
+            defaults: defaults,
+            calendar: calendar,
+            storageURL: statsURL
+        )
+
+        let db = try Database(file: directory.appendingPathComponent("database.sqlite"))
+        let store = CloudSyncStore(db: db, readingStatsStore: statsStore)
+        let zoneID = CKRecordZone(zoneName: "CloudSyncSupportTests").zoneID
+        _ = try await addSyncBook(db: db, syncID: "book-ipad")
+
+        let startedAt = Date(timeIntervalSince1970: 1_780_560_000)
+        let record = makeRemoteSessionRecord(
+            sessionID: "ipad-remote-session",
+            bookSyncID: "book-ipad",
+            zoneID: zoneID
+        )
+        // Wall span is 30 minutes (e.g. included idle time), while measured active reading is 7 minutes (420s).
+        record["startedAt"] = startedAt
+        record["endedAt"] = startedAt.addingTimeInterval(1800)
+        record["durationSeconds"] = Int64(420)
+
+        let changedExpectation = expectation(forNotification: .readingStatsDidChange, object: statsStore)
+        let firstLocalWins = try await store.applyRemoteRecord(record)
+        let secondLocalWins = try await store.applyRemoteRecord(record)
+        XCTAssertFalse(firstLocalWins)
+        XCTAssertFalse(secondLocalWins)
+        await fulfillment(of: [changedExpectation], timeout: 5)
+
+        let savedSession = try await ReadingSessionRepository(db: db).recent(limit: 1).first
+        XCTAssertEqual(savedSession?.durationSeconds, 420)
+        XCTAssertEqual(savedSession?.needsSync, false)
+        XCTAssertEqual(statsStore.todayReadingSeconds(referenceDate: startedAt), 420)
+    }
+
     func testReadingSessionDeferredParentReplaysAfterBookArrives() async throws {
         let context = try makeCloudSyncTestContext()
         defer { try? FileManager.default.removeItem(at: context.directory) }

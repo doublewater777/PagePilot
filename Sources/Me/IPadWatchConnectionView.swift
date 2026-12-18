@@ -6,8 +6,45 @@
 
 import SwiftUI
 
+/// The page turn tab of the iPad shows this while an iPhone is looking for it.
+/// The watch turns its pages through the iPhone too.
+struct IPadReceiverView: View {
+    @ObservedObject private var service = WatchPageTurnService.shared
+    let control: TourControl
+    let chooseBook: () -> Void
+    @State private var showPaywall = false
+
+    var body: some View {
+        let isLinked = service.peerHostState.connectedPeerCount > 0
+        RemoteSheet(turns: service.activityLog.entries.first?.id.hashValue ?? 0) { layout in
+            RemoteNotice {
+                PaintedWords(title: NSLocalizedString(isLinked ? "ipad_page_turn_phone_linked" : control == .watch ? "turn_connect_watch" : "turn_connect_iphone", comment: ""),
+                             layout: layout) {
+                    PaintedText(isLinked ? "turn_\(control.rawValue)_line" : control.hint(for: .iPad), font: layout.textFont)
+                }
+                Group {
+                    if isLinked {
+                        Button(NSLocalizedString("remote_receive_read", comment: ""), action: chooseBook).buttonStyle(PaintedButtonStyle())
+                    } else {
+                        ProgressView().controlSize(.large)
+                    }
+                }
+                .frame(minHeight: 56)
+                .padding(.top, 26)
+                ProNote(key: "ipad_page_turn_pro_required") { showPaywall = true }
+            }
+        }
+        .environment(\.locale, AppAppearancePreferences.locale)
+        .onAppear { service.activate() }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView(context: .iPadWatchRelay, analyticsSource: "ipad_receiver_pro_note")
+        }
+    }
+}
+
 /// iPad side of Watch Page Turn: modern elevated card layout matching WatchSettingsView.
 struct IPadWatchConnectionView: View {
+    var titleKey = "watch_settings_title"
     @Environment(\.colorScheme) private var colorScheme
     @State private var showPaywall = false
     @State private var paywallSource = "ipad_watch_settings_upgrade"
@@ -42,8 +79,9 @@ struct IPadWatchConnectionView: View {
             .frame(maxWidth: .infinity)
         }
         .background(AppColors.background.ignoresSafeArea())
-        .navigationTitle(NSLocalizedString("watch_settings_title", comment: ""))
+        .navigationTitle(NSLocalizedString(titleKey, comment: ""))
         .navigationBarTitleDisplayMode(.inline)
+        .environment(\.locale, AppAppearancePreferences.locale)
         .sheet(isPresented: $showPaywall) {
             PaywallView(context: .iPadWatchRelay, analyticsSource: paywallSource)
         }
@@ -52,12 +90,9 @@ struct IPadWatchConnectionView: View {
         }
     }
 
-    private var canReceiveRemoteTurns: Bool {
-        RemoteControlTrialQuota.canPerformRemoteTurn(hasProAccess: proPurchase.hasProAccess)
-    }
-
     private var statusCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let canReceiveRemoteTurns = proPurchase.hasProAccess
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -71,10 +106,10 @@ struct IPadWatchConnectionView: View {
                         .foregroundStyle(isPhoneLinked ? AppColors.accentTeal : AppColors.accentBlue)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(LocalizedStringKey(statusTitle))
+                    Text(NSLocalizedString(canReceiveRemoteTurns ? statusTitle : "ipad_page_turn_not_receiving", comment: ""))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(AppColors.primaryText)
-                    Text(LocalizedStringKey(statusDetail))
+                    Text(NSLocalizedString(statusDetail, comment: ""))
                         .font(.system(size: 13))
                         .foregroundStyle(AppColors.secondaryText)
                 }
@@ -87,7 +122,7 @@ struct IPadWatchConnectionView: View {
                     .opacity(colorScheme == .dark ? 0.35 : 0.6)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(LocalizedStringKey("ipad_page_turn_pro_required"))
+                    Text(NSLocalizedString("ipad_page_turn_pro_required", comment: ""))
                         .font(.system(size: 13))
                         .foregroundStyle(AppColors.secondaryText)
 
@@ -101,18 +136,23 @@ struct IPadWatchConnectionView: View {
                             Text(NSLocalizedString("settings_upgrade_pro", comment: ""))
                                 .font(.system(size: 14.5, weight: .semibold))
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppColors.primaryButtonForeground)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
-                        .background(AppColors.accentTeal, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                     }
                     .buttonStyle(PremiumButtonStyle())
                 }
+            } else if titleKey == "watch_settings_title" && !PagePilotReaderHost.isMac {
+                Divider()
+                Text(NSLocalizedString("tour_tablet_watch", comment: ""))
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if !isPhoneLinked {
                 Divider()
                     .opacity(colorScheme == .dark ? 0.35 : 0.6)
 
-                Text(LocalizedStringKey(proPurchase.hasProAccess ? "ipad_page_turn_hint_pro" : "ipad_page_turn_hint"))
+                Text(NSLocalizedString("ipad_page_turn_hint", comment: ""))
                     .font(.system(size: 13))
                     .foregroundStyle(AppColors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -139,7 +179,6 @@ struct IPadWatchConnectionView: View {
     }
 
     private var statusTitle: String {
-        guard canReceiveRemoteTurns else { return "ipad_page_turn_not_receiving" }
         return isReceiving ? "ipad_page_turn_receiving" : "ipad_page_turn_starting"
     }
 

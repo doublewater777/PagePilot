@@ -23,6 +23,7 @@ final class OPDSBrowseViewController: UIViewController {
     private var nextURL: URL?
     private var currentFeedURL: URL?
     private var loading = false
+    private var importingRow: IndexPath?
 
     init(
         feed: OPDSFeed,
@@ -41,7 +42,8 @@ final class OPDSBrowseViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = feed.title
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = AppColors.uiBackground
+        tableView.backgroundColor = .clear
 
         tableView.dataSource = self
         tableView.delegate = self
@@ -83,11 +85,28 @@ final class OPDSBrowseViewController: UIViewController {
                     return
                 }
 
-                // ponytail: append-only pagination, dedupe by self href when next page loads.
-                let incomingPubs = parsed.publications
+                // Collect both top-level items and OPDS 2.0 group items (e.g. Open Library).
+                var incomingNav = parsed.navigation
+                var incomingPubs = parsed.publications
+                for group in parsed.groups {
+                    if !group.navigation.isEmpty {
+                        incomingNav.append(contentsOf: group.navigation)
+                    } else if let groupSelf = group.links.first(where: { $0.rels.contains(.`self`) }) {
+                        let titled = Link(
+                            href: groupSelf.href,
+                            mediaType: groupSelf.mediaType,
+                            title: groupSelf.title ?? group.metadata.title,
+                            rels: groupSelf.rels
+                        )
+                        incomingNav.append(titled)
+                    }
+                    incomingPubs.append(contentsOf: group.publications)
+                }
+
+                // Append-only pagination, dedupe by self href when next page loads.
                 if url.absoluteString == self.feed.url {
                     self.publications = incomingPubs
-                    self.navigationLinks = parsed.navigation
+                    self.navigationLinks = incomingNav
                 } else {
                     let existing = Set(self.publications.compactMap { $0.links.first(where: { $0.rels.contains(.`self`) })?.href })
                     self.publications.append(contentsOf: incomingPubs.filter { pub in
@@ -127,21 +146,43 @@ final class OPDSBrowseViewController: UIViewController {
         present(a, animated: true)
     }
 
-    /// Finds the first acquisition link (open-access preferred) and returns an absolute download URL.
+    /// Finds the best acquisition link (EPUB open-access preferred, then PDF, then any acquisition link)
+    /// and returns an absolute download URL.
     private func downloadURL(for pub: Publication) -> URL? {
-        let candidates: [LinkRelation] = [
+        let baseURL = currentFeedURL ?? URL(string: feed.url)
+        let relPriority: [LinkRelation] = [
             .opdsAcquisitionOpenAccess,
             .opdsAcquisition,
             .opdsAcquisitionSample,
         ]
-        for rel in candidates {
-            if let link = pub.links.first(where: { $0.rels.contains(rel) }),
-               let url = URL(string: link.href, relativeTo: currentFeedURL ?? URL(string: feed.url))
-            {
-                return url.absoluteURL
+        let acquisitionLinks = relPriority.flatMap { rel in
+            pub.links.filter { $0.rels.contains(rel) }
+        }
+        guard !acquisitionLinks.isEmpty else { return nil }
+
+        // Prefer EPUB (with images first, then no-images), then PDF, then fallback.
+        let ranked = acquisitionLinks.sorted { lhs, rhs in
+            Self.acquisitionRank(lhs) < Self.acquisitionRank(rhs)
+        }
+        for link in ranked {
+            if let url = URL(string: link.href, relativeTo: baseURL)?.absoluteURL {
+                return url
             }
         }
         return nil
+    }
+
+    private static func acquisitionRank(_ link: Link) -> Int {
+        let href = link.href.lowercased()
+        let media = link.mediaType?.string.lowercased() ?? ""
+        if media.contains("epub") || href.contains(".epub") {
+            if href.contains("epub3.images") { return 0 }
+            if href.contains("images") { return 1 }
+            return 2
+        }
+        if media.contains("pdf") || href.hasSuffix(".pdf") { return 3 }
+        if media.contains("text/plain") || href.hasSuffix(".txt") { return 4 }
+        return 10
     }
 
     private enum Section: Int, CaseIterable {
@@ -173,6 +214,7 @@ extension OPDSBrowseViewController: UITableViewDataSource, UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
+        cell.accessoryView = nil
 
         switch Section(rawValue: indexPath.section)! {
         case .navigation:
@@ -202,11 +244,17 @@ extension OPDSBrowseViewController: UITableViewDataSource, UITableViewDelegate {
             cell.contentConfiguration = content
 
             if let thumbHref = pub.links.first(where: { $0.rels.contains(.opdsImageThumbnail) || $0.rels.contains(.opdsImage) })?.href,
+               !thumbHref.hasPrefix("data:"),
                let url = URL(string: thumbHref, relativeTo: currentFeedURL ?? URL(string: feed.url))?.absoluteURL
             {
                 cell.imageView?.kf.setImage(with: url, placeholder: UIImage(systemName: "book"))
             } else {
                 cell.imageView?.image = UIImage(systemName: "book")
+            }
+            if importingRow == indexPath {
+                let spinner = UIActivityIndicatorView(style: .medium)
+                spinner.startAnimating()
+                cell.accessoryView = spinner
             }
             cell.accessoryType = downloadURL(for: pub) == nil ? .none : .disclosureIndicator
             return cell
@@ -248,12 +296,15 @@ extension OPDSBrowseViewController: UITableViewDataSource, UITableViewDelegate {
                 return
             }
 
-            let spinner = UIActivityIndicatorView(style: .medium)
-            spinner.startAnimating()
-            navigationItem.titleView = spinner
+            guard importingRow == nil else { return }
+            importingRow = indexPath
+            tableView.reloadRows(at: [indexPath], with: .none)
 
-            Task { [weak self] in
-                defer { DispatchQueue.main.async { self?.navigationItem.titleView = nil } }
+            Task { @MainActor [weak self] in
+                defer {
+                    self?.importingRow = nil
+                    self?.tableView.cellForRow(at: indexPath)?.accessoryView = nil
+                }
                 do {
                     guard let book = try await self?.library.importPublication(
                         from: absolute,

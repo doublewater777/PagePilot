@@ -142,13 +142,17 @@ enum GeneratedBookCover {
     ]
 
     /// Stable FNV-1a style hash so a book always gets the same hardcover palette across launches.
-    static func palette(for title: String) -> Palette {
+    static func seed(for title: String) -> UInt64 {
         var hash: UInt64 = 14695981039346656037
         for byte in title.utf8 {
             hash ^= UInt64(byte)
             hash &*= 1099511628211
         }
-        return palettes[Int(hash % UInt64(palettes.count))]
+        return hash
+    }
+
+    static func palette(for title: String) -> Palette {
+        palettes[Int(seed(for: title) % UInt64(palettes.count))]
     }
 
     static func renderImage(
@@ -285,6 +289,7 @@ enum GeneratedBookCover {
 struct GeneratedBookCoverView: View {
     let title: String
     var author: String? = nil
+    var showsSpine = true
 
     private var palette: GeneratedBookCover.Palette {
         GeneratedBookCover.palette(for: title)
@@ -299,7 +304,7 @@ struct GeneratedBookCoverView: View {
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
-            let spineWidth = max(4, w * 0.055)
+            let spineWidth = showsSpine ? max(4, w * 0.055) : 0
             let frameInsetX = max(6, w * 0.075)
             let frameInsetY = max(7, proxy.size.height * 0.07)
 
@@ -310,15 +315,17 @@ struct GeneratedBookCoverView: View {
                     endPoint: .bottomTrailing
                 )
 
-                // Book spine crease
-                HStack(spacing: 0) {
-                    Rectangle()
-                        .fill(Color.black.opacity(0.16))
-                        .frame(width: spineWidth)
-                    Rectangle()
-                        .fill(Color.white.opacity(0.18))
-                        .frame(width: 1)
-                    Spacer(minLength: 0)
+                if showsSpine {
+                    // Book spine crease
+                    HStack(spacing: 0) {
+                        Rectangle()
+                            .fill(Color.black.opacity(0.16))
+                            .frame(width: spineWidth)
+                        Rectangle()
+                            .fill(Color.white.opacity(0.18))
+                            .frame(width: 1)
+                        Spacer(minLength: 0)
+                    }
                 }
 
                 // Editorial inner frame + typography (compact monogram for tiny thumbnails)

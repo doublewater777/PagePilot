@@ -3,13 +3,14 @@ import Foundation
 enum WatchCommandRouteOutcome: Equatable, Sendable {
     case pending
     case succeeded
+    case noReader
     case failed(String)
 
     var isFinished: Bool {
         switch self {
         case .pending:
             return false
-        case .succeeded, .failed:
+        case .succeeded, .noReader, .failed:
             return true
         }
     }
@@ -60,10 +61,14 @@ struct WatchCommandOutcomeState: Equatable, Sendable {
     mutating func recordFailure(
         commandID: String,
         destination: WatchReaderDestination,
-        error: String
+        error: String,
+        code: String? = nil
     ) {
         guard self.commandID == commandID else { return }
-        set(.failed(error), for: destination)
+        // An idle reader and an unused relay are normal. Live status owns their guidance.
+        let noReader = code == "NAVIGATOR_NOT_READY" ||
+            (destination == .iPad && (code == "IPAD_NOT_SELECTED" || code == "PRO_REQUIRED"))
+        set(noReader ? .noReader : .failed(error), for: destination)
     }
 
     var hasSucceeded: Bool {
@@ -91,6 +96,7 @@ struct WatchCommandOutcomeState: Equatable, Sendable {
         defaultCommandError: String = ""
     ) -> String {
         guard allRoutesFailed else { return routingError }
+        if iPhoneOutcome == .noReader && iPadOutcome == .noReader { return routingError }
         if !commandError.isEmpty { return commandError }
         return defaultCommandError.isEmpty ? routingError : defaultCommandError
     }

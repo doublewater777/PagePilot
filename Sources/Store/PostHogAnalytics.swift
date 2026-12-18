@@ -29,10 +29,23 @@ public struct PostHogConfiguration {
         self.debugLogging = debugLogging
     }
 
+    /// Returns true when the process is hosted by XCTest so unit tests never pollute production telemetry.
+    public static func isRunningUnderUnitTests(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        environment["XCTestConfigurationFilePath"] != nil
+            || environment["XCTestBundlePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+    }
+
     /// Resolves configuration from environment variables and Info.plist.
-    public static func resolveFromEnvironment() -> PostHogConfiguration {
-        let env = ProcessInfo.processInfo.environment
-        let bundle = Bundle.main
+    public static func resolveFromEnvironment(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        bundle: Bundle = .main,
+        isRunningUnitTests: Bool? = nil
+    ) -> PostHogConfiguration {
+        let env = environment
+        let runningTests = isRunningUnitTests ?? isRunningUnderUnitTests(environment: env)
 
         // 1. Resolve API Key: Environment variable takes precedence, then Info.plist
         let rawKey = env["POSTHOG_API_KEY"] ?? (bundle.object(forInfoDictionaryKey: "PostHogAPIKey") as? String)
@@ -65,7 +78,7 @@ public struct PostHogConfiguration {
         return PostHogConfiguration(
             apiKey: validKey,
             host: hostUrl,
-            isEnabled: true,
+            isEnabled: !runningTests,
             debugLogging: isDebug
         )
     }
@@ -100,6 +113,10 @@ public final class PostHogAnalytics {
     public static func configure(with config: PostHogConfiguration? = nil) {
         if let config = config {
             shared.configuration = config
+        }
+        guard shared.configuration.isEnabled else {
+            shared.stopObserving()
+            return
         }
         shared.startObserving()
 

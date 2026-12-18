@@ -51,6 +51,14 @@ enum AnalyticsEvent {
     case onboardingWatchGuideDismissed(availability: String)
     case onboardingWatchGuideFallbackSelected(availability: String, fallback: String)
     case onboardingWatchActivationCompleted
+    case rescueOfferShown(productID: String, referenceProductID: String, savingsPercent: Int, source: String)
+    case rescueOfferAccepted(productID: String, savingsPercent: Int, source: String)
+    case rescueOfferDismissed(productID: String, source: String)
+    case retentionOfferShown(productID: String, kind: String, savingsPercent: Int)
+    case retentionOfferAccepted(productID: String, kind: String, savingsPercent: Int)
+    case manageSubscriptionOpened(source: String)
+    case notificationPermissionAnswered(granted: Bool, source: String)
+    case notificationOpened(kind: String)
 
     var name: String {
         switch self {
@@ -80,6 +88,14 @@ enum AnalyticsEvent {
         case .onboardingWatchGuideDismissed: return "onboarding_watch_guide_dismissed"
         case .onboardingWatchGuideFallbackSelected: return "onboarding_watch_guide_fallback_selected"
         case .onboardingWatchActivationCompleted: return "onboarding_watch_activation_completed"
+        case .rescueOfferShown: return "rescue_offer_shown"
+        case .rescueOfferAccepted: return "rescue_offer_accepted"
+        case .rescueOfferDismissed: return "rescue_offer_dismissed"
+        case .retentionOfferShown: return "retention_offer_shown"
+        case .retentionOfferAccepted: return "retention_offer_accepted"
+        case .manageSubscriptionOpened: return "manage_subscription_opened"
+        case .notificationPermissionAnswered: return "notification_permission_answered"
+        case .notificationOpened: return "notification_opened"
         }
     }
 
@@ -166,6 +182,34 @@ enum AnalyticsEvent {
             return ["availability": availability]
         case let .onboardingWatchGuideFallbackSelected(availability, fallback):
             return ["availability": availability, "fallback": fallback]
+        case let .rescueOfferShown(productID, referenceProductID, savingsPercent, source):
+            return [
+                "product_id": productID,
+                "reference_product_id": referenceProductID,
+                "savings_percent": String(savingsPercent),
+                "source": source,
+            ]
+        case let .rescueOfferAccepted(productID, savingsPercent, source):
+            return [
+                "product_id": productID,
+                "savings_percent": String(savingsPercent),
+                "source": source,
+            ]
+        case let .rescueOfferDismissed(productID, source):
+            return ["product_id": productID, "source": source]
+        case let .retentionOfferShown(productID, kind, savingsPercent),
+             let .retentionOfferAccepted(productID, kind, savingsPercent):
+            return [
+                "product_id": productID,
+                "kind": kind,
+                "savings_percent": String(savingsPercent),
+            ]
+        case .manageSubscriptionOpened(let source):
+            return ["source": source]
+        case let .notificationPermissionAnswered(granted, source):
+            return ["granted": granted ? "true" : "false", "source": source]
+        case .notificationOpened(let kind):
+            return ["kind": kind]
         default:
             return [:]
         }

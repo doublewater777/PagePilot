@@ -2,6 +2,18 @@ import XCTest
 @testable import PagePilot
 
 final class WatchResponseEpochTests: XCTestCase {
+    func testActivationCoalescesForegroundRefreshesAndAllowsRetryAfterFailureOrWatchSwitch() {
+        var activation = WatchSessionActivation()
+        XCTAssertTrue(activation.beginIfNeeded(.notActivated))
+        XCTAssertFalse(activation.beginIfNeeded(.notActivated))
+        activation.finish()
+        XCTAssertTrue(activation.beginIfNeeded(.notActivated))
+        activation.finish()
+        XCTAssertFalse(activation.beginIfNeeded(.activated))
+        XCTAssertFalse(activation.beginIfNeeded(.inactive))
+        XCTAssertTrue(activation.beginIfNeeded(.notActivated))
+    }
+
     func testCurrentReplyIsAcceptedWhileTransportIsReachable() {
         var epoch = WatchResponseEpoch()
         let token = epoch.beginRequest(to: .iPhone, kind: .status)

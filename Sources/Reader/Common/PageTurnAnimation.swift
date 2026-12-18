@@ -108,29 +108,39 @@ enum PageTurnAnimator {
         direction: PageTurnDirection,
         style: PageTurnAnimationStyle = .current,
         drag: PageCurlDrag? = nil,
-        reduceMotion: Bool? = nil
+        reduceMotion: Bool? = nil,
+        onCommit: (@MainActor (Bool) -> Void)? = nil
     ) async -> Bool {
+        var didNotifyCommit = false
+        @MainActor func notifyCommit(_ succeeded: Bool) {
+            guard !didNotifyCommit else { return }
+            didNotifyCommit = true
+            onCommit?(succeeded)
+        }
+
         let effective = PageTurnAnimationStyle.effectiveStyle(
             requested: style,
             reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
         )
 
         let id = ObjectIdentifier(navigator)
-        guard turningNavigators.insert(id).inserted else { return false }
+        guard turningNavigators.insert(id).inserted else {
+            notifyCommit(false)
+            return false
+        }
         defer { turningNavigators.remove(id) }
 
         if navigator.presentation.scroll || effective == .scroll {
-            return await performGo(navigator: navigator, direction: direction, animated: false)
-        }
-
-        // Slide mode uses Readium's native animated slide directly when available.
-        if effective == .slide {
-            return await performGo(navigator: navigator, direction: direction, animated: true)
+            let ok = await performGo(navigator: navigator, direction: direction, animated: false)
+            notifyCommit(ok)
+            return ok
         }
 
         guard let host = navigator.view, host.window != nil, let parent = host.superview,
               host.bounds.width > 1, host.bounds.height > 1 else {
-            return await performGo(navigator: navigator, direction: direction, animated: false)
+            let ok = await performGo(navigator: navigator, direction: direction, animated: false)
+            notifyCommit(ok)
+            return ok
         }
 
         // Keep the captured page outside Readium so the destination capture never includes it.
@@ -144,23 +154,61 @@ enum PageTurnAnimator {
         let origin: Locator?
         if drag != nil {
             origin = await navigator.firstVisibleElementLocator() ?? navigator.currentLocation
-            guard origin != nil else { return false }
+            guard origin != nil else {
+                notifyCommit(false)
+                return false
+            }
         } else {
             origin = nil
         }
-        guard await performGo(navigator: navigator, direction: direction, animated: false) else { return false }
+        guard await performGo(navigator: navigator, direction: direction, animated: false) else {
+            notifyCommit(false)
+            return false
+        }
         host.layoutIfNeeded()
+        if drag == nil {
+            // Readium has already committed the new page (~4ms). Reply to remote callers now
+            // while the visual slide/fade/curl settles smoothly on screen.
+            notifyCommit(true)
+        }
+        if effective == .slide {
+            let forward = direction.isVisuallyForward(readingProgression: navigator.presentation.readingProgression)
+            let dx = forward ? -frame.width : frame.width
+            let clip = UIView(frame: frame)
+            clip.clipsToBounds = true
+            parent.insertSubview(clip, aboveSubview: host)
+            defer { clip.removeFromSuperview() }
+            let nextSnapshot = UIImageView(image: capture(host))
+            nextSnapshot.frame = clip.bounds.offsetBy(dx: -dx, dy: 0)
+            cover.frame = clip.bounds
+            clip.addSubview(nextSnapshot)
+            clip.addSubview(cover)
+            await withCheckedContinuation { continuation in
+                UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut]) {
+                    cover.frame = clip.bounds.offsetBy(dx: dx, dy: 0)
+                    nextSnapshot.frame = clip.bounds
+                } completion: { _ in
+                    continuation.resume()
+                }
+            }
+            notifyCommit(true)
+            return true
+        }
         if effective == .fade {
             await withCheckedContinuation { continuation in
                 UIView.animate(withDuration: 0.14, animations: { cover.alpha = 0 }) { _ in continuation.resume() }
             }
+            notifyCommit(true)
             return true
         }
 
         let progression = navigator.presentation.readingProgression
         let forward = direction.isVisuallyForward(readingProgression: progression)
         let next = capture(host)
-        guard let oldPage = old.cgImage, let newPage = next.cgImage else { return true }
+        guard let oldPage = old.cgImage, let newPage = next.cgImage else {
+            notifyCommit(true)
+            return true
+        }
         let resolvedPaper = sampledPaperColor(from: oldPage, fallback: paperColor(in: host))
         let paper = PaperCurlSurface(frame: cover.bounds, old: oldPage, new: newPage, forward: forward,
                                     rtl: progression == .rtl, paperColor: resolvedPaper)
@@ -176,8 +224,11 @@ enum PageTurnAnimator {
         await paper.settle(to: commit ? 1 : 0)
         if !commit, let origin {
             let restored = await navigator.go(to: origin, options: .init(animated: false))
-            return !restored
+            let finalOutcome = !restored
+            notifyCommit(finalOutcome)
+            return finalOutcome
         }
+        notifyCommit(true)
         return true
     }
 
@@ -562,5 +613,44 @@ final class PageTurnPan: NSObject, UIGestureRecognizerDelegate {
         default:
             break
         }
+    }
+}
+
+/// On iPhone Duo a column beside the page holds the clock and the camera. A finger there turns the page
+/// like one on the page itself.
+final class PageTouchView: UIView, UIGestureRecognizerDelegate {
+    weak var page: UIView?
+    /// Gets the place of the tap in the coordinates of the page.
+    var onTapBesidePage: ((CGFloat) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        tap.delegate = self
+        addGestureRecognizer(tap)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit === self, let page else { return hit }
+        // The scroll view of the page, not its words: a link must not answer to a finger beside it.
+        let inPage = CGPoint(x: min(max(point.x - page.frame.minX, 1), page.bounds.width - 1), y: point.y - page.frame.minY)
+        var view = page.hitTest(inPage, with: event)
+        while let current = view, !(current is UIScrollView) { view = current.superview }
+        return view ?? hit
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let page, touch.view?.isDescendant(of: page) == true else { return false }
+        return !page.frame.contains(touch.location(in: self))
+    }
+
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        onTapBesidePage?(tap.location(in: page).x)
     }
 }

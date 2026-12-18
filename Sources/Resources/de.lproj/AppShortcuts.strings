@@ -3,8 +3,6 @@
 "Continue reading in ${applicationName}" = "In ${applicationName} weiterlesen";
 "Resume reading in ${applicationName}" = "Lesen in ${applicationName} fortsetzen";
 "Open my current book in ${applicationName}" = "Mein aktuelles Buch in ${applicationName} öffnen";
-"Start ${duration} reading in ${applicationName}" = "${duration} Lesezeit in ${applicationName} starten";
-"Quick read in ${applicationName}" = "Kurzlesen in ${applicationName}";
 "Open ${book} in ${applicationName}" = "${book} in ${applicationName} öffnen";
 "Read ${book} in ${applicationName}" = "${book} in ${applicationName} lesen";
 "Check reading progress in ${applicationName}" = "Lesefortschritt in ${applicationName} prüfen";

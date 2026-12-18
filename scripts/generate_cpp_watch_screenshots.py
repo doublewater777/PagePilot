@@ -44,8 +44,16 @@ base.APP_ICON = (
     / "AppIcon.appiconset"
     / "Icon-1024.png"
 )
+base.MASCOT_OWL = (
+    REPO_ROOT
+    / "Sources"
+    / "Resources"
+    / "Assets.xcassets"
+    / "MascotOwlCelebrating.imageset"
+    / "MascotOwlCelebrating@2x.png"
+)
 
-OUT_ROOT = REPO_ROOT / "screenshots" / "export" / "cpp-watch-v1"
+OUT_ROOT = REPO_ROOT / "screenshots" / "export" / "cpp-watch-v2"
 CPP_DEVICES = ["APP_IPHONE_65", "APP_IPHONE_67", "APP_IPAD_PRO_3GEN_129"]
 CPP_SLIDES = [
     "01_watch_turn_pages",
@@ -85,7 +93,7 @@ CPP_COPY = {
                 "subtitle": "4 周热力日历追踪每日目标，书摘一键生成暖纸明信片",
             },
             "06_personal_epub_reader": {
-                "badge": "EPUB · PDF · OPDS · ICLOUD",
+                "badge": "EPUB · PDF · WEBDAV · ICLOUD",
                 "title": "属于你的 EPUB 阅读器",
                 "subtitle": "支持全格式本地书库、Wi-Fi 传书与 iCloud 云端同步",
             },

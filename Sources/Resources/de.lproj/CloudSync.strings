@@ -1,4 +1,4 @@
-"cloud_sync_section" = "iCloud-Synchronisierung";
+"cloud_sync_section" = "iCloud-Sync";
 "cloud_sync_toggle" = "Mit iCloud synchronisieren";
 "cloud_sync_status" = "Status";
 "cloud_sync_status_off" = "Aus";
@@ -37,13 +37,10 @@
 "cloud_sync_feature_annotations_subtitle" = "Lesezeichen, Markierungen und Notizen werden geräteübergreifend synchronisiert.";
 "cloud_sync_feature_private_title" = "Privates iCloud";
 "cloud_sync_feature_private_subtitle" = "Originale und Lesedaten bleiben in deiner privaten iCloud.";
-"cloud_sync_paywall_feature_subtitle" = "Bücher, Fortschritt, Lesezeichen & Notizen";
 "cloud_sync_pro_title" = "iCloud-Synchronisierung mit PagePilot PRO freischalten";
 "cloud_sync_pro_body" = "iCloud-Synchronisierung ist eine PRO-Funktion. Informiere dich unten über die Funktionsweise und entscheide dann, ob du upgraden möchtest.";
-"pro_paywall_title" = "Auf jedem Gerät nahtlos weiterlesen";
-"pro_paywall_subtitle" = "Synchronisiere Bücher, Fortschritt, Lesezeichen und Notizen mit iCloud und schalte zusätzlich eine unbegrenzte Bibliothek, Watch-Steuerung und detaillierte Statistiken frei.";
-"pro_settings_upgrade_body" = "iCloud-Sync, unbegrenzte Bibliothek, Watch-Steuerung und detaillierte Statistiken freischalten";
-"pro_settings_active_body" = "iCloud-Sync, unbegrenzte Bibliothek, Watch-Steuerung und detaillierte Statistiken sind freigeschaltet.";
+"pro_settings_upgrade_body" = "So viele Bücher, wie du magst. iPhone und Watch blättern auf dem iPad um.";
+"pro_settings_active_body" = "Danke dir. Viel Freude beim Lesen.";
 
 "drive_unavailable" = "Aktiviere iCloud Drive und die PagePilot-Synchronisierung und versuche es erneut.";
 "drive_upload_pending" = "Warte, bis das Original hochgeladen wurde.";

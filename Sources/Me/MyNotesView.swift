@@ -697,15 +697,12 @@ private struct NoteContentRow: View {
     }
 
     private func formattedDate(_ date: Date) -> String {
-        NoteContentRow.dateFormatter.string(from: date)
-    }
-
-    private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
+        formatter.locale = AppAppearancePreferences.locale
         formatter.dateStyle = .short
         formatter.timeStyle = .none
-        return formatter
-    }()
+        return formatter.string(from: date)
+    }
 }
 
 // MARK: - Models

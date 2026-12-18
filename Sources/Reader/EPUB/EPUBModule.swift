@@ -32,13 +32,7 @@ final class EPUBModule: ReaderFormatModule {
     ) async throws -> UIViewController {
         let preferencesStore = makePreferencesStore(books: books)
 
-        // Get initial preferences and override theme based on system appearance
-        var initialPreferences = try await preferencesStore.preferences(for: bookId)
-        if initialPreferences.theme == nil {
-            // Follow system theme if no theme is set
-            let isDarkMode = UITraitCollection.current.userInterfaceStyle == .dark
-            initialPreferences.theme = isDarkMode ? .dark : .light
-        }
+        let initialPreferences = try await preferencesStore.preferences(for: bookId)
 
         let epubViewController = try EPUBViewController(
             publication: publication,

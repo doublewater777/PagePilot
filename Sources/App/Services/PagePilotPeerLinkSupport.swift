@@ -53,31 +53,14 @@ enum PagePilotRelayIdentity {
 
 // MARK: - Selected iPad
 
-enum PagePilotNearbyPlatform: String, Equatable, Identifiable, CaseIterable {
-    case iPad = "ipad"
-    case mac = "mac"
-
-    var id: String { rawValue }
-    var isMac: Bool { self == .mac }
-    var systemImage: String { isMac ? "laptopcomputer" : "ipad.landscape" }
-}
-
 struct PagePilotNearbyTarget: Codable, Equatable, Identifiable {
     let id: String
     let name: String
     let bookTitle: String
     var platform: String? = nil
 
-    var devicePlatform: PagePilotNearbyPlatform {
-        platform == "mac" ? .mac : .iPad
-    }
-
-    var systemImage: String { platform == "mac" ? "desktopcomputer" : "ipad" }
-
-    func matches(_ filter: PagePilotNearbyPlatform?) -> Bool {
-        guard let filter else { return true }
-        return devicePlatform == filter
-    }
+    var isMac: Bool { platform == "mac" }
+    var systemImage: String { isMac ? "desktopcomputer" : "ipad" }
 
     static func from(serviceName: String, name: String?, bookTitle: String?, platform: String? = nil) -> Self? {
         guard let identifier = PagePilotRelayIdentity.identifier(fromServiceName: serviceName) else {
@@ -137,48 +120,6 @@ enum PagePilotRelayEntitlementLifecyclePolicy {
     }
 }
 
-/// Grants free users a bounded number of cross-device remote page turns
-/// (Phone Control / iPad-Watch relay) so they experience real value before
-/// hitting the Pro paywall.
-enum RemoteControlTrialQuota {
-    static let freeTurnLimit = 15
-    static let usedTurnsDefaultsKey = "pagepilot_remote_control_free_turns_used_v1"
-
-    static func usedTurns(defaults: UserDefaults = .standard) -> Int {
-        max(0, defaults.integer(forKey: usedTurnsDefaultsKey))
-    }
-
-    static func remainingFreeTurns(
-        hasProAccess: Bool,
-        defaults: UserDefaults = .standard
-    ) -> Int {
-        guard !hasProAccess else { return .max }
-        return max(0, freeTurnLimit - usedTurns(defaults: defaults))
-    }
-
-    static func canPerformRemoteTurn(
-        hasProAccess: Bool,
-        defaults: UserDefaults = .standard
-    ) -> Bool {
-        hasProAccess || remainingFreeTurns(hasProAccess: false, defaults: defaults) > 0
-    }
-
-    @discardableResult
-    static func recordSuccessfulFreeTurn(
-        hasProAccess: Bool,
-        defaults: UserDefaults = .standard
-    ) -> Int {
-        guard !hasProAccess else { return .max }
-        let updated = min(freeTurnLimit, usedTurns(defaults: defaults) + 1)
-        defaults.set(updated, forKey: usedTurnsDefaultsKey)
-        return max(0, freeTurnLimit - updated)
-    }
-
-    static func reset(defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: usedTurnsDefaultsKey)
-    }
-}
-
 // MARK: - Wire protocol
 
 /// Failures surfaced by the peer link. Host-side rejections travel over the
@@ -218,6 +159,7 @@ enum PagePilotPeerError: String, Error, Equatable {
 enum PagePilotPeerRequestKind: String, Equatable {
     case status
     case command
+    case ping
 }
 
 /// Who asked for a page turn, so the iPad can show where it came from.
@@ -296,6 +238,44 @@ enum PagePilotPeerResponse {
     }
 }
 
+enum PagePilotPeerPush {
+    static func status(_ payload: [String: Any]) -> [String: Any] {
+        ["push": "status", "payload": payload]
+    }
+
+    static func parseStatus(_ object: [String: Any]) -> [String: Any]? {
+        guard object["id"] == nil,
+              object["push"] as? String == "status",
+              let payload = object["payload"] as? [String: Any] else {
+            return nil
+        }
+        return payload
+    }
+}
+
+/// Fast exponential reconnect schedule so transient Wi-Fi / AWDL drops heal in ~100ms
+/// instead of waiting a flat 2 seconds, while backing off politely if the peer is off.
+struct PagePilotReconnectSchedule: Equatable, Sendable {
+    static let defaultDelays: [TimeInterval] = [0.10, 0.25, 0.60, 1.20, 2.00]
+
+    let delays: [TimeInterval]
+    private(set) var attempt: Int = 0
+
+    init(delays: [TimeInterval] = Self.defaultDelays) {
+        self.delays = delays.isEmpty ? [0.25] : delays
+    }
+
+    mutating func nextDelay() -> TimeInterval {
+        let index = min(attempt, delays.count - 1)
+        attempt += 1
+        return delays[index]
+    }
+
+    mutating func reset() {
+        attempt = 0
+    }
+}
+
 enum PagePilotPeerHostValidation {
     static func rejection(
         for request: PagePilotPeerRequest,
@@ -303,7 +283,7 @@ enum PagePilotPeerHostValidation {
         hasProAccess: Bool
     ) -> PagePilotPeerError? {
         guard request.target == localIdentifier.lowercased() else { return .wrongTarget }
-        guard hasProAccess || request.kind == .status else { return .proRequired }
+        guard hasProAccess || request.kind == .status || request.kind == .ping else { return .proRequired }
         return nil
     }
 }

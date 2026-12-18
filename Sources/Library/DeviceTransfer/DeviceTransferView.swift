@@ -13,9 +13,10 @@ struct DeviceTransferView: View {
     let books: [Book]
     let library: LibraryService
     @State private var selectedTab = 0
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             TabView(selection: $selectedTab) {
                 SendBooksView(books: books)
                     .tabItem { Label(NSLocalizedString("transfer_tab_send", comment: ""), systemImage: "arrow.up.circle") }
@@ -27,6 +28,9 @@ struct DeviceTransferView: View {
             }
             .navigationTitle(NSLocalizedString("transfer_title", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss() } }
+            }
         }
     }
 }
@@ -65,6 +69,7 @@ private struct SendBooksView: View {
                 sendBar
             }
         }
+        .background(AppColors.paper.ignoresSafeArea())
         .onAppear { service.startDiscovery() }
         .onDisappear { service.stopDiscovery() }
     }
@@ -88,7 +93,6 @@ private struct SendBooksView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(Color(.secondarySystemGroupedBackground))
     }
 
     // MARK: Book list
@@ -150,8 +154,10 @@ private struct SendBooksView: View {
                     selectedBooks.insert(bookId)
                 }
             }
+            .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
     }
 
     // MARK: Send bar
@@ -185,8 +191,8 @@ private struct SendBooksView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .frame(height: 48)
-                            .background(Color.blue)
-                            .foregroundStyle(.white)
+                            .background(AppColors.primaryButtonFill)
+                            .foregroundStyle(AppColors.primaryButtonForeground)
                             .cornerRadius(12)
                         }
                         .disabled(isSending)
@@ -195,7 +201,7 @@ private struct SendBooksView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-            .background(Color(.systemGroupedBackground))
+            .background(AppColors.paper)
         }
     }
 
@@ -314,13 +320,15 @@ private struct ReceiveBooksView: View {
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .background(service.isReceiving ? Color.red.opacity(0.12) : Color.blue)
-                    .foregroundStyle(service.isReceiving ? .red : .white)
+                    .background(service.isReceiving ? Color.red.opacity(0.12) : AppColors.primaryButtonFill)
+                    .foregroundStyle(service.isReceiving ? .red : AppColors.primaryButtonForeground)
                     .cornerRadius(14)
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 32)
         }
+        .frame(maxWidth: .infinity)
+        .background(AppColors.paper.ignoresSafeArea())
         .onAppear {
             service.startReceiving()
             service.onFileReceived = { fileURL in

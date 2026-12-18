@@ -81,11 +81,13 @@ final class ProStoreKitIntegrationTests: XCTestCase {
     }
 
     func testExpiredSubscriptionIsNotRecognizedAsLegacyPro() async throws {
+        // Let the signed transaction expire naturally. Forced expiration can leave
+        // currentEntitlements reporting the original month-long validity on iOS 27.
+        session.timeRate = .oneRenewalEveryTwoSeconds
         let productID = "com.panyang.PagePilot.pro.monthly"
         let transaction = try await session.buyProduct(identifier: productID)
         try session.disableAutoRenewForTransaction(identifier: UInt(transaction.id))
         try await assertLegacyAccess(true)
-        try session.expireSubscription(productIdentifier: productID)
         try await assertLegacyAccess(false)
     }
 

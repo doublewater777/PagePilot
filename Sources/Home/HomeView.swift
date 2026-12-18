@@ -98,6 +98,10 @@ enum DeskSortMode: String, CaseIterable, Identifiable {
 enum DeskViewMode: String {
     case grid
     case list
+
+    init(savedMode: String?) {
+        self = savedMode.flatMap(Self.init(rawValue:)) ?? .grid
+    }
 }
 
 // MARK: - Home / Desk ViewModel
@@ -109,6 +113,11 @@ final class HomeViewModel: ObservableObject {
     @Published var isEmpty: Bool = false
     @Published var hasLoadedBooks: Bool = false
     @Published var statsRefreshID = UUID()
+    /// Shows what the subscription does next. The value says who asked for it.
+    @Published var proStatusSource: String?
+    @Published private(set) var pendingDeletionCount = 0
+    @Published private(set) var isCommittingDeletion = false
+    @Published var deletionFailures: [Book] = []
 
     @Published var shelfFilter: DeskShelfFilter = .all
     @Published var searchQuery: String = ""
@@ -119,7 +128,7 @@ final class HomeViewModel: ObservableObject {
     }
     @Published var viewMode: DeskViewMode {
         didSet {
-            UserDefaults.standard.set(viewMode.rawValue, forKey: "LibraryViewMode")
+            UserDefaults.standard.set(viewMode.rawValue, forKey: "DeskViewMode")
         }
     }
 
@@ -168,6 +177,11 @@ final class HomeViewModel: ObservableObject {
         return "\(dateStr) · \(weekdayStr)"
     }
 
+    /// User books that came in since a book was last opened.
+    var arrivals: [Book] {
+        allBooks.filter { $0.created > lastOpening && !OnboardingSamplePublication.isSampleBook($0) }
+    }
+
     var filteredBooks: [Book] {
         var result = allBooks.filter { shelfFilter.matches($0) }
 
@@ -185,6 +199,7 @@ final class HomeViewModel: ObservableObject {
         case .recentRead:
             let orderedIds = LastReadBooks.orderedIds
             result.sort { b1, b2 in
+                if max(b1.created, b2.created) > lastOpening { return b1.created > b2.created }
                 let i1 = b1.id.flatMap { orderedIds.firstIndex(of: $0.rawValue) }
                 let i2 = b2.id.flatMap { orderedIds.firstIndex(of: $0.rawValue) }
                 switch (i1, i2) {
@@ -215,7 +230,21 @@ final class HomeViewModel: ObservableObject {
 
     private let books: BookRepository
     private var latestBooks: [Book] = []
+    private var bookUpdates: AnyCancellable?
     private var cancellables = Set<AnyCancellable>()
+    private var deletionTask: Task<Void, Never>?
+    private var pendingDeletion = Set<DeletionKey>()
+    private var lastOpening = Date()
+
+    private struct DeletionKey: Hashable {
+        let id: Book.Id?
+        let syncID: String
+
+        init(_ book: Book) {
+            id = book.id
+            syncID = book.syncID
+        }
+    }
 
     init(
         books: BookRepository,
@@ -224,34 +253,43 @@ final class HomeViewModel: ObservableObject {
         self.books = books
         self.statsStore = statsStore
         self.sortMode = DeskSortMode(rawValue: UserDefaults.standard.string(forKey: "LibrarySortMode") ?? "") ?? .recentRead
-        self.viewMode = DeskViewMode(rawValue: UserDefaults.standard.string(forKey: "LibraryViewMode") ?? "") ?? .grid
+        let savedMode = UserDefaults.standard.string(forKey: "DeskViewMode")
+            ?? UserDefaults.standard.string(forKey: "LibraryViewMode")
+        self.viewMode = DeskViewMode(savedMode: savedMode)
 
         loadLastReadBook()
     }
 
-    private func loadLastReadBook() {
-        // Hydrate initial books synchronously from local SQLite (<1ms) so frame 0 on
-        // cold launch immediately renders the real Desk & Bookshelf without flashing empty state.
-        if let initialBooks = try? books.allSync() {
-            latestBooks = initialBooks
-            allBooks = initialBooks
-            hasLoadedBooks = true
-            applyContinueReadingSelection()
+    private func observeBooks() {
+        // Discard queued pre-commit snapshots before revealing the refreshed shelf.
+        bookUpdates?.cancel()
+        if let snapshot = try? books.allSync() {
+            receiveBooks(snapshot)
+        } else if hasLoadedBooks {
+            receiveBooks(latestBooks)
         }
 
-        books.all()
+        bookUpdates = books.all()
             .receive(on: DispatchQueue.main)
             .sink { _ in } receiveValue: { [weak self] books in
-                self?.latestBooks = books
-                self?.allBooks = books
-                self?.hasLoadedBooks = true
-                self?.applyContinueReadingSelection()
+                self?.receiveBooks(books)
             }
-            .store(in: &cancellables)
+    }
+
+    private func receiveBooks(_ snapshot: [Book]) {
+        latestBooks = snapshot
+        allBooks = pendingDeletion.isEmpty ? snapshot : snapshot.filter { !pendingDeletion.contains(DeletionKey($0)) }
+        hasLoadedBooks = true
+        applyContinueReadingSelection()
+    }
+
+    private func loadLastReadBook() {
+        observeBooks()
 
         NotificationCenter.default.publisher(for: LastReadBooks.didChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
+                self?.lastOpening = Date()
                 self?.applyContinueReadingSelection()
             }
             .store(in: &cancellables)
@@ -269,24 +307,95 @@ final class HomeViewModel: ObservableObject {
                 self?.statsRefreshID = UUID()
             }
             .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .merge(
+                with: NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification),
+                NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+            )
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.statsRefreshID = UUID()
+            }
+            .store(in: &cancellables)
     }
 
     /// Re-evaluate continue-reading using current books + MRU list.
     func refreshContinueReading() {
+        if !pendingDeletion.isEmpty {
+            observeBooks()
+            return
+        }
         applyContinueReadingSelection()
+    }
+
+    /// Marks current arrivals as seen once the reader explicitly opens a book from the desk.
+    func noteBookOpened() {
+        lastOpening = Date()
+    }
+
+    @MainActor
+    func stageDeletion(
+        _ books: [Book],
+        delay: Duration = .seconds(7),
+        remove: @escaping @MainActor ([Book]) async -> [Book]
+    ) {
+        guard pendingDeletion.isEmpty, !isCommittingDeletion else { return }
+        let requested = Set(books.filter { $0.id != nil }.map(DeletionKey.init))
+        let keys = requested.intersection(allBooks.map(DeletionKey.init))
+        guard !keys.isEmpty else { return }
+
+        pendingDeletion = keys
+        pendingDeletionCount = keys.count
+        deletionFailures = []
+        receiveBooks(latestBooks)
+
+        deletionTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            self.isCommittingDeletion = true
+            // Re-resolve the exact same records. Sync may have updated the file paths
+            // or replaced an item during the undo window.
+            guard let current = try? self.books.allSync() else {
+                self.finishDeletion(failures: self.latestBooks.filter { keys.contains(DeletionKey($0)) })
+                return
+            }
+            let targets = current.filter { keys.contains(DeletionKey($0)) }
+            let failures = targets.isEmpty ? [] : await remove(targets)
+            let removed = keys.subtracting(failures.map(DeletionKey.init))
+            self.latestBooks.removeAll { removed.contains(DeletionKey($0)) }
+            self.finishDeletion(failures: failures)
+        }
+    }
+
+    @MainActor
+    func undoDeletion() {
+        guard !pendingDeletion.isEmpty, !isCommittingDeletion else { return }
+        deletionTask?.cancel()
+        finishDeletion(failures: [])
+    }
+
+    @MainActor
+    private func finishDeletion(failures: [Book]) {
+        deletionTask = nil
+        pendingDeletion.removeAll()
+        observeBooks()
+        pendingDeletionCount = 0
+        isCommittingDeletion = false
+        deletionFailures = failures
     }
 
     private func applyContinueReadingSelection() {
         let orderedIds = LastReadBooks.orderedIds
         let selected = ContinueReadingSelector.select(
-            from: latestBooks,
+            from: allBooks,
             lastReadIds: orderedIds
         )
         lastReadBook = selected.map { LastReadBook(book: $0) }
-        isEmpty = latestBooks.isEmpty
+        isEmpty = allBooks.isEmpty
 
         let heroId = selected?.id
-        let orderedOthers = latestBooks
+        let orderedOthers = allBooks
             .filter { $0.id != nil && $0.id != heroId }
             .sorted { b1, b2 in
                 let i1 = b1.id.flatMap { orderedIds.firstIndex(of: $0.rawValue) }
@@ -306,6 +415,11 @@ final class HomeViewModel: ObservableObject {
         statsStore.todayReadingSeconds()
     }
 
+    /// Days with some reading, today included
+    var daysRead: Int {
+        statsStore.snapshot(for: .summary).activeDays
+    }
+
     /// Today's reading time in minutes
     var todayReadingMinutes: Int {
         todayReadingSeconds / 60
@@ -313,21 +427,21 @@ final class HomeViewModel: ObservableObject {
 
     /// Progress towards daily goal (0.0 to 1.0+)
     var dailyProgress: Double {
-        min(Double(todayReadingMinutes) / Double(dailyReadingGoalMinutes), 1.0)
+        min(Double(todayReadingSeconds) / Double(max(1, dailyReadingGoalMinutes) * 60), 1.0)
     }
 
-    /// Current reading streak in days (summary scope).
-    var currentStreakDays: Int {
-        statsStore.snapshot(for: .summary).currentStreakDays
+    /// A first session has been counted. Before that, "0 minutes today" only looks like a chore.
+    var hasReadBefore: Bool {
+        statsStore.snapshot(for: .summary).totalSeconds > 0
     }
 
     /// Formatted reading time string
     var formattedReadingTime: String {
-        String(format: NSLocalizedString("home_minutes", comment: ""), todayReadingMinutes)
-    }
-
-    func stats(for scope: ReadingStatsScope) -> ReadingStatsSnapshot {
-        statsStore.snapshot(for: scope)
+        let seconds = todayReadingSeconds
+        if seconds > 0, seconds < 60 {
+            return NSLocalizedString("journal_habit_under_minute", comment: "")
+        }
+        return String(format: NSLocalizedString("home_minutes", comment: ""), seconds / 60)
     }
 
     func canAccessStats(_ scope: ReadingStatsScope) -> Bool {
@@ -466,24 +580,30 @@ private struct DeskPaywallPresentation: Identifiable {
 struct HomeView: View {
     @ObservedObject var viewModel: HomeViewModel
     weak var delegate: HomeModuleDelegate?
-    @ObservedObject private var watchService = WatchPageTurnService.shared
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
+    @ObservedObject private var publicLibraryAvailability = PublicLibraryAvailabilityService.shared
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Namespace private var shelfFilterNamespace
-
-    @State private var progressAnimated = false
+    @FocusState private var searchFocused: Bool
+    @State private var openingBookID: Book.Id?
+    @State private var showOpeningProgress = false
+    /// Its cover is in the air.
+    @State private var liftedBookID: Book.Id?
+    @State private var coverPlaces = CoverPlaces()
+    @State private var isImporting = false
+    @State private var showImportProgress = false
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
-    @State private var sizeWithoutKeyboard: CGSize = .zero
     @State private var paywallPresentation: DeskPaywallPresentation?
-
-    // Micro reading sheet
-    @State private var selectedMicroReadingMinutes = 5
-    @State private var pendingMicroReadingMinutes: Int?
-    @State private var pendingMicroReadingBookId: Book.Id?
-    @State private var microReadingBook: LastReadBook?
+    @State private var isInSight = false
+    @State private var hasOfferedPro = false
+    /// The lower price for people who leave or have left
+    @State private var proOffer: ProResolvedOffer?
+    /// The time for the reminder, while the desk asks about it
+    @State private var suggestedTime: (hour: Int, minute: Int)?
+    /// While the desk says that Pro ends soon
+    @State private var proEnd: Date?
 
     // Shelf interaction state
     @State private var isSearchVisible = false
@@ -493,162 +613,63 @@ struct HomeView: View {
     @State private var showDeleteAlert = false
     @State private var showSettingsSheet = false
     @State private var showAddContentSheet = false
+    @State private var preparingSample = false
     @State private var pendingAddContentAction: (() -> Void)?
-    @State private var showClipboardWebBanner = false
-    @State private var dismissedPasteboardChangeCount: Int = -1
+    /// The change count of the pasteboard while the link on it is offered, and of the last one that was
+    @State private var offeredLink: Int?
+    @AppStorage("deskLastOfferedLink") private var lastOfferedLink = -1
+
+    /// The book on the desk: keeps an actively-read user book steady on the stand, while letting
+    /// newly arrived real books replace the sample book or an idle/finished stand.
+    private var featured: Book? {
+        ContinueReadingSelector.selectFeaturedDeskBook(
+            allBooks: viewModel.allBooks,
+            lastReadBookId: viewModel.lastReadBook?.id,
+            arrivals: viewModel.arrivals
+        )
+    }
+
+    private var browsingAll: Bool {
+        !isEditingShelf && !isSearchVisible && viewModel.shelfFilter == .all
+    }
 
     var body: some View {
         VerticalBarAwareReader { hasVerticalBar in
-            GeometryReader { proxy in
-                let effectiveSize = layoutSizeWithoutKeyboard(proxy.size)
-                let containerWidth = effectiveSize.width
-                let isWideLayout = containerWidth >= 760
-                let horizontalPadding: CGFloat = isWideLayout ? 28 : 18
-                let maxContentWidth: CGFloat = isWideLayout ? 1040 : DuoLayoutPolicy.readableContentMaxWidth
-                let effectiveGridWidth = min(containerWidth, maxContentWidth) - horizontalPadding * 2
-                let columnCount = Self.gridColumnCount(for: effectiveGridWidth, hasHinge: proxy.hasDisplayHinge)
-                let bottomClearance: CGFloat = isEditingShelf
-                    ? 108
-                    : ((horizontalSizeClass == .regular || hasVerticalBar) ? 24 : 96)
-
-                let standardDeskContent = ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 20) {
-                        deskHeader(showsInlineActions: !hasVerticalBar)
-                            .id(viewModel.statsRefreshID)
-
-                        if showClipboardWebBanner {
-                            clipboardWebArticleBanner
-                        }
-
-                        if viewModel.hasLoadedBooks && viewModel.isEmpty {
-                            emptyStateView
-                                .frame(maxWidth: 520)
-                                .frame(maxWidth: .infinity)
-                        } else if viewModel.hasLoadedBooks {
-                            DeskMascotCompanionBar(
-                                todaySeconds: viewModel.todayReadingSeconds,
-                                dailyGoalMinutes: viewModel.dailyReadingGoalMinutes,
-                                streakDays: viewModel.currentStreakDays,
-                                hasBooks: true,
-                                onOpenJournal: {
-                                    delegate?.homeDidRequestJournal()
-                                }
-                            )
-
-                            if isWideLayout {
-                                HStack(alignment: .top, spacing: 20) {
-                                    if let heroBook = viewModel.lastReadBook {
-                                        heroDeskCard(for: heroBook)
-                                            .frame(maxWidth: .infinity)
-                                    }
-                                    compactRhythmCard
-                                        .id(viewModel.statsRefreshID)
-                                        .frame(width: min(350, max(296, containerWidth * 0.34)))
-                                }
-                            } else if let heroBook = viewModel.lastReadBook {
-                                heroDeskCard(for: heroBook)
-                            }
-
-                            if !OnboardingSamplePublication.hasRealUserBook(in: viewModel.allBooks) {
-                                sampleOnlyImportCard
-                            }
-
-                            unifiedBookshelfSection(columnCount: columnCount)
-                        }
-
-                        Spacer(minLength: bottomClearance)
-                    }
-                    .frame(maxWidth: maxContentWidth)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, horizontalPadding)
-                    .padding(.top, 10)
-                }
-
-                ZStack(alignment: .bottom) {
-                    #if compiler(>=6.4.1)
-                    if #available(iOS 27.1, *),
-                       viewModel.hasLoadedBooks,
-                       !viewModel.isEmpty,
-                       DuoLayoutPolicy.usesSplitPanes(
-                           horizontalSizeClass: horizontalSizeClass,
-                           verticalSizeClass: verticalSizeClass,
-                           viewportSize: effectiveSize,
-                           minTotalWidth: DuoLayoutPolicy.deskSplitMinTotalWidth
-                       ) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            deskHeader(showsInlineActions: !hasVerticalBar)
-                                .id(viewModel.statsRefreshID)
-                                .padding(.horizontal, horizontalPadding)
-                                .padding(.top, 10)
-
-                            ArrangementView {
-                                ScrollView(.vertical, showsIndicators: false) {
-                                    VStack(alignment: .leading, spacing: 16) {
-                                        DeskMascotCompanionBar(
-                                            todaySeconds: viewModel.todayReadingSeconds,
-                                            dailyGoalMinutes: viewModel.dailyReadingGoalMinutes,
-                                            streakDays: viewModel.currentStreakDays,
-                                            hasBooks: true,
-                                            onOpenJournal: {
-                                                delegate?.homeDidRequestJournal()
-                                            }
-                                        )
-
-                                        if let heroBook = viewModel.lastReadBook {
-                                            heroDeskCard(for: heroBook)
-                                        }
-
-                                        compactRhythmCard
-                                            .id(viewModel.statsRefreshID)
-                                    }
-                                    .padding(.leading, horizontalPadding)
-                                    .padding(.trailing, 12)
-                                    .padding(.bottom, bottomClearance)
-                                }
-                                .splitArrangementLayoutSize(
-                                    minWidth: DuoLayoutPolicy.deskPrimaryMinWidth,
-                                    idealWidth: DuoLayoutPolicy.deskPrimaryIdealWidth,
-                                    maxWidth: DuoLayoutPolicy.deskPrimaryMaxWidth
-                                )
-                            } secondary: {
-                                GeometryReader { shelfProxy in
-                                    let shelfAvailableWidth = max(0, shelfProxy.size.width - 12 - horizontalPadding)
-                                    let shelfColumns = Self.gridColumnCount(
-                                        for: shelfAvailableWidth,
-                                        hasHinge: false
-                                    )
-                                    ScrollView(.vertical, showsIndicators: false) {
-                                        unifiedBookshelfSection(columnCount: shelfColumns)
-                                            .padding(.leading, 12)
-                                            .padding(.trailing, horizontalPadding)
-                                            .padding(.bottom, bottomClearance)
-                                    }
-                                }
-                                .splitArrangementLayoutSize(minWidth: DuoLayoutPolicy.deskSecondaryMinWidth)
-                            }
-                            .arrangementViewStyle(.split.axes(.horizontal))
-                        }
-                        .frame(maxWidth: 1160)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack(alignment: .bottom) {
+                Group {
+                    if !viewModel.hasLoadedBooks {
+                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if viewModel.isEmpty {
+                        welcomeDesk(showsInlineActions: !hasVerticalBar)
+                    } else if viewModel.allBooks.count == 1, browsingAll, let book = featured,
+                              OnboardingSamplePublication.isSampleBook(book) {
+                        firstBookDesk(book, showsInlineActions: !hasVerticalBar)
                     } else {
-                        standardDeskContent
-                    }
-                    #else
-                    standardDeskContent
-                    #endif
-
-                    if isEditingShelf {
-                        editingDeleteBar
-                            .padding(.horizontal, horizontalPadding)
-                            .padding(.bottom, 16)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        desk(showsInlineActions: !hasVerticalBar)
                     }
                 }
-            }
-            .background {
-                Color.clear
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { sizeWithoutKeyboard = $0 }
-                    .ignoresSafeArea(.keyboard)
+                .disabled(openingBookID != nil)
+
+                if isEditingShelf {
+                    editingDeleteBar.padding(.horizontal, 20).padding(.bottom, 12)
+                } else if viewModel.pendingDeletionCount > 0 {
+                    undoBar.padding(.horizontal, 20).padding(.bottom, 12)
+                } else if showImportProgress {
+                    importBar.padding(.horizontal, 20).padding(.bottom, 12).transition(.opacity)
+                } else if let proEnd {
+                    proBar(proEnd).padding(.horizontal, 20).padding(.bottom, 12).transition(.opacity)
+                } else if let suggestedTime {
+                    reminderBar(suggestedTime).padding(.horizontal, 20).padding(.bottom, 12).transition(.opacity)
+                } else if offeredLink != nil, !viewModel.isEmpty {
+                    linkBar.padding(.horizontal, 20).padding(.bottom, 12).transition(.opacity)
+                }
+                if showOpeningProgress, openingBookID != nil, liftedBookID == nil {
+                    ProgressView("desk_opening")
+                        .padding(20)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .allowsHitTesting(false)
+                }
             }
             .sheet(isPresented: $showAddContentSheet, onDismiss: {
                 let action = pendingAddContentAction
@@ -656,6 +677,11 @@ struct HomeView: View {
                 action?()
             }) {
                 AddContentSheet(
+                    onOpenPublicLibrary: publicLibraryAvailability.isAvailable ? {
+                        pendingAddContentAction = {
+                            delegate?.homeDidRequestPublicLibrary()
+                        }
+                    } : nil,
                     onImportWebArticle: {
                         pendingAddContentAction = {
                             delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
@@ -687,84 +713,62 @@ struct HomeView: View {
                         }
                     }
                 )
-                .presentationDetents([.fraction(0.76), .large])
-                .presentationDragIndicator(.visible)
             }
-            .toolbar {
-                if hasVerticalBar {
-                    if #available(iOS 27.0, *) {
-                        ToolbarItemGroup(placement: .topBarTrailing) {
-                            Button(NSLocalizedString("add_content_sheet_title", comment: ""), systemImage: "plus") {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                showAddContentSheet = true
-                            }
+            .verticalBarActions(visible: hasVerticalBar) {
+                Button(NSLocalizedString("add_content_sheet_title", comment: ""), systemImage: "plus") {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showAddContentSheet = true
+                }
 
-                            Button(NSLocalizedString("settings_title", comment: ""), systemImage: "gearshape") {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                showSettingsSheet = true
-                            }
-                        }
-                        .visibilityPriority(.high)
-                    }
+                Button(NSLocalizedString("settings_title", comment: ""), systemImage: "gearshape") {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showSettingsSheet = true
                 }
             }
         }
-        .background(AppColors.background.ignoresSafeArea())
+        .background(AppColors.paper.ignoresSafeArea())
+        .environment(\.locale, AppAppearancePreferences.locale)
         .id(localizationRefreshID)
         .onAppear {
+            isInSight = true
+            viewModel.statsRefreshID = UUID()
             viewModel.refreshContinueReading()
-            withAnimation(.easeOut(duration: 0.7).delay(0.2)) {
-                progressAnimated = true
-            }
-            maybePresentPostReadingTrialOffer()
+            suggest()
+        }
+        .onDisappear {
+            isInSight = false
+            suggestedTime = nil
+            proEnd = nil
+            if offeredLink != nil { answerLink(false) }
         }
         .onReceive(NotificationCenter.default.publisher(for: AppAppearancePreferences.languageDidChange)) { _ in
             localizationRefreshID = AppAppearancePreferences.language.rawValue
         }
         .onReceive(NotificationCenter.default.publisher(for: .readingStatsDidChange)) { _ in
             viewModel.statsRefreshID = UUID()
-            maybePresentPostReadingTrialOffer()
+            suggest()
         }
+        .onChange(of: proPurchase.subscriptionStatus) { suggest() }
         .sheet(item: $paywallPresentation) { presentation in
             PaywallView(context: presentation.context, analyticsSource: presentation.source)
         }
-        .sheet(
-            item: $microReadingBook,
-            onDismiss: {
-                guard let minutes = pendingMicroReadingMinutes,
-                      let bookId = pendingMicroReadingBookId else { return }
-                pendingMicroReadingMinutes = nil
-                pendingMicroReadingBookId = nil
-                delegate?.homeDidSelectMicroReading(bookId: bookId, minutes: minutes)
+        .sheet(item: $proOffer) { offer in
+            if offer.kind == .winBack {
+                AbandonedCheckoutRescueSheet(offer: offer, analyticsSource: "desk", decline: "rescue_offer_other_plans",
+                                             onDecline: { offerPro(.ended, source: "desk_pro_ended") }) {}
+            } else {
+                AbandonedCheckoutRescueSheet(offer: offer, analyticsSource: "desk") {}
             }
-        ) { book in
-            MicroReadingStartSheet(
-                bookTitle: book.title,
-                selectedMinutes: $selectedMicroReadingMinutes,
-                onStart: { minutes in
-                    pendingMicroReadingMinutes = minutes
-                    pendingMicroReadingBookId = book.id
-                    microReadingBook = nil
-                }
-            )
-            .appSheetStyle(.compact)
         }
-        .sheet(isPresented: $showSettingsSheet) {
-            NavigationStack {
-                MeView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            SheetCloseButton { showSettingsSheet = false }
-                        }
-                    }
-            }
-            .appSheetStyle(.content)
+        .sheet(isPresented: Binding(get: { viewModel.proStatusSource != nil }, set: { if !$0 { viewModel.proStatusSource = nil } })) {
+            ProStatusView(source: viewModel.proStatusSource ?? "")
         }
+        .settingsSheet(isPresented: $showSettingsSheet)
         .onAppear {
-            probeClipboardForWebURL()
+            lookForCopiedLink()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            probeClipboardForWebURL()
+            lookForCopiedLink()
         }
         .alert(
             NSLocalizedString("library_delete_confirm_title", comment: ""),
@@ -773,12 +777,10 @@ struct HomeView: View {
             Button(NSLocalizedString("library_delete_button", comment: ""), role: .destructive) {
                 let targets = booksPendingDeletion
                 booksPendingDeletion = []
-                Task {
-                    await delegate?.homeDidRequestDeleteBooks(targets)
-                    await MainActor.run {
-                        selectedBookIds.removeAll()
-                        isEditingShelf = false
-                    }
+                isEditingShelf = false
+                selectedBookIds.removeAll()
+                viewModel.stageDeletion(targets, delay: UIAccessibility.isVoiceOverRunning ? .seconds(15) : .seconds(7)) { [weak delegate] books in
+                    await delegate?.homeDidRequestDeleteBooks(books) ?? books
                 }
             }
             Button(NSLocalizedString("cancel_button", comment: ""), role: .cancel) {
@@ -787,497 +789,519 @@ struct HomeView: View {
         } message: {
             Text(String(format: NSLocalizedString("library_delete_confirm_message", comment: ""), booksPendingDeletion.count))
         }
+        .alert("library_error_bookDeletionFailed", isPresented: Binding(
+            get: { !viewModel.deletionFailures.isEmpty },
+            set: { if !$0 { viewModel.deletionFailures = [] } }
+        )) {
+            Button("ok_button", role: .cancel) { viewModel.deletionFailures = [] }
+        } message: {
+            Text(viewModel.deletionFailures.map(\.title).joined(separator: "\n"))
+        }
+        .task(id: openingBookID) {
+            guard openingBookID != nil else { return }
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            showOpeningProgress = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .deskImportDidChange)) { isImporting = $0.object as? Bool ?? false }
+        .task(id: isImporting) {
+            // A small book is there before anyone could read this.
+            if isImporting { try? await Task.sleep(for: .milliseconds(400)) }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { showImportProgress = isImporting }
+        }
     }
 
-    private func maybePresentPostReadingTrialOffer() {
-        guard paywallPresentation == nil,
-              !showSettingsSheet,
-              !showAddContentSheet,
-              microReadingBook == nil else {
-            return
+    // MARK: - The desk
+
+    /// The book being read stands on the desk, the others on the shelf below it.
+    private func desk(showsInlineActions: Bool) -> some View {
+        PaintedReader { layout in
+            // While someone searches only a strip stays.
+            let shortest = browsingAll ? shortestDesk(layout) : layout.headerBottom + 36
+            PaintedTab(layout: layout, title: "desk_title",
+                       artHeight: shortest...(browsingAll ? max(shortest, layout.size.height * 0.625) : shortest), overlap: browsingAll ? 18 : 0) {
+                deskScene(layout).paintedEdges(layout)
+            } actions: {
+                deskActions(layout, showsInlineActions: showsInlineActions)
+            } page: {
+                VStack(alignment: .leading, spacing: 14) {
+                    if browsingAll, let book = featured { currentBook(book, layout: layout) }
+                    shelfSection(layout)
+                }
+                .padding(.bottom, isEditingShelf || viewModel.pendingDeletionCount > 0 ? 76 : 0)
+            }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: browsingAll)
         }
-        let args = ProcessInfo.processInfo.arguments
-        let suppress = args.contains("-AutoDismissOnboarding")
-            || args.contains("-SkipPostReadingOffer")
-            || args.contains("-ShowPaywall")
+    }
+
+    /// With a single book the page looks like the first visit, only that the book stands on the desk.
+    private func firstBookDesk(_ book: Book, showsInlineActions: Bool) -> some View {
+        let current = LastReadBook(book: book)
+        return PaintedReader { layout in
+            let page = PaintedPage(layout: layout) {
+                deskScene(layout).paintedEdges(layout)
+                    .overWords(layout)
+                    .frame(minHeight: layout.isWide ? nil : standingBook(layout))
+            } words: {
+                PaintedWords(title: current.title, layout: layout, isBook: true) {
+                    let status = bookStatus(book)
+                    ViewThatFits(in: .horizontal) {
+                        Text(status)
+                        Text(status.replacingOccurrences(of: " · ", with: "\n"))
+                    }
+                    .font(layout.textFont)
+                    .foregroundStyle(.primary.opacity(0.62))
+                }
+            } controls: {
+                VStack(spacing: 10) {
+                    Button { open(current.id) } label: { Text(openKey(current)) }
+                        .buttonStyle(PaintedButtonStyle())
+                        .accessibilityIdentifier("desk.read")
+                    importLink
+                }
+                .padding(.top, 26)
+                .padding(.bottom, (layout.isWide ? 0 : max(layout.insets.bottom + 8, 56)) + (viewModel.pendingDeletionCount > 0 ? 64 : 0))
+            }
+            .overlay(alignment: .top) { paintedHeader(layout, showsInlineActions: showsInlineActions) }
+
+            if layout.isWide {
+                page
+            } else {
+                // A very low window has no room for the book and the words.
+                ViewThatFits(in: .vertical) {
+                    page
+                    ScrollView(showsIndicators: false) { page }
+                }
+            }
+        }
+    }
+
+    // Where the book and the edge of the desk are in the painting
+    private static let bookTop: CGFloat = 0.285
+    private static let deskEdge: CGFloat = 0.82
+
+    /// Where the book starts, with some air under the header.
+    private func bookTop(_ layout: PaintedLayout) -> CGFloat { layout.headerBottom + 20 }
+
+    /// The painting has to be this large, or the book would come too close to the header.
+    private func deskSide(_ layout: PaintedLayout) -> CGFloat {
+        max(layout.paintingWidth, bookTop(layout) / Self.bookTop)
+    }
+
+    /// Enough for the book, the desk around it and the edge of the desk.
+    private func shortestDesk(_ layout: PaintedLayout) -> CGFloat {
+        max(standingBook(layout), min(layout.size.height * 0.56, (bookTop(layout) + (Self.deskEdge - Self.bookTop) * deskSide(layout)) / 0.86))
+    }
+
+    /// In the smallest windows the edge of the desk may go, but the book keeps its stand.
+    private func standingBook(_ layout: PaintedLayout) -> CGFloat {
+        (bookTop(layout) + 0.415 * deskSide(layout)) / 0.86
+    }
+
+    private func deskScene(_ layout: PaintedLayout) -> some View {
+        GeometryReader { proxy in
+            let height = max(1, proxy.size.height)
+            // In a strip of the painting the stand is below the edge.
+            let side = browsingAll ? deskSide(layout) : layout.size.width * 1.35
+            let top = bookTop(layout) + max(0, height - shortestDesk(layout)) * 0.4
+            PaintedScene(name: "DeskStand", scale: layout.isWide ? 1.02 : max(1.02, side / height),
+                         point: layout.isWide ? .center : UnitPoint(x: 0.5, y: Self.bookTop),
+                         spot: layout.isWide ? .center : UnitPoint(x: 0.5, y: top / height)) { side in
+                if let book = featured, browsingAll || layout.isWide {
+                    let current = LastReadBook(book: book)
+                    Button { open(current.id) } label: {
+                        DeskBookCoverView(bookId: current.id, title: current.title, author: current.cleanAuthors,
+                                          coverPath: current.coverPath, maxPixelSize: 900)
+                            .frame(width: side * 0.25, height: side * 0.375)
+                            .boundCover()
+                            .overlay {
+                                // The lamp on the left, the night on the right
+                                LinearGradient(colors: [Color(red: 1, green: 0.77, blue: 0.43).opacity(0.30),
+                                                        Color(red: 0.08, green: 0.06, blue: 0.24).opacity(0.16)],
+                                               startPoint: .leading, endPoint: .trailing)
+                                    .blendMode(.multiply)
+                            }
+                            .shadow(color: Color(red: 0.16, green: 0.07, blue: 0.02).opacity(0.45), radius: 9, x: 5, y: 8)
+                            .opacity(liftedBookID == current.id ? 0 : 1)
+                            .background(CoverPlace(id: current.id, places: coverPlaces))
+                    }
+                    .accessibilityLabel(Text(current.title))
+                    .accessibilityHint(Text(openKey(current)))
+                    .contextMenu { bookContextMenu(for: book) }
+                    .id(current.id)
+                    .transition(.opacity)
+                    .offset(x: side * 0.375, y: side * Self.bookTop)
+                }
+            }
+        }
+    }
+
+    /// What is being read on the left, the button on the right.
+    private func currentBook(_ book: Book, layout: PaintedLayout) -> some View {
+        let current = LastReadBook(book: book)
+        let arrivals = viewModel.arrivals.count
+        let isStacked = typeSize.isAccessibilitySize || layout.pageWidth < 300
+        let row = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return row {
+            VStack(alignment: .leading, spacing: 3) {
+                if arrivals > 0 {
+                    Text(arrivals == 1 ? NSLocalizedString("desk_new_book", comment: "")
+                        : String(format: NSLocalizedString("desk_new_books_format", comment: ""), arrivals))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppColors.accentBlue)
+                }
+                Text(current.title)
+                    .font(.system(layout.titleScale > 1 ? .largeTitle : layout.titleScale < 1 ? .title2 : .title, design: .serif, weight: .bold))
+                    .foregroundStyle(AppColors.primaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+                Text(bookStatus(book))
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.secondaryText)
+                    .lineLimit(isStacked ? 2 : 1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button { open(current.id) } label: {
+                Text(openKey(current))
+                    .font(.headline)
+                    .lineLimit(1)
+                    .padding(.horizontal, 22)
+                    .frame(maxWidth: isStacked ? .infinity : nil, minHeight: 50)
+                    .foregroundStyle(AppColors.primaryButtonForeground)
+                    .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 17))
+            }
+            .fixedSize(horizontal: !isStacked, vertical: true)
+            .accessibilityIdentifier("desk.read")
+        }
+    }
+
+    /// "Leo Tolstoy · 42% read". The progress is left out before the first page.
+    private func bookStatus(_ book: Book) -> String {
+        let current = LastReadBook(book: book)
+        let progress: String? = current.isFinished ? NSLocalizedString("home_finished_label", comment: "")
+            : current.displayProgression > 0
+            ? String(format: NSLocalizedString("desk_progress_format", comment: ""), percent(current.displayProgression)) : nil
+        return [current.cleanAuthors, progress].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func percent(_ progress: Double) -> String {
+        max(0.01, progress).formatted(.percent.precision(.fractionLength(0)).locale(AppAppearancePreferences.locale))
+    }
+
+    private func openKey(_ book: LastReadBook) -> LocalizedStringKey {
+        book.isFinished ? "home_reread_button" : book.displayProgression == 0 ? "tour_read_sample" : "desk_open_continue_button"
+    }
+
+    private func open(_ id: Book.Id) {
+        guard openingBookID == nil, let delegate else { return }
+        openingBookID = id
+        viewModel.noteBookOpened()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Task { @MainActor in
+            let opening = await liftCover(of: id)
+            defer {
+                showOpeningProgress = false
+                openingBookID = nil
+                liftedBookID = nil
+            }
+            await delegate.homeDidSelectContinueReading(bookId: id)
+            opening?.close()
+        }
+    }
+
+    /// The cover rises and opens. With less motion, and where no cover is in sight, the reader slides in as usual.
+    private func liftCover(of id: Book.Id) async -> BookOpening? {
+        guard !reduceMotion, !PagePilotReaderHost.isMac, !UIAccessibility.isVoiceOverRunning,
+              let book = viewModel.allBooks.first(where: { $0.id == id }),
+              let place = coverPlaces.place(of: id), let window = place.window else { return nil }
+        let author = cleanedAuthor(book.authors)
+        let page = await ReaderThemeAppearance.nextPage(systemStyle: colorScheme == .dark ? .dark : .light)
+        guard let picture = await DeskBookCoverView.picture(of: book, author: author, scale: window.screen.scale) else { return nil }
+        liftedBookID = id
+        return BookOpening(cover: picture, title: book.title, author: author,
+                           from: place.convert(place.bounds, to: window), page: page, in: window)
+    }
+
+    private var importBar: some View {
+        HStack(spacing: 10) {
+            ProgressView()
+            Text("desk_importing")
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 20)
+        .frame(minHeight: 52)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+    }
+
+    private var undoBar: some View {
+        HStack(spacing: 10) {
+            if viewModel.isCommittingDeletion {
+                ProgressView()
+                Text("desk_removing")
+            } else {
+                Image(systemName: "trash")
+                Text(String(format: NSLocalizedString("desk_removed_format", comment: ""), viewModel.pendingDeletionCount))
+                Spacer(minLength: 0)
+                Button {
+                    viewModel.undoDeletion()
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    Text("desk_undo").fontWeight(.bold)
+                        .frame(minWidth: 52, minHeight: 46)
+                        .contentShape(Rectangle())
+                }
+            }
+        }
+        .font(.subheadline)
+        .padding(.vertical, 4)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: 480, minHeight: 52)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+    }
+
+    private func reminderBar(_ time: (hour: Int, minute: Int)) -> some View {
+        let date = Calendar.current.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: Date()) ?? Date()
+        let clock = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppAppearancePreferences.locale))
+        return questionBar(String(format: NSLocalizedString("desk_reminder_question", comment: ""), clock), yes: "desk_reminder_yes") { wantsReminder in
+            withAnimation(.easeOut(duration: 0.2)) { suggestedTime = nil }
+            Task { await ReadingReminderScheduler.shared.answer(wantsReminder, hour: time.hour, minute: time.minute) }
+        }
+    }
+
+    private func proBar(_ end: Date) -> some View {
+        let renews = proPurchase.subscriptionStatus.willRenew
+        return questionBar(String(format: NSLocalizedString(renews ? "pro_trial_until" : "pro_until", comment: ""), end.dayText),
+                           yes: renews ? "desk_pro_look" : "pro_keep") { looks in
+            withAnimation(.easeOut(duration: 0.2)) { proEnd = nil }
+            ProDeskNotice.markNoticed(.endsSoon(end), end: end)
+            if looks { viewModel.proStatusSource = "desk_bar" }
+        }
+    }
+
+    private var linkBar: some View {
+        questionBar(NSLocalizedString("desk_clipboard_web_title", comment: ""), yes: "desk_clipboard_web_action", answer: answerLink)
+    }
+
+    private func questionBar(_ question: String, yes: LocalizedStringKey, answer: @escaping (Bool) -> Void) -> some View {
+        // Large letters need the whole width, so the buttons go under the question.
+        let isStacked = typeSize.isAccessibilitySize
+        let row = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
+        return row {
+            Text(question)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                Button {
+                    answer(true)
+                } label: {
+                    Text(yes).fontWeight(.bold)
+                        .padding(.horizontal, isStacked ? 0 : 8)
+                        .frame(maxWidth: isStacked ? .infinity : nil, minHeight: 46, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                Button {
+                    answer(false)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.bold())
+                        .foregroundStyle(AppColors.secondaryText)
+                        .frame(width: 34, height: 46)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("close_button"))
+            }
+        }
+        .font(.subheadline)
+        .padding(.vertical, 4)
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .frame(maxWidth: 480, minHeight: 52)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+    }
+
+    /// Nothing covers the desk, and no book is about to open.
+    private var isFree: Bool {
+        isInSight && openingBookID == nil && paywallPresentation == nil && proOffer == nil && viewModel.proStatusSource == nil
+            && !showSettingsSheet && !showAddContentSheet
+    }
+
+    /// The desk may say one thing on its own: what happens to Pro and, after some reading, the offer or the question about the reminder.
+    private func suggest() {
+        Task { @MainActor in
+            // First people see their desk again.
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard isFree, !Self.isAutomated else { return }
+            let status = proPurchase.subscriptionStatus
+            let notice = ProDeskNotice.notice(for: status, wantsTrialReminder: ReadingReminderScheduler.shared.wantsTrialReminder,
+                                              lastNoticed: ProDeskNotice.lastNoticed())
+            if status.isCancelledPendingExpiry, let end = status.expirationDate, ProDeskNotice.lastNoticed()[ProDeskNotice.key(.leaving)] != end,
+               let offer = await proPurchase.resolveCancelRetentionOffer() {
+                guard isFree else { return }
+                ProDeskNotice.markNoticed(.leaving, end: end)
+                showOffer(offer)
+            } else if notice == .ended, !proPurchase.hasProAccess, let end = status.expirationDate {
+                // Where only the payment failed, a lower price is not the answer.
+                let offer = status.hasBillingIssue ? nil : await proPurchase.resolveWinBackOffer()
+                guard isFree else { return }
+                ProDeskNotice.markNoticed(.ended, end: end)
+                if status.isInTrial { Analytics.shared.log(.trialExpired) }
+                if let offer { showOffer(offer) } else { offerPro(.ended, source: "desk_pro_ended") }
+            } else if case let .endsSoon(end) = notice {
+                withAnimation(.easeOut(duration: 0.2)) { proEnd = end }
+            } else if let moment = offerMoment {
+                let key = PostReadingTrialOfferPolicy.key(moment)
+                PostReadingTrialOfferPolicy.markShown(key)
+                offerPro(.postReadingOffer(moment), source: moment == .firstReading ? "post_first_reading_offer" : "desk_" + key)
+            } else if !hasOfferedPro, await ReadingReminderScheduler.shared.shouldAskNow(todayReadingSeconds: viewModel.todayReadingSeconds), isInSight {
+                let isChosen = UserDefaults.standard.object(forKey: ReadingPreferences.Keys.reminderHour) != nil
+                withAnimation(.easeOut(duration: 0.2)) {
+                    suggestedTime = isChosen ? (ReadingPreferences.reminderHour, ReadingPreferences.reminderMinute) : ReadingReminderPolicy.suggestedTime(Date())
+                }
+            }
+        }
+    }
+
+    private func showOffer(_ offer: ProResolvedOffer) {
+        hasOfferedPro = true
+        Analytics.shared.log(.retentionOfferShown(productID: offer.targetProductID, kind: offer.kind.rawValue, savingsPercent: offer.savingsPercent))
+        proOffer = offer
+    }
+
+    private func offerPro(_ context: PaywallContext, source: String) {
+        hasOfferedPro = true
+        paywallPresentation = DeskPaywallPresentation(context: context, source: source)
+    }
+
+    private static let isAutomated = !Set(ProcessInfo.processInfo.arguments)
+        .isDisjoint(with: ["-AutoDismissOnboarding", "-SkipPostReadingOffer", "-ShowPaywall"])
+
+    private var offerMoment: PostReadingTrialOfferPolicy.Moment? {
         let hasActivatedCoreValue = OnboardingSamplePublication.hasRealUserBook(in: viewModel.allBooks)
-            || RemoteControlTrialQuota.usedTurns() > 0
             || OnboardingProgressStore().load(platform: .iPhone).isWatchSetupComplete
-        guard PostReadingTrialOfferPolicy.shouldPresent(
+        return PostReadingTrialOfferPolicy.moment(
             hasProAccess: proPurchase.hasProAccess,
             todayReadingSeconds: viewModel.todayReadingSeconds,
-            hasAlreadyShown: PostReadingTrialOfferPolicy.hasAlreadyShown(),
-            suppressForAutomatedLaunch: suppress,
-            hasActivatedCoreValue: hasActivatedCoreValue
-        ) else {
-            return
-        }
-        PostReadingTrialOfferPolicy.markShown()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
-            guard paywallPresentation == nil, !proPurchase.hasProAccess else { return }
-            paywallPresentation = DeskPaywallPresentation(
-                context: .postReadingOffer,
-                source: "post_first_reading_offer"
-            )
-        }
-    }
-
-    private func layoutSizeWithoutKeyboard(_ size: CGSize) -> CGSize {
-        guard sizeWithoutKeyboard.width == size.width,
-              sizeWithoutKeyboard.height > size.height else {
-            return size
-        }
-        return CGSize(width: size.width, height: sizeWithoutKeyboard.height)
-    }
-
-    private static func gridColumnCount(for availableWidth: CGFloat, hasHinge: Bool = false) -> Int {
-        DuoLayoutPolicy.bookshelfColumnCount(for: availableWidth, hasHinge: hasHinge)
-    }
-
-    @ViewBuilder
-    private var importBooksMenuContent: some View {
-        Button {
-            delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
-        } label: {
-            Label(NSLocalizedString("library_import_web_article", comment: ""), systemImage: "globe")
-        }
-        Button {
-            delegate?.homeDidRequestImportLocalFiles()
-        } label: {
-            Label(NSLocalizedString("library_import_local", comment: ""), systemImage: "folder")
-        }
-        Button {
-            delegate?.homeDidRequestWebDAV()
-        } label: {
-            Label(NSLocalizedString("library_webdav_cloud", comment: ""), systemImage: "externaldrive.connected.to.line.below")
-        }
-        Button {
-            delegate?.homeDidRequestWiFiTransfer()
-        } label: {
-            Label(NSLocalizedString("library_wifi_transfer", comment: ""), systemImage: "wifi")
-        }
-        Button {
-            delegate?.homeDidRequestDeviceTransfer(books: viewModel.allBooks)
-        } label: {
-            Label(NSLocalizedString("library_device_transfer", comment: ""), systemImage: "ipad.and.iphone")
-        }
-        Button {
-            delegate?.homeDidRequestOPDSFeeds()
-        } label: {
-            Label(NSLocalizedString("opds_add_feed", comment: ""), systemImage: "books.vertical")
-        }
-    }
-
-    // MARK: - Editorial Desk Header
-
-    private func deskHeader(showsInlineActions: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 8) {
-                Text(NSLocalizedString("desk_title", comment: ""))
-                    .font(.system(size: 31, weight: .bold, design: .serif))
-                    .foregroundStyle(AppColors.primaryText)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-
-                Spacer(minLength: 8)
-
-                if showsInlineActions {
-                    HStack(spacing: 2) {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            showAddContentSheet = true
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 15.5, weight: .semibold))
-                                .foregroundStyle(AppColors.primaryText)
-                                .frame(width: 36, height: 36)
-                                .background(AppColors.cardBackground, in: Circle())
-                                .overlay(
-                                    Circle()
-                                        .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
-                                )
-                                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.04), radius: 6, y: 2)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PremiumButtonStyle())
-                        .accessibilityLabel(NSLocalizedString("add_content_sheet_title", comment: ""))
-
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            showSettingsSheet = true
-                        } label: {
-                            Image(systemName: "gearshape")
-                                .font(.system(size: 15.5, weight: .semibold))
-                                .foregroundStyle(AppColors.primaryText)
-                                .frame(width: 36, height: 36)
-                                .background(AppColors.cardBackground, in: Circle())
-                                .overlay(
-                                    Circle()
-                                        .stroke(Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.07), lineWidth: 0.75)
-                                )
-                                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.04), radius: 6, y: 2)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PremiumButtonStyle())
-                        .accessibilityLabel(NSLocalizedString("settings_title", comment: ""))
-                    }
-                }
-            }
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                delegate?.homeDidRequestJournal()
-            } label: {
-                HStack(spacing: 5) {
-                    Text(viewModel.dateText)
-                    Text("·")
-                    Text(viewModel.greetingText)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .opacity(0.65)
-                }
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(AppColors.secondaryText)
-                .lineLimit(1)
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var isWatchConnected: Bool {
-        if PagePilotReaderHost.isSupported {
-            return watchService.peerHostState.connectedPeerCount > 0
-        }
-        return watchService.watchAvailability == .ready
-    }
-
-    // MARK: - Hero Desk Card ("此刻书桌")
-
-    private func heroDeskCard(for book: LastReadBook) -> some View {
-        let palette = GeneratedBookCover.palette(for: book.title)
-        let pct = Int((book.displayProgression * 100).rounded())
-
-        return VStack(spacing: 16) {
-            HStack(alignment: .top, spacing: 16) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    delegate?.homeDidSelectContinueReading(bookId: book.id)
-                } label: {
-                    Color.clear
-                        .frame(width: 90, height: 132)
-                        .overlay {
-                            DeskBookCoverView(
-                                bookId: book.id,
-                                title: book.title,
-                                author: book.cleanAuthors,
-                                coverPath: book.coverPath,
-                                maxPixelSize: 360
-                            )
-                        }
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay {
-                            hardcoverSpineOverlay(cornerRadius: 10)
-                        }
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Color.primary.opacity(0.08), lineWidth: 0.6)
-                        )
-                        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.45 : 0.17), radius: 12, x: 0, y: 6)
-                }
-                .buttonStyle(PremiumButtonStyle())
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(NSLocalizedString("desk_hero_kicker", comment: ""))
-                        .font(.system(size: 11, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundStyle(AppColors.accentTeal)
-
-                    Text(book.title)
-                        .font(.system(size: 19, weight: .bold, design: .serif))
-                        .foregroundStyle(AppColors.primaryText)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if let authors = book.cleanAuthors {
-                        Text(authors)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    if book.isFinished {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(NSLocalizedString("home_finished_label", comment: ""))
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(AppColors.accentTeal)
-                    }
-
-                    HStack(spacing: 8) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(AppColors.progressTrack)
-
-                                let animatedRatio = (progressAnimated || reduceMotion) ? book.displayProgression : 0
-                                let fillWidth = geo.size.width * animatedRatio
-                                if fillWidth > 0 {
-                                    Capsule()
-                                        .fill(AppColors.horizontalGradient)
-                                        .frame(width: max(6, fillWidth))
-                                        .animation(.spring(response: 0.65, dampingFraction: 0.85), value: animatedRatio)
-                                }
-                            }
-                        }
-                        .frame(height: 5)
-
-                        Text("\(pct)%")
-                            .font(.system(size: 12, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(AppColors.accentBlue)
-                            .contentTransition(.numericText())
-                    }
-                }
-                .frame(minHeight: 132)
-            }
-
-            HStack(spacing: 10) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    delegate?.homeDidSelectContinueReading(bookId: book.id)
-                } label: {
-                    HStack(spacing: 7) {
-                        Text(NSLocalizedString(
-                            book.isFinished ? "home_reread_button" : "desk_open_continue_button",
-                            comment: ""
-                        ))
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 13, weight: .bold))
-                    }
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(
-                        colorScheme == .dark
-                            ? Color(red: 244 / 255, green: 242 / 255, blue: 236 / 255)
-                            : Color(red: 27 / 255, green: 28 / 255, blue: 30 / 255),
-                        in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    )
-                }
-                .buttonStyle(PremiumButtonStyle())
-
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    delegate?.homeDidSelectMicroReading(bookId: book.id, minutes: 5)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "timer")
-                            .font(.system(size: 13.5, weight: .semibold))
-                        Text(NSLocalizedString("desk_micro_5min_button", comment: ""))
-                            .font(.system(size: 13, weight: .bold))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(AppColors.accentTeal)
-                    .padding(.horizontal, 13)
-                    .frame(height: 44)
-                    .background(
-                        AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.1),
-                        in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .stroke(AppColors.accentTeal.opacity(0.24), lineWidth: 0.75)
-                    )
-                }
-                .buttonStyle(PremiumButtonStyle())
-                .contextMenu {
-                    ForEach(MicroReadingPolicy.supportedMinutes, id: \.self) { minutes in
-                        Button {
-                            delegate?.homeDidSelectMicroReading(bookId: book.id, minutes: minutes)
-                        } label: {
-                            Label(
-                                String(
-                                    format: NSLocalizedString("micro_reading_start_format", comment: ""),
-                                    MicroReadingPolicy.localizedDuration(forMinutes: minutes)
-                                ),
-                                systemImage: "timer"
-                            )
-                        }
-                    }
-                    Button {
-                        selectedMicroReadingMinutes = 5
-                        microReadingBook = book
-                    } label: {
-                        Label(NSLocalizedString("micro_reading_title", comment: ""), systemImage: "slider.horizontal.3")
-                    }
-                }
-            }
-        }
-        .padding(18)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(uiColor: palette.top).opacity(colorScheme == .dark ? 0.18 : 0.09),
-                    Color.clear,
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            daysRead: viewModel.daysRead,
+            hasFinishedBook: viewModel.lastReadBook?.isFinished == true,
+            hasActivatedCoreValue: hasActivatedCoreValue,
+            shown: PostReadingTrialOfferPolicy.shown()
         )
-        .background(
-            AppColors.cardBackground,
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.05), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.05), radius: 14, x: 0, y: 7)
     }
 
-    // MARK: - Compact Rhythm Card (iPad Wide Companion)
-
-    private var compactRhythmCard: some View {
-        let ringProgress = progressAnimated ? viewModel.dailyProgress : 0
-        let todayStats = viewModel.stats(for: .day)
-
+    private func readingTimeButton(onPainting: Bool) -> some View {
+        let seconds = viewModel.todayReadingSeconds
+        let goal = viewModel.dailyReadingGoalMinutes
+        let minutes = viewModel.formattedReadingTime
+        let today = String(format: NSLocalizedString("home_reading_time_today", comment: ""), minutes)
+        let progress = min(1, Double(seconds) / Double(max(1, goal) * 60))
         return Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             delegate?.homeDidRequestJournal()
         } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text(NSLocalizedString("home_daily_goal", comment: ""))
-                        .font(.system(size: 12.5, weight: .bold))
-                        .foregroundStyle(AppColors.secondaryText)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AppColors.tertiaryText)
-                }
-
-                HStack(spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .stroke(AppColors.progressTrack, lineWidth: 8)
-                        Circle()
-                            .trim(from: 0, to: CGFloat(max(0, min(1, ringProgress))))
-                            .stroke(AppColors.accentGradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-
-                        VStack(spacing: 1) {
-                            Text("\(viewModel.todayReadingMinutes)")
-                                .font(.system(size: 20, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(AppColors.primaryText)
-                            Text("\(Int((viewModel.dailyProgress * 100).rounded()))%")
-                                .font(.system(size: 10, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(AppColors.accentBlue)
-                        }
+            HStack(spacing: 6) {
+                let ring = onPainting ? Color.white : AppColors.accentBlue
+                ZStack {
+                    Circle().stroke(ring.opacity(onPainting ? 0.34 : 0.20), lineWidth: 2.2)
+                    Circle().trim(from: 0, to: progress)
+                        .stroke(ring, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    if progress >= 1 {
+                        Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold))
                     }
-                    .frame(width: 72, height: 72)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            Text("\(viewModel.todayReadingMinutes)")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(AppColors.primaryText)
-                            Text(String(format: NSLocalizedString("home_daily_goal_of", comment: ""), viewModel.dailyReadingGoalMinutes))
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(AppColors.secondaryText)
-                        }
-
-                        HStack(spacing: 10) {
-                            Label("\(todayStats.sessions)", systemImage: "timer")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppColors.secondaryText)
-                            Label("\(viewModel.currentStreakDays)", systemImage: viewModel.currentStreakDays > 0 ? "flame.fill" : "flame")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(viewModel.currentStreakDays > 0 ? .orange : AppColors.secondaryText)
-                        }
-                        .monospacedDigit()
-                    }
-                    Spacer(minLength: 0)
                 }
+                .frame(width: 15, height: 15)
+                .foregroundStyle(ring)
 
-                Spacer(minLength: 4)
-
-                Text(NSLocalizedString("desk_open_journal_hint", comment: ""))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(AppColors.accentBlue)
-                    .padding(.top, 2)
+                ViewThatFits(in: .horizontal) {
+                    Text(minutes).fixedSize()
+                    EmptyView()
+                }
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(onPainting ? .white : AppColors.primaryText)
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, minHeight: 228, alignment: .topLeading)
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.05), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.05), radius: 14, x: 0, y: 7)
+            .padding(.horizontal, 11)
+            .frame(height: 36)
+            .background(onPainting ? Color.paintedGlass : AppColors.cardBackground, in: Capsule())
+            .overlay(Capsule().stroke(Color.paintedRim(onPainting, colorScheme), lineWidth: 0.75))
+            .shadow(color: Color.black.opacity(onPainting || colorScheme == .dark ? 0 : 0.035), radius: 6, y: 2)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(PremiumButtonStyle())
+        .accessibilityLabel(Text(today))
+        .accessibilityHint(Text("home_streak_a11y_hint"))
+        .accessibilityIdentifier("desk.readingTime")
     }
 
-    // MARK: - Unified Bookshelf ("精装书架")
+    /// The title and the buttons on a page that does not scroll.
+    private func paintedHeader(_ layout: PaintedLayout, showsInlineActions: Bool) -> some View {
+        HStack(spacing: 2) {
+            PaintedTitle("desk_title")
+            Spacer(minLength: 6)
+            deskActions(layout, showsInlineActions: showsInlineActions)
+        }
+        .buttonStyle(PremiumButtonStyle())
+        .paintedHeaderPlace(layout)
+    }
 
-    private func unifiedBookshelfSection(columnCount: Int) -> some View {
-        let books = viewModel.filteredBooks
+    @ViewBuilder
+    private func deskActions(_ layout: PaintedLayout, showsInlineActions: Bool) -> some View {
+        if viewModel.hasReadBefore, !viewModel.isEmpty {
+            readingTimeButton(onPainting: !layout.isWide).padding(.trailing, showsInlineActions ? 2 : 0)
+        }
+        if showsInlineActions {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                showAddContentSheet = true
+            } label: {
+                RoundIcon(name: "plus", onPainting: !layout.isWide)
+            }
+            .accessibilityLabel(Text("add_content_sheet_title"))
 
-        return VStack(alignment: .leading, spacing: 12) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                showSettingsSheet = true
+            } label: {
+                RoundIcon(name: "gearshape", onPainting: !layout.isWide)
+            }
+            .accessibilityLabel(Text("settings_title"))
+            .padding(.trailing, -4)
+        }
+    }
+
+    private var importLink: some View {
+        Button { showAddContentSheet = true } label: {
+            Text("home_import_button")
+                .font(.body.weight(.medium))
+                .foregroundStyle(AppColors.accentBlue)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+    }
+
+    // MARK: - The shelf
+
+    private func shelfSection(_ layout: PaintedLayout) -> some View {
+        // The book on the desk is not shown twice.
+        let books = viewModel.filteredBooks.filter { !browsingAll || $0.id != featured?.id }
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-                Text(NSLocalizedString("desk_bookshelf_section", comment: ""))
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(AppColors.primaryText)
+                PaintedHeading("desk_bookshelf_section")
 
-                if !proPurchase.hasProAccess && !viewModel.allBooks.isEmpty {
-                    let count = viewModel.allBooks.count
+                let userBookCount = OnboardingSamplePublication.userBookCount(in: viewModel.allBooks)
+                if !proPurchase.hasProAccess, userBookCount >= ProPurchaseManager.freeBookLimit - 1, layout.pageWidth >= 300 {
                     let limit = ProPurchaseManager.freeBookLimit
-                    let isNearLimit = count >= max(1, limit - 1)
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        paywallPresentation = DeskPaywallPresentation(
-                            context: .bookLimit,
-                            source: "desk_shelf_quota_pill"
-                        )
-                    } label: {
-                        Text("\(count)/\(limit)")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(isNearLimit ? Color.orange : AppColors.secondaryText)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(
-                                (isNearLimit ? Color.orange.opacity(0.14) : AppColors.cardBackground),
-                                in: Capsule()
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(
-                                        isNearLimit ? Color.orange.opacity(0.35) : Color.primary.opacity(0.06),
-                                        lineWidth: 0.75
-                                    )
-                            )
+                    QuotaPill(count: userBookCount, limit: limit,
+                              label: String(format: NSLocalizedString("library_book_limit_message", comment: ""), limit)) {
+                        paywallPresentation = DeskPaywallPresentation(context: .bookLimit, source: "desk_shelf_quota_pill")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        String(
-                            format: NSLocalizedString("library_book_limit_message", comment: ""),
-                            limit
-                        )
-                    )
                 }
 
                 Spacer(minLength: 8)
@@ -1291,263 +1315,226 @@ struct HomeView: View {
                     }
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(AppColors.accentBlue)
+                    .frame(minHeight: 44)
                 } else {
-                    Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            isSearchVisible.toggle()
-                            if !isSearchVisible {
-                                viewModel.searchQuery = ""
-                            }
-                        }
-                    } label: {
-                        Image(systemName: isSearchVisible ? "xmark.circle.fill" : "magnifyingglass")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(isSearchVisible ? AppColors.accentBlue : AppColors.secondaryText)
-                            .frame(width: 30, height: 30)
-                            .background(AppColors.cardBackground, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(NSLocalizedString("library_search_placeholder", comment: ""))
-
-                    Menu {
+                    HStack(spacing: 0) {
                         Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                isEditingShelf = true
-                                isSearchVisible = false
-                                viewModel.searchQuery = ""
-                                selectedBookIds.removeAll()
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                isSearchVisible.toggle()
+                                if !isSearchVisible { viewModel.searchQuery = "" }
                             }
                         } label: {
-                            Label(NSLocalizedString("library_select_books", comment: ""), systemImage: "checkmark.circle")
+                            HeadingIcon(name: isSearchVisible ? "xmark.circle.fill" : "magnifyingglass", isOn: isSearchVisible)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(NSLocalizedString(isSearchVisible ? "cancel_button" : "library_search_placeholder", comment: ""))
 
                         Menu {
                             Button {
-                                viewModel.viewMode = .grid
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                    isEditingShelf = true
+                                    isSearchVisible = false
+                                    viewModel.searchQuery = ""
+                                    selectedBookIds.removeAll()
+                                }
                             } label: {
-                                Label(
-                                    NSLocalizedString("library_view_mode_grid", comment: ""),
-                                    systemImage: viewModel.viewMode == .grid ? "checkmark" : "square.grid.2x2"
-                                )
+                                Label(NSLocalizedString("library_select_books", comment: ""), systemImage: "checkmark.circle")
                             }
-                            Button {
-                                viewModel.viewMode = .list
+                            .disabled(viewModel.pendingDeletionCount > 0)
+                            Picker(selection: $viewModel.shelfFilter) {
+                                ForEach(DeskShelfFilter.allCases) { filter in
+                                    Text(verbatim: "\(filter.title) (\(viewModel.count(for: filter)))").tag(filter)
+                                }
                             } label: {
-                                Label(
-                                    NSLocalizedString("library_view_mode_list", comment: ""),
-                                    systemImage: viewModel.viewMode == .list ? "checkmark" : "list.bullet"
-                                )
+                                Label(NSLocalizedString("desk_filter_menu", comment: ""), systemImage: "line.3.horizontal.decrease")
                             }
-                        } label: {
-                            Label(NSLocalizedString("library_view_mode_title", comment: ""), systemImage: "square.grid.2x2")
-                        }
-
-                        Menu {
-                            ForEach(DeskSortMode.allCases) { mode in
+                            .pickerStyle(.menu)
+                            Menu {
                                 Button {
-                                    viewModel.sortMode = mode
+                                    viewModel.viewMode = .grid
                                 } label: {
                                     Label(
-                                        mode.title,
-                                        systemImage: viewModel.sortMode == mode ? "checkmark" : mode.symbol
+                                        NSLocalizedString("library_view_mode_grid", comment: ""),
+                                        systemImage: viewModel.viewMode == .grid ? "checkmark" : "square.grid.2x2"
                                     )
                                 }
+                                Button {
+                                    viewModel.viewMode = .list
+                                } label: {
+                                    Label(
+                                        NSLocalizedString("library_view_mode_list", comment: ""),
+                                        systemImage: viewModel.viewMode == .list ? "checkmark" : "list.bullet"
+                                    )
+                                }
+                            } label: {
+                                Label(NSLocalizedString("library_view_mode_title", comment: ""), systemImage: "square.grid.2x2")
+                            }
+
+                            Menu {
+                                ForEach(DeskSortMode.allCases) { mode in
+                                    Button {
+                                        viewModel.sortMode = mode
+                                    } label: {
+                                        Label(
+                                            mode.title,
+                                            systemImage: viewModel.sortMode == mode ? "checkmark" : mode.symbol
+                                        )
+                                    }
+                                }
+                            } label: {
+                                Label(NSLocalizedString("library_sort_title_menu", comment: ""), systemImage: "arrow.up.arrow.down")
                             }
                         } label: {
-                            Label(NSLocalizedString("library_sort_title_menu", comment: ""), systemImage: "arrow.up.arrow.down")
+                            HeadingIcon(name: "ellipsis")
                         }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .frame(width: 30, height: 30)
-                            .background(AppColors.cardBackground, in: Circle())
                     }
+                    .padding(.trailing, -12)
                 }
+            }
+
+            if viewModel.shelfFilter != .all, !isEditingShelf {
+                shelfFilterPillsRow
             }
 
             if isSearchVisible {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(AppColors.tertiaryText)
-                    TextField(NSLocalizedString("library_search_placeholder", comment: ""), text: $viewModel.searchQuery)
-                        .font(.system(size: 14.5))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    if !viewModel.searchQuery.isEmpty {
-                        Button {
-                            viewModel.searchQuery = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(AppColors.tertiaryText)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 38)
-                .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06), lineWidth: 0.75)
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                PaintedSearchField(prompt: "library_search_placeholder", text: $viewModel.searchQuery)
+                    .focused($searchFocused)
+                    .onAppear { searchFocused = true }
+                    .padding(.bottom, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // Status filter pills
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(DeskShelfFilter.allCases) { filter in
-                        let isSelected = viewModel.shelfFilter == filter
-                        let count = viewModel.count(for: filter)
-                        let label = count > 0 ? "\(filter.title) \(count)" : filter.title
-
-                        Button {
-                            UISelectionFeedbackGenerator().selectionChanged()
-                            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                                viewModel.shelfFilter = filter
-                            }
-                        } label: {
-                            Text(label)
-                                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(
-                                    isSelected ? Color.white : AppColors.secondaryText
-                                )
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background {
-                                    if isSelected {
-                                        Capsule()
-                                            .fill(AppColors.accentBlue)
-                                            .matchedGeometryEffect(id: "shelfFilterPill", in: shelfFilterNamespace)
-                                    } else {
-                                        Capsule()
-                                            .fill(AppColors.cardBackground)
-                                    }
-                                }
-                                .overlay(
-                                    Capsule()
-                                        .stroke(
-                                            isSelected ? .clear : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06),
-                                            lineWidth: 0.75
-                                        )
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-
-            // Books grid or list
             if books.isEmpty {
-                filteredEmptyView
-            } else if viewModel.viewMode == .list {
-                LazyVStack(spacing: 10) {
+                if browsingAll {
+                    singleBookShelfPrompt
+                } else {
+                    filteredEmptyView
+                }
+            } else if viewModel.viewMode == .list || typeSize.isAccessibilitySize {
+                LazyVStack(spacing: 0) {
                     ForEach(books, id: \.url) { book in
+                        if book.url != books.first?.url { Divider() }
                         shelfBookListRow(book)
                     }
                 }
             } else {
-                let columns = Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: columnCount)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
-                    ForEach(books, id: \.url) { book in
-                        shelfBookGridCell(book)
-                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                    }
+                let width = max(1, layout.pageWidth)
+                let columns = DuoLayoutPolicy.bookshelfColumnCount(for: width)
+                let coverWidth = (width - CGFloat(columns - 1) * 14) / CGFloat(columns)
+                ShelfRows(items: books, id: \.url, columns: columns, width: coverWidth) {
+                    shelfBook($0, width: coverWidth)
                 }
-                .animation(.spring(response: 0.36, dampingFraction: 0.86), value: viewModel.shelfFilter)
             }
         }
     }
 
-    private func shelfBookGridCell(_ book: Book) -> some View {
-        let bookRawId = book.id?.rawValue ?? -1
-        let isSelected = selectedBookIds.contains(bookRawId)
-        let pct = Int((min(max(book.progression, 0), 1) * 100).rounded())
-        let isFinished = book.progression >= ContinueReadingSelector.finishedProgressThreshold
-        let cleanAuthor = cleanedAuthor(book.authors)
+    private var shelfFilterPillsRow: some View {
+        let selectedFill = AppColors.primaryButtonFill
+        let selectedInk = AppColors.primaryButtonForeground
 
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(DeskShelfFilter.allCases) { filter in
+                    let isSelected = viewModel.shelfFilter == filter
+                    let count = viewModel.count(for: filter)
+                    let label = count > 0 ? "\(filter.title) \(count)" : filter.title
+
+                    Button {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.84)) {
+                            viewModel.shelfFilter = filter
+                        }
+                    } label: {
+                        Text(label)
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(isSelected ? selectedInk : AppColors.secondaryText)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(selectedFill)
+                                        .matchedGeometryEffect(id: "shelfFilterPill", in: shelfFilterNamespace)
+                                } else {
+                                    Capsule()
+                                        .fill(AppColors.cardBackground)
+                                }
+                            }
+                            .overlay(
+                                Capsule()
+                                    .stroke(
+                                        isSelected ? .clear : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.06),
+                                        lineWidth: 0.75
+                                    )
+                            )
+                            .frame(minHeight: 36)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func shelfBook(_ book: Book, width: CGFloat) -> some View {
+        let isSelected = book.id.map { selectedBookIds.contains($0.rawValue) } ?? false
+        let author = cleanedAuthor(book.authors)
+        let status = shelfStatus(book)
         return Button {
             handleBookTap(book)
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ZStack(alignment: .bottomLeading) {
-                    Color.clear
-                        .aspectRatio(2.0 / 3.0, contentMode: .fit)
-                        .overlay {
-                            DeskBookCoverView(
-                                bookId: book.id,
-                                title: book.title,
-                                author: cleanAuthor,
-                                coverPath: book.coverPath,
-                                maxPixelSize: 320
-                            )
+            VStack(alignment: .leading, spacing: 1) {
+                DeskBookCoverView(bookId: book.id, title: book.title, author: author,
+                                  coverPath: book.coverPath, maxPixelSize: 480)
+                    .frame(width: width, height: width * 1.5)
+                    .boundCover(selected: isSelected)
+                    .opacity(liftedBookID != nil && liftedBookID == book.id ? 0 : 1)
+                    .background(CoverPlace(id: book.id, places: coverPlaces))
+                    .overlay(alignment: .topTrailing) {
+                        if isEditingShelf {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.title3.weight(.semibold))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, AppColors.actionFill)
+                                .background(.black.opacity(0.28), in: Circle())
+                                .padding(5)
                         }
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay {
-                            hardcoverSpineOverlay(cornerRadius: 8)
-                        }
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(
-                                    isSelected ? AppColors.accentBlue : Color.primary.opacity(0.08),
-                                    lineWidth: isSelected ? 2.5 : 0.5
-                                )
-                        )
-                        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.38 : 0.14), radius: 8, x: 0, y: 4)
-
-                    if book.progression > 0 && !isFinished {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Rectangle().fill(Color.black.opacity(0.32))
-                                Rectangle()
-                                    .fill(AppColors.accentTeal)
-                                    .frame(width: max(4, geo.size.width * min(max(book.progression, 0), 1)))
-                            }
-                        }
-                        .frame(height: 3)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-
-                    if isEditingShelf {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(isSelected ? AppColors.accentBlue : .white)
-                            .shadow(color: .black.opacity(0.4), radius: 3)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            .padding(6)
-                    }
-                }
+                    // Room for the board and a little air
+                    .padding(.bottom, 15)
 
                 Text(book.title)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(AppColors.primaryText)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-
-                Text(bookStatusCaption(progression: book.progression, pct: pct, isFinished: isFinished))
-                    .font(.system(size: 10.5, weight: .medium))
+                Text(status)
+                    .font(.caption2)
                     .monospacedDigit()
-                    .foregroundStyle(isFinished ? AppColors.accentTeal : AppColors.tertiaryText)
-                    .lineLimit(1)
+                    .foregroundStyle(AppColors.secondaryText)
             }
+            .lineLimit(1)
+            .frame(width: width, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PremiumButtonStyle())
-        .contextMenu {
-            bookContextMenu(for: book)
+        .accessibilityLabel(Text([book.title, author].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityValue(Text(status))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 6))
+        .contextMenu { bookContextMenu(for: book) }
+    }
+
+    private func shelfStatus(_ book: Book) -> String {
+        if book.progression >= ContinueReadingSelector.finishedProgressThreshold {
+            return NSLocalizedString("home_finished_label", comment: "")
         }
+        return book.progression > 0 ? percent(book.progression) : NSLocalizedString("library_filter_unread", comment: "")
     }
 
     private func shelfBookListRow(_ book: Book) -> some View {
         let bookRawId = book.id?.rawValue ?? -1
         let isSelected = selectedBookIds.contains(bookRawId)
-        let pct = Int((min(max(book.progression, 0), 1) * 100).rounded())
-        let isFinished = book.progression >= ContinueReadingSelector.finishedProgressThreshold
         let cleanAuthor = cleanedAuthor(book.authors)
 
         return Button {
@@ -1561,7 +1548,7 @@ struct HomeView: View {
                 }
 
                 Color.clear
-                    .frame(width: 52, height: 76)
+                    .frame(width: 62, height: 93)
                     .overlay {
                         DeskBookCoverView(
                             bookId: book.id,
@@ -1571,30 +1558,27 @@ struct HomeView: View {
                             maxPixelSize: 200
                         )
                     }
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay {
-                        hardcoverSpineOverlay(cornerRadius: 7)
-                    }
-                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 6, y: 3)
+                    .boundCover()
+                    .opacity(liftedBookID != nil && liftedBookID == book.id ? 0 : 1)
+                    .background(CoverPlace(id: book.id, places: coverPlaces))
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(book.title)
-                        .font(.system(size: 15, weight: .bold, design: .serif))
+                        .font(.system(.headline, design: .serif))
                         .foregroundStyle(AppColors.primaryText)
                         .lineLimit(2)
 
                     if let cleanAuthor {
                         Text(cleanAuthor)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.subheadline)
                             .foregroundStyle(AppColors.secondaryText)
                             .lineLimit(1)
                     }
 
-                    Text(bookStatusCaption(progression: book.progression, pct: pct, isFinished: isFinished))
-                        .font(.system(size: 11.5, weight: .semibold))
+                    Text(shelfStatus(book))
+                        .font(.caption.weight(.medium))
                         .monospacedDigit()
-                        .foregroundStyle(isFinished ? AppColors.accentTeal : AppColors.accentBlue)
+                        .foregroundStyle(AppColors.secondaryText)
                 }
 
                 Spacer(minLength: 6)
@@ -1605,8 +1589,7 @@ struct HomeView: View {
                         .foregroundStyle(AppColors.tertiaryText)
                 }
             }
-            .padding(12)
-            .cardStyle()
+            .padding(.vertical, 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(PremiumButtonStyle())
@@ -1619,15 +1602,10 @@ struct HomeView: View {
     private func bookContextMenu(for book: Book) -> some View {
         if let id = book.id {
             Button {
-                delegate?.homeDidSelectContinueReading(bookId: id)
+                open(id)
             } label: {
-                Label(NSLocalizedString("home_continue_reading_button", comment: ""), systemImage: "book.pages")
-            }
-
-            Button {
-                delegate?.homeDidSelectMicroReading(bookId: id, minutes: 5)
-            } label: {
-                Label(NSLocalizedString("desk_micro_5min_button", comment: ""), systemImage: "timer")
+                Label(LocalizedStringKey(book.progression == 0 ? "library_context_open" : "home_continue_reading_button"),
+                      systemImage: "book.pages")
             }
         }
 
@@ -1643,6 +1621,7 @@ struct HomeView: View {
         } label: {
             Label(NSLocalizedString("delete_button", comment: ""), systemImage: "trash")
         }
+        .disabled(viewModel.pendingDeletionCount > 0 || isEditingShelf)
     }
 
     private func handleBookTap(_ book: Book) {
@@ -1657,8 +1636,7 @@ struct HomeView: View {
             return
         }
         guard let id = book.id else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        delegate?.homeDidSelectContinueReading(bookId: id)
+        open(id)
     }
 
     private var editingDeleteBar: some View {
@@ -1697,6 +1675,23 @@ struct HomeView: View {
         .shadow(color: Color.black.opacity(0.18), radius: 18, y: 8)
     }
 
+    private var singleBookShelfPrompt: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "books.vertical")
+                .font(.system(size: 26, weight: .light))
+                .foregroundStyle(AppColors.tertiaryText)
+            Text(NSLocalizedString("add_content_local_subtitle", comment: ""))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(AppColors.secondaryText)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+            importLink
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .cardStyle()
+    }
+
     private var filteredEmptyView: some View {
         VStack(spacing: 10) {
             Image(systemName: viewModel.searchQuery.isEmpty ? "books.vertical" : "magnifyingglass")
@@ -1715,233 +1710,130 @@ struct HomeView: View {
         .cardStyle()
     }
 
-    // MARK: - Clipboard Web Article Smart Prompt
-
-    private var clipboardWebArticleBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "link.badge.plus")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(AppColors.accentTeal)
-                .frame(width: 36, height: 36)
-                .background(AppColors.accentTeal.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(NSLocalizedString("desk_clipboard_web_title", comment: ""))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(AppColors.primaryText)
-                Text(NSLocalizedString("desk_clipboard_web_subtitle", comment: ""))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(AppColors.secondaryText)
-                    .lineLimit(2)
-            }
-
-            Spacer(minLength: 6)
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                dismissedPasteboardChangeCount = UIPasteboard.general.changeCount
-                showClipboardWebBanner = false
-                let copied = UIPasteboard.general.string
-                delegate?.homeDidRequestWebArticleImport(initialURL: copied, autoStart: true)
-            } label: {
-                Text(NSLocalizedString("desk_clipboard_web_action", comment: ""))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(AppColors.horizontalGradient, in: Capsule())
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                dismissedPasteboardChangeCount = UIPasteboard.general.changeCount
-                withAnimation(.easeOut(duration: 0.2)) {
-                    showClipboardWebBanner = false
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.bold())
-                    .foregroundStyle(AppColors.secondaryText)
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(NSLocalizedString("close_button", comment: ""))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxWidth: 640, alignment: .leading)
-        .cardStyle()
-    }
-
-    private func probeClipboardForWebURL() {
-        let changeCount = UIPasteboard.general.changeCount
-        guard changeCount != dismissedPasteboardChangeCount else { return }
+    /// Asks once for every link, and only looks at it after a yes.
+    private func lookForCopiedLink() {
+        let count = UIPasteboard.general.changeCount
+        guard count != lastOfferedLink else { return }
         UIPasteboard.general.detectPatterns(for: [.probableWebURL]) { result in
             DispatchQueue.main.async {
-                guard case .success(let patterns) = result,
-                      patterns.contains(.probableWebURL),
-                      UIPasteboard.general.changeCount != dismissedPasteboardChangeCount else {
-                    showClipboardWebBanner = false
-                    return
-                }
-                withAnimation(.easeOut(duration: 0.2)) {
-                    showClipboardWebBanner = true
-                }
+                let hasLink = (try? result.get())?.contains(.probableWebURL) == true
+                withAnimation(.easeOut(duration: 0.2)) { offeredLink = hasLink && isInSight ? count : nil }
             }
         }
     }
 
-    // MARK: - Sample-Only Shelf Import Prompt
-
-    private var sampleOnlyImportCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "books.vertical.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(AppColors.accentBlue)
-                    .frame(width: 36, height: 36)
-                    .background(AppColors.accentBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(NSLocalizedString("desk_sample_only_import_title", comment: ""))
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(AppColors.primaryText)
-                    Text(NSLocalizedString("desk_sample_only_import_subtitle", comment: ""))
-                        .font(.system(size: 13))
-                        .foregroundStyle(AppColors.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            HStack(spacing: 10) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
-                } label: {
-                    Label(NSLocalizedString("desk_sample_only_import_web", comment: ""), systemImage: "globe")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(AppColors.horizontalGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    delegate?.homeDidRequestImportLocalFiles()
-                } label: {
-                    Label(NSLocalizedString("desk_sample_only_import_files", comment: ""), systemImage: "folder")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(AppColors.primaryText)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(AppColors.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: 640, alignment: .leading)
-        .cardStyle()
+    private func answerLink(_ wantsBook: Bool) {
+        lastOfferedLink = offeredLink ?? lastOfferedLink
+        withAnimation(.easeOut(duration: 0.2)) { offeredLink = nil }
+        guard wantsBook else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        delegate?.homeDidRequestWebArticleImport(initialURL: UIPasteboard.general.string, autoStart: true)
     }
 
-    // MARK: - Empty State (Zero Books)
-
-    private var emptyStateView: some View {
-        VStack(spacing: 22) {
-            VStack(spacing: 12) {
-                PilotOwlMascotView(mood: .idle, size: 152, animated: true, showSoftGlow: true)
-                    .padding(.bottom, 2)
-
-                Text(NSLocalizedString("home_empty_title", comment: ""))
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(AppColors.primaryText)
-
-                Text(NSLocalizedString("home_empty_message", comment: ""))
-                    .font(.system(size: 14.5))
-                    .foregroundColor(AppColors.secondaryText)
-                    .lineSpacing(4)
-                    .multilineTextAlignment(.center)
+    /// The first visit: a lit desk with one book on it.
+    private func welcomeDesk(showsInlineActions: Bool) -> some View {
+        PaintedReader { layout in
+            PaintedPage(layout: layout) {
+                Painting(name: "DeskWelcome", focus: layout.isWide
+                    ? UnitPoint(x: layout.size.width >= 1000 ? 0.4 : 0.48, y: 0.5)
+                    : UnitPoint(x: 0.5, y: 0.72))
+                    .paintedEdges(layout)
+                    .accessibilityHidden(true)
+            } words: {
+                PaintedWords(title: NSLocalizedString("onboarding_activation_title", comment: ""), layout: layout) {
+                    PaintedText("onboarding_activation_subtitle", font: layout.textFont)
+                }
+            } controls: {
+                VStack(spacing: 10) {
+                    Button {
+                        guard !preparingSample, let delegate else { return }
+                        preparingSample = true
+                        Task { @MainActor in
+                            defer { preparingSample = false }
+                            await delegate.homeDidRequestSample()
+                        }
+                    } label: {
+                        Text("tour_read_sample")
+                            .opacity(preparingSample ? 0 : 1)
+                            .overlay { if preparingSample { ProgressView().tint(AppColors.primaryButtonForeground) } }
+                    }
+                    .buttonStyle(PaintedButtonStyle())
+                    importLink
+                }
+                .disabled(preparingSample)
+                .padding(.top, 26)
+                // The undo bar stays below the buttons.
+                .padding(.bottom, (layout.isWide ? 0 : max(layout.insets.bottom + 8, 56)) + (viewModel.pendingDeletionCount > 0 ? 64 : 0))
             }
-            .padding(.top, 8)
-
-            Menu {
-                Button {
-                    delegate?.homeDidRequestWebArticleImport(initialURL: nil, autoStart: false)
-                } label: {
-                    Label(NSLocalizedString("library_import_web_article", comment: ""), systemImage: "globe")
-                }
-                Button {
-                    delegate?.homeDidRequestImportLocalFiles()
-                } label: {
-                    Label(NSLocalizedString("library_import_local", comment: ""), systemImage: "folder")
-                }
-                Button {
-                    delegate?.homeDidRequestWiFiTransfer()
-                } label: {
-                    Label(NSLocalizedString("library_wifi_transfer", comment: ""), systemImage: "wifi")
-                }
-                Button {
-                    delegate?.homeDidRequestOPDSFeeds()
-                } label: {
-                    Label(NSLocalizedString("opds_add_feed", comment: ""), systemImage: "books.vertical")
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(NSLocalizedString("home_import_button", comment: ""))
-                    Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .bold))
-                }
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(AppColors.horizontalGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
+            .overlay(alignment: .top) { paintedHeader(layout, showsInlineActions: showsInlineActions) }
         }
-        .padding(24)
-        .cardStyle()
     }
 
     // MARK: - Helpers
-
-    private func hardcoverSpineOverlay(cornerRadius: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            LinearGradient(
-                colors: [Color.black.opacity(0.2), Color.white.opacity(0.22), Color.clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(width: 6)
-            Spacer()
-        }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .allowsHitTesting(false)
-    }
 
     private func cleanedAuthor(_ authors: String?) -> String? {
         let trimmed = authors?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmed.isEmpty, trimmed.lowercased() != "unknown" else { return nil }
         return trimmed
     }
+}
 
-    private func bookStatusCaption(progression: Double, pct: Int, isFinished: Bool) -> String {
-        if isFinished {
-            return "✓ " + NSLocalizedString("home_finished_label", comment: "")
+// MARK: - Book covers
+
+/// Covers in rows, every row on its board.
+struct ShelfRows<Item, ID: Hashable, Cell: View>: View {
+    let items: [Item]
+    let id: KeyPath<Item, ID>
+    let columns: Int
+    /// Of one cover
+    let width: CGFloat
+    var gap: CGFloat = 14
+    var spacing: CGFloat = 12
+    @ViewBuilder let cell: (Item) -> Cell
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: spacing) {
+            ForEach(Array(stride(from: 0, to: items.count, by: columns)), id: \.self) { start in
+                HStack(alignment: .top, spacing: gap) {
+                    ForEach(items[start..<min(start + columns, items.count)], id: id) { cell($0) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .shelfBoard(below: width * 1.5)
+            }
         }
-        if progression > 0 {
-            return "\(pct)%"
-        }
-        return NSLocalizedString("library_filter_unread", comment: "")
     }
 }
 
-// MARK: - Cached Async Hardcover Cover View
+extension View {
+    /// A cover with a spine on its left.
+    func boundCover(selected: Bool = false) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 4, topTrailingRadius: 4)
+        return overlay {
+            LinearGradient(stops: [
+                .init(color: .white.opacity(0.22), location: 0), .init(color: .black.opacity(0.16), location: 0.022),
+                .init(color: .white.opacity(0.12), location: 0.04), .init(color: .clear, location: 0.08),
+                .init(color: .clear, location: 0.94), .init(color: .black.opacity(0.10), location: 1),
+            ], startPoint: .leading, endPoint: .trailing)
+            .allowsHitTesting(false)
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(selected ? AppColors.accentBlue : Color.primary.opacity(0.08), lineWidth: selected ? 2.5 : 0.5))
+        .shadow(color: Color(red: 0.20, green: 0.11, blue: 0.03).opacity(0.26), radius: 6, y: 5)
+    }
+
+    /// A wooden board under a row of covers.
+    func shelfBoard(below height: CGFloat) -> some View {
+        background(alignment: .top) {
+            Image(decorative: "ShelfBoard")
+                .resizable()
+                .frame(height: 9)
+                .clipShape(RoundedRectangle(cornerRadius: 1.5))
+                .shadow(color: Color(red: 0.27, green: 0.16, blue: 0.05).opacity(0.28), radius: 4, y: 4)
+                .padding(.horizontal, -10)
+                .offset(y: height)
+        }
+    }
+}
 
 private struct DeskBookCoverView: View {
     let bookId: Book.Id?
@@ -1950,26 +1842,166 @@ private struct DeskBookCoverView: View {
     let coverPath: String?
     let maxPixelSize: Int
 
-    @State private var loadedImage: UIImage?
+    @State private var cover: (path: String?, image: UIImage?)?
     private static let loader = CoverImageLoader()
 
     var body: some View {
         Group {
-            if let loadedImage {
-                Image(uiImage: loadedImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
+            if coverPath != nil, cover?.path != coverPath {
+                // Blank until the cover is there. Our own jacket would only flash up.
+                Color(red: 0.90, green: 0.86, blue: 0.79)
             } else {
-                GeneratedBookCoverView(title: title, author: author)
+                Self.art(cover?.image, title: title, author: author)
             }
         }
+        // Runs again whenever the desk comes back, and leaves the cover on the book.
         .task(id: coverPath) {
-            loadedImage = nil
-            guard let coverPath, let bookId else { return }
-            let url = Paths.covers.appendingPath(coverPath, isDirectory: false).url
-            let image = await Self.loader.load(url: url, bookId: bookId.rawValue, maxPixelSize: maxPixelSize)
+            let image = await Self.image(bookId: bookId, coverPath: coverPath, maxPixelSize: maxPixelSize)
             guard !Task.isCancelled else { return }
-            loadedImage = image
+            cover = (coverPath, image)
+        }
+    }
+
+    private static func image(bookId: Book.Id?, coverPath: String?, maxPixelSize: Int) async -> UIImage? {
+        guard let coverPath, let bookId else { return nil }
+        let url = Paths.covers.appendingPath(coverPath, isDirectory: false).url
+        return await loader.load(url: url, bookId: bookId.rawValue, maxPixelSize: maxPixelSize)
+    }
+
+    @ViewBuilder
+    private static func art(_ image: UIImage?, title: String, author: String?) -> some View {
+        if let image {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            DeskBookJacket(title: title, author: author)
+        }
+    }
+
+    /// The bound book as a picture, large enough to fly up close.
+    @MainActor
+    static func picture(of book: Book, author: String?, scale: CGFloat) async -> UIImage? {
+        let image = await image(bookId: book.id, coverPath: book.coverPath, maxPixelSize: 900)
+        let renderer = ImageRenderer(content: art(image, title: book.title, author: author).frame(width: 290, height: 435).boundCover())
+        renderer.scale = scale
+        return renderer.uiImage
+    }
+}
+
+/// Where the covers are, for the moment one of them opens.
+private final class CoverPlaces {
+    final class Place: UIView { var id: Book.Id? }
+    let all = NSHashTable<Place>.weakObjects()
+
+    func place(of id: Book.Id) -> Place? { all.allObjects.first { $0.id == id && $0.window != nil } }
+}
+
+/// Lies behind a cover and shows nothing.
+private struct CoverPlace: UIViewRepresentable {
+    let id: Book.Id?
+    let places: CoverPlaces
+
+    func makeUIView(context: Context) -> CoverPlaces.Place {
+        let view = CoverPlaces.Place()
+        view.isUserInteractionEnabled = false
+        places.all.add(view)
+        return view
+    }
+
+    func updateUIView(_ view: CoverPlaces.Place, context: Context) { view.id = id }
+}
+
+// The desk uses flat illustrated jackets only when the publication has no cover.
+struct DeskBookJacket: View {
+    let title: String
+    let author: String?
+
+    var body: some View {
+        let seed = GeneratedBookCover.seed(for: title)
+        let palette = GeneratedBookCover.palette(for: title)
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let ink = Color(uiColor: palette.text)
+            LinearGradient(colors: [Color(uiColor: palette.top), Color(uiColor: palette.bottom)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .overlay(alignment: .bottom) {
+                    artwork(seed: seed, ink: ink, base: Color(uiColor: palette.bottom))
+                        .frame(height: proxy.size.height * 0.52)
+                }
+                .overlay(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: width * 0.045) {
+                        Text(title)
+                            .font(.system(size: width * 0.15, weight: .semibold, design: .serif))
+                            .foregroundStyle(ink)
+                            .lineLimit(3)
+                            .minimumScaleFactor(0.7)
+                            .layoutPriority(1)
+                        if let author, width >= 78 {
+                            Text(author)
+                                .font(.system(size: width * 0.083, weight: .medium))
+                                .foregroundStyle(Color(uiColor: palette.secondaryText))
+                                .lineLimit(1)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, width * 0.095)
+                    .padding(.top, width * 0.115)
+                    .frame(maxHeight: proxy.size.height * 0.50, alignment: .top)
+                }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func artwork(seed: UInt64, ink: Color, base: Color) -> some View {
+        Canvas { context, size in
+            // Draw in a 100 × 78 coordinate space so small list thumbnails match the grid.
+            context.scaleBy(x: size.width / 100, y: size.height / 78)
+            let accent = Color(red: 1, green: 0.87, blue: 0.60)
+            let motif = (seed >> 8) % 4
+            switch motif {
+            case 0:
+                context.translateBy(x: 50, y: 56)
+                for _ in 0..<16 {
+                    let petal = Path(ellipseIn: CGRect(x: -9, y: -53, width: 18, height: 50))
+                    context.stroke(petal, with: .color(ink.opacity(0.55)), lineWidth: 0.7)
+                    context.rotate(by: .degrees(22.5))
+                }
+                context.fill(Path(ellipseIn: CGRect(x: -8, y: -8, width: 16, height: 16)), with: .color(accent))
+            case 1:
+                for index in 0..<9 {
+                    let inset = CGFloat(index) * 5
+                    let orbit = CGRect(x: 4, y: 7, width: 114, height: 114).insetBy(dx: inset, dy: inset)
+                    context.stroke(Path(ellipseIn: orbit), with: .color(ink.opacity(0.48)), lineWidth: 0.65)
+                }
+                for (x, y, radius): (CGFloat, CGFloat, CGFloat) in [(25, 26, 11), (79, 10, 5), (89, 23, 2)] {
+                    var star = Path()
+                    star.move(to: CGPoint(x: x, y: y - radius))
+                    for end in [CGPoint(x: x + radius, y: y), CGPoint(x: x, y: y + radius),
+                                CGPoint(x: x - radius, y: y), CGPoint(x: x, y: y - radius)] {
+                        star.addQuadCurve(to: end, control: CGPoint(x: x, y: y))
+                    }
+                    context.fill(star, with: .color(accent))
+                }
+            default:
+                let sea = motif == 3
+                context.fill(Path(ellipseIn: CGRect(x: sea ? 19 : 58, y: 5, width: 21, height: 21)), with: .color(accent))
+                for layer in 0..<5 {
+                    var path = Path()
+                    path.move(to: CGPoint(x: 0, y: 78))
+                    let phase = Double(layer) * 1.7
+                    for x in stride(from: 0.0, through: 100, by: 2) {
+                        let hills = sin(x / 19 + phase) * 11 + cos(x / 5 + phase) * 1.7
+                        let wave = sin(x / 8 + phase) * 3.5
+                        let height = Double(26 + layer * 11) + (sea ? wave : hills)
+                        path.addLine(to: CGPoint(x: x, y: height))
+                    }
+                    path.addLine(to: CGPoint(x: 100, y: 78))
+                    path.closeSubpath()
+                    context.fill(path, with: .color(base))
+                    context.fill(path, with: .color(ink.opacity(0.48 - 0.115 * Double(layer))))
+                }
+            }
         }
     }
 }

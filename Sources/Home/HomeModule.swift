@@ -13,14 +13,19 @@ import UIKit
 protocol HomeModuleAPI {
     var delegate: HomeModuleDelegate? { get }
     var rootViewController: UINavigationController { get }
+
+    /// Opens the page about the reader's own Pro over the desk.
+    @MainActor
+    func showProStatus(source: String)
 }
 
 protocol HomeModuleDelegate: ModuleDelegate {
     /// Called when user wants to continue reading or open a book.
-    func homeDidSelectContinueReading(bookId: Book.Id)
+    @MainActor
+    func homeDidSelectContinueReading(bookId: Book.Id) async
 
-    /// Called when user starts a time-boxed reading session.
-    func homeDidSelectMicroReading(bookId: Book.Id, minutes: Int)
+    @MainActor
+    func homeDidRequestSample() async
 
     /// Called when user wants to go to library / import a book.
     func homeDidSelectGoToLibrary()
@@ -46,14 +51,18 @@ protocol HomeModuleDelegate: ModuleDelegate {
     /// Presents publication metadata details sheet for a book.
     func homeDidRequestBookDetails(book: Book)
 
-    /// Deletes one or more books from the library.
-    func homeDidRequestDeleteBooks(_ books: [Book]) async
+    /// Deletes books independently and returns only those that could not be removed.
+    @MainActor
+    func homeDidRequestDeleteBooks(_ books: [Book]) async -> [Book]
 
     /// Opens the Settings modal drawer.
     func homeDidRequestSettings()
 
     /// Switches to the Journal tab (reading rhythm & quote box).
     func homeDidRequestJournal()
+
+    /// Switches to the Public Domain Library tab when available in the current region.
+    func homeDidRequestPublicLibrary()
 
     /// Opens Apple Watch / iPad Watch connection settings sheet.
     func homeDidRequestWatchSettings()
@@ -132,13 +141,19 @@ final class HomeModule: HomeModuleAPI {
         self.books = books
     }
 
+    private lazy var viewModel = HomeViewModel(books: books)
+
+    func showProStatus(source: String) {
+        rootViewController.popToRootViewController(animated: false)
+        viewModel.proStatusSource = source
+    }
+
     private(set) lazy var rootViewController: UINavigationController = {
-        let viewModel = HomeViewModel(books: books)
         let homeView = HomeRootView(
             viewModel: viewModel,
             delegate: delegate
         )
-        let hostingController = UIHostingController(rootView: homeView)
+        let hostingController = PaintedHostingController(page: homeView)
         hostingController.view.backgroundColor = AppColors.uiBackground
         let navigationController = HomeNavigationController(rootViewController: hostingController)
         navigationController.view.backgroundColor = hostingController.view.backgroundColor

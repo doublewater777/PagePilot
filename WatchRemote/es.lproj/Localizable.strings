@@ -18,3 +18,7 @@
 "watch.error.openIPhone" = "Abra PagePilot en iPhone";
 "watch.error.generic" = "No pude pasar la página. Intentar otra vez.";
 "watch.error.proRequired" = "El paso de página del iPad / Mac necesita PagePilot Pro en el iPhone.";
+
+/* Apple Watch connection */
+"watch.error.unlockIPhone" = "Desbloquea el iPhone primero";
+"watch.error.installOnIPhone" = "Instala PagePilot en el iPhone";

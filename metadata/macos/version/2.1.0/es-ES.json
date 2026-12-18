@@ -1,0 +1,8 @@
+{
+  "description": "Abre varios libros uno al lado del otro en el Mac. Usa el iPhone como mando o pasa página con el Apple Watch a través del iPhone enlazado.\n\nImporta archivos EPUB, PDF, TXT y Markdown desde tu dispositivo o por wifi. En las regiones compatibles puedes explorar libros de dominio público de Project Gutenberg. Retoma tu libro o inicia una sesión de lectura de cinco minutos.\n\nElige entre cuatro temas de lectura y convierte tus pasajes destacados en postales. En el diario puedes consultar tu tiempo de lectura y volver a leer tus citas favoritas.\n\nLa versión gratuita permite guardar 5 libros y 10 pasajes destacados. Pro elimina ambos límites y permite sincronizar con iCloud y pasar página en el iPad y el Mac desde el Apple Watch.\n\nTérminos de uso: https://pagepilot.doublewaterapps.com/terms.html",
+  "keywords": "lector epub,apple watch,pasar páginas,manos libres,pdf,audiolibros,citas,estadísticas,wifi,opds",
+  "marketingUrl": "https://pagepilot.doublewaterapps.com/",
+  "promotionalText": "Lee varios libros en ventanas independientes en el Mac y pasa página con el iPhone o el Apple Watch.",
+  "supportUrl": "https://pagepilot.doublewaterapps.com/",
+  "whatsNew": "Lee en el Mac y pasa página con el iPhone o con el Apple Watch a través del iPhone enlazado.\n\n• Guarda artículos web o texto pegado en formato EPUB para leer sin conexión.\n• Explora e importa libros desde un servidor WebDAV o un NAS.\n• En las regiones compatibles, descubre clásicos de dominio público de Project Gutenberg en «Biblioteca libre».\n• El escritorio renovado muestra tu libro actual y el tiempo que has leído hoy."
+}

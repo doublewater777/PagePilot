@@ -449,6 +449,7 @@ struct AutoPageTurnFloatingHUD: View {
     let onClose: () -> Void
 
     @State private var isExpandedControls: Bool = true
+    @State private var collapseToken: Int = 0
 
     private var isDarkChrome: Bool {
         bottomBarModel.isDarkChrome
@@ -457,7 +458,7 @@ struct AutoPageTurnFloatingHUD: View {
     private var sleepBadgeText: String? {
         guard let remaining = controller.sleepRemainingSeconds, remaining > 0 else { return nil }
         let minutes = max(1, Int(ceil(remaining / 60.0)))
-        return "\(minutes)m"
+        return String(format: NSLocalizedString("auto_turn_sleep_minutes_format", comment: ""), minutes)
     }
 
     private var showsAdaptivePaceButton: Bool {
@@ -465,8 +466,16 @@ struct AutoPageTurnFloatingHUD: View {
         return abs(suggested - controller.intervalSeconds) >= 2.0
     }
 
+    private var shouldAutoCollapse: Bool {
+        controller.isActive && isExpandedControls && !controller.isPaused
+    }
+
+    private func bumpInteraction() {
+        collapseToken &+= 1
+    }
+
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 4) {
             if controller.isActive {
                 if isExpandedControls {
                     expandedControlPill
@@ -476,31 +485,46 @@ struct AutoPageTurnFloatingHUD: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
 
-                // Bottom 2.5pt smooth reading cadence filament
+                // Bottom 2pt smooth reading cadence filament pinned in the bottom margin
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(Color.secondary.opacity(isDarkChrome ? 0.25 : 0.16))
-                            .frame(height: 2.5)
+                            .fill(Color.secondary.opacity(isDarkChrome ? 0.22 : 0.14))
+                            .frame(height: 2)
                         Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [AppColors.accentTeal, AppColors.accentBlue],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(4, geo.size.width * CGFloat(controller.progress)), height: 2.5)
+                            .fill(AppColors.horizontalGradient)
+                            .frame(width: max(4, geo.size.width * CGFloat(controller.progress)), height: 2)
                     }
                 }
-                .frame(height: 3)
-                .padding(.horizontal, 24)
+                .frame(height: 2)
+                .padding(.horizontal, 20)
                 .allowsHitTesting(false)
             }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.85), value: controller.isActive)
         .animation(.spring(response: 0.26, dampingFraction: 0.86), value: isExpandedControls)
         .environment(\.colorScheme, isDarkChrome ? .dark : .light)
+        .onChange(of: controller.isActive) { _, active in
+            if active {
+                isExpandedControls = true
+                bumpInteraction()
+            }
+        }
+        .onChange(of: controller.isPaused) { _, paused in
+            if paused {
+                isExpandedControls = true
+            } else {
+                bumpInteraction()
+            }
+        }
+        .task(id: "\(shouldAutoCollapse)-\(collapseToken)") {
+            guard shouldAutoCollapse else { return }
+            do { try await Task.sleep(for: .seconds(3.5)) } catch { return }
+            guard !Task.isCancelled, shouldAutoCollapse else { return }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                isExpandedControls = false
+            }
+        }
     }
 
     private var collapsedMiniPill: some View {
@@ -509,30 +533,32 @@ struct AutoPageTurnFloatingHUD: View {
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 isExpandedControls = true
+                bumpInteraction()
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Image(systemName: controller.isPaused ? "pause.fill" : "play.fill")
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(AppColors.accentTeal)
-                    Text("\(Int(controller.intervalSeconds))s")
-                        .font(.system(size: 12, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(AppColors.accentBlue)
+                    Text(String(format: NSLocalizedString("auto_turn_seconds_per_page_format", comment: ""), Int(controller.intervalSeconds)))
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
                     if let sleep = sleepBadgeText {
                         Text("· \(sleep)")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3.5)
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(
                     Capsule()
-                        .stroke(AppColors.accentTeal.opacity(0.32), lineWidth: 0.75)
+                        .stroke(AppColors.accentBlue.opacity(0.24), lineWidth: 0.6)
                 )
+                .opacity(0.82)
             }
             .buttonStyle(.plain)
-            .padding(.trailing, 18)
+            .padding(.trailing, 16)
         }
     }
 
@@ -542,6 +568,7 @@ struct AutoPageTurnFloatingHUD: View {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     controller.applyLearnedPace()
+                    bumpInteraction()
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "sparkles")
@@ -549,13 +576,13 @@ struct AutoPageTurnFloatingHUD: View {
                         Text(String(format: NSLocalizedString("auto_turn_match_pace_format", comment: ""), Int(suggested)))
                             .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                     }
-                    .foregroundStyle(AppColors.accentTeal)
+                    .foregroundStyle(AppColors.accentBlue)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 5)
                     .background(.ultraThinMaterial, in: Capsule())
                     .overlay(
                         Capsule()
-                            .stroke(AppColors.accentTeal.opacity(0.30), lineWidth: 0.75)
+                            .stroke(AppColors.accentBlue.opacity(0.30), lineWidth: 0.75)
                     )
                 }
                 .buttonStyle(.plain)
@@ -571,7 +598,7 @@ struct AutoPageTurnFloatingHUD: View {
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 34, height: 34)
-                        .background(AppColors.accentTeal, in: Circle())
+                        .background(AppColors.actionFill, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(NSLocalizedString(controller.isPaused ? "auto_turn_resume" : "auto_turn_pause", comment: ""))
@@ -580,6 +607,7 @@ struct AutoPageTurnFloatingHUD: View {
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()
                     controller.adjustInterval(by: -AutoPageTurnStateMachine.stepSeconds)
+                    bumpInteraction()
                 } label: {
                     Image(systemName: "minus")
                         .font(.system(size: 12, weight: .bold))
@@ -602,6 +630,7 @@ struct AutoPageTurnFloatingHUD: View {
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()
                     controller.adjustInterval(by: AutoPageTurnStateMachine.stepSeconds)
+                    bumpInteraction()
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 12, weight: .bold))
@@ -616,6 +645,7 @@ struct AutoPageTurnFloatingHUD: View {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     controller.cycleSleepTimer()
+                    bumpInteraction()
                 } label: {
                     HStack(spacing: 3) {
                         Image(systemName: controller.sleepTimer == .off ? "moon" : "moon.fill")
@@ -664,7 +694,7 @@ struct AutoPageTurnFloatingHUD: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(.ultraThinMaterial, in: Capsule())
+            .background(isDarkChrome ? .thickMaterial : .ultraThinMaterial, in: Capsule())
             .overlay(
                 Capsule()
                     .stroke(isDarkChrome ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.75)

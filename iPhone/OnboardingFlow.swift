@@ -57,6 +57,12 @@ struct OnboardingFlow: Codable, Equatable {
     private(set) var controlTarget: ControlTarget?
     private(set) var isWatchSetupComplete = false
 
+    // The persisted step names predate the product tour. An interrupted iPhone
+    // session that already finished the intro resumes at its final action.
+    var tourPages: Range<Int> {
+        platform == .iPhone && step == .choosePublication ? 2..<3 : 0..<3
+    }
+
     var shouldShowWatchGuide: Bool {
         // Watch guidance follows the paired-device state, not onboarding
         // progress: readers who finished onboarding long ago still need the

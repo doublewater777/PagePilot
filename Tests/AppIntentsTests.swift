@@ -123,7 +123,6 @@ final class AppIntentsTests: XCTestCase {
         let result = try await intent.perform()
         XCTAssertEqual(result.value?.id, "sync-2")
         XCTAssertEqual(mockStore.openedBookId, Book.Id(rawValue: 2))
-        XCTAssertNil(mockStore.openedMicroMinutes)
     }
 
     func testContinueReadingThrowsWhenLibraryIsEmpty() async {
@@ -139,30 +138,14 @@ final class AppIntentsTests: XCTestCase {
         }
     }
 
-    func testStartMicroReadingPassesDurationAndOptionalBook() async throws {
-        let b1 = makeBook(id: 7, title: "Focused Mind", progression: 0.3, syncID: "sync-7")
-        mockStore.books = [b1]
-
-        let intent = StartMicroReadingIntent()
-        intent.duration = .tenMinutes
-        intent.book = BookAppEntity(book: b1, loadCoverThumbnail: false)
-        let result = try await intent.perform()
-
-        XCTAssertEqual(result.value?.id, "sync-7")
-        XCTAssertEqual(mockStore.openedBookId, Book.Id(rawValue: 7))
-        XCTAssertEqual(mockStore.openedMicroMinutes, 10)
-    }
-
     func testReadingIntentsPropagateOpenFailuresInsteadOfSucceeding() async {
         let b1 = makeBook(id: 7, title: "Missing File Book", progression: 0.3, syncID: "sync-missing-file")
         mockStore.books = [b1]
         mockStore.openBookError = PagePilotIntentError.openFailed("Book file not found")
 
-        let microIntent = StartMicroReadingIntent()
-        microIntent.duration = .fiveMinutes
-        microIntent.book = BookAppEntity(book: b1, loadCoverThumbnail: false)
+        let continueIntent = ContinueReadingIntent()
         do {
-            _ = try await microIntent.perform()
+            _ = try await continueIntent.perform()
             XCTFail("Expected openFailed error")
         } catch let error as PagePilotIntentError {
             XCTAssertEqual(error, .openFailed("Book file not found"))
@@ -193,7 +176,6 @@ final class AppIntentsTests: XCTestCase {
         do {
             try await AppIntentNavigationCoordinator.shared.requestOpenBook(
                 missingBook,
-                microReadingMinutes: 5,
                 coldLaunchTimeoutSeconds: 0.2
             )
             XCTFail("Expected openFailed error for missing publication file")
@@ -460,7 +442,6 @@ private final class MockPagePilotIntentStore: PagePilotIntentStore, @unchecked S
     var dailyGoalValue: Int = 30
     var appliedPaperPreset: ReaderPaperPreset?
     var openedBookId: Book.Id?
-    var openedMicroMinutes: Int?
     var openBookError: Error?
     var didOpenJournal = false
     var importedBookToReturn: Book?
@@ -510,12 +491,11 @@ private final class MockPagePilotIntentStore: PagePilotIntentStore, @unchecked S
         return book
     }
 
-    func openBook(_ book: Book, microReadingMinutes: Int?) async throws {
+    func openBook(_ book: Book) async throws {
         if let openBookError {
             throw openBookError
         }
         openedBookId = book.id
-        openedMicroMinutes = microReadingMinutes
     }
 
     func openJournal() async {

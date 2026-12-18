@@ -50,6 +50,21 @@ final class ReadingStatsStoreTests: XCTestCase {
         XCTAssertEqual(store.snapshot(for: .summary, referenceDate: date(2026, 6, 4)).activeDays, 2)
     }
 
+    func testRecentActivityKeepsRestDaysAndIncludesToday() {
+        let store = makeStore()
+        let book = Book.Id(rawValue: 1)
+        store.recordReadingSession(seconds: 120, bookId: book, date: date(2026, 6, 1))
+        store.recordReadingSession(seconds: 35, bookId: book, date: date(2026, 6, 4))
+        store.recordReadingSession(seconds: 90, bookId: book, date: date(2026, 6, 5))
+
+        let days = store.recentActivity(days: 7, endingAt: date(2026, 6, 4, 22, 30, 0))
+
+        XCTAssertEqual(days.map(\.seconds), [0, 0, 0, 120, 0, 0, 35])
+        XCTAssertEqual(days.first?.date, date(2026, 5, 29, 0))
+        XCTAssertEqual(days.last?.date, date(2026, 6, 4, 0))
+        XCTAssertEqual(store.recentActivity(days: 28, endingAt: date(2026, 6, 4)).suffix(7).map(\.seconds), days.map(\.seconds))
+    }
+
     func testSingleDayAndMultiDayStats() {
         let store = makeStore()
 
@@ -84,6 +99,68 @@ final class ReadingStatsStoreTests: XCTestCase {
         let store = makeStore()
         store.recordReadingSession(seconds: 60, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 2))
         XCTAssertEqual(store.snapshot(for: .summary, referenceDate: date(2026, 6, 4)).currentStreakDays, 0)
+    }
+
+    func testSubMinutePeekDoesNotIncrementStreakUntilOneMinuteAccumulates() {
+        let store = makeStore()
+        let book = Book.Id(rawValue: 1)
+        let today = date(2026, 6, 4, 10, 0, 0)
+
+        store.recordReadingSession(seconds: 5, bookId: book, date: today)
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: today), 5)
+        XCTAssertEqual(store.snapshot(for: .summary, referenceDate: today).currentStreakDays, 0)
+
+        store.recordReadingSession(seconds: 55, bookId: book, date: today.addingTimeInterval(30))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: today), 60)
+        XCTAssertEqual(store.snapshot(for: .summary, referenceDate: today).currentStreakDays, 1)
+    }
+
+    func testReaderSessionRecordingPolicySkipsImmediateUnengagedBounce() {
+        XCTAssertFalse(
+            ReaderSessionRecordingPolicy.shouldRecord(
+                elapsedSeconds: 4,
+                startProgression: 0,
+                endProgression: 0,
+                watchPageTurns: 0,
+                hadCommittedCheckpoint: false
+            )
+        )
+        XCTAssertTrue(
+            ReaderSessionRecordingPolicy.shouldRecord(
+                elapsedSeconds: 4,
+                startProgression: 0,
+                endProgression: 0.02,
+                watchPageTurns: 0,
+                hadCommittedCheckpoint: false
+            )
+        )
+        XCTAssertTrue(
+            ReaderSessionRecordingPolicy.shouldRecord(
+                elapsedSeconds: 4,
+                startProgression: 0,
+                endProgression: 0,
+                watchPageTurns: 1,
+                hadCommittedCheckpoint: false
+            )
+        )
+        XCTAssertTrue(
+            ReaderSessionRecordingPolicy.shouldRecord(
+                elapsedSeconds: 10,
+                startProgression: 0,
+                endProgression: 0,
+                watchPageTurns: 0,
+                hadCommittedCheckpoint: false
+            )
+        )
+        XCTAssertTrue(
+            ReaderSessionRecordingPolicy.shouldRecord(
+                elapsedSeconds: 3,
+                startProgression: 0,
+                endProgression: 0,
+                watchPageTurns: 0,
+                hadCommittedCheckpoint: true
+            )
+        )
     }
 
     func testWeekMonthYearAndSummarySnapshots() {
@@ -128,58 +205,6 @@ final class ReadingStatsStoreTests: XCTestCase {
 
         XCTAssertEqual(store.snapshot(for: .day, referenceDate: date(2026, 6, 4)).totalSeconds, 300)
         XCTAssertTrue(FileManager.default.fileExists(atPath: storageURL.path))
-    }
-
-    func testBadgeCalculations() {
-        let store = makeStore()
-
-        // 1. Record morning reading (6:00 AM) on 5 different days
-        store.recordReadingSession(seconds: 100, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 1, 6, 0, 0))
-        store.recordReadingSession(seconds: 100, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 2, 7, 0, 0))
-        store.recordReadingSession(seconds: 100, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 3, 8, 0, 0))
-        store.recordReadingSession(seconds: 100, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 4, 5, 30, 0))
-        store.recordReadingSession(seconds: 100, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 5, 6, 15, 0))
-
-        // 2. Record night reading (11:00 PM) on 2 different days
-        store.recordReadingSession(seconds: 100, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 1, 23, 0, 0))
-        store.recordReadingSession(seconds: 100, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 2, 22, 15, 0))
-
-        // 3. Record deep reading session on 1 day (seconds: 2800 >= 2700)
-        store.recordReadingSession(seconds: 2800, bookId: Book.Id(rawValue: 1), date: date(2026, 6, 5, 12, 0, 0))
-
-        // 4. Record 3 distinct books (bookId: 1, 2, 3)
-        store.recordReadingSession(seconds: 60, bookId: Book.Id(rawValue: 2), date: date(2026, 6, 6))
-        store.recordReadingSession(seconds: 60, bookId: Book.Id(rawValue: 3), date: date(2026, 6, 7))
-
-        let snapshot = store.snapshot(for: .summary, referenceDate: date(2026, 6, 7))
-        let badges = snapshot.badges
-
-        // Verify Early Bird (unlocked)
-        let earlyBird = badges.first { $0.id == "early_bird" }
-        XCTAssertNotNil(earlyBird)
-        XCTAssertEqual(earlyBird?.isUnlocked, true)
-        XCTAssertEqual(earlyBird?.progress, 1.0)
-        XCTAssertEqual(earlyBird?.currentValue, 5)
-
-        // Verify Night Owl (locked, 2/5)
-        let nightOwl = badges.first { $0.id == "night_owl" }
-        XCTAssertNotNil(nightOwl)
-        XCTAssertEqual(nightOwl?.isUnlocked, false)
-        XCTAssertEqual(nightOwl?.progress, 0.4)
-        XCTAssertEqual(nightOwl?.currentValue, 2)
-
-        // Verify Deep Reader (unlocked, max daily > 2700)
-        let deepReader = badges.first { $0.id == "deep_reader" }
-        XCTAssertNotNil(deepReader)
-        XCTAssertEqual(deepReader?.isUnlocked, true)
-        XCTAssertEqual(deepReader?.progress, 1.0)
-
-        // Verify Book Collector (unlocked, 3 books)
-        let collector = badges.first { $0.id == "book_collector" }
-        XCTAssertNotNil(collector)
-        XCTAssertEqual(collector?.isUnlocked, true)
-        XCTAssertEqual(collector?.progress, 1.0)
-        XCTAssertEqual(collector?.currentValue, 3)
     }
 
     func testCheckpointsAreIdempotentAndSurviveStoreRecreation() {
@@ -701,6 +726,132 @@ final class ReadingStatsStoreTests: XCTestCase {
             XCTAssertEqual(store.snapshot(for: .summary).totalSeconds, transitions.count * 120)
             XCTAssertEqual(store.snapshot(for: .summary).sessions, transitions.count + (zoneName == "Asia/Kathmandu" ? 1 : 0))
         }
+    }
+
+    func testMergeReadingSessionsAddsRemoteSessionsWithoutDoubleCountingLocalCheckpoints() {
+        let todayStart = date(2026, 6, 4, 10, 0, 0)
+        let store = makeStore()
+        let localBook = Book.Id(rawValue: 101)
+        let remoteBook = Book.Id(rawValue: 202)
+
+        // Local iPhone session already committed via live Reader checkpoints (5 minutes).
+        XCTAssertTrue(store.recordReadingCheckpoint(
+            sessionID: "local-iphone-session",
+            startedAt: todayStart,
+            elapsedSeconds: 300,
+            recordedAt: todayStart.addingTimeInterval(300),
+            bookId: localBook
+        ))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: todayStart), 300)
+
+        let localRow = ReadingSession(
+            sessionID: "local-iphone-session",
+            bookId: localBook,
+            startedAt: todayStart,
+            endedAt: todayStart.addingTimeInterval(300),
+            measuredDurationSeconds: 300,
+            startProgression: 0.1,
+            endProgression: 0.2,
+            watchPageTurns: 4,
+            needsSync: false
+        )
+        let remoteIPadRow = ReadingSession(
+            sessionID: "remote-ipad-session",
+            bookId: remoteBook,
+            startedAt: todayStart.addingTimeInterval(3600),
+            endedAt: todayStart.addingTimeInterval(3600 + 900),
+            measuredDurationSeconds: 900,
+            startProgression: 0.3,
+            endProgression: 0.5,
+            watchPageTurns: 18,
+            needsSync: false
+        )
+
+        XCTAssertTrue(store.mergeReadingSessions([localRow, remoteIPadRow]))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: todayStart), 1200)
+        let snapshot = store.snapshot(for: .day, referenceDate: todayStart)
+        XCTAssertEqual(snapshot.sessions, 2)
+        XCTAssertEqual(snapshot.dailyStats.first?.bookSeconds?["101"], 300)
+        XCTAssertEqual(snapshot.dailyStats.first?.bookSeconds?["202"], 900)
+
+        // Re-merging (e.g. on next app launch) is completely idempotent.
+        XCTAssertTrue(store.mergeReadingSessions([localRow, remoteIPadRow]))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: todayStart), 1200)
+        XCTAssertEqual(store.snapshot(for: .day, referenceDate: todayStart).sessions, 2)
+    }
+
+    func testMergeReadingSessionsAnchorsIdleCappedSessionToActiveWindow() {
+        let lateNight = date(2026, 6, 4, 23, 50, 0)
+        let store = makeStore()
+        // Active for 5 minutes (23:50 -> 23:55), then left idle across midnight until 00:20.
+        let session = ReadingSession(
+            sessionID: "idle-capped-remote",
+            bookId: Book.Id(rawValue: 7),
+            startedAt: lateNight,
+            endedAt: lateNight.addingTimeInterval(30 * 60),
+            measuredDurationSeconds: 300,
+            startProgression: 0.2,
+            endProgression: 0.25,
+            watchPageTurns: 3,
+            needsSync: false
+        )
+        XCTAssertTrue(store.mergeReadingSessions([session]))
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: date(2026, 6, 4, 12, 0, 0)), 300)
+        XCTAssertEqual(store.todayReadingSeconds(referenceDate: date(2026, 6, 5, 12, 0, 0)), 0)
+    }
+
+    func testReaderSessionLifecycleCapsUnattendedIdleScreenTimeAndResumesOnNextActivity() throws {
+        var uptime = 100.0
+        var lifecycle = ReaderSessionLifecycle(
+            bookId: Book.Id(rawValue: 88),
+            idleTimeoutSeconds: 180,
+            systemUptime: { uptime }
+        )
+        let start = date(2026, 6, 4, 15, 0, 0)
+        XCTAssertNotNil(lifecycle.readerDidAppear(
+            at: start,
+            progression: 0.1,
+            applicationIsActive: true
+        ))
+
+        // Read page 1 for 45s, then turn page.
+        uptime = 145
+        lifecycle.recordReadingActivity()
+        XCTAssertEqual(lifecycle.currentCheckpoint()?.elapsedSeconds, 45)
+
+        // Leave screen open unattended for 30 minutes (1800s): capped at +180s (225s total).
+        uptime = 1945
+        XCTAssertEqual(lifecycle.currentCheckpoint()?.elapsedSeconds, 225)
+
+        // User returns, turns a page via Watch, and reads for 60 more seconds.
+        lifecycle.recordSuccessfulWatchPageTurn(origin: .direct)
+        uptime = 2005
+        let finished = try XCTUnwrap(lifecycle.readerWillDisappear(at: start.addingTimeInterval(1905)))
+        XCTAssertEqual(finished.elapsedSeconds, 285)
+        XCTAssertEqual(finished.watchPageTurns, 1)
+    }
+
+    func testReadingPeriodUsesInjectedCalendarTimeZone() {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let storePath = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingPeriodTZ-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: storePath) }
+
+        let store = ReadingStatsStore(defaults: defaults, calendar: tokyo, storageURL: storePath)
+        // 2026-06-04 16:30 UTC is 2026-06-05 01:30 JST.
+        let instant = ISO8601DateFormatter().date(from: "2026-06-04T16:30:00Z")!
+        XCTAssertTrue(store.recordReadingCheckpoint(
+            sessionID: "tz-check",
+            startedAt: instant.addingTimeInterval(-120),
+            elapsedSeconds: 120,
+            recordedAt: instant,
+            bookId: Book.Id(rawValue: 9)
+        ))
+
+        let allDays = store.snapshot(for: .summary, referenceDate: instant).dailyStats
+        let period = ReadingPeriod(scope: .day, date: instant, days: allDays, calendar: tokyo)
+        XCTAssertEqual(period.totalSeconds, 120)
     }
 
     private func makeStore() -> ReadingStatsStore {

@@ -254,10 +254,8 @@ final class WebArticleToEPUBConverterTests: XCTestCase {
 
     func testWebImportLocalizationKeysExistInAllSupportedLocales() throws {
         let keys = [
-            "library_import_web_article",
             "desk_sample_only_import_web",
             "desk_clipboard_web_title",
-            "desk_clipboard_web_subtitle",
             "desk_clipboard_web_action",
             "web_import_nav_title",
             "web_import_headline",

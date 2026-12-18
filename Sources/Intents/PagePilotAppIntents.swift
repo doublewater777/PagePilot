@@ -33,76 +33,15 @@ struct ContinueReadingIntent: AppIntent {
         guard let selected = ContinueReadingSelector.select(
             from: allBooks,
             lastReadIds: store.lastReadBookIds()
-        ) ?? allBooks.last else {
+        ) ?? allBooks.last(where: { !OnboardingSamplePublication.isSampleBook($0) }) ?? allBooks.last else {
             throw PagePilotIntentError.noBooksAvailable
         }
 
-        try await store.openBook(selected, microReadingMinutes: nil)
+        try await store.openBook(selected)
         let entity = BookAppEntity(book: selected)
         return .result(
             value: entity,
             dialog: localizedIntentDialog("intent_continue_reading_dialog", selected.title)
-        )
-    }
-}
-
-// MARK: - 2. Start Quick / Micro Reading
-
-struct StartMicroReadingIntent: AppIntent {
-    static var title: LocalizedStringResource = LocalizedStringResource(
-        "intent_micro_reading_title",
-        defaultValue: "Start Quick Read"
-    )
-
-    static var description = IntentDescription(
-        LocalizedStringResource(
-            "intent_micro_reading_desc",
-            defaultValue: "Start a timed 3, 5, or 10 minute micro-reading session in PagePilot."
-        ),
-        categoryName: LocalizedStringResource("intent_category_reading", defaultValue: "Reading")
-    )
-
-    static var openAppWhenRun: Bool = true
-
-    @Parameter(
-        title: LocalizedStringResource("intent_param_duration", defaultValue: "Duration"),
-        default: .fiveMinutes
-    )
-    var duration: MicroReadingDurationOption
-
-    @Parameter(title: LocalizedStringResource("intent_param_book_optional", defaultValue: "Book"))
-    var book: BookAppEntity?
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Start \(\.$duration) reading session") {
-            \.$book
-        }
-    }
-
-    func perform() async throws -> some IntentResult & ReturnsValue<BookAppEntity> & ProvidesDialog {
-        let store = PagePilotIntentEnvironment.store
-        let targetBook: Book
-        if let bookEntity = book {
-            guard let resolved = try await store.fetchBook(entityID: bookEntity.id) else {
-                throw PagePilotIntentError.bookNotFound
-            }
-            targetBook = resolved
-        } else {
-            let allBooks = try await store.fetchAllBooks()
-            guard let selected = ContinueReadingSelector.select(
-                from: allBooks,
-                lastReadIds: store.lastReadBookIds()
-            ) ?? allBooks.last else {
-                throw PagePilotIntentError.noBooksAvailable
-            }
-            targetBook = selected
-        }
-
-        try await store.openBook(targetBook, microReadingMinutes: duration.rawValue)
-        let entity = BookAppEntity(book: targetBook)
-        return .result(
-            value: entity,
-            dialog: localizedIntentDialog("intent_micro_reading_dialog", Int64(duration.rawValue), targetBook.title)
         )
     }
 }
@@ -143,7 +82,7 @@ struct OpenBookIntent: AppIntent {
             throw PagePilotIntentError.bookNotFound
         }
 
-        try await store.openBook(resolved, microReadingMinutes: nil)
+        try await store.openBook(resolved)
         let entity = BookAppEntity(book: resolved)
         return .result(
             value: entity,
@@ -585,16 +524,6 @@ struct PagePilotShortcuts: AppShortcutsProvider {
             ],
             shortTitle: LocalizedStringResource("intent_continue_reading_title", defaultValue: "Continue Reading"),
             systemImageName: "book.pages"
-        )
-
-        AppShortcut(
-            intent: StartMicroReadingIntent(),
-            phrases: [
-                "Start \(\.$duration) reading in \(.applicationName)",
-                "Quick read in \(.applicationName)",
-            ],
-            shortTitle: LocalizedStringResource("intent_micro_reading_title", defaultValue: "Quick Read"),
-            systemImageName: "timer"
         )
 
         AppShortcut(

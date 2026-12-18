@@ -9,12 +9,7 @@ import Combine
 import ReadiumShared
 import SwiftUI
 import UIKit
-
-private enum MainTabIdentifier {
-    static let desk = "desk"
-    static let remote = "remote"
-    static let journal = "journal"
-}
+import UserNotifications
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegate {
@@ -64,21 +59,25 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     }
 
     func selectMainTab(_ index: Int) {
-        guard let tabBar = app?.tabBarController else { return }
-        let tabNames = ["desk", "remote", "journal"]
-        guard tabNames.indices.contains(index) else { return }
-        tabBar.selectedIndex = index
-        PostHogAnalytics.shared.screen(tabNames[index])
-        #if targetEnvironment(macCatalyst)
-        if let scene = tabBar.viewIfLoaded?.window?.windowScene {
-            UIApplication.shared.requestSceneSessionActivation(scene.session, userActivity: nil, options: nil)
+        let orderedTabs: [MainAppTab] = PublicLibraryAvailabilityService.shared.isAvailable
+            ? [.desk, .publicLibrary, .remote, .journal]
+            : [.desk, .remote, .journal]
+        guard orderedTabs.indices.contains(index) else { return }
+        let target = orderedTabs[index]
+        Task { @MainActor in
+            app?.selectTab(target)
         }
-        #endif
     }
 
-    @objc private func selectHomeTab() { selectMainTab(0) }
-    @objc private func selectRemoteTab() { selectMainTab(1) }
-    @objc private func selectJournalTab() { selectMainTab(2) }
+    func selectMainTab(_ tab: MainAppTab) {
+        Task { @MainActor in
+            app?.selectTab(tab)
+        }
+    }
+
+    @objc private func selectHomeTab() { selectMainTab(.desk) }
+    @objc private func selectRemoteTab() { selectMainTab(.remote) }
+    @objc private func selectJournalTab() { selectMainTab(.journal) }
     @objc private func openSettingsDrawer() {
         Task { @MainActor in
             app?.presentSettings()
@@ -95,9 +94,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         StartupProfiler.shared.record("AppDelegate didFinishLaunching Start")
+        // Before the end of this method, or the tap that launched the app is lost.
+        UNUserNotificationCenter.current().delegate = self
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-ResetOnboarding") {
             UserDefaults.standard.removeObject(forKey: hasSeenOnboardingKey)
+            UserDefaults.standard.removeObject(forKey: "pagepilot.reader.pageTurnHintShown")
+            UserDefaults.standard.removeObject(forKey: OnboardingSamplePublication.initialSeedDoneKey)
             OnboardingProgressStore().reset()
         }
         #endif
@@ -106,6 +109,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         do {
             app = try AppModule()
             observeAppearancePreferences()
+            observePublicLibraryAvailability()
             ReviewPromptManager.shared.recordAppLaunch()
         } catch {
             launchError = error
@@ -124,6 +128,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
             PostHogAnalytics.configure()
             PostHogAnalytics.shared.capture("$app_open")
             WatchPageTurnService.shared.activate()
+            self.observeSubscription()
         }
 
         // Defer App Shortcuts parameter refresh until after cold-launch UI settles
@@ -140,13 +145,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
             await ReadingLiveActivityCoordinator.shared.reconcileOnLaunch()
         }
 
-        // Re-assert the reading-reminder schedule (cleared by reinstall / OS).
-        // Prompt for permission first on a fresh install, since the reminder
-        // defaults to enabled and the toggle's onChange would otherwise never
-        // fire to request it.
-        Task {
-            await ReadingReminderScheduler.shared.requestAuthorizationIfNeededOnLaunch()
-            await ReadingReminderScheduler.shared.reschedule()
+        // The permission for it is asked on the desk after some reading, never at launch.
+        if UserDefaults.standard.bool(forKey: hasSeenOnboardingKey) {
+            Task { await ReadingReminderScheduler.shared.reschedule() }
         }
 
         StartupProfiler.shared.record("AppDelegate didFinishLaunching End")
@@ -211,11 +212,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         }
 
         let deskViewController = app.home.rootViewController
+        let showPublicLibrary = PublicLibraryAvailabilityService.shared.isAvailable
 
         let tabBarController: UITabBarController
         if #available(iOS 18.0, *) {
             tabBarController = makeModernTabBarController(
                 deskViewController: deskViewController,
+                includePublicLibrary: showPublicLibrary,
+                publicLibraryProvider: { [weak app] in
+                    app?.publicLibraryRootViewController ?? UIViewController()
+                },
                 remoteProvider: { [weak app] in
                     app?.remoteRootViewController ?? UIViewController()
                 },
@@ -226,6 +232,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         } else {
             tabBarController = makeLegacyTabBarController(
                 deskViewController: deskViewController,
+                publicLibraryViewController: showPublicLibrary ? app.publicLibraryRootViewController : nil,
                 remoteViewController: app.remoteRootViewController,
                 journalViewController: app.journalRootViewController
             )
@@ -237,32 +244,60 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     }
 
     @available(iOS 18.0, *)
-    private func makeModernTabBarController(
+    private func makeModernTabs(
         deskViewController: UIViewController,
+        includePublicLibrary: Bool,
+        publicLibraryProvider: @escaping () -> UIViewController,
         remoteProvider: @escaping () -> UIViewController,
         journalProvider: @escaping () -> UIViewController
-    ) -> UITabBarController {
+    ) -> [UITab] {
         func makeTab(
             titleKey: String,
             systemImage: String,
-            identifier: String,
+            tab: MainAppTab,
             provider: @escaping () -> UIViewController
         ) -> UITab {
             UITab(
                 title: NSLocalizedString(titleKey, comment: "Tab bar item"),
                 image: UIImage(systemName: systemImage),
-                identifier: identifier,
+                identifier: tab.rawValue,
                 viewControllerProvider: { _ in provider() }
             )
         }
 
-        let tabBarController = UITabBarController(tabs: [
-            makeTab(titleKey: "desk_tab", systemImage: "books.vertical", identifier: MainTabIdentifier.desk, provider: { deskViewController }),
-            makeTab(titleKey: "remote_tab", systemImage: "ipad.and.iphone", identifier: MainTabIdentifier.remote, provider: remoteProvider),
-            makeTab(titleKey: "journal_tab", systemImage: "sparkles", identifier: MainTabIdentifier.journal, provider: journalProvider),
+        var tabs: [UITab] = [
+            makeTab(titleKey: "desk_tab", systemImage: "books.vertical", tab: .desk, provider: { deskViewController }),
+        ]
+        if includePublicLibrary {
+            tabs.append(
+                makeTab(titleKey: "public_library_tab", systemImage: "text.book.closed", tab: .publicLibrary, provider: publicLibraryProvider)
+            )
+        }
+        tabs.append(contentsOf: [
+            makeTab(titleKey: "remote_tab", systemImage: "book.pages", tab: .remote, provider: remoteProvider),
+            makeTab(titleKey: "journal_tab", systemImage: "sparkles", tab: .journal, provider: journalProvider),
         ])
+        return tabs
+    }
+
+    @available(iOS 18.0, *)
+    private func makeModernTabBarController(
+        deskViewController: UIViewController,
+        includePublicLibrary: Bool,
+        publicLibraryProvider: @escaping () -> UIViewController,
+        remoteProvider: @escaping () -> UIViewController,
+        journalProvider: @escaping () -> UIViewController
+    ) -> UITabBarController {
+        let tabs = makeModernTabs(
+            deskViewController: deskViewController,
+            includePublicLibrary: includePublicLibrary,
+            publicLibraryProvider: publicLibraryProvider,
+            remoteProvider: remoteProvider,
+            journalProvider: journalProvider
+        )
+        let tabBarController = UITabBarController(tabs: tabs)
         tabBarController.delegate = self
-        tabBarController.customizationIdentifier = "com.panyang.PagePilot.main.v3"
+        tabBarController.customizationIdentifier = "com.panyang.PagePilot.main.v4"
 
         if PagePilotReaderHost.isSupported {
             tabBarController.mode = .tabSidebar
@@ -283,10 +318,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-        let index = tabBarController.selectedIndex
-        let tabNames = ["desk", "remote", "journal"]
-        if tabNames.indices.contains(index) {
-            PostHogAnalytics.shared.screen(tabNames[index])
+        if let app {
+            if viewController === app.home.rootViewController {
+                PostHogAnalytics.shared.screen(MainAppTab.desk.rawValue)
+            } else if PublicLibraryAvailabilityService.shared.isAvailable,
+                      viewController === app.publicLibraryRootViewController {
+                PostHogAnalytics.shared.screen(MainAppTab.publicLibrary.rawValue)
+            } else if viewController === app.remoteRootViewController {
+                PostHogAnalytics.shared.screen(MainAppTab.remote.rawValue)
+            } else if viewController === app.journalRootViewController {
+                PostHogAnalytics.shared.screen(MainAppTab.journal.rawValue)
+            }
         }
     }
 
@@ -297,6 +339,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
 
     private func makeLegacyTabBarController(
         deskViewController: UIViewController,
+        publicLibraryViewController: UIViewController?,
         remoteViewController: UIViewController,
         journalViewController: UIViewController
     ) -> UITabBarController {
@@ -309,15 +352,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         }
 
         deskViewController.tabBarItem = makeItem(title: "desk_tab", systemImage: "books.vertical")
-        remoteViewController.tabBarItem = makeItem(title: "remote_tab", systemImage: "ipad.and.iphone")
+        remoteViewController.tabBarItem = makeItem(title: "remote_tab", systemImage: "book.pages")
         journalViewController.tabBarItem = makeItem(title: "journal_tab", systemImage: "sparkles")
 
+        var controllers: [UIViewController] = [deskViewController]
+        if let publicLibraryViewController {
+            publicLibraryViewController.tabBarItem = makeItem(title: "public_library_tab", systemImage: "text.book.closed")
+            controllers.append(publicLibraryViewController)
+        }
+        controllers.append(contentsOf: [remoteViewController, journalViewController])
+
         let tabBarController = UITabBarController()
-        tabBarController.viewControllers = [
-            deskViewController,
-            remoteViewController,
-            journalViewController,
-        ]
+        tabBarController.viewControllers = controllers
         tabBarController.delegate = self
         return tabBarController
     }
@@ -325,6 +371,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     private func configureTabBarAppearance(for tabBarController: UITabBarController) {
         let tabBarAppearance = UITabBarAppearance()
         tabBarAppearance.configureWithDefaultBackground()
+        tabBarController.tabBar.tintColor = AppColors.uiAccentBlue
         tabBarController.tabBar.standardAppearance = tabBarAppearance
         tabBarController.tabBar.scrollEdgeAppearance = nil
 
@@ -361,20 +408,108 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         guard let tabBarController = app.tabBarController else { return }
 
         if #available(iOS 18.0, *) {
-            tabBarController.tab(forIdentifier: MainTabIdentifier.desk)?.title =
-                NSLocalizedString("desk_tab", comment: "Tab bar item")
-            tabBarController.tab(forIdentifier: MainTabIdentifier.remote)?.title =
-                NSLocalizedString("remote_tab", comment: "Tab bar item")
-            tabBarController.tab(forIdentifier: MainTabIdentifier.journal)?.title =
-                NSLocalizedString("journal_tab", comment: "Tab bar item")
+            let titles: [(MainAppTab, String)] = [
+                (.desk, NSLocalizedString("desk_tab", comment: "Tab bar item")),
+                (.publicLibrary, NSLocalizedString("public_library_tab", comment: "Tab bar item")),
+                (.remote, NSLocalizedString("remote_tab", comment: "Tab bar item")),
+                (.journal, NSLocalizedString("journal_tab", comment: "Tab bar item")),
+            ]
+            let titleByID = Dictionary(uniqueKeysWithValues: titles.map { ($0.0.rawValue, $0.1) })
+            let tabs = tabBarController.tabs
+            let selection = tabBarController.selectedTab
+            // The floating bar caches its labels. Reattach the same tabs to keep
+            // each navigation stack and its selection when the app language changes.
+            UIView.performWithoutAnimation {
+                tabBarController.setTabs([], animated: false)
+                for tab in tabs {
+                    if let title = titleByID[tab.identifier] { tab.title = title }
+                }
+                tabBarController.setTabs(tabs, animated: false)
+                if let selection {
+                    // UIKit may keep the old selection without highlighting the reattached item.
+                    if let other = tabs.first(where: { $0 !== selection }) {
+                        tabBarController.selectedTab = other
+                    }
+                    tabBarController.selectedTab = selection
+                }
+            }
             return
         }
 
-        guard let tabBarItems = tabBarController.tabBar.items, tabBarItems.count >= 3 else { return }
+        app.home.rootViewController.tabBarItem.title = NSLocalizedString("desk_tab", comment: "Tab bar item")
+        if PublicLibraryAvailabilityService.shared.isAvailable {
+            app.publicLibraryRootViewController.tabBarItem.title = NSLocalizedString("public_library_tab", comment: "Tab bar item")
+        }
+        app.remoteRootViewController.tabBarItem.title = NSLocalizedString("remote_tab", comment: "Tab bar item")
+        app.journalRootViewController.tabBarItem.title = NSLocalizedString("journal_tab", comment: "Tab bar item")
+    }
 
-        tabBarItems[0].title = NSLocalizedString("desk_tab", comment: "Tab bar item")
-        tabBarItems[1].title = NSLocalizedString("remote_tab", comment: "Tab bar item")
-        tabBarItems[2].title = NSLocalizedString("journal_tab", comment: "Tab bar item")
+    private func observePublicLibraryAvailability() {
+        PublicLibraryAvailabilityService.shared.$isAvailable
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isAvailable in
+                self?.syncPublicLibraryTab(isAvailable: isAvailable)
+            }
+            .store(in: &subscriptions)
+    }
+
+    @MainActor
+    private func syncPublicLibraryTab(isAvailable: Bool) {
+        guard let app, let tabBarController = app.tabBarController else { return }
+
+        if #available(iOS 18.0, *) {
+            let currentlyHasTab = tabBarController.tab(forIdentifier: MainAppTab.publicLibrary.rawValue) != nil
+            guard currentlyHasTab != isAvailable else { return }
+
+            let previousIdentifier = tabBarController.selectedTab?.identifier ?? MainAppTab.desk.rawValue
+            // Reuse existing UITab instances so UIKit never sees two UITabs sharing one UIViewController.
+            var updatedTabs = tabBarController.tabs
+            if isAvailable {
+                let publicTab = UITab(
+                    title: NSLocalizedString("public_library_tab", comment: "Tab bar item"),
+                    image: UIImage(systemName: "text.book.closed"),
+                    identifier: MainAppTab.publicLibrary.rawValue,
+                    viewControllerProvider: { [weak app] _ in
+                        app?.publicLibraryRootViewController ?? UIViewController()
+                    }
+                )
+                let insertIndex = min(1, updatedTabs.count)
+                updatedTabs.insert(publicTab, at: insertIndex)
+            } else {
+                updatedTabs.removeAll { $0.identifier == MainAppTab.publicLibrary.rawValue }
+            }
+            tabBarController.setTabs(updatedTabs, animated: false)
+            if let restored = tabBarController.tab(forIdentifier: previousIdentifier) {
+                tabBarController.selectedTab = restored
+            } else if let desk = tabBarController.tab(forIdentifier: MainAppTab.desk.rawValue) {
+                tabBarController.selectedTab = desk
+            }
+            return
+        }
+
+        let currentVCs = tabBarController.viewControllers ?? []
+        let currentlyHasTab = currentVCs.count >= 4
+        guard currentlyHasTab != isAvailable else { return }
+
+        let previousSelectedVC = tabBarController.selectedViewController
+        var nextVCs: [UIViewController] = [app.home.rootViewController]
+        if isAvailable {
+            let publicVC = app.publicLibraryRootViewController
+            publicVC.tabBarItem = UITabBarItem(
+                title: NSLocalizedString("public_library_tab", comment: "Tab bar item"),
+                image: UIImage(systemName: "text.book.closed"),
+                tag: 0
+            )
+            nextVCs.append(publicVC)
+        }
+        nextVCs.append(contentsOf: [app.remoteRootViewController, app.journalRootViewController])
+        tabBarController.setViewControllers(nextVCs, animated: false)
+        if let previousSelectedVC, let idx = nextVCs.firstIndex(where: { $0 === previousSelectedVC }) {
+            tabBarController.selectedIndex = idx
+        } else {
+            tabBarController.selectedIndex = 0
+        }
     }
 
     private func observeAppearancePreferences() {
@@ -397,6 +532,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
             .store(in: &subscriptions)
     }
 
+    /// The reminder before a trial ends follows the subscription.
+    private func observeSubscription() {
+        ProPurchaseManager.shared.$subscriptionStatus
+            .removeDuplicates()
+            .sink { status in
+                Task { await ReadingReminderScheduler.shared.refreshTrialReminder(status) }
+            }
+            .store(in: &subscriptions)
+    }
+
     private func updateVisibleLocalization() {
         guard app != nil else { return }
         app.library.rootViewController.viewControllers
@@ -409,7 +554,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     func openBookAfterOnboarding(_ book: Book, from rootViewController: UIViewController) async {
         guard let app else { return }
 
-        app.tabBarController?.selectedIndex = 0
+        app.selectTab(.desk)
         let nav = app.home.rootViewController
         nav.popToRootViewController(animated: false)
 
@@ -470,7 +615,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     private func openImportedBook(_ book: Book) async {
         guard let app else { return }
 
-        app.tabBarController?.selectedIndex = 0
+        app.selectTab(.desk)
         let nav = app.home.rootViewController
         nav.popToRootViewController(animated: false)
 
@@ -490,159 +635,98 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
             .rootViewController
     }
 
-    func presentOnboardingIfNeeded(
-        from presentingViewController: UIViewController,
-        initialURL: AbsoluteURL? = nil
-    ) {
-        guard app != nil else { return }
-
-        guard !UserDefaults.standard.bool(forKey: hasSeenOnboardingKey) else {
-            return
+    func launchController(
+        in window: UIWindow,
+        main: UIViewController,
+        initialURL: AbsoluteURL?
+    ) -> UIViewController {
+        guard app != nil, !UserDefaults.standard.bool(forKey: hasSeenOnboardingKey) else {
+            return main
         }
 
-        DispatchQueue.main.async { [weak self, weak presentingViewController] in
-            guard
-                let self,
-                let presentingViewController,
-                presentingViewController.presentedViewController == nil
-            else {
-                return
-            }
+        // Install the tour before the first visible frame. Keep the tabs offscreen until exit.
+        let platform: OnboardingFlow.Platform = PagePilotReaderHost.isSupported
+            ? .iPad
+            : .iPhone
+        let progressStore = OnboardingProgressStore()
+        let flow = progressStore.load(platform: platform)
 
-            let platform: OnboardingFlow.Platform = PagePilotReaderHost.isSupported
-                ? .iPad
-                : .iPhone
-            let progressStore = OnboardingProgressStore()
-            let flow = progressStore.load(platform: platform)
+        let onboardingView = OnboardingView(
+            flow: flow,
+            importPublication: { [weak self, weak window] url in
+                guard let self,
+                      let presentingViewController = window?.rootViewController,
+                      let absoluteURL = url.anyURL.absoluteURL
+                else {
+                    throw LibraryError.importFailed(URLError(.badURL))
+                }
+                let book = try await self.app.library.importPublication(
+                    from: absoluteURL,
+                    sender: presentingViewController
+                )
+                guard let bookID = book.id?.rawValue else {
+                    throw LibraryError.importFailed(URLError(.cannotCreateFile))
+                }
+                return OnboardingPublicationPresentation(
+                    bookID: bookID,
+                    title: book.title,
+                    coverURL: book.cover?.url
+                )
+            },
+            loadPublication: { [weak self] rawBookID in
+                guard let self,
+                      let book = try? await self.app.books.get(Book.Id(rawValue: rawBookID))
+                else {
+                    return nil
+                }
+                return OnboardingPublicationPresentation(
+                    bookID: rawBookID,
+                    title: book.title,
+                    coverURL: book.cover?.url
+                )
+            },
+            onFlowChange: { flow in
+                progressStore.save(flow)
+            },
+            onOpenPublication: { [weak self, weak window] rawBookID, _ in
+                guard let self, let window else { return }
+                window.rootViewController = main
+                Task {
+                    guard let book = try? await self.app.books.get(Book.Id(rawValue: rawBookID)) else { return }
+                    await self.openBookAfterOnboarding(book, from: main)
+                }
+            },
+            onFinish: { [weak self, weak window] in
+                guard let self, let window else { return }
+                UserDefaults.standard.set(true, forKey: self.hasSeenOnboardingKey)
+                // From the last painting into the desk. Only the dissolve animates, not the tabs' first layout.
+                UIView.transition(with: window, duration: 0.45, options: .transitionCrossDissolve) {
+                    UIView.performWithoutAnimation { window.rootViewController = main }
+                }
+            },
+            initialURL: initialURL?.url
+        )
+        return PaintedHostingController(rootView: onboardingView)
+    }
+}
 
-            let onboardingView = OnboardingView(
-                flow: flow,
-                importPublication: { [weak self, weak presentingViewController] url in
-                    guard let self,
-                          let presentingViewController,
-                          let absoluteURL = url.anyURL.absoluteURL
-                    else {
-                        throw LibraryError.importFailed(URLError(.badURL))
-                    }
-                    let book = try await self.app.library.importPublication(
-                        from: absoluteURL,
-                        sender: presentingViewController
-                    )
-                    guard let bookID = book.id?.rawValue else {
-                        throw LibraryError.importFailed(URLError(.cannotCreateFile))
-                    }
-                    return OnboardingPublicationPresentation(
-                        bookID: bookID,
-                        title: book.title,
-                        coverURL: book.cover?.url
-                    )
-                },
-                loadPublication: { [weak self] rawBookID in
-                    guard let self,
-                          let book = try? await self.app.books.get(Book.Id(rawValue: rawBookID))
-                    else {
-                        return nil
-                    }
-                    return OnboardingPublicationPresentation(
-                        bookID: rawBookID,
-                        title: book.title,
-                        coverURL: book.cover?.url
-                    )
-                },
-                presentWebImport: { [weak self, weak presentingViewController] onImported in
-                    guard let self, let presentingViewController else { return }
-                    let presenter = presentingViewController.presentedViewController ?? presentingViewController
-                    let sheet = WebArticleImportSheet(
-                        library: self.app.library.service,
-                        onImported: { book in
-                            guard let bookID = book.id?.rawValue else { return }
-                            let publication = OnboardingPublicationPresentation(
-                                bookID: bookID,
-                                title: book.title,
-                                coverURL: book.cover?.url
-                            )
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                                onImported(publication)
-                            }
-                        }
-                    )
-                    let controller = UIHostingController(rootView: sheet)
-                    controller.modalPresentationStyle = .formSheet
-                    presenter.present(controller, animated: true)
-                },
-                presentWiFiTransfer: { [weak self, weak presentingViewController] onImported in
-                    guard let self, let presentingViewController else { return }
-                    let presenter = presentingViewController.presentedViewController ?? presentingViewController
-                    weak var sheetController: UIViewController?
-                    let wifiView = WiFiTransferView(
-                        library: self.app.library.service,
-                        onPublicationImported: { book in
-                            guard let bookID = book.id?.rawValue else { return }
-                            let publication = OnboardingPublicationPresentation(
-                                bookID: bookID,
-                                title: book.title,
-                                coverURL: book.cover?.url
-                            )
-                            sheetController?.dismiss(animated: true) {
-                                onImported(publication)
-                            }
-                        }
-                    )
-                    let controller = UIHostingController(rootView: wifiView)
-                    controller.modalPresentationStyle = .formSheet
-                    sheetController = controller
-                    presenter.present(controller, animated: true)
-                },
-                presentOPDS: { [weak self, weak presentingViewController] onImported in
-                    guard let self, let presentingViewController else { return }
-                    let presenter = presentingViewController.presentedViewController ?? presentingViewController
-                    weak var sheetController: UIViewController?
-                    let feedList = OPDSFeedListViewController(
-                        feeds: self.app.opdsFeeds,
-                        library: self.app.library.service,
-                        onPublicationImported: { book in
-                            guard let bookID = book.id?.rawValue else { return }
-                            let publication = OnboardingPublicationPresentation(
-                                bookID: bookID,
-                                title: book.title,
-                                coverURL: book.cover?.url
-                            )
-                            sheetController?.dismiss(animated: true) {
-                                onImported(publication)
-                            }
-                        }
-                    )
-                    let controller = UINavigationController(rootViewController: feedList)
-                    controller.modalPresentationStyle = .formSheet
-                    sheetController = controller
-                    presenter.present(controller, animated: true)
-                },
-                onFlowChange: { flow in
-                    progressStore.save(flow)
-                },
-                onOpenPublication: { [weak self, weak presentingViewController] rawBookID, _ in
-                    guard let self, let presentingViewController else { return }
-                    presentingViewController.dismiss(animated: true) {
-                        Task {
-                            guard let book = try? await self.app.books.get(Book.Id(rawValue: rawBookID)) else {
-                                return
-                            }
-                            await self.openBookAfterOnboarding(book, from: presentingViewController)
-                        }
-                    }
-                },
-                onFinish: { [weak self, weak presentingViewController] in
-                    guard let self, let presentingViewController else { return }
-                    UserDefaults.standard.set(true, forKey: self.hasSeenOnboardingKey)
-                    presentingViewController.dismiss(animated: true)
-                },
-                initialURL: initialURL?.url
-            )
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    /// Whoever is here already needs no reminder to read.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        notification.request.identifier == TrialEndingReminderPolicy.identifier ? [.banner, .list, .sound] : []
+    }
 
-            let hostingController = UIHostingController(rootView: onboardingView)
-            hostingController.modalPresentationStyle = .fullScreen
-            // Present instantly without animation to prevent main tab bar flickering on cold start.
-            presentingViewController.present(hostingController, animated: false)
+    @MainActor
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let request = response.notification.request
+        let kind = request.identifier == TrialEndingReminderPolicy.identifier ? "trial" : request.content.userInfo["kind"] as? String
+        Analytics.shared.log(.notificationOpened(kind: kind ?? "unknown"))
+        if kind == "trial" {
+            AppIntentNavigationCoordinator.shared.request(.openProStatus)
+        } else if kind == ReadingReminder.Kind.recap.rawValue {
+            AppIntentNavigationCoordinator.shared.request(.openJournal)
+        } else if let id = request.content.userInfo["book"] as? Int64 {
+            AppIntentNavigationCoordinator.shared.request(.openBook(bookId: Book.Id(rawValue: id)))
         }
     }
 }
@@ -674,26 +758,38 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
         windowScene.sizeRestrictions?.minimumSize = CGSize(width: 600, height: 480)
+        // Lets the paintings reach the top edge of the window.
+        windowScene.titlebar?.titleVisibility = .hidden
         #endif
+        let rawInitialURL = connectionOptions.urlContexts.first?.url
+        let deepLinkWebURL = rawInitialURL.flatMap(WebArticleToEPUBConverter.parseDeepLink)
+        let initialURL = deepLinkWebURL == nil ? rawInitialURL?.anyURL.absoluteURL : nil
+        let hasSeenOnboarding = UserDefaults.standard.bool(forKey: appDelegate.hasSeenOnboardingKey)
         let rootViewController = appDelegate.makeRootViewController()
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = rootViewController
-        window.makeKeyAndVisible()
-        AppAppearancePreferences.applyTheme(to: window)
+        window.tintColor = AppColors.uiAccentBlue
         self.window = window
+        window.rootViewController = appDelegate.launchController(
+            in: window, main: rootViewController, initialURL: initialURL
+        )
+        AppAppearancePreferences.applyTheme(to: window)
+        window.makeKeyAndVisible()
 
         let args = ProcessInfo.processInfo.arguments
         let wantsSettings = args.contains("-SelectMeTab") || args.contains("-SelectSettingsTab")
         let wantsRemote = args.contains("-SelectRemoteTab")
         let wantsJournal = args.contains("-SelectJournalTab")
         let wantsLibrary = args.contains("-SelectLibraryTab")
+        let wantsPublicLibrary = args.contains("-SelectPublicLibraryTab")
 
-        if wantsJournal, let tabBar = rootViewController as? UITabBarController {
-            tabBar.selectedIndex = 2
-        } else if wantsRemote, let tabBar = rootViewController as? UITabBarController {
-            tabBar.selectedIndex = 1
-        } else if wantsLibrary, let tabBar = rootViewController as? UITabBarController {
-            tabBar.selectedIndex = 0
+        if wantsJournal {
+            appDelegate.selectMainTab(.journal)
+        } else if wantsPublicLibrary {
+            appDelegate.selectMainTab(.publicLibrary)
+        } else if wantsRemote {
+            appDelegate.selectMainTab(.remote)
+        } else if wantsLibrary {
+            appDelegate.selectMainTab(.desk)
         }
 
         if wantsSettings {
@@ -703,15 +799,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 }
             }
         }
-
-        let rawInitialURL = connectionOptions.urlContexts.first?.url
-        let deepLinkWebURL = rawInitialURL.flatMap(WebArticleToEPUBConverter.parseDeepLink)
-        let initialURL = deepLinkWebURL == nil ? rawInitialURL?.anyURL.absoluteURL : nil
-        let hasSeenOnboarding = UserDefaults.standard.bool(forKey: appDelegate.hasSeenOnboardingKey)
-        appDelegate.presentOnboardingIfNeeded(
-            from: rootViewController,
-            initialURL: hasSeenOnboarding ? nil : initialURL
-        )
 
         let hasPendingIntent = AppIntentNavigationCoordinator.shared.hasPendingDestination
             || AppIntentNavigationCoordinator.shared.hasClaimedExplicitNavigation
@@ -733,8 +820,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         } else if LaunchToReaderPolicy.shouldAutoOpenLastReadBook(
             hasSeenOnboarding: hasSeenOnboarding,
             launchDirectlyEnabled: ReadingPreferences.launchDirectlyToReader,
-            hasIncomingURL: initialURL != nil || deepLinkWebURL != nil,
-            hasDebugTabOverride: wantsSettings || wantsJournal || wantsLibrary,
+            hasIncomingURL: initialURL != nil || deepLinkWebURL != nil || connectionOptions.notificationResponse != nil,
+            hasDebugTabOverride: wantsSettings || wantsJournal || wantsLibrary || wantsRemote || wantsPublicLibrary,
             alreadyConsumedThisLaunch: Self.hasConsumedLaunchToReader,
             hasPendingIntent: hasPendingIntent
         ) {
@@ -746,10 +833,38 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         StartupProfiler.shared.record("SceneDelegate willConnectTo End")
     }
 
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        ReadingReminderScheduler.shared.removeDelivered()
+    }
+
+    /// Nobody knows how long the app stays away, so the coming evenings are planned now.
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        guard UserDefaults.standard.bool(forKey: appDelegate.hasSeenOnboardingKey) else { return }
+        let app = UIApplication.shared
+        var task = UIBackgroundTaskIdentifier.invalid
+        func finish() {
+            app.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = app.beginBackgroundTask(withName: "ReadingReminders", expirationHandler: finish)
+        Task {
+            // The reader writes down the last minutes first.
+            try? await Task.sleep(for: .milliseconds(500))
+            await ReadingReminderScheduler.shared.reschedule()
+            await ReadingReminderScheduler.shared.refreshTrialReminder(ProPurchaseManager.shared.subscriptionStatus)
+            finish()
+        }
+    }
+
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         guard let rawURL = URLContexts.first?.url else {
             return
         }
+        #if DEBUG
+        if VolumeKeyService.shared.handleDebugDeepLink(rawURL) {
+            return
+        }
+        #endif
         AppIntentNavigationCoordinator.shared.cancelAutoResume()
 
         if let webURL = WebArticleToEPUBConverter.parseDeepLink(rawURL) {
@@ -757,6 +872,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 initialURL: webURL.absoluteString,
                 autoStart: true
             )
+            return
+        }
+
+        // Several files from the share sheet: all of them come to the desk.
+        if URLContexts.count > 1, UserDefaults.standard.bool(forKey: appDelegate.hasSeenOnboardingKey) {
+            appDelegate.app?.selectTab(.desk)
+            appDelegate.app?.importFiles(URLContexts.map(\.url))
             return
         }
 
@@ -855,9 +977,6 @@ final class MacReaderSceneDelegate: UIResponder, UIWindowSceneDelegate {
                 (reader as? ReaderLocationRouting)?.navigateToReadingLocation(target.locator)
                 AppModule.shared?.pendingNavigationTarget = nil
             }
-            if let session = MicroReadingLaunchStore.consume(for: bookID) {
-                MicroReadingSessionPresenter.attach(session, to: reader)
-            }
         }
         UIApplication.shared.requestSceneSessionActivation(existing, userActivity: activity, options: nil) { error in
             presenter.alert(UserError(error))
@@ -873,6 +992,7 @@ final class MacReaderSceneDelegate: UIResponder, UIWindowSceneDelegate {
         scene.sizeRestrictions?.minimumSize = CGSize(width: 480, height: 480)
         let navigation = UINavigationController()
         let window = UIWindow(windowScene: scene)
+        window.tintColor = AppColors.uiAccentBlue
         window.rootViewController = navigation
         self.window = window
         window.makeKeyAndVisible()

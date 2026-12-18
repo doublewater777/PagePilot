@@ -228,10 +228,10 @@ struct ReadingIntelligenceSheet: View {
                     } label: {
                         Label(NSLocalizedString("ai_action_retry", comment: ""), systemImage: "arrow.clockwise")
                             .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppColors.primaryButtonForeground)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            .background(AppColors.horizontalGradient, in: Capsule())
+                            .background(AppColors.primaryButtonFill, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -239,7 +239,7 @@ struct ReadingIntelligenceSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         ProgressView()
-                            .tint(AppColors.accentTeal)
+                            .tint(AppColors.accentBlue)
                         Text(
                             NSLocalizedString(
                                 isPreparingContext ? "ai_status_reading_context" : "ai_status_thinking",
@@ -275,7 +275,7 @@ struct ReadingIntelligenceSheet: View {
                         HStack(spacing: 6) {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(AppColors.accentTeal)
+                                .tint(AppColors.accentBlue)
                             Text(NSLocalizedString("ai_status_generating", comment: ""))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(AppColors.secondaryText)

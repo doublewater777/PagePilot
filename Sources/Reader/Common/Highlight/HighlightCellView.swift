@@ -11,12 +11,13 @@ import UIKit
 struct HighlightCellView: View {
     let highlight: Highlight
 
-    private static let dateFormatter: DateFormatter = {
+    private static func formattedDate(_ date: Date) -> String {
         let formatter = DateFormatter()
+        formatter.locale = AppAppearancePreferences.locale
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
-        return formatter
-    }()
+        return formatter.string(from: date)
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -61,7 +62,7 @@ struct HighlightCellView: View {
 
                     Spacer(minLength: 4)
 
-                    Text(Self.dateFormatter.string(from: highlight.created))
+                    Text(Self.formattedDate(highlight.created))
                         .font(.system(size: 11))
                         .foregroundStyle(AppColors.tertiaryText)
                 }

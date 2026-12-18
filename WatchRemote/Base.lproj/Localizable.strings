@@ -18,3 +18,7 @@
 "watch.error.openIPhone" = "Open PagePilot on iPhone";
 "watch.error.generic" = "Couldn't turn the page. Try again.";
 "watch.error.proRequired" = "iPad / Mac page turn needs PagePilot Pro on iPhone.";
+
+/* Apple Watch connection */
+"watch.error.unlockIPhone" = "Unlock your iPhone first";
+"watch.error.installOnIPhone" = "Install PagePilot on iPhone";

@@ -50,7 +50,8 @@ struct BluetoothRemoteSettingsView: View {
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
         )
-        .navigationTitle(NSLocalizedString("hardware_key_settings_title", comment: ""))
+        .navigationTitle(NSLocalizedString("turn_device_keys", comment: ""))
+        .environment(\.locale, AppAppearancePreferences.locale)
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -84,7 +85,7 @@ struct BluetoothRemoteSettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .tint(AppColors.accentBlue)
+                    .tint(AppColors.actionFill)
                 }
             }
             .padding(16)
@@ -259,7 +260,16 @@ struct BluetoothRemoteSettingsView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 tipRow(icon: "circle.dashed", text: NSLocalizedString("hardware_key_tip_pairing", comment: ""))
-                tipRow(icon: "speaker.wave.2.fill", text: NSLocalizedString("hardware_key_tip_volume_ring", comment: ""))
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    tipRow(icon: "speaker.wave.2.fill", text: NSLocalizedString("hardware_key_tip_volume_ring", comment: ""))
+                    NavigationLink {
+                        VolumeKeySettingsView()
+                    } label: {
+                        Label(NSLocalizedString("settings_volume_key_turn_page", comment: ""), systemImage: "slider.horizontal.3")
+                            .font(.subheadline.weight(.medium))
+                            .frame(minHeight: 44)
+                    }
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

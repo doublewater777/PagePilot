@@ -13,11 +13,12 @@ struct VolumeKeySettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(VolumeKeyService.volumeKeyEnabledKey) private var volumeKeyEnabled = false
     @AppStorage(VolumeKeyService.volumeKeyMappingKey) private var volumeKeyMapping = VolumeKeyService.defaultVolumeKeyMapping.rawValue
+    @AppStorage(VolumeKeyService.headphonePlaybackKey) private var allowHeadphonePlayback = false
     @AppStorage(Self.educationSeenKey) private var educationSeen = false
 
     @State private var showEducation = false
 
-    private static let educationSeenKey = "volume_key_education_seen"
+    static let educationSeenKey = "volume_key_education_seen"
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -39,6 +40,7 @@ struct VolumeKeySettingsView: View {
         .background(AppColors.background.ignoresSafeArea())
         .navigationTitle(NSLocalizedString("settings_volume_key_turn_page", comment: ""))
         .navigationBarTitleDisplayMode(.inline)
+        .environment(\.locale, AppAppearancePreferences.locale)
         .sheet(isPresented: $showEducation) {
             VolumeKeyEducationView {
                 educationSeen = true
@@ -69,13 +71,22 @@ struct VolumeKeySettingsView: View {
                         .font(.system(size: 15.5, weight: .semibold))
                         .foregroundStyle(AppColors.primaryText)
                 }
-                .tint(AppColors.accentBlue)
+                .tint(AppColors.actionFill)
             }
 
             Divider()
                 .opacity(colorScheme == .dark ? 0.35 : 0.6)
 
-            Text(NSLocalizedString("settings_volume_key_explanation", comment: ""))
+            if volumeKeyEnabled {
+                Toggle(isOn: $allowHeadphonePlayback) {
+                    Text(NSLocalizedString("volume_key_headphone_playback", comment: ""))
+                        .font(.subheadline.weight(.semibold))
+                }
+                .tint(AppColors.actionFill)
+                .frame(minHeight: 44)
+            }
+
+            Text(NSLocalizedString(volumeKeyEnabled ? "settings_volume_key_explanation" : "settings_volume_key_enabled_footer", comment: ""))
                 .font(.system(size: 13))
                 .foregroundStyle(AppColors.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -161,7 +172,7 @@ struct VolumeKeySettingsView: View {
 
 // MARK: - First-enable education
 
-private struct VolumeKeyEducationView: View {
+struct VolumeKeyEducationView: View {
     let onConfirm: () -> Void
 
     private let points: [(icon: String, key: String)] = [
@@ -208,16 +219,17 @@ private struct VolumeKeyEducationView: View {
             Button(action: onConfirm) {
                 Text(NSLocalizedString("volume_key_edu_confirm", comment: ""))
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.primaryButtonForeground)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
-                    .background(AppColors.accentBlue, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(PremiumButtonStyle())
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
         .background(AppColors.background.ignoresSafeArea())
+        .environment(\.locale, AppAppearancePreferences.locale)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }

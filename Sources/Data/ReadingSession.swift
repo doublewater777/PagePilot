@@ -235,6 +235,14 @@ final class ReadingSessionRepository {
         }
     }
 
+    func all() async throws -> [ReadingSession] {
+        try await db.read { db in
+            try ReadingSession
+                .order(ReadingSession.Columns.startedAt.asc)
+                .fetchAll(db)
+        }
+    }
+
     func count() async throws -> Int {
         try await db.read { db in
             try ReadingSession.fetchCount(db)

@@ -29,6 +29,16 @@ struct WatchReaderRoutingState: Equatable, Sendable {
         self.iPadError = iPadError
     }
 
+    /// The Watch polls both routes even if the reader has never selected a second device.
+    static func relayHintKey(for code: String?) -> String? {
+        switch code {
+        case "IPAD_NOT_SELECTED": return "watch.hint.openBookIPhone"
+        case "IPAD_NOT_FOUND": return "watch.error.ipadNotFound"
+        case "RELAY_TIMEOUT": return "watch.error.ipadTimeout"
+        default: return nil
+        }
+    }
+
     var activeReaderCount: Int {
         (iPhoneReady ? 1 : 0) + (iPadReady ? 1 : 0)
     }
@@ -62,6 +72,7 @@ enum WatchRemoteTopSlot: Equatable, Sendable {
     case passiveError(String)
     case connecting
     case disconnected
+    case connectedIdle
     case multiReader
     case readingDashboard
     case crownHint
@@ -114,6 +125,7 @@ struct WatchRemoteLayoutMetrics: Equatable, Sendable {
         activeReaderCount: Int,
         bookTitle: String,
         lastError: String,
+        hasReceivedStatus: Bool = false,
         showCrownHint: Bool = true
     ) -> WatchRemoteTopSlot {
         if isConnected && !lastError.isEmpty {
@@ -127,6 +139,9 @@ struct WatchRemoteLayoutMetrics: Equatable, Sendable {
         }
         if !isConnected {
             return .disconnected
+        }
+        if hasReceivedStatus && !readerReady {
+            return .connectedIdle
         }
         if activeReaderCount > 1 {
             return .multiReader

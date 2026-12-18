@@ -156,13 +156,25 @@ final class LibraryService: Loggable {
 
     // MARK: Importation
 
-    /// Imports a bunch of publications.
+    /// Imports a bunch of publications. One that cannot be read does not keep the others away.
     func importPublications(from sourceURLs: [URL], sender: UIViewController) async throws {
+        var failures: [(name: String, error: Error)] = []
         for url in sourceURLs {
-            guard let url = url.anyURL.absoluteURL else {
+            guard let source = url.anyURL.absoluteURL else {
                 continue
             }
-            try await importPublication(from: url, sender: sender, progress: { _ in })
+            do {
+                try await importPublication(from: source, sender: sender, progress: { _ in })
+            } catch LibraryError.bookLimitReached {
+                throw LibraryError.bookLimitReached
+            } catch {
+                failures.append((url.lastPathComponent, error))
+            }
+        }
+        if sourceURLs.count == 1, let failure = failures.first {
+            throw failure.error
+        } else if !failures.isEmpty {
+            throw LibraryError.importsFailed(failures.map(\.name))
         }
     }
 
@@ -182,6 +194,7 @@ final class LibraryService: Loggable {
     func importPublication(
         from url: AbsoluteURL,
         sender: UIViewController? = nil,
+        keepsCover: Bool = true,
         progress: @escaping (Double) -> Void = { _ in }
     ) async throws -> Book {
         importActivity.begin()
@@ -292,10 +305,12 @@ final class LibraryService: Loggable {
             return restored
         }
 
-        try await ensureCanImport(additionalBookCount: 1)
+        if !OnboardingSamplePublication.isSampleBook(identifier: resolvedIdentifier) {
+            try await ensureCanImport(additionalBookCount: 1)
+        }
 
         let title = pub.metadata.title ?? url.url.deletingPathExtension().lastPathComponent
-        let coverPath = try await importCover(of: pub)
+        let coverPath = keepsCover ? try await importCover(of: pub) : nil
 
         var movedFileURL: FileURL?
         if let file = url.fileURL {
@@ -372,7 +387,7 @@ final class LibraryService: Loggable {
             return
         }
 
-        let currentBookCount = try await books.count()
+        let currentBookCount = try await books.userBookCount()
         guard currentBookCount + additionalBookCount <= ProPurchaseManager.freeBookLimit else {
             throw LibraryError.bookLimitReached
         }
@@ -405,6 +420,8 @@ final class LibraryService: Loggable {
                 try FileManager.default.copyItem(at: source.url, to: destination.url)
             }
             return destination
+        } catch let error as LibraryError {
+            throw error
         } catch {
             throw LibraryError.importFailed(error)
         }
@@ -420,6 +437,8 @@ final class LibraryService: Loggable {
 
             try cover.write(to: coverURL.url)
             return coverURL.lastPathSegment
+        } catch let error as LibraryError {
+            throw error
         } catch {
             throw LibraryError.importFailed(error)
         }
@@ -466,6 +485,8 @@ final class LibraryService: Loggable {
                 created: book.created,
                 preferencesJSON: book.preferencesJSON
             )
+        } catch let error as LibraryError {
+            throw error
         } catch {
             throw LibraryError.importFailed(error)
         }

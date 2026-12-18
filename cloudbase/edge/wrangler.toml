@@ -1,0 +1,16 @@
+name = "pagepilot-feedback"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[[send_email]]
+name = "EMAIL"
+
+[[ratelimits]]
+name = "SEND_LIMIT"
+namespace_id = "67609644"
+simple = { limit = 5, period = 60 }

@@ -30,7 +30,7 @@ final class PageTurnAnimationTests: XCTestCase {
     }
 
     @MainActor
-    func testCurlCancellationAndCompletionInPDFNavigator() async throws {
+    private func withPDFReader(_ body: @MainActor (PDFNavigatorViewController) async throws -> Void) async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
         defer { try? FileManager.default.removeItem(at: file) }
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 500))
@@ -54,32 +54,86 @@ final class PageTurnAnimationTests: XCTestCase {
         for _ in 0..<400 where navigator.currentLocation == nil {
             try await Task.sleep(for: .milliseconds(50))
         }
-        let first = try XCTUnwrap(navigator.pdfView?.currentPage)
-        let defaults = UserDefaults.standard
-        let key = PageTurnAnimationStyle.userDefaultsKey
-        let saved = defaults.object(forKey: key)
-        defer { defaults.set(saved, forKey: key) }
-        for _ in 0..<3 {
-            defaults.set(PageTurnAnimationStyle.slide.rawValue, forKey: key)
-            let slid = await PageTurnAnimator.turn(navigator: navigator, direction: .right, reduceMotion: false)
-            XCTAssertTrue(slid)
-            defaults.set(PageTurnAnimationStyle.curl.rawValue, forKey: key)
-            let curledBack = await PageTurnAnimator.turn(navigator: navigator, direction: .left, reduceMotion: false)
-            XCTAssertTrue(curledBack)
+        try await body(navigator)
+    }
+
+    @MainActor
+    func testOverlappingWatchTurnsInPDFReader() async throws {
+        try await withPDFReader { navigator in
+            let service = WatchPageTurnService.shared
+            let previous = service.activeNavigator
+            let defaults = UserDefaults.standard
+            let styleKey = PageTurnAnimationStyle.userDefaultsKey
+            let savedStyle = defaults.object(forKey: styleKey)
+            let savedCount = defaults.object(forKey: "review_watchPageTurnCount")
+            defer {
+                service.activeNavigator = previous
+                defaults.set(savedStyle, forKey: styleKey)
+                defaults.set(savedCount, forKey: "review_watchPageTurnCount")
+            }
+            defaults.set(PageTurnAnimationStyle.fade.rawValue, forKey: styleKey)
+            service.activeNavigator = navigator
+            let replies = self.expectation(description: "Both Watch taps replied")
+            replies.expectedFulfillmentCount = 2
+            var results: [Bool] = []
+            for _ in 0..<2 {
+                service.handleCommand(.next) { payload in
+                    results.append(payload["didTurnPage"] as? Bool == true)
+                    replies.fulfill()
+                }
+            }
+            await self.fulfillment(of: [replies], timeout: 4)
+            XCTAssertEqual(results, [true, true])
+            XCTAssertEqual(navigator.pdfView?.currentPage, navigator.pdfView?.document?.page(at: 2))
+
+            // Even reopening the same reader must invalidate its old queued tap.
+            let reopened = self.expectation(description: "Queued turn discarded on reader change")
+            reopened.expectedFulfillmentCount = 2
+            service.handleCommand(.prev) { payload in
+                XCTAssertEqual(payload["didTurnPage"] as? Bool, true)
+                service.activeNavigator = nil
+                service.activeNavigator = navigator
+                reopened.fulfill()
+            }
+            service.handleCommand(.prev) { payload in
+                XCTAssertEqual(payload["didTurnPage"] as? Bool, false)
+                reopened.fulfill()
+            }
+            await self.fulfillment(of: [reopened], timeout: 4)
+            XCTAssertEqual(navigator.pdfView?.currentPage, navigator.pdfView?.document?.page(at: 1))
+        }
+    }
+
+    @MainActor
+    func testCurlCancellationAndCompletionInPDFNavigator() async throws {
+        try await withPDFReader { navigator in
+            let first = try XCTUnwrap(navigator.pdfView?.currentPage)
+            let defaults = UserDefaults.standard
+            let key = PageTurnAnimationStyle.userDefaultsKey
+            let saved = defaults.object(forKey: key)
+            defer { defaults.set(saved, forKey: key) }
+            for _ in 0..<3 {
+                defaults.set(PageTurnAnimationStyle.slide.rawValue, forKey: key)
+                let slid = await PageTurnAnimator.turn(navigator: navigator, direction: .right, reduceMotion: false)
+                XCTAssertTrue(slid)
+                defaults.set(PageTurnAnimationStyle.curl.rawValue, forKey: key)
+                let curledBack = await PageTurnAnimator.turn(navigator: navigator, direction: .left, reduceMotion: false)
+                XCTAssertTrue(curledBack)
+                XCTAssertEqual(navigator.pdfView?.currentPage, first)
+            }
+            let drag = PageCurlDrag()
+            drag.fraction = 0.35
+            drag.finish(commit: false)
+            let cancelled = await PageTurnAnimator.turn(navigator: navigator, direction: .right, style: .curl, drag: drag, reduceMotion: false)
+            XCTAssertFalse(cancelled)
+            XCTAssertEqual(navigator.pdfView?.currentPage, first)
+            let completed = await PageTurnAnimator.turn(navigator: navigator, direction: .right, style: .curl, reduceMotion: false)
+            XCTAssertTrue(completed)
+            XCTAssertEqual(navigator.pdfView?.currentPage, navigator.pdfView?.document?.page(at: 1))
+            let returned = await PageTurnAnimator.turn(navigator: navigator, direction: .left, style: .fade)
+            XCTAssertTrue(returned)
             XCTAssertEqual(navigator.pdfView?.currentPage, first)
         }
-        let drag = PageCurlDrag()
-        drag.fraction = 0.35
-        drag.finish(commit: false)
-        let cancelled = await PageTurnAnimator.turn(navigator: navigator, direction: .right, style: .curl, drag: drag, reduceMotion: false)
-        XCTAssertFalse(cancelled)
-        XCTAssertEqual(navigator.pdfView?.currentPage, first)
-        let completed = await PageTurnAnimator.turn(navigator: navigator, direction: .right, style: .curl, reduceMotion: false)
-        XCTAssertTrue(completed)
-        XCTAssertEqual(navigator.pdfView?.currentPage, navigator.pdfView?.document?.page(at: 1))
-        let returned = await PageTurnAnimator.turn(navigator: navigator, direction: .left, style: .fade)
-        XCTAssertTrue(returned)
-        XCTAssertEqual(navigator.pdfView?.currentPage, first)
     }
 
     @MainActor

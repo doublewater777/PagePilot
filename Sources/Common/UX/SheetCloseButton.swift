@@ -41,6 +41,8 @@ enum AppSheetStyle {
     case compact
     /// Navigation or content-heavy tasks use the system large sheet.
     case content
+    /// A painting reaches the top edge and has its own close button there.
+    case painted
 }
 
 private struct AppSheetStyleModifier: ViewModifier {
@@ -57,6 +59,10 @@ private struct AppSheetStyleModifier: ViewModifier {
             content
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+        case .painted:
+            content
+                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
         }
     }
 }
@@ -64,5 +70,20 @@ private struct AppSheetStyleModifier: ViewModifier {
 extension View {
     func appSheetStyle(_ style: AppSheetStyle) -> some View {
         modifier(AppSheetStyleModifier(style: style))
+    }
+
+    /// Every tab opens the settings the same way.
+    func settingsSheet(isPresented: Binding<Bool>) -> some View {
+        sheet(isPresented: isPresented) {
+            NavigationStack {
+                MeView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            SheetCloseButton { isPresented.wrappedValue = false }
+                        }
+                    }
+            }
+            .appSheetStyle(.content)
+        }
     }
 }

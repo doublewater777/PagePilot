@@ -37,13 +37,10 @@
 "cloud_sync_feature_annotations_subtitle" = "书签、高亮和笔记可在设备之间同步。";
 "cloud_sync_feature_private_title" = "私人 iCloud";
 "cloud_sync_feature_private_subtitle" = "原书和阅读记录保存在你的私人 iCloud 空间。";
-"cloud_sync_paywall_feature_subtitle" = "书籍、进度、书签与笔记";
 "cloud_sync_pro_title" = "使用 PagePilot PRO 解锁 iCloud 同步";
 "cloud_sync_pro_body" = "iCloud 同步是 PRO 功能。你可以先在下方了解同步规则，确认适合自己后再升级。";
-"pro_paywall_title" = "让阅读在每台设备上无缝继续";
-"pro_paywall_subtitle" = "用 iCloud 同步书籍、进度、书签与笔记，并解锁无限书架、Watch 控制和深度统计。";
-"pro_settings_upgrade_body" = "解锁 iCloud 云同步、无限书架、Watch 控制与深度统计";
-"pro_settings_active_body" = "iCloud 同步、无限书架、Watch 控制与深度统计已解锁。";
+"pro_settings_upgrade_body" = "书不限本数，iPhone 和手表都能翻 iPad。";
+"pro_settings_active_body" = "谢谢你。安心读吧。";
 
 "drive_unavailable" = "请开启 iCloud 云盘和 PagePilot 的 iCloud 同步，然后重试。";
 "drive_upload_pending" = "原书尚未确认上传完成，请稍后再移除下载。";
