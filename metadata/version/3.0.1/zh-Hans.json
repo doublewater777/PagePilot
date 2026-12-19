@@ -1,0 +1,8 @@
+{
+  "description": "PagePilot 是一款为 iPhone、iPad 与 Mac 打造的阅读器。3.0 把每一页都画成了一间书房：亮着台灯的书桌、木书架、挂在墙上的阅读日历。\n\n不碰屏幕也能翻页\n• 转动 Apple Watch 表冠或轻点手表，iPhone、iPad、Mac 上的书就翻到下一页。\n• 把 iPhone 当遥控器，iPad 或 Mac 放远一点照样翻。\n• 音量键、蓝牙翻页器和键盘也能翻页。\n\n把书放上书桌\n• 从“文件”、Wi-Fi 或 WebDAV 导入 EPUB、PDF、TXT 和 Markdown。\n• 贴上网页链接，文章就变成一本可以离线阅读的书。\n\n读过的日子都记着\n• 墙上的阅读日历和连续天数，让你每天都想翻开书。\n• 每日目标、今天读了多久、每本书读了多久，一目了然。\n• 划下喜欢的句子，留在印记里，或做成书摘卡片分享。\n\n免费版可收藏 5 本书、保留 10 条标注。Pro 解锁不限数量的书籍和标注、iCloud 同步，以及用 Apple Watch 或 iPhone 控制 iPad、Mac 翻页。\n\n使用条款：https://pagepilot.doublewaterapps.com/terms.html",
+  "keywords": "apple watch,电子书,pdf,txt,小说,本地看书,翻页器,蓝牙,音量键,解放双手,阅读统计,记录,打卡,书摘,朗读,有声书,wifi传书,webdav,书架,护眼,仿真,睡前,漫画,笔记",
+  "marketingUrl": "https://pagepilot.doublewaterapps.com/",
+  "promotionalText": "PagePilot 3.0：整个书房都是画出来的。转一下 Apple Watch 就翻页，手机一点 iPad 就翻，读过的每一天都挂在墙上。",
+  "supportUrl": "https://pagepilot.doublewaterapps.com/",
+  "whatsNew": "• 大幅提升 Apple Watch 遥控翻页的连接稳定性与响应速度，手表常亮息屏（AOD）再抬腕也能即刻顺滑翻页。\n• 优化 iPhone 与 iPad、Mac 之间的无线翻页连接，长时间阅读不再断连。\n• 修复从活动卡片或外部链接打开 App 时的跳转问题，并带来多项阅读体验细节优化。"
+}
