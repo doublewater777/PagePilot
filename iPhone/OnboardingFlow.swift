@@ -106,6 +106,14 @@ struct OnboardingFlow: Codable, Equatable {
         step = .completed
     }
 
+    /// Leaves the product tour for the desk while keeping first-reader Watch/iPad
+    /// activation guidance armed until the user completes or dismisses it.
+    mutating func didFinishTour() {
+        guard step != .completed else { return }
+        controlTarget = nil
+        step = .reader
+    }
+
     mutating func finish() {
         step = .completed
     }

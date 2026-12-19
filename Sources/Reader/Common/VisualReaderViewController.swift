@@ -898,6 +898,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                       let navigator = self.navigator as? VisualNavigator else { return }
                 let forward = direction == .forward
                 let turned = await PageTurnAnimator.turn(navigator: navigator, direction: forward ? .forward : .backward)
+                if turned {
+                    self.recordNonWatchTurnMethod("volume_key")
+                }
                 PostHogAnalytics.shared.capture("volume_key_page_turn", properties: [
                     "direction": (forward ? PageCommand.next : PageCommand.prev).rawValue,
                     "turned": turned
@@ -969,6 +972,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                 navigator: visualNavigator,
                 direction: command == .next ? .forward : .backward
             )
+            if turned {
+                self.recordNonWatchTurnMethod("hardware_key")
+            }
             PostHogAnalytics.shared.capture("hardware_key_page_turn", properties: [
                 "direction": command.rawValue,
                 "preset": HardwareKeyTurnSettings.shared.preset.rawValue,
@@ -1136,6 +1142,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                 return .reachedEnd
             }
             let turned = await PageTurnAnimator.turn(navigator: visualNavigator, direction: .forward)
+            if turned {
+                self.recordNonWatchTurnMethod("auto_turn")
+            }
             return turned ? .turned : .reachedEnd
         }
         autoTurnController.onActiveStateChanged = { [weak self] _ in

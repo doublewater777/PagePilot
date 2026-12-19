@@ -59,6 +59,8 @@ final class PagePilotPeerHost {
 
     /// Delivered on the main queue.
     var onStateChange: ((PagePilotPeerHostState) -> Void)?
+    /// Delivered on the main queue whenever a peer connection enters `.ready`.
+    var onPeerReady: (() -> Void)?
 
     private final class Peer {
         let connection: NWConnection
@@ -75,7 +77,7 @@ final class PagePilotPeerHost {
     private let localIdentifier: () -> String
     private let queue: DispatchQueue
     private let restartDelay: TimeInterval
-    private let waitingGraceInterval: TimeInterval = 1.8
+    private let waitingGraceInterval: TimeInterval = 2.5
 
     private var isWanted = false
     private var listener: NWListener?
@@ -234,6 +236,9 @@ final class PagePilotPeerHost {
                 peer.waitingTimeout = nil
                 peer.isReady = true
                 self.publishState()
+                DispatchQueue.main.async { [weak self] in
+                    self?.onPeerReady?()
+                }
             case .waiting:
                 // AWDL peer-to-peer links briefly enter .waiting while waking the radio.
                 guard peer.waitingTimeout == nil else { break }
@@ -385,12 +390,12 @@ final class PagePilotPeerClient {
     private let queue: DispatchQueue
     private let discoveryTimeout: TimeInterval
     private let requestTimeout: TimeInterval
-    private let waitingGraceInterval: TimeInterval = 1.2
-    private let heartbeatInterval: TimeInterval = 2.0
-    private let idleProbeThreshold: Duration = .milliseconds(1700)
-    private let heartbeatProbeTimeout: TimeInterval = 0.65
-    private let inlineProbeDelay: TimeInterval = 0.28
-    private let inlineProbeTimeout: TimeInterval = 0.38
+    private let waitingGraceInterval: TimeInterval = 2.0
+    private let heartbeatInterval: TimeInterval = 5.0
+    private let idleProbeThreshold: Duration = .milliseconds(4500)
+    private let heartbeatProbeTimeout: TimeInterval = 1.8
+    private let inlineProbeDelay: TimeInterval = 0.45
+    private let inlineProbeTimeout: TimeInterval = 0.90
 
     // Endpoints learned from any browse, keyed by iPad identifier. Kept across
     // brief background suspensions so background Watch relays reconnect at t=0ms.
@@ -705,7 +710,7 @@ final class PagePilotPeerClient {
     private func didTargetReappear(_ target: String, in changes: Set<NWBrowser.Result.Change>) -> Bool {
         for change in changes {
             switch change {
-            case .added(let res), .changed(_, let res, _):
+            case .added(let res):
                 if case let .service(name, _, _, _) = res.endpoint,
                    PagePilotRelayIdentity.identifier(fromServiceName: name) == target {
                     return true
@@ -777,13 +782,6 @@ final class PagePilotPeerClient {
         }
         connection.viabilityUpdateHandler = { [weak self, weak connection] isViable in
             guard let self, let connection, self.connection === connection, !isViable else { return }
-            self.tearDown(failing: .connectionLost, allowRetry: true)
-        }
-        connection.betterPathUpdateHandler = { [weak self, weak connection] hasBetterPath in
-            guard let self, let connection, self.connection === connection,
-                  hasBetterPath, self.isReady, self.pending.isEmpty else { return }
-            // Seamlessly upgrade to a faster Wi-Fi / AWDL interface while idle.
-            self.reconnectSchedule.reset()
             self.tearDown(failing: .connectionLost, allowRetry: true)
         }
         connection.start(queue: queue)
@@ -893,6 +891,8 @@ final class PagePilotPeerClient {
         connection?.cancel()
         if wasReady {
             publishConnection(false)
+        } else if let target, error == .connectionLost || error == .unreachable {
+            knownEndpoints.removeValue(forKey: target)
         }
 
         var retriedAny = false

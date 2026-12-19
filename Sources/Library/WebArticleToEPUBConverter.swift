@@ -134,6 +134,42 @@ enum WebArticleToEPUBConverter {
         return components.url
     }
 
+    /// Parses any `pagepilot://` deep link into a structured app destination so
+    /// custom URL scheme launches (e.g. App Store In-App Events like `pagepilot://desk`)
+    /// never fall through into file publication import.
+    enum AppDeepLink: Equatable {
+        case importWeb(URL)
+        case tab(MainAppTab)
+        case settings
+        case unhandledAppScheme
+    }
+
+    static func parseAppDeepLink(_ url: URL) -> AppDeepLink? {
+        guard url.scheme?.lowercased() == deepLinkScheme else {
+            return nil
+        }
+        if let webURL = parseDeepLink(url) {
+            return .importWeb(webURL)
+        }
+        let host = (url.host ?? "").lowercased()
+        let pathSegment = url.pathComponents.first(where: { $0 != "/" })?.lowercased() ?? ""
+        let target = host.isEmpty ? pathSegment : host
+        switch target {
+        case "", "desk", "home", "books", "study":
+            return .tab(.desk)
+        case "library", "public-library", "catalog":
+            return .tab(.publicLibrary)
+        case "remote", "pageturn", "page-turn", "watch":
+            return .tab(.remote)
+        case "journal", "stats", "notes", "imprints":
+            return .tab(.journal)
+        case "settings", "me":
+            return .settings
+        default:
+            return .unhandledAppScheme
+        }
+    }
+
     static func stableIdentifier(for url: URL) -> String {
         let canonical = canonicalizeURL(url).absoluteString
         let digest = SHA256.hash(data: Data(canonical.utf8))

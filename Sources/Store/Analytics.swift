@@ -59,6 +59,17 @@ enum AnalyticsEvent {
     case manageSubscriptionOpened(source: String)
     case notificationPermissionAnswered(granted: Bool, source: String)
     case notificationOpened(kind: String)
+    case readingSessionQualified(
+        durationSeconds: Int,
+        bookFormat: String,
+        turnMethod: String,
+        qualifiedSessionCount: Int,
+        isSecondCoreAction: Bool
+    )
+    case dailyGoalReached(goalMinutes: Int, todayMinutes: Int)
+    case streakExtended(streakDays: Int)
+    case streakRecovered(gapDays: Int, previousStreakDays: Int)
+    case quotePostcardShared(channel: String, theme: String, hasNote: Bool)
 
     var name: String {
         switch self {
@@ -96,6 +107,11 @@ enum AnalyticsEvent {
         case .manageSubscriptionOpened: return "manage_subscription_opened"
         case .notificationPermissionAnswered: return "notification_permission_answered"
         case .notificationOpened: return "notification_opened"
+        case .readingSessionQualified: return "reading_session_qualified"
+        case .dailyGoalReached: return "daily_goal_reached"
+        case .streakExtended: return "streak_extended"
+        case .streakRecovered: return "streak_recovered"
+        case .quotePostcardShared: return "quote_postcard_shared"
         }
     }
 
@@ -210,6 +226,32 @@ enum AnalyticsEvent {
             return ["granted": granted ? "true" : "false", "source": source]
         case .notificationOpened(let kind):
             return ["kind": kind]
+        case let .readingSessionQualified(durationSeconds, bookFormat, turnMethod, qualifiedSessionCount, isSecondCoreAction):
+            return [
+                "duration_seconds": String(durationSeconds),
+                "book_format": bookFormat,
+                "turn_method": turnMethod,
+                "qualified_session_count": String(qualifiedSessionCount),
+                "is_second_core_action": isSecondCoreAction ? "true" : "false",
+            ]
+        case let .dailyGoalReached(goalMinutes, todayMinutes):
+            return [
+                "goal_minutes": String(goalMinutes),
+                "today_minutes": String(todayMinutes),
+            ]
+        case let .streakExtended(streakDays):
+            return ["streak_days": String(streakDays)]
+        case let .streakRecovered(gapDays, previousStreakDays):
+            return [
+                "gap_days": String(gapDays),
+                "previous_streak_days": String(previousStreakDays),
+            ]
+        case let .quotePostcardShared(channel, theme, hasNote):
+            return [
+                "channel": channel,
+                "theme": theme,
+                "has_note": hasNote ? "true" : "false",
+            ]
         default:
             return [:]
         }
@@ -239,4 +281,160 @@ final class Analytics {
 
 extension Notification.Name {
     static let analyticsEventLogged = Notification.Name("analyticsEventLogged")
+}
+
+/// Evaluates and deduplicates core-loop retention analytics events
+/// (`reading_session_qualified`, `daily_goal_reached`, `streak_extended`,
+/// `streak_recovered`) so PostHog cohorts measure real reading value rather
+/// than vanity app opens.
+final class ReadingRetentionAnalyticsTracker {
+    static let shared = ReadingRetentionAnalyticsTracker()
+
+    /// Minimum active reading duration (in seconds) for a session to count as a
+    /// qualified core-loop value event.
+    static let minimumQualifiedSessionSeconds = ReadingStatsStore.minimumStreakDaySeconds
+
+    private enum Keys {
+        static let qualifiedSessionCount = "pagepilot.analytics.qualified_session_count"
+        static let lastQualifiedDayKey = "pagepilot.analytics.last_qualified_day_key"
+        static let lastStreakDays = "pagepilot.analytics.last_streak_days"
+        static let lastStreakEventDayKey = "pagepilot.analytics.last_streak_event_day_key"
+        static let lastGoalReachedDayKey = "pagepilot.analytics.last_goal_reached_day_key"
+    }
+
+    private let defaults: UserDefaults
+    private let calendar: Calendar
+    private let lock = NSLock()
+
+    init(
+        defaults: UserDefaults = .standard,
+        calendar: Calendar = {
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = .autoupdatingCurrent
+            return cal
+        }()
+    ) {
+        self.defaults = defaults
+        self.calendar = calendar
+    }
+
+    /// Evaluates a finished reading session against today's committed stats,
+    /// updates persistent milestone cursors, and returns the exact events to emit.
+    @discardableResult
+    func evaluateFinishedSession(
+        sessionDurationSeconds: Int,
+        bookFormat: String,
+        turnMethod: String,
+        todaySeconds: Int,
+        goalMinutes: Int,
+        currentStreakDays: Int,
+        now: Date = Date()
+    ) -> [AnalyticsEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+
+        var events: [AnalyticsEvent] = []
+        let todayKey = dayKey(for: now)
+
+        if sessionDurationSeconds >= Self.minimumQualifiedSessionSeconds {
+            let newCount = defaults.integer(forKey: Keys.qualifiedSessionCount) + 1
+            defaults.set(newCount, forKey: Keys.qualifiedSessionCount)
+            events.append(
+                .readingSessionQualified(
+                    durationSeconds: sessionDurationSeconds,
+                    bookFormat: bookFormat,
+                    turnMethod: turnMethod,
+                    qualifiedSessionCount: newCount,
+                    isSecondCoreAction: newCount == 2
+                )
+            )
+        }
+
+        if todaySeconds >= ReadingStatsStore.minimumStreakDaySeconds,
+           defaults.string(forKey: Keys.lastStreakEventDayKey) != todayKey {
+            let previousDayKey = defaults.string(forKey: Keys.lastQualifiedDayKey)
+            let previousStreak = defaults.integer(forKey: Keys.lastStreakDays)
+            let effectiveStreak = max(1, currentStreakDays)
+
+            if let previousDayKey,
+               let daysBetween = calendarDaysBetween(fromKey: previousDayKey, toKey: todayKey),
+               daysBetween >= 2 {
+                let missedDays = daysBetween - 1
+                events.append(
+                    .streakRecovered(
+                        gapDays: missedDays,
+                        previousStreakDays: max(1, previousStreak)
+                    )
+                )
+            }
+
+            events.append(.streakExtended(streakDays: effectiveStreak))
+            defaults.set(todayKey, forKey: Keys.lastStreakEventDayKey)
+            defaults.set(todayKey, forKey: Keys.lastQualifiedDayKey)
+            defaults.set(effectiveStreak, forKey: Keys.lastStreakDays)
+        }
+
+        if ReadingGoalPolicy.goalReached(todaySeconds: todaySeconds, goalMinutes: goalMinutes),
+           defaults.string(forKey: Keys.lastGoalReachedDayKey) != todayKey {
+            defaults.set(todayKey, forKey: Keys.lastGoalReachedDayKey)
+            events.append(
+                .dailyGoalReached(
+                    goalMinutes: goalMinutes,
+                    todayMinutes: todaySeconds / 60
+                )
+            )
+        }
+
+        return events
+    }
+
+    func recordFinishedSession(
+        sessionDurationSeconds: Int,
+        bookFormat: String,
+        turnMethod: String,
+        todaySeconds: Int,
+        goalMinutes: Int,
+        currentStreakDays: Int,
+        now: Date = Date()
+    ) {
+        let events = evaluateFinishedSession(
+            sessionDurationSeconds: sessionDurationSeconds,
+            bookFormat: bookFormat,
+            turnMethod: turnMethod,
+            todaySeconds: todaySeconds,
+            goalMinutes: goalMinutes,
+            currentStreakDays: currentStreakDays,
+            now: now
+        )
+        for event in events {
+            Analytics.shared.log(event)
+        }
+    }
+
+    private func dayKey(for date: Date) -> String {
+        let comps = calendar.dateComponents([.year, .month, .day], from: date)
+        let y = comps.year ?? 1970
+        let m = comps.month ?? 1
+        let d = comps.day ?? 1
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    private func date(fromKey key: String) -> Date? {
+        let parts = key.split(separator: "-")
+        guard parts.count == 3,
+              let y = Int(parts[0]),
+              let m = Int(parts[1]),
+              let d = Int(parts[2]) else {
+            return nil
+        }
+        return calendar.date(from: DateComponents(year: y, month: m, day: d))
+    }
+
+    private func calendarDaysBetween(fromKey: String, toKey: String) -> Int? {
+        guard let fromDate = date(fromKey: fromKey),
+              let toDate = date(fromKey: toKey) else {
+            return nil
+        }
+        return calendar.dateComponents([.day], from: fromDate, to: toDate).day
+    }
 }

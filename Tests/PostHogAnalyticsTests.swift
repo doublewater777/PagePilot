@@ -269,6 +269,134 @@ final class PostHogAnalyticsTests: XCTestCase {
             waitForExpectations(timeout: 10)
         }
     }
+
+    func testRetentionTrackerSub60SecondSessionDoesNotFireQualifiedEvent() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let tracker = ReadingRetentionAnalyticsTracker(defaults: testUserDefaults, calendar: calendar)
+        let day1 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 21))!
+
+        let events = tracker.evaluateFinishedSession(
+            sessionDurationSeconds: 45,
+            bookFormat: "epub",
+            turnMethod: "touch",
+            todaySeconds: 45,
+            goalMinutes: 30,
+            currentStreakDays: 0,
+            now: day1
+        )
+        XCTAssertTrue(events.isEmpty)
+    }
+
+    func testRetentionTrackerQualifiedSessionsGoalAndDailyDeduplication() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let tracker = ReadingRetentionAnalyticsTracker(defaults: testUserDefaults, calendar: calendar)
+        let day1 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 21))!
+
+        // 1st qualified session on Day 1 (10 min read, goal 30 min): qualified + streak_extended
+        let first = tracker.evaluateFinishedSession(
+            sessionDurationSeconds: 600,
+            bookFormat: "epub",
+            turnMethod: "watch",
+            todaySeconds: 600,
+            goalMinutes: 30,
+            currentStreakDays: 1,
+            now: day1
+        )
+        XCTAssertEqual(first.map(\.name), ["reading_session_qualified", "streak_extended"])
+        XCTAssertEqual(first[0].parameters["duration_seconds"], "600")
+        XCTAssertEqual(first[0].parameters["book_format"], "epub")
+        XCTAssertEqual(first[0].parameters["turn_method"], "watch")
+        XCTAssertEqual(first[0].parameters["qualified_session_count"], "1")
+        XCTAssertEqual(first[0].parameters["is_second_core_action"], "false")
+        XCTAssertEqual(first[1].parameters["streak_days"], "1")
+
+        // 2nd qualified session same day (25 min more -> 35 min >= 30 min goal):
+        // qualified (is_second_core_action == true) + daily_goal_reached, NO duplicate streak_extended
+        let second = tracker.evaluateFinishedSession(
+            sessionDurationSeconds: 1500,
+            bookFormat: "pdf",
+            turnMethod: "volume_key",
+            todaySeconds: 2100,
+            goalMinutes: 30,
+            currentStreakDays: 1,
+            now: day1.addingTimeInterval(3600)
+        )
+        XCTAssertEqual(second.map(\.name), ["reading_session_qualified", "daily_goal_reached"])
+        XCTAssertEqual(second[0].parameters["qualified_session_count"], "2")
+        XCTAssertEqual(second[0].parameters["is_second_core_action"], "true")
+        XCTAssertEqual(second[1].parameters["goal_minutes"], "30")
+        XCTAssertEqual(second[1].parameters["today_minutes"], "35")
+
+        // 3rd qualified session same day: only reading_session_qualified (goal & streak deduplicated)
+        let third = tracker.evaluateFinishedSession(
+            sessionDurationSeconds: 120,
+            bookFormat: "epub",
+            turnMethod: "auto_turn",
+            todaySeconds: 2220,
+            goalMinutes: 30,
+            currentStreakDays: 1,
+            now: day1.addingTimeInterval(5400)
+        )
+        XCTAssertEqual(third.map(\.name), ["reading_session_qualified"])
+        XCTAssertEqual(third[0].parameters["qualified_session_count"], "3")
+        XCTAssertEqual(third[0].parameters["is_second_core_action"], "false")
+    }
+
+    func testRetentionTrackerConsecutiveDayExtendsAndMissedDayFiresStreakRecovered() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let tracker = ReadingRetentionAnalyticsTracker(defaults: testUserDefaults, calendar: calendar)
+        let day1 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 21))!
+        let day2 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 21))!
+        // Skip Dec 21 & Dec 22 (2 missed days), return Dec 23
+        let day5 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 21))!
+
+        _ = tracker.evaluateFinishedSession(
+            sessionDurationSeconds: 120,
+            bookFormat: "epub",
+            turnMethod: "touch",
+            todaySeconds: 120,
+            goalMinutes: 30,
+            currentStreakDays: 1,
+            now: day1
+        )
+
+        let consecutive = tracker.evaluateFinishedSession(
+            sessionDurationSeconds: 120,
+            bookFormat: "epub",
+            turnMethod: "watch",
+            todaySeconds: 120,
+            goalMinutes: 30,
+            currentStreakDays: 2,
+            now: day2
+        )
+        XCTAssertEqual(consecutive.map(\.name), ["reading_session_qualified", "streak_extended"])
+        XCTAssertEqual(consecutive[1].parameters["streak_days"], "2")
+
+        let recovered = tracker.evaluateFinishedSession(
+            sessionDurationSeconds: 90,
+            bookFormat: "epub",
+            turnMethod: "hardware_key",
+            todaySeconds: 90,
+            goalMinutes: 30,
+            currentStreakDays: 1,
+            now: day5
+        )
+        XCTAssertEqual(recovered.map(\.name), ["reading_session_qualified", "streak_recovered", "streak_extended"])
+        XCTAssertEqual(recovered[1].parameters["gap_days"], "2")
+        XCTAssertEqual(recovered[1].parameters["previous_streak_days"], "2")
+        XCTAssertEqual(recovered[2].parameters["streak_days"], "1")
+    }
+
+    func testQuotePostcardSharedEventParameters() {
+        let event = AnalyticsEvent.quotePostcardShared(channel: "photos", theme: "paper", hasNote: true)
+        XCTAssertEqual(event.name, "quote_postcard_shared")
+        XCTAssertEqual(event.parameters["channel"], "photos")
+        XCTAssertEqual(event.parameters["theme"], "paper")
+        XCTAssertEqual(event.parameters["has_note"], "true")
+    }
 }
 
 private extension URLRequest {

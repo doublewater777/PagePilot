@@ -7,6 +7,7 @@ import WatchKit
 struct ContentView: View {
     @State private var crownValue: Double = 0.0
     @State private var crownAccumulator = WatchCrownTurnAccumulator()
+    @FocusState private var isCrownFocused: Bool
     @EnvironmentObject var connectivityManager: WatchConnectivityManager
     @Environment(\.scenePhase) private var scenePhase
 
@@ -46,6 +47,10 @@ struct ContentView: View {
             doubleTapShortcutButton
         }
         .focusable()
+        .focused($isCrownFocused)
+        .onAppear {
+            isCrownFocused = true
+        }
         #if os(watchOS)
         .digitalCrownRotation(
             $crownValue,
@@ -56,7 +61,10 @@ struct ContentView: View {
         )
         #endif
         .onChange(of: scenePhase, initial: true) { _, phase in
-            guard phase == .active else { return }
+            if phase != .active {
+                connectivityManager.handleScenePhaseChange(isActive: false)
+                return
+            }
             #if DEBUG
             if CommandLine.arguments.contains("-mockReading") {
                 connectivityManager.isReachable = true
@@ -69,7 +77,8 @@ struct ContentView: View {
                 return
             }
             #endif
-            connectivityManager.refreshConnectionStatus()
+            isCrownFocused = true
+            connectivityManager.handleScenePhaseChange(isActive: true)
         }
         .onChange(of: crownValue) { _, newValue in
             handleCrownRotation(newValue)
@@ -323,6 +332,9 @@ struct ContentView: View {
         #if os(watchOS)
         WKInterfaceDevice.current().play(.click)
         #endif
+        if !isCrownFocused {
+            isCrownFocused = true
+        }
         connectivityManager.sendCommand(command)
     }
 

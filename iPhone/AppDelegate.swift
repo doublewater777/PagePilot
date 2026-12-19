@@ -122,6 +122,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
             self?.configureAudioSession()
         }
 
+        // Register WCSession delegate and activate before didFinishLaunching returns
+        // so background Watch wake messages are never dropped on cold launch.
+        WatchPageTurnService.shared.refreshWatchConnection()
+
         // Defer non-rendering startup services to the next main runloop turn so
         // SceneDelegate presents the Desk immediately without SDK/XPC stalls.
         DispatchQueue.main.async {
@@ -762,8 +766,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         windowScene.titlebar?.titleVisibility = .hidden
         #endif
         let rawInitialURL = connectionOptions.urlContexts.first?.url
-        let deepLinkWebURL = rawInitialURL.flatMap(WebArticleToEPUBConverter.parseDeepLink)
-        let initialURL = deepLinkWebURL == nil ? rawInitialURL?.anyURL.absoluteURL : nil
+        let appDeepLink = rawInitialURL.flatMap(WebArticleToEPUBConverter.parseAppDeepLink)
+        let initialURL = appDeepLink == nil ? rawInitialURL?.anyURL.absoluteURL : nil
         let hasSeenOnboarding = UserDefaults.standard.bool(forKey: appDelegate.hasSeenOnboardingKey)
         let rootViewController = appDelegate.makeRootViewController()
         let window = UIWindow(windowScene: windowScene)
@@ -802,14 +806,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         let hasPendingIntent = AppIntentNavigationCoordinator.shared.hasPendingDestination
             || AppIntentNavigationCoordinator.shared.hasClaimedExplicitNavigation
-        if let webURL = deepLinkWebURL {
+        if let appDeepLink {
             AppIntentNavigationCoordinator.shared.cancelAutoResume()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                self?.appDelegate.app?.homeDidRequestWebArticleImport(
-                    initialURL: webURL.absoluteString,
-                    autoStart: true
-                )
-            }
+            handleAppDeepLink(appDeepLink, from: rootViewController, delayIfModal: true)
         } else if hasSeenOnboarding, let url = initialURL {
             AppIntentNavigationCoordinator.shared.cancelAutoResume()
             appDelegate.importPublication(from: url, sender: rootViewController)
@@ -820,7 +819,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         } else if LaunchToReaderPolicy.shouldAutoOpenLastReadBook(
             hasSeenOnboarding: hasSeenOnboarding,
             launchDirectlyEnabled: ReadingPreferences.launchDirectlyToReader,
-            hasIncomingURL: initialURL != nil || deepLinkWebURL != nil || connectionOptions.notificationResponse != nil,
+            hasIncomingURL: initialURL != nil || appDeepLink != nil || connectionOptions.notificationResponse != nil,
             hasDebugTabOverride: wantsSettings || wantsJournal || wantsLibrary || wantsRemote || wantsPublicLibrary,
             alreadyConsumedThisLaunch: Self.hasConsumedLaunchToReader,
             hasPendingIntent: hasPendingIntent
@@ -867,11 +866,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #endif
         AppIntentNavigationCoordinator.shared.cancelAutoResume()
 
-        if let webURL = WebArticleToEPUBConverter.parseDeepLink(rawURL) {
-            appDelegate.app?.homeDidRequestWebArticleImport(
-                initialURL: webURL.absoluteString,
-                autoStart: true
-            )
+        if let appDeepLink = WebArticleToEPUBConverter.parseAppDeepLink(rawURL) {
+            handleAppDeepLink(appDeepLink, from: window?.rootViewController, delayIfModal: false)
             return
         }
 
@@ -893,6 +889,45 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             appDelegate.importPublication(from: url, sender: rootViewController)
         } else {
             NotificationCenter.default.post(name: .onboardingImportURLRequested, object: url.url)
+        }
+    }
+
+    private func handleAppDeepLink(
+        _ deepLink: WebArticleToEPUBConverter.AppDeepLink,
+        from presenter: UIViewController?,
+        delayIfModal: Bool
+    ) {
+        switch deepLink {
+        case .importWeb(let webURL):
+            let openImport: () -> Void = { [weak self] in
+                self?.appDelegate.app?.homeDidRequestWebArticleImport(
+                    initialURL: webURL.absoluteString,
+                    autoStart: true
+                )
+            }
+            if delayIfModal {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: openImport)
+            } else {
+                openImport()
+            }
+        case .tab(let tab):
+            let resolved: MainAppTab = (tab == .publicLibrary && !PublicLibraryAvailabilityService.shared.isAvailable)
+                ? .desk
+                : tab
+            appDelegate.selectMainTab(resolved)
+        case .settings:
+            let openSettings: () -> Void = { [weak self] in
+                Task { @MainActor in
+                    self?.appDelegate.app?.presentSettings(from: presenter)
+                }
+            }
+            if delayIfModal {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: openSettings)
+            } else {
+                openSettings()
+            }
+        case .unhandledAppScheme:
+            appDelegate.selectMainTab(.desk)
         }
     }
 }

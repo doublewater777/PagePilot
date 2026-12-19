@@ -305,7 +305,7 @@ struct OnboardingView: View {
             primaryButton(action: {
                 if isLast {
                     PostHogAnalytics.shared.capture("onboarding_tour_completed", properties: ["platform": analyticsPlatformName])
-                    finish()
+                    completeTour()
                 } else {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
                         currentPage += 1
@@ -586,7 +586,11 @@ struct OnboardingView: View {
     private func handleSkip() {
         Analytics.shared.log(.onboardingTourSkipped(page: currentPage))
         Analytics.shared.log(.onboardingDismissed(step: analyticsStepName))
-        finish()
+        if flow.step == .watchIntro || flow.step == .choosePublication {
+            completeTour()
+        } else {
+            finish()
+        }
     }
 
     private func chooseTarget(_ target: OnboardingFlow.ControlTarget) {
@@ -666,6 +670,16 @@ struct OnboardingView: View {
         default:
             break
         }
+    }
+
+    private func completeTour() {
+        guard !hasFinished else { return }
+        hasFinished = true
+        workTask?.cancel()
+        readerOpenTask?.cancel()
+        flow.didFinishTour()
+        onFlowChange(flow)
+        onFinish()
     }
 
     private func finish() {

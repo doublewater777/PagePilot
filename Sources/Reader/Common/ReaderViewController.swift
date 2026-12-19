@@ -1158,6 +1158,19 @@ class ReaderViewController<N: Navigator>: UIViewController,
     private let bookmarks: BookmarkRepository
     private var readingSessionLifecycle: ReaderSessionLifecycle
     private var readingCheckpointTimer: Timer?
+    private var nonWatchTurnMethodUsed: String?
+
+    func recordNonWatchTurnMethod(_ method: String) {
+        nonWatchTurnMethodUsed = method
+    }
+
+    private var analyticsBookFormat: String {
+        if publication.conforms(to: .epub) { return "epub" }
+        if publication.conforms(to: .pdf) { return "pdf" }
+        if publication.conforms(to: .audiobook) { return "audiobook" }
+        if publication.conforms(to: .divina) { return "comic" }
+        return "other"
+    }
 
     var supportsDetailedReadingSessions: Bool { false }
     /// Subclasses return `true` while non-touch continuous reading is actively progressing
@@ -1328,6 +1341,7 @@ class ReaderViewController<N: Navigator>: UIViewController,
     private func beginReadingSession(_ session: ReaderSessionLifecycle.ActiveSession?) {
         guard let session else { return }
 
+        nonWatchTurnMethodUsed = nil
         WatchReadingSessionContext.begin(
             at: session.startedAt,
             progression: session.startProgression
@@ -1453,6 +1467,18 @@ class ReaderViewController<N: Navigator>: UIViewController,
     ) {
         let todaySeconds = ReadingStatsStore.shared.todayReadingSeconds()
         let goalMinutes = ReadingPreferences.dailyGoalMinutes
+        let currentStreakDays = ReadingStatsStore.shared.snapshot(for: .day).currentStreakDays
+        let turnMethod = finishedSession.watchPageTurns > 0
+            ? "watch"
+            : (nonWatchTurnMethodUsed ?? "touch")
+        ReadingRetentionAnalyticsTracker.shared.recordFinishedSession(
+            sessionDurationSeconds: finishedSession.elapsedSeconds,
+            bookFormat: analyticsBookFormat,
+            turnMethod: turnMethod,
+            todaySeconds: todaySeconds,
+            goalMinutes: goalMinutes,
+            currentStreakDays: currentStreakDays
+        )
         let goalReached = ReadingGoalPolicy.goalReached(
             todaySeconds: todaySeconds,
             goalMinutes: goalMinutes

@@ -36,6 +36,13 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     private let relayGraceInterval: TimeInterval = 10.0
     private let initialConnectionGraceInterval: TimeInterval = 5.0
     private let transientDisconnectGraceInterval: TimeInterval = 1.8
+    private let liveReplyGraceInterval: TimeInterval = 15.0
+    private var lastLiveReplyAt: Date?
+    private var isAppActive = true
+    private var activationResetWorkItem: DispatchWorkItem?
+    private var isStatusPollInFlight = false
+    private var statusPollResetWorkItem: DispatchWorkItem?
+    private var inFlightCommandCount = 0
     private var statusPollTimer: Timer?
     private var connectionGraceWorkItem: DispatchWorkItem?
     private var reconnectGraceWorkItem: DispatchWorkItem?
@@ -97,6 +104,22 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         return session.activationState == .activated && session.isReachable
     }
 
+    private var hasRecentLiveReply: Bool {
+        guard let lastLiveReplyAt else { return false }
+        return Date().timeIntervalSince(lastLiveReplyAt) < liveReplyGraceInterval
+    }
+
+    private var effectiveTransportReachable: Bool {
+        let session = WCSession.default
+        guard session.activationState == .activated else { return false }
+        return session.isReachable || hasRecentLiveReply
+    }
+
+    private func markLiveReplyReceived() {
+        lastLiveReplyAt = Date()
+        completeInitialConnection()
+    }
+
     private var unavailableHint: String {
         let session = WCSession.default
         if session.activationState == .activated {
@@ -121,18 +144,33 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     private func activateIfNeeded() {
         let session = WCSession.default
         if activation.beginIfNeeded(session.activationState) {
+            activationResetWorkItem?.cancel()
+            let resetWork = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.activationResetWorkItem = nil
+                self.activation.finish()
+            }
+            activationResetWorkItem = resetWork
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: resetWork)
             session.activate()
+        }
+    }
+
+    func handleScenePhaseChange(isActive: Bool) {
+        isAppActive = isActive
+        if isActive {
+            activateIfNeeded()
+            refreshConnectionStatus()
+        } else {
+            stopPolling()
+            cancelTransientReconnectGrace()
         }
     }
 
     func refreshConnectionStatus() {
         refreshStatusPolling()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self, !self.hasReceivedStatus || !self.isReachable else { return }
-            self.pollStatus()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
-            guard let self, !self.hasReceivedStatus || !self.isReachable else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.60) { [weak self] in
+            guard let self, !self.hasReceivedStatus, !self.isStatusPollInFlight, self.inFlightCommandCount == 0 else { return }
             self.pollStatus()
         }
     }
@@ -164,19 +202,21 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     }
 
     func sendCommand(_ command: PageCommand) {
-        guard transportReachable else {
+        let session = WCSession.default
+        guard session.activationState == .activated else {
             activateIfNeeded()
-            if isConnecting || isRecoveringReachability {
-                coldStartCommandBuffer.storeIfEmpty(command)
-                lastError = ""
-                // Nudge WCSession to wake the companion iPhone over BLE immediately.
-                nudgeCompanionWake()
-                return
-            }
-            // Start a brief wrist-raise recovery grace window instead of dropping the
-            // very first crown roll after a screen dim.
+            coldStartCommandBuffer.storeIfEmpty(command)
+            lastError = ""
+            startInitialConnectionGracePeriod()
+            return
+        }
+        guard session.isCompanionAppInstalled else {
             beginTransientReconnectGrace(buffering: command)
             return
+        }
+        if !effectiveTransportReachable {
+            isRecoveringReachability = true
+            lastError = ""
         }
         cancelTransientReconnectGrace()
         commandQueue.enqueue(command)
@@ -202,7 +242,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             guard let self else { return }
             self.reconnectGraceWorkItem = nil
             self.isRecoveringReachability = false
-            if self.transportReachable {
+            if self.effectiveTransportReachable {
                 self.completeInitialConnection()
                 self.refreshConnectionStatus()
                 return
@@ -221,12 +261,13 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     }
 
     private func nudgeCompanionWake() {
+        guard isAppActive, !isStatusPollInFlight, inFlightCommandCount == 0 else { return }
         let session = WCSession.default
-        guard session.activationState == .activated else { return }
+        guard session.activationState == .activated, session.isCompanionAppInstalled else { return }
         session.sendMessage(["action": "status", "target": "auto"], replyHandler: { [weak self] reply in
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.completeInitialConnection()
+                self.markLiveReplyReceived()
                 if reply["unified"] as? Bool == true {
                     if let ip = reply["iphone"] as? [String: Any] { self.handleStatusReply(ip, from: .iPhone) }
                     if let pd = reply["ipad"] as? [String: Any] { self.handleStatusReply(pd, from: .iPad) }
@@ -246,7 +287,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
         let workItem = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            if self.transportReachable {
+            if self.effectiveTransportReachable {
                 self.completeInitialConnection()
                 self.refreshConnectionStatus()
                 return
@@ -294,30 +335,72 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         let iPhoneToken = responseEpoch.beginRequest(to: .iPhone, kind: .command)
         let iPadToken = responseEpoch.beginRequest(to: .iPad, kind: .command)
 
+        inFlightCommandCount += 1
+        sendUnifiedCommandMessage(
+            message,
+            command: command,
+            commandID: commandID,
+            iPhoneToken: iPhoneToken,
+            iPadToken: iPadToken,
+            retryDelays: [0.20, 0.45]
+        )
+
+        // Immediately unblock the queue. Success/failure replies only refresh
+        // status and must not gate the next crown/button event.
+        completion()
+    }
+
+    private func sendUnifiedCommandMessage(
+        _ message: [String: Any],
+        command: PageCommand,
+        commandID: String,
+        iPhoneToken: WatchResponseToken,
+        iPadToken: WatchResponseToken,
+        retryDelays: [TimeInterval]
+    ) {
+        var settled = false
+        let watchdog = DispatchWorkItem { [weak self] in
+            guard let self, !settled else { return }
+            settled = true
+            self.handleUnifiedCommandFailure(
+                message: message,
+                command: command,
+                commandID: commandID,
+                iPhoneToken: iPhoneToken,
+                iPadToken: iPadToken,
+                retryDelays: retryDelays
+            )
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: watchdog)
+
         WCSession.default.sendMessage(
             message,
             replyHandler: { [weak self] reply in
-                guard let self else { return }
-                if reply["unified"] as? Bool == true {
-                    if let iPhoneReply = reply["iphone"] as? [String: Any] {
-                        self.handleWatchConnectivityReply(
-                            iPhoneReply,
-                            from: .iPhone,
-                            token: iPhoneToken,
-                            commandID: commandID
-                        )
-                    }
-                    if let iPadReply = reply["ipad"] as? [String: Any] {
-                        self.handleWatchConnectivityReply(
-                            iPadReply,
-                            from: .iPad,
-                            token: iPadToken,
-                            commandID: commandID
-                        )
-                    }
-                } else {
-                    // Fallback if talking to an older companion build without "auto".
-                    DispatchQueue.main.async {
+                DispatchQueue.main.async {
+                    guard let self, !settled else { return }
+                    settled = true
+                    watchdog.cancel()
+                    self.inFlightCommandCount = max(0, self.inFlightCommandCount - 1)
+                    self.markLiveReplyReceived()
+                    if reply["unified"] as? Bool == true {
+                        if let iPhoneReply = reply["iphone"] as? [String: Any] {
+                            self.handleWatchConnectivityReply(
+                                iPhoneReply,
+                                from: .iPhone,
+                                token: iPhoneToken,
+                                commandID: commandID
+                            )
+                        }
+                        if let iPadReply = reply["ipad"] as? [String: Any] {
+                            self.handleWatchConnectivityReply(
+                                iPadReply,
+                                from: .iPad,
+                                token: iPadToken,
+                                commandID: commandID
+                            )
+                        }
+                    } else {
+                        // Fallback if talking to an older companion build without "auto".
                         self.send(command, to: .iPhone, commandID: commandID)
                         self.send(command, to: .iPad, commandID: commandID)
                     }
@@ -325,15 +408,61 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             },
             errorHandler: { [weak self] _ in
                 DispatchQueue.main.async {
-                    self?.applySendFailure(to: .iPhone, token: iPhoneToken, commandID: commandID)
-                    self?.applySendFailure(to: .iPad, token: iPadToken, commandID: commandID)
+                    guard let self, !settled else { return }
+                    settled = true
+                    watchdog.cancel()
+                    self.handleUnifiedCommandFailure(
+                        message: message,
+                        command: command,
+                        commandID: commandID,
+                        iPhoneToken: iPhoneToken,
+                        iPadToken: iPadToken,
+                        retryDelays: retryDelays
+                    )
                 }
             }
         )
+    }
 
-        // Immediately unblock the queue. Success/failure replies only refresh
-        // status and must not gate the next crown/button event.
-        completion()
+    private func handleUnifiedCommandFailure(
+        message: [String: Any],
+        command: PageCommand,
+        commandID: String,
+        iPhoneToken: WatchResponseToken,
+        iPadToken: WatchResponseToken,
+        retryDelays: [TimeInterval]
+    ) {
+        let stillCurrent = responseEpoch.accepts(iPhoneToken, transportReachable: true)
+            || responseEpoch.accepts(iPadToken, transportReachable: true)
+        if let nextDelay = retryDelays.first,
+           WCSession.default.activationState == .activated,
+           stillCurrent {
+            let remainingDelays = Array(retryDelays.dropFirst())
+            DispatchQueue.main.asyncAfter(deadline: .now() + nextDelay) { [weak self] in
+                guard let self else { return }
+                let retryStillCurrent = self.responseEpoch.accepts(iPhoneToken, transportReachable: true)
+                    || self.responseEpoch.accepts(iPadToken, transportReachable: true)
+                guard retryStillCurrent, WCSession.default.activationState == .activated else {
+                    self.inFlightCommandCount = max(0, self.inFlightCommandCount - 1)
+                    return
+                }
+                self.sendUnifiedCommandMessage(
+                    message,
+                    command: command,
+                    commandID: commandID,
+                    iPhoneToken: iPhoneToken,
+                    iPadToken: iPadToken,
+                    retryDelays: remainingDelays
+                )
+            }
+            return
+        }
+        inFlightCommandCount = max(0, inFlightCommandCount - 1)
+        if !transportReachable {
+            lastLiveReplyAt = nil
+        }
+        applySendFailure(to: .iPhone, token: iPhoneToken, commandID: commandID)
+        applySendFailure(to: .iPad, token: iPadToken, commandID: commandID)
     }
 
     private func send(_ command: PageCommand, to destination: WatchReaderDestination, commandID: String) {
@@ -367,6 +496,11 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     private func invalidateTransportState(error: String) {
         responseEpoch.invalidateTransport()
         commandOutcomeState.reset()
+        lastLiveReplyAt = nil
+        isStatusPollInFlight = false
+        statusPollResetWorkItem?.cancel()
+        statusPollResetWorkItem = nil
+        inFlightCommandCount = 0
 
         var state = routingState
         state.invalidateForTransportFailure(error: error)
@@ -405,7 +539,9 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
         // Reader readiness remains status-authoritative. Polling can update the
         // Reader snapshot, but it cannot clear this command-level outcome.
-        pollStatus(for: destination)
+        if transportReachable && inFlightCommandCount == 0 {
+            pollStatus(for: destination)
+        }
         refreshVisibleError()
     }
 
@@ -436,29 +572,49 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         // An activation failure does not generate another reachability event.
         // Retry on the existing foreground refresh / polling cadence.
         activateIfNeeded()
-        guard transportReachable else {
+        guard isAppActive, !isStatusPollInFlight, inFlightCommandCount == 0 else { return }
+
+        let session = WCSession.default
+        let canAttemptWakePoll = session.activationState == .activated
+            && session.isCompanionAppInstalled
+        guard effectiveTransportReachable || canAttemptWakePoll else {
             if isConnecting || isRecoveringReachability { return }
             invalidateTransportState(error: unavailableHint)
             return
         }
 
-        if !isReachable || isConnecting || isRecoveringReachability { completeInitialConnection() }
+        if transportReachable && (!isReachable || isConnecting || isRecoveringReachability) {
+            completeInitialConnection()
+        }
+
+        isStatusPollInFlight = true
+        statusPollResetWorkItem?.cancel()
+        let resetWork = DispatchWorkItem { [weak self] in
+            self?.isStatusPollInFlight = false
+            self?.statusPollResetWorkItem = nil
+        }
+        statusPollResetWorkItem = resetWork
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: resetWork)
 
         let iPhoneToken = responseEpoch.beginRequest(to: .iPhone, kind: .status)
         let iPadToken = responseEpoch.beginRequest(to: .iPad, kind: .status)
         WCSession.default.sendMessage(
             ["action": "status", "target": "auto"],
             replyHandler: { [weak self] reply in
-                guard let self else { return }
-                if reply["unified"] as? Bool == true {
-                    if let ip = reply["iphone"] as? [String: Any] {
-                        self.handleWatchConnectivityReply(ip, from: .iPhone, token: iPhoneToken)
-                    }
-                    if let pd = reply["ipad"] as? [String: Any] {
-                        self.handleWatchConnectivityReply(pd, from: .iPad, token: iPadToken)
-                    }
-                } else {
-                    DispatchQueue.main.async {
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.isStatusPollInFlight = false
+                    self.statusPollResetWorkItem?.cancel()
+                    self.statusPollResetWorkItem = nil
+                    self.markLiveReplyReceived()
+                    if reply["unified"] as? Bool == true {
+                        if let ip = reply["iphone"] as? [String: Any] {
+                            self.handleWatchConnectivityReply(ip, from: .iPhone, token: iPhoneToken)
+                        }
+                        if let pd = reply["ipad"] as? [String: Any] {
+                            self.handleWatchConnectivityReply(pd, from: .iPad, token: iPadToken)
+                        }
+                    } else {
                         self.pollStatus(for: .iPhone)
                         self.pollStatus(for: .iPad)
                     }
@@ -467,7 +623,11 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             errorHandler: { [weak self] _ in
                 DispatchQueue.main.async {
                     guard let self else { return }
+                    self.isStatusPollInFlight = false
+                    self.statusPollResetWorkItem?.cancel()
+                    self.statusPollResetWorkItem = nil
                     if !self.transportReachable {
+                        self.lastLiveReplyAt = nil
                         guard self.responseEpoch.belongsToCurrentTransport(iPhoneToken) else { return }
                         self.beginTransientReconnectGrace()
                         return
@@ -496,7 +656,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             errorHandler: { [weak self] _ in
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    if !self.transportReachable {
+                    if !self.effectiveTransportReachable {
                         guard self.responseEpoch.belongsToCurrentTransport(token) else { return }
                         self.invalidateTransportState(error: self.unavailableHint)
                         return
@@ -523,9 +683,10 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         commandID: String? = nil
     ) {
         DispatchQueue.main.async {
+            self.markLiveReplyReceived()
             guard self.responseEpoch.accepts(
                 token,
-                transportReachable: self.transportReachable
+                transportReachable: true
             ) else {
                 return
             }
@@ -824,6 +985,8 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 extension WatchConnectivityManager: WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         DispatchQueue.main.async {
+            self.activationResetWorkItem?.cancel()
+            self.activationResetWorkItem = nil
             self.activation.finish()
             guard activationState == .activated, session.activationState == .activated else {
                 if !self.isConnecting { self.invalidateTransportState(error: self.unavailableHint) }
@@ -847,9 +1010,13 @@ extension WatchConnectivityManager: WCSessionDelegate {
                 self.isReachable = true
                 self.completeInitialConnection()
                 self.refreshConnectionStatus()
+            } else if !self.isAppActive {
+                return
             } else if !self.hasFinishedInitialConnectionAttempt {
                 self.isReachable = false
                 self.startInitialConnectionGracePeriod()
+            } else if self.hasRecentLiveReply || self.inFlightCommandCount > 0 {
+                return
             } else {
                 // Debounce brief wrist-down BLE reachability dips for 1.8s so raising
                 // the wrist to turn a page never flashes an error or drops a turn.
@@ -875,7 +1042,7 @@ extension WatchConnectivityManager: WCSessionDelegate {
             return
         }
         DispatchQueue.main.async {
-            self.completeInitialConnection()
+            self.markLiveReplyReceived()
             self.handleStatusReply(payload, from: destination)
         }
     }

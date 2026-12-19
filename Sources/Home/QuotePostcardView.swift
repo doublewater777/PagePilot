@@ -203,7 +203,16 @@ struct QuotePostcardView: View {
             .overlay(toastOverlay)
             .sheet(isPresented: $showShareSheet) {
                 if let shareImage {
-                    QuotePostcardActivityView(image: shareImage)
+                    QuotePostcardActivityView(image: shareImage) { completed in
+                        guard completed else { return }
+                        Analytics.shared.log(
+                            .quotePostcardShared(
+                                channel: "share_sheet",
+                                theme: selectedTheme.rawValue,
+                                hasNote: payload.note != nil
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -395,6 +404,13 @@ struct QuotePostcardView: View {
             DispatchQueue.main.async {
                 self.isSaving = false
                 if success {
+                    Analytics.shared.log(
+                        .quotePostcardShared(
+                            channel: "photos",
+                            theme: self.selectedTheme.rawValue,
+                            hasNote: self.payload.note != nil
+                        )
+                    )
                     self.displayToast(NSLocalizedString("share_card_saved_success", comment: ""))
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 } else {
@@ -531,9 +547,14 @@ private enum QuotePostcardTheme: String, CaseIterable, Identifiable {
 
 private struct QuotePostcardActivityView: UIViewControllerRepresentable {
     let image: UIImage
+    var onComplete: ((Bool) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, completed, _, _ in
+            onComplete?(completed)
+        }
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

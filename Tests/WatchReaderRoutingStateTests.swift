@@ -205,4 +205,144 @@ final class WatchReaderRoutingStateTests: XCTestCase {
         // Direction reversal re-anchors cleanly at 7.0 so rolling back by -6.2 fires .prev.
         XCTAssertEqual(acc.consume(value: 0.8, at: t0.addingTimeInterval(1.1)), .prev)
     }
+
+    func testUnifiedRelayPolicySkipsDisconnectedIPadWhenLocalReaderIsReady() {
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.statusDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: true,
+                isIPadLinkConnected: false
+            ),
+            .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.statusDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: true,
+                isIPadLinkConnected: true
+            ),
+            .useCachedSnapshotOrSkip
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.turnDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: true,
+                isIPadLinkConnected: false
+            ),
+            .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
+        )
+    }
+
+    func testUnifiedRelayPolicyBoundsDeadlinesAndEnforcesSelectionAndPro() {
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.statusDecision(
+                hasSelectedTarget: false,
+                hasProAccess: true,
+                localReaderReady: false,
+                isIPadLinkConnected: false
+            ),
+            .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotSelected)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.turnDecision(
+                hasSelectedTarget: false,
+                hasProAccess: true,
+                localReaderReady: false,
+                isIPadLinkConnected: false
+            ),
+            .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotSelected)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.turnDecision(
+                hasSelectedTarget: true,
+                hasProAccess: false,
+                localReaderReady: false,
+                isIPadLinkConnected: true
+            ),
+            .skipImmediate(errorCode: WatchPageTurnErrorCode.proRequired)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.statusDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: false,
+                isIPadLinkConnected: true
+            ),
+            .relayWithDeadline(0.45)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.statusDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: false,
+                isIPadLinkConnected: false
+            ),
+            .relayWithDeadline(0.55)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.turnDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: false,
+                isIPadLinkConnected: false
+            ),
+            .relayWithDeadline(2.40)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.turnDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: true,
+                isIPadLinkConnected: true,
+                iPadReaderReady: false
+            ),
+            .skipImmediate(errorCode: WatchPageTurnErrorCode.navigatorNotReady)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.turnDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: true,
+                isIPadLinkConnected: true,
+                iPadReaderReady: true
+            ),
+            .relayWithDeadline(0.25)
+        )
+    }
+
+    func testReaderAvailabilityAllowsForegroundInactiveAndRejectsBackground() {
+        XCTAssertTrue(
+            WatchReaderAvailabilityPolicy.isApplicationForegroundVisible(
+                applicationState: .inactive,
+                sceneActivationStates: []
+            )
+        )
+        XCTAssertTrue(
+            WatchReaderAvailabilityPolicy.isApplicationForegroundVisible(
+                applicationState: .active,
+                sceneActivationStates: [.foregroundInactive]
+            )
+        )
+        XCTAssertTrue(
+            WatchReaderAvailabilityPolicy.isApplicationForegroundVisible(
+                applicationState: .inactive,
+                sceneActivationStates: [.foregroundInactive]
+            )
+        )
+        XCTAssertFalse(
+            WatchReaderAvailabilityPolicy.isApplicationForegroundVisible(
+                applicationState: .background,
+                sceneActivationStates: [.foregroundActive]
+            )
+        )
+        XCTAssertFalse(
+            WatchReaderAvailabilityPolicy.isApplicationForegroundVisible(
+                applicationState: .inactive,
+                sceneActivationStates: [.background]
+            )
+        )
+    }
 }

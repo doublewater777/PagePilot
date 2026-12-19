@@ -102,6 +102,10 @@ enum PageTurnDirection: Equatable {
 enum PageTurnAnimator {
     private static var turningNavigators = Set<ObjectIdentifier>()
 
+    static func isTurning(navigator: VisualNavigator) -> Bool {
+        turningNavigators.contains(ObjectIdentifier(navigator))
+    }
+
     @discardableResult
     static func turn(
         navigator: VisualNavigator,

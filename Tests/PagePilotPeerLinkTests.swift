@@ -246,6 +246,7 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
     private var secondID = ""
     private var missingID = ""
     private var hosts: [PagePilotPeerHost] = []
+    private var clients: [PagePilotPeerClient] = []
 
     override func setUp() {
         super.setUp()
@@ -255,6 +256,11 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
     }
 
     override func tearDown() {
+        clients.forEach {
+            $0.cancelDiscovery()
+            $0.reset()
+        }
+        clients.removeAll()
         hosts.forEach { $0.stop() }
         hosts.removeAll()
         super.tearDown()
@@ -296,7 +302,9 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
     }
 
     private func makeClient(discoveryTimeout: TimeInterval = 5) -> PagePilotPeerClient {
-        PagePilotPeerClient(serviceType: serviceType, discoveryTimeout: discoveryTimeout, requestTimeout: 5)
+        let client = PagePilotPeerClient(serviceType: serviceType, discoveryTimeout: discoveryTimeout, requestTimeout: 5)
+        clients.append(client)
+        return client
     }
 
     private func send(
@@ -493,6 +501,19 @@ final class PagePilotPeerLinkIntegrationTests: XCTestCase {
         XCTAssertEqual(payload["didTurnPage"] as? Bool, true)
         XCTAssertLessThan(elapsed, .milliseconds(600))
         XCTAssertEqual(received.all, ["status", "next"])
+    }
+
+    func testHostFiresOnPeerReadyImmediatelyWhenClientConnects() throws {
+        let (host, _) = startHost(id: firstID)
+        let peerReady = expectation(description: "host onPeerReady fired")
+        host.onPeerReady = {
+            peerReady.fulfill()
+        }
+        let client = makeClient()
+        _ = try XCTUnwrap(send(client, to: firstID, kind: .status)).get()
+
+        wait(for: [peerReady], timeout: 2.0)
+        XCTAssertEqual(host.totalAcceptedConnections, 1)
     }
 }
 

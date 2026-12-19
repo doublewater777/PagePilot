@@ -607,4 +607,70 @@ final class OnboardingFlowTests: XCTestCase {
             )
         }
     }
+
+    func testDidFinishTourArmsFirstReaderActivationOnBothPlatforms() {
+        for platform in [OnboardingFlow.Platform.iPhone, .iPad] {
+            var flow = OnboardingFlow(platform: platform)
+            flow.didFinishTour()
+
+            XCTAssertEqual(flow.step, .reader)
+            XCTAssertNil(flow.publication)
+            XCTAssertNil(flow.controlTarget)
+            XCTAssertFalse(flow.isWatchSetupComplete)
+        }
+
+        // On iPhone, arming `.reader` ensures WatchGuidePresentationPolicy greets paired Watch users on first read.
+        var phone = OnboardingFlow(platform: .iPhone)
+        phone.didFinishTour()
+        for availability in [WatchAvailability.ready, .unreachable, .appNotInstalled] {
+            XCTAssertTrue(
+                WatchGuidePresentationPolicy.shouldShow(
+                    isPhone: true,
+                    onboardingStep: phone.step,
+                    availability: availability,
+                    installReminderDismissed: false
+                ),
+                "Expected Watch activation guide for \(availability) after tour finishes"
+            )
+        }
+        XCTAssertFalse(
+            WatchGuidePresentationPolicy.shouldShow(
+                isPhone: true,
+                onboardingStep: phone.step,
+                availability: .unpaired,
+                installReminderDismissed: false
+            )
+        )
+    }
+
+    func testDidFinishTourDoesNotRevertCompletedFlow() {
+        var flow = OnboardingFlow(platform: .iPhone)
+        flow.didCompleteWatchPageTurn()
+        XCTAssertEqual(flow.step, .completed)
+
+        flow.didFinishTour()
+
+        XCTAssertEqual(flow.step, .completed)
+        XCTAssertTrue(flow.isWatchSetupComplete)
+    }
+
+    func testOnboardingViewCompletesTourIntoReaderActivationWhileKeepingAutoDismissCompleted() throws {
+        let testFile = URL(fileURLWithPath: #filePath)
+        let repoRoot = testFile.deletingLastPathComponent().deletingLastPathComponent()
+        let onboardingViewURL = repoRoot.appendingPathComponent("iPhone/OnboardingView.swift")
+        let source = try String(contentsOf: onboardingViewURL, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("flow.didFinishTour()"))
+        XCTAssertTrue(
+            source.contains(#"PostHogAnalytics.shared.capture("onboarding_tour_completed""#),
+            "Expected tour completion analytics call"
+        )
+        let tourCompletedRange = try XCTUnwrap(source.range(of: #"PostHogAnalytics.shared.capture("onboarding_tour_completed""#))
+        let completeTourAfterAnalytics = source.range(of: "completeTour()", range: tourCompletedRange.upperBound..<source.endIndex)
+        XCTAssertNotNil(completeTourAfterAnalytics, "Completing the tour must arm first-reader activation via completeTour()")
+
+        let autoDismissRange = try XCTUnwrap(source.range(of: #"-AutoDismissOnboarding"#))
+        let finishAfterAutoDismiss = source.range(of: "finish()", range: autoDismissRange.upperBound..<source.endIndex)
+        XCTAssertNotNil(finishAfterAutoDismiss, "-AutoDismissOnboarding must keep calling finish() to suppress reader hints in UI tests")
+    }
 }

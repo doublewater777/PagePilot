@@ -68,6 +68,69 @@ enum WatchReaderAvailabilityPolicy {
     static func isReady(hasNavigator: Bool, applicationIsActive: Bool) -> Bool {
         hasNavigator && applicationIsActive
     }
+
+    static func isApplicationForegroundVisible(
+        applicationState: UIApplication.State,
+        sceneActivationStates: [UIScene.ActivationState]
+    ) -> Bool {
+        guard applicationState != .background else { return false }
+        if sceneActivationStates.isEmpty {
+            return applicationState == .active || applicationState == .inactive
+        }
+        return sceneActivationStates.contains {
+            $0 == .foregroundActive || $0 == .foregroundInactive
+        }
+    }
+}
+
+enum WatchUnifiedRelayDecision: Equatable {
+    case skipImmediate(errorCode: String)
+    case useCachedSnapshotOrSkip
+    case relayWithDeadline(TimeInterval)
+}
+
+enum WatchUnifiedRelayPolicy {
+    static func statusDecision(
+        hasSelectedTarget: Bool,
+        hasProAccess: Bool,
+        localReaderReady: Bool,
+        isIPadLinkConnected: Bool
+    ) -> WatchUnifiedRelayDecision {
+        guard hasSelectedTarget else {
+            return .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotSelected)
+        }
+        if localReaderReady {
+            return isIPadLinkConnected
+                ? .useCachedSnapshotOrSkip
+                : .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
+        }
+        return .relayWithDeadline(isIPadLinkConnected ? 0.45 : 0.55)
+    }
+
+    static func turnDecision(
+        hasSelectedTarget: Bool,
+        hasProAccess: Bool,
+        localReaderReady: Bool,
+        isIPadLinkConnected: Bool,
+        iPadReaderReady: Bool = true
+    ) -> WatchUnifiedRelayDecision {
+        guard hasSelectedTarget else {
+            return .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotSelected)
+        }
+        guard hasProAccess else {
+            return .skipImmediate(errorCode: WatchPageTurnErrorCode.proRequired)
+        }
+        if localReaderReady {
+            guard isIPadLinkConnected else {
+                return .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
+            }
+            guard iPadReaderReady else {
+                return .skipImmediate(errorCode: WatchPageTurnErrorCode.navigatorNotReady)
+            }
+            return .relayWithDeadline(0.25)
+        }
+        return .relayWithDeadline(2.40)
+    }
 }
 
 /// Typed status/turn snapshot returned by a nearby iPad or Mac reader to iPhone Phone Control mode.
@@ -132,13 +195,11 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     }
 
     private var readerApplicationIsActive: Bool {
-        // A visible Mac reader remains controllable when another app has focus.
-        if PagePilotReaderHost.isMac {
-            return UIApplication.shared.connectedScenes.contains {
-                $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
-            }
-        }
-        return UIApplication.shared.applicationState == .active
+        let states = UIApplication.shared.connectedScenes.map(\.activationState)
+        return WatchReaderAvailabilityPolicy.isApplicationForegroundVisible(
+            applicationState: UIApplication.shared.applicationState,
+            sceneActivationStates: states
+        )
     }
 
     private static let liveWatchTrafficDefaultsKey = "watch_has_received_live_traffic_v1"
@@ -150,7 +211,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var progressBroadcastWorkItem: DispatchWorkItem?
     private var lastProgressBroadcastAt: ContinuousClock.Instant = .now - .seconds(5)
-    private let backgroundKeepWarmDuration: TimeInterval = 22.0
+    private let backgroundKeepWarmDuration: TimeInterval = 15.0
     private var relayKeepWarmTask: UIBackgroundTaskIdentifier = .invalid
     private var relayKeepWarmExpiryWorkItem: DispatchWorkItem?
 
@@ -158,6 +219,11 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         super.init()
         PagePilotPeerHost.shared.onStateChange = { [weak self] state in
             self?.peerHostState = state
+        }
+        PagePilotPeerHost.shared.onPeerReady = { [weak self] in
+            DispatchQueue.main.async {
+                self?.broadcastLocalReaderState()
+            }
         }
         PagePilotPeerClient.shared.onConnectionChange = { [weak self] connected in
             guard let self else { return }
@@ -233,8 +299,12 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         }
         if relayKeepWarmTask == .invalid {
             relayKeepWarmTask = UIApplication.shared.beginBackgroundTask(withName: "PagePilot.WatchRelayKeepWarm") { [weak self] in
-                DispatchQueue.main.async {
+                if Thread.isMainThread {
                     self?.endBackgroundRelayLease(resetClient: true)
+                } else {
+                    DispatchQueue.main.sync {
+                        self?.endBackgroundRelayLease(resetClient: true)
+                    }
                 }
             }
         }
@@ -457,7 +527,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             guard shouldProcessCommand(id: request.commandID) else {
                 var payload = localStatusPayload(route: WatchPageTurnRoute.direct)
                 payload["pageDirection"] = command.rawValue
-                payload["didTurnPage"] = false
+                payload["didTurnPage"] = true
                 payload["duplicate"] = true
                 reply(payload)
                 return
@@ -655,6 +725,60 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         }
     }
 
+    @MainActor
+    private func relayToSelectedIPadBounded(
+        _ kind: PagePilotPeerRequestKind,
+        action: PageCommand? = nil,
+        commandID: String? = nil,
+        deadline: TimeInterval,
+        replyHandler: @escaping ([String: Any]) -> Void
+    ) {
+        var didReply = false
+        let finish: ([String: Any]) -> Void = { payload in
+            guard !didReply else { return }
+            didReply = true
+            replyHandler(payload)
+        }
+
+        let timeoutWork = DispatchWorkItem { [weak self] in
+            guard !didReply else { return }
+            if kind == .status,
+               let self,
+               self.isIPadLinkConnected,
+               let snap = self.latestIPadSnapshot,
+               snap.ok {
+                finish([
+                    "status": "ok",
+                    "ok": true,
+                    "route": WatchPageTurnRoute.iPhoneRelay,
+                    "target": "ipad",
+                    "readerReady": snap.readerReady,
+                    "bookTitle": snap.bookTitle,
+                    "bookProgress": snap.bookProgress
+                ])
+                return
+            }
+            let payload = self?.errorPayload(
+                route: WatchPageTurnRoute.iPhoneRelay,
+                code: WatchPageTurnErrorCode.relayTimeout,
+                message: "relay timed out"
+            ) ?? [
+                "status": "error",
+                "ok": false,
+                "route": WatchPageTurnRoute.iPhoneRelay,
+                "errorCode": WatchPageTurnErrorCode.relayTimeout,
+                "error": "relay timed out"
+            ]
+            finish(payload)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + deadline, execute: timeoutWork)
+
+        relayToSelectedIPad(kind, action: action, commandID: commandID) { payload in
+            timeoutWork.cancel()
+            finish(payload)
+        }
+    }
+
     // MARK: - Reader
 
     /// Call this from VisualReaderViewController when it appears/loads.
@@ -788,6 +912,23 @@ final class WatchPageTurnService: NSObject, ObservableObject {
                     code: WatchPageTurnErrorCode.navigatorNotReady,
                     message: "reader is not ready"
                 ))
+                return
+            }
+
+            var waitSlices = 0
+            while PageTurnAnimator.isTurning(navigator: navigator),
+                  waitSlices < 12,
+                  generation == self.turnGeneration,
+                  !self.isPageTurnSuppressed,
+                  ContinuousClock.now < deadline {
+                waitSlices += 1
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+            guard generation == self.turnGeneration,
+                  !self.isPageTurnSuppressed,
+                  ContinuousClock.now < deadline,
+                  self.activeNavigator === navigator else {
+                replyWithoutTurning()
                 return
             }
 
@@ -961,6 +1102,14 @@ extension WatchPageTurnService: WCSessionDelegate {
                     replyHandler?(payload)
                     return
                 }
+                guard shouldProcessCommand(id: commandID) else {
+                    var payload = localStatusPayload(route: WatchPageTurnRoute.direct)
+                    payload["pageDirection"] = command.rawValue
+                    payload["didTurnPage"] = true
+                    payload["duplicate"] = true
+                    replyHandler?(payload)
+                    return
+                }
                 handleCommand(command) { [weak self] payload in
                     MainActor.assumeIsolated {
                         self?.recordActivity(
@@ -1002,18 +1151,50 @@ extension WatchPageTurnService: WCSessionDelegate {
         switch action {
         case "status":
             let local = localStatusPayload(route: WatchPageTurnRoute.direct)
-            guard PagePilotNearbySelectionStore.selectedTarget() != nil else {
-                let unselected = errorPayload(
+            let decision = WatchUnifiedRelayPolicy.statusDecision(
+                hasSelectedTarget: PagePilotNearbySelectionStore.selectedTarget() != nil,
+                hasProAccess: ProPurchaseManager.shared.hasProAccess,
+                localReaderReady: isReaderReady,
+                isIPadLinkConnected: isIPadLinkConnected
+            )
+            switch decision {
+            case .skipImmediate(let code):
+                if !isReaderReady, PagePilotNearbySelectionStore.selectedTarget() != nil {
+                    prepareIPadRelay()
+                }
+                let skipped = errorPayload(
                     route: WatchPageTurnRoute.iPhoneRelay,
-                    code: WatchPageTurnErrorCode.iPadNotSelected,
-                    message: "Select an iPad or Mac in iPhone Watch Page Turn settings first"
+                    code: code,
+                    message: code
                 )
-                replyHandler?(["unified": true, "iphone": local, "ipad": unselected])
+                replyHandler?(["unified": true, "iphone": local, "ipad": skipped])
                 return
-            }
-            relayToSelectedIPad(.status) { [weak self] ipadPayload in
-                let latestLocal = self?.localStatusPayload(route: WatchPageTurnRoute.direct) ?? local
-                replyHandler?(["unified": true, "iphone": latestLocal, "ipad": ipadPayload])
+            case .useCachedSnapshotOrSkip:
+                let ipadPayload: [String: Any]
+                if isIPadLinkConnected, let snap = latestIPadSnapshot, snap.ok {
+                    ipadPayload = [
+                        "status": "ok",
+                        "ok": true,
+                        "route": WatchPageTurnRoute.iPhoneRelay,
+                        "target": "ipad",
+                        "readerReady": snap.readerReady,
+                        "bookTitle": snap.bookTitle,
+                        "bookProgress": snap.bookProgress
+                    ]
+                } else {
+                    ipadPayload = errorPayload(
+                        route: WatchPageTurnRoute.iPhoneRelay,
+                        code: WatchPageTurnErrorCode.iPadNotFound,
+                        message: WatchPageTurnErrorCode.iPadNotFound
+                    )
+                }
+                replyHandler?(["unified": true, "iphone": local, "ipad": ipadPayload])
+                return
+            case .relayWithDeadline(let seconds):
+                relayToSelectedIPadBounded(.status, deadline: seconds) { [weak self] ipadPayload in
+                    let latestLocal = self?.localStatusPayload(route: WatchPageTurnRoute.direct) ?? local
+                    replyHandler?(["unified": true, "iphone": latestLocal, "ipad": ipadPayload])
+                }
             }
 
         case "turnPage":
@@ -1029,11 +1210,20 @@ extension WatchPageTurnService: WCSessionDelegate {
 
             group.enter()
             if isReaderReady {
-                handleCommand(command) { [weak self] payload in
-                    MainActor.assumeIsolated {
-                        self?.recordActivity(command, commandID: commandID, source: .watch, destination: .iPhone, payload: payload)
-                        iPhoneReply = payload
-                        group.leave()
+                if !shouldProcessCommand(id: commandID) {
+                    var payload = localStatusPayload(route: WatchPageTurnRoute.direct)
+                    payload["pageDirection"] = command.rawValue
+                    payload["didTurnPage"] = true
+                    payload["duplicate"] = true
+                    iPhoneReply = payload
+                    group.leave()
+                } else {
+                    handleCommand(command) { [weak self] payload in
+                        MainActor.assumeIsolated {
+                            self?.recordActivity(command, commandID: commandID, source: .watch, destination: .iPhone, payload: payload)
+                            iPhoneReply = payload
+                            group.leave()
+                        }
                     }
                 }
             } else {
@@ -1048,14 +1238,41 @@ extension WatchPageTurnService: WCSessionDelegate {
             }
 
             group.enter()
-            relayToSelectedIPad(.command, action: command, commandID: commandID) { [weak self] payload in
-                DispatchQueue.main.async {
-                    if payload["didTurnPage"] as? Bool == true {
-                        self?.markWatchTurnCompleted(origin: .iPadRelay)
+            let turnDecision = WatchUnifiedRelayPolicy.turnDecision(
+                hasSelectedTarget: PagePilotNearbySelectionStore.selectedTarget() != nil,
+                hasProAccess: ProPurchaseManager.shared.hasProAccess,
+                localReaderReady: isReaderReady,
+                isIPadLinkConnected: isIPadLinkConnected,
+                iPadReaderReady: latestIPadSnapshot?.readerReady == true
+            )
+            switch turnDecision {
+            case .skipImmediate(let code):
+                if !isReaderReady, code == WatchPageTurnErrorCode.iPadNotFound {
+                    prepareIPadRelay()
+                }
+                iPadReply = errorPayload(
+                    route: WatchPageTurnRoute.iPhoneRelay,
+                    code: code,
+                    message: code
+                )
+                group.leave()
+            case .useCachedSnapshotOrSkip:
+                iPadReply = errorPayload(
+                    route: WatchPageTurnRoute.iPhoneRelay,
+                    code: WatchPageTurnErrorCode.navigatorNotReady,
+                    message: WatchPageTurnErrorCode.navigatorNotReady
+                )
+                group.leave()
+            case .relayWithDeadline(let seconds):
+                relayToSelectedIPadBounded(.command, action: command, commandID: commandID, deadline: seconds) { [weak self] payload in
+                    DispatchQueue.main.async {
+                        if payload["didTurnPage"] as? Bool == true {
+                            self?.markWatchTurnCompleted(origin: .iPadRelay)
+                        }
+                        self?.recordActivity(command, commandID: commandID, source: .watch, destination: .iPad, payload: payload)
+                        iPadReply = payload
+                        group.leave()
                     }
-                    self?.recordActivity(command, commandID: commandID, source: .watch, destination: .iPad, payload: payload)
-                    iPadReply = payload
-                    group.leave()
                 }
             }
 

@@ -275,4 +275,38 @@ final class WebArticleToEPUBConverterTests: XCTestCase {
             }
         }
     }
+
+    func testParseAppDeepLinkRoutesAppSchemeWithoutFallingThroughToFileImport() {
+        XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://desk")!),
+            .tab(.desk)
+        )
+        XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://remote")!),
+            .tab(.remote)
+        )
+        XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://journal")!),
+            .tab(.journal)
+        )
+        XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://library")!),
+            .tab(.publicLibrary)
+        )
+        XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://settings")!),
+            .settings
+        )
+        XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://import-web?url=https%3A%2F%2Fexample.com%2Fpost")!),
+            .importWeb(URL(string: "https://example.com/post")!)
+        )
+        XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://future-event-route")!),
+            .unhandledAppScheme
+        )
+        XCTAssertNil(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(fileURLWithPath: "/tmp/book.epub"))
+        )
+    }
 }
