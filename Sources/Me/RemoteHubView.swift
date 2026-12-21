@@ -355,7 +355,7 @@ struct RemoteHubView: View {
     private func line(for option: TourControl) -> String {
         switch option {
         case .watch where isPhoneLinked, .phone where isPhoneLinked: return "turn_linked_line"
-        case .watch where !isPhone: return "turn_watch_line"
+        case .watch where !isPhone: return "tour_tablet_watch"
         case .watch:
             switch watchService.watchAvailability {
             case .ready: return "turn_watch_ready_line"

@@ -155,7 +155,11 @@ struct PageTurnGuideView: View {
     // MARK: - Visual Stages
 
     private var watchVisualStage: some View {
-        let isReady = watchService.watchAvailability == .ready
+        let isReceiver = PagePilotReaderHost.isSupported
+        let isReady = isReceiver
+            ? watchService.peerHostState.connectedPeerCount > 0
+            : watchService.watchAvailability == .ready
+        let statusDotColor: Color = isReady ? .green : (isReceiver ? AppColors.accentBlue : .orange)
         let bodyShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return stageCard(tint: AppColors.accentBlue) {
             VStack(spacing: 14) {
@@ -207,7 +211,7 @@ struct PageTurnGuideView: View {
                 }
 
                 HStack(spacing: 6) {
-                    Circle().fill(isReady ? Color.green : Color.orange).frame(width: 7, height: 7)
+                    Circle().fill(statusDotColor).frame(width: 7, height: 7)
                     Text(watchStatusSummary).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppColors.secondaryText)
                 }
                 .padding(.horizontal, 12)
@@ -218,6 +222,9 @@ struct PageTurnGuideView: View {
     }
 
     private var watchStatusSummary: String {
+        if PagePilotReaderHost.isSupported {
+            return meL10n(watchService.peerHostState.connectedPeerCount > 0 ? "ipad_page_turn_phone_linked" : "turn_device_watch_relay")
+        }
         switch watchService.watchAvailability {
         case .checking: return meL10n("watch_checking_connection")
         case .connectionFailed: return meL10n("watch_connection_failed_title")

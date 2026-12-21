@@ -602,6 +602,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         case .tab(let tab):
             let resolved: MainAppTab = (tab == .publicLibrary && !PublicLibraryAvailabilityService.shared.isAvailable) ? .desk : tab
             appDelegate.selectMainTab(resolved)
+        case .continueReading:
+            appDelegate.selectMainTab(.desk)
+            runModal { [weak self] in
+                Task { @MainActor in
+                    await self?.appDelegate.app?.openContinueReadingFromWidget()
+                }
+            }
         case .settings:
             runModal { [weak self] in
                 Task { @MainActor in self?.appDelegate.app?.presentSettings(from: presenter) }

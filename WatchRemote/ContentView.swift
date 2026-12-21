@@ -31,9 +31,9 @@ struct ContentView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if connectivityManager.remoteControlStyle == .blindTap {
-                whisperBlackCanvas
+                quietRingBlindCanvas
             } else {
-                quietClassicContent
+                softBlueDualButtonsView
             }
             doubleTapShortcutButton
         }
@@ -79,7 +79,7 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Direction A: Whisper Black Canvas (.blindTap)
+    // MARK: - Direction 2: Quiet Ring Blind Tap (.blindTap)
 
     private var blindTurnGesture: some Gesture {
         let swipe = DragGesture(minimumDistance: 24)
@@ -92,49 +92,39 @@ struct ContentView: View {
         return swipe.exclusively(before: TapGesture(count: 1).onEnded { blindTapClassifier.registerTap() })
     }
 
-    private var whisperBlackCanvas: some View {
+    private var quietRingBlindCanvas: some View {
         let isFamiliar = connectivityManager.watchPageTurnCount >= 3
-        let primaryOpacity: Double = isLuminanceReduced ? 0.14 : (isFamiliar ? 0.28 : 0.56)
-        let secondaryOpacity: Double = isLuminanceReduced ? 0.08 : (isFamiliar ? 0.16 : 0.32)
-        let ringOpacity: Double = turnPulse ? 0.55 : (isLuminanceReduced ? 0.14 : (isFamiliar ? 0.22 : 0.36))
+        let hintOpacity: Double = isLuminanceReduced ? 0.14 : (isFamiliar ? 0.24 : 0.48)
+        let combinedHint = "\(NSLocalizedString("watch.blindPad.primary", comment: "")) · \(NSLocalizedString("watch.blindPad.secondary", comment: ""))"
 
-        return ZStack {
-            Color.black.ignoresSafeArea()
-                .contentShape(Rectangle())
-                .gesture(blindTurnGesture)
+        return GeometryReader { proxy in
+            let ringSize = min(max(min(proxy.size.width * 0.66, proxy.size.height * 0.58), 80), 116)
 
-            VStack(spacing: 0) {
-                quietBlindHeader
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 2)
+            ZStack {
+                Color.black.ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .gesture(blindTurnGesture)
 
-                Spacer(minLength: 10)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 4)
 
-                VStack(spacing: 5) {
-                    Circle()
-                        .stroke(.white.opacity(ringOpacity), lineWidth: 1)
-                        .frame(width: 14, height: 14)
-                        .scaleEffect(turnPulse ? 1.22 : 1.0)
+                    quietRingCenterpiece(size: ringSize)
+                        .scaleEffect(turnPulse ? 1.035 : 1.0)
                         .animation(.easeOut(duration: 0.14), value: turnPulse)
 
-                    Text(LocalizedStringKey("watch.blindPad.primary"))
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(primaryOpacity))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 8)
 
-                    Text(LocalizedStringKey("watch.blindPad.secondary"))
-                        .font(.system(size: 11, weight: .regular, design: .rounded))
-                        .foregroundStyle(.white.opacity(secondaryOpacity))
+                    Text(combinedHint)
+                        .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                        .foregroundStyle(.white.opacity(hintOpacity))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.72)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 6)
                 }
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(LocalizedStringKey("watch.blindPad.primary")))
@@ -145,123 +135,203 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private var quietBlindHeader: some View {
-        let quietWhite = Color.white.opacity(isLuminanceReduced ? 0.16 : 0.42)
+    private func quietRingCenterpiece(size: CGFloat) -> some View {
+        let lineWidth: CGFloat = size >= 100 ? 4.8 : 4.0
+        let mutedWhite = Color.white.opacity(isLuminanceReduced ? 0.22 : 0.62)
+
         switch topSlot {
         case .readingDashboard:
-            Text("\(connectivityManager.bookTitle) · \(Int(clampedBookProgress * 100))%")
-                .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(quietWhite)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            ZStack {
+                QuietWatchProgressRing(
+                    progression: clampedBookProgress,
+                    size: size,
+                    lineWidth: lineWidth,
+                    dimmed: isLuminanceReduced,
+                    pulsing: turnPulse
+                )
+
+                VStack(spacing: 2) {
+                    Text(String(format: "%.0f%%", clampedBookProgress * 100))
+                        .font(.system(size: size * 0.235, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(isLuminanceReduced ? 0.36 : 0.95))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    Text(connectivityManager.bookTitle)
+                        .font(.system(size: max(11, size * 0.118), weight: .regular, design: .rounded))
+                        .foregroundStyle(.white.opacity(isLuminanceReduced ? 0.24 : 0.72))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, lineWidth + 10)
+                }
+                .frame(maxWidth: size - (lineWidth * 2 + 8))
+            }
+            .frame(width: size, height: size)
+
         case .actionableError(let message):
-            Text(message)
-                .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                .foregroundStyle(Color.orange.opacity(isLuminanceReduced ? 0.35 : 0.72))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-        case .passiveError(let message):
-            Text(message)
-                .font(.system(size: 11.5, weight: .regular, design: .rounded))
-                .foregroundStyle(quietWhite)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-        case .connecting:
-            HStack(spacing: 5) {
-                ProgressView().scaleEffect(0.5).frame(width: 10, height: 10)
-                Text(LocalizedStringKey("watch.status.connecting"))
-                    .lineLimit(1)
+            quietStatusRing(size: size, lineWidth: lineWidth, accent: Color.orange.opacity(isLuminanceReduced ? 0.32 : 0.65)) {
+                Text(message)
+                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.orange.opacity(isLuminanceReduced ? 0.38 : 0.85))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
                     .minimumScaleFactor(0.75)
             }
-            .font(.system(size: 11.5, weight: .regular, design: .rounded))
-            .foregroundStyle(quietWhite)
+
+        case .passiveError(let message):
+            quietStatusRing(size: size, lineWidth: lineWidth, accent: nil) {
+                Text(message)
+                    .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                    .foregroundStyle(mutedWhite)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.75)
+            }
+
+        case .connecting:
+            quietStatusRing(size: size, lineWidth: lineWidth, accent: WatchNocturnalPalette.arcBright.opacity(0.45)) {
+                VStack(spacing: 5) {
+                    ProgressView()
+                        .scaleEffect(0.65)
+                        .frame(width: 16, height: 16)
+                    Text(LocalizedStringKey("watch.status.connecting"))
+                        .font(.system(size: 11, weight: .regular, design: .rounded))
+                        .foregroundStyle(mutedWhite)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.72)
+                }
+            }
+
         case .disconnected:
-            Text(LocalizedStringKey("watch.hint.openIPhone"))
-                .font(.system(size: 11.5, weight: .regular, design: .rounded))
-                .foregroundStyle(quietWhite)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+            quietStatusRing(size: size, lineWidth: lineWidth, accent: nil) {
+                Text(LocalizedStringKey("watch.hint.openIPhone"))
+                    .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                    .foregroundStyle(mutedWhite)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.75)
+            }
+
         case .connectedIdle:
-            Text(LocalizedStringKey(connectivityManager.isRelayConnected ? "watch.hint.openBookIPad" : "watch.hint.openBookIPhone"))
-                .font(.system(size: 11.5, weight: .regular, design: .rounded))
-                .foregroundStyle(quietWhite)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+            quietStatusRing(size: size, lineWidth: lineWidth, accent: nil) {
+                Text(LocalizedStringKey(connectivityManager.isRelayConnected ? "watch.hint.openBookIPad" : "watch.hint.openBookIPhone"))
+                    .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                    .foregroundStyle(mutedWhite)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.75)
+            }
+
         case .multiReader:
-            Image(systemName: "ipad.and.iphone")
-                .font(.caption)
-                .foregroundStyle(quietWhite)
-                .accessibilityHidden(true)
+            quietStatusRing(size: size, lineWidth: lineWidth, accent: WatchNocturnalPalette.arcBright.opacity(0.45)) {
+                Image(systemName: "ipad.and.iphone")
+                    .font(.title3)
+                    .foregroundStyle(mutedWhite)
+                    .accessibilityHidden(true)
+            }
+
         case .crownHint, .empty:
-            EmptyView()
+            quietStatusRing(size: size, lineWidth: lineWidth, accent: WatchNocturnalPalette.arcBright.opacity(0.35)) {
+                Image(systemName: "book")
+                    .font(.title3)
+                    .foregroundStyle(mutedWhite)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
-    // MARK: - Direction C: Quiet Classic Buttons (.classicButtons)
+    private func quietStatusRing<Content: View>(
+        size: CGFloat,
+        lineWidth: CGFloat,
+        accent: Color?,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        ZStack {
+            Circle()
+                .stroke(
+                    (accent ?? .white).opacity(isLuminanceReduced ? 0.12 : (accent == nil ? 0.16 : 0.55)),
+                    lineWidth: max(2.5, lineWidth - 1.5)
+                )
+            content()
+                .padding(.horizontal, 12)
+        }
+        .frame(width: size, height: size)
+    }
 
-    private var quietClassicContent: some View {
+    // MARK: - Direction 2: Soft Blue Dual Buttons (.classicButtons)
+
+    private var softBlueDualButtonsView: some View {
         GeometryReader { proxy in
-            let metrics = WatchRemoteLayoutMetrics.resolve(containerHeight: Double(proxy.size.height))
-            VStack(spacing: metrics.sectionSpacing) {
-                quietClassicTopArea(height: metrics.topSlotHeight)
-                pageTurnButtons(metrics: metrics)
+            let pillHeight = min(max(proxy.size.height * 0.27, 46), 54)
+
+            VStack(spacing: 0) {
+                Spacer(minLength: 10)
+
+                softBlueTopContent
+                    .padding(.horizontal, 6)
+
+                Spacer(minLength: 16)
+
+                sideBySideTurnButtons(height: pillHeight)
+                    .padding(.bottom, 6)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .padding(.horizontal, 6)
     }
 
-    private func quietClassicTopArea(height: Double) -> some View {
-        let alignment: Alignment = topSlot == .readingDashboard ? .bottom : .center
-        return Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .overlay(alignment: alignment) {
-                quietClassicTopSlotContent
-                    .frame(maxWidth: .infinity, maxHeight: height, alignment: alignment)
-            }
-            .clipped()
-    }
-
     @ViewBuilder
-    private var quietClassicTopSlotContent: some View {
-        let muted = Color.white.opacity(isLuminanceReduced ? 0.22 : 0.48)
+    private var softBlueTopContent: some View {
+        let muted = Color.white.opacity(isLuminanceReduced ? 0.24 : 0.56)
+
         switch topSlot {
         case .readingDashboard:
-            VStack(spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(connectivityManager.bookTitle)
-                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(isLuminanceReduced ? 0.28 : 0.68))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 4)
+            VStack(spacing: 10) {
+                Text(connectivityManager.bookTitle)
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(isLuminanceReduced ? 0.34 : 0.94))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                VStack(spacing: 5) {
+                    GeometryReader { bar in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(.white.opacity(isLuminanceReduced ? 0.10 : 0.16))
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            WatchNocturnalPalette.arcStart.opacity(isLuminanceReduced ? 0.40 : 0.92),
+                                            WatchNocturnalPalette.arcBright.opacity(isLuminanceReduced ? 0.48 : 1.0),
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(4, bar.size.width * clampedBookProgress))
+                        }
+                    }
+                    .frame(height: 3)
+
                     Text(String(format: "%.0f%%", clampedBookProgress * 100))
                         .font(.system(size: 11.5, weight: .regular, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(muted)
                 }
-                GeometryReader { bar in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.12))
-                        Capsule()
-                            .fill(.white.opacity(isLuminanceReduced ? 0.22 : 0.44))
-                            .frame(width: bar.size.width * clampedBookProgress)
-                    }
-                }
-                .frame(height: 2)
+                .padding(.horizontal, 4)
             }
-            .padding(.horizontal, 4)
-            .padding(.bottom, 4)
+
         case .actionableError(let message):
             Text(message)
                 .font(.caption2)
-                .foregroundStyle(Color.orange.opacity(isLuminanceReduced ? 0.40 : 0.78))
+                .foregroundStyle(Color.orange.opacity(isLuminanceReduced ? 0.40 : 0.84))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
-                .padding(.horizontal, 4)
+
         case .passiveError(let message):
             Text(message)
                 .font(.caption2)
@@ -269,7 +339,7 @@ struct ContentView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
-                .padding(.horizontal, 4)
+
         case .connecting:
             HStack(spacing: 5) {
                 ProgressView().scaleEffect(0.55).frame(width: 12, height: 12)
@@ -279,6 +349,7 @@ struct ContentView: View {
             }
             .font(.caption2)
             .foregroundStyle(muted)
+
         case .disconnected:
             Text(LocalizedStringKey("watch.hint.openIPhone"))
                 .font(.caption2)
@@ -286,7 +357,7 @@ struct ContentView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
-                .padding(.horizontal, 4)
+
         case .connectedIdle:
             Text(LocalizedStringKey(connectivityManager.isRelayConnected ? "watch.hint.openBookIPad" : "watch.hint.openBookIPhone"))
                 .font(.caption2)
@@ -294,56 +365,64 @@ struct ContentView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
-                .padding(.horizontal, 4)
+
         case .multiReader:
             Image(systemName: "ipad.and.iphone")
                 .font(.body)
                 .foregroundStyle(muted)
                 .accessibilityHidden(true)
+
         case .crownHint, .empty:
-            Color.clear
+            Color.clear.frame(height: 24)
         }
     }
 
-    private func pageTurnButtons(metrics: WatchRemoteLayoutMetrics) -> some View {
-        let prevFont = Font.system(size: 14.5, weight: .medium, design: .rounded)
-        let nextFont = Font.system(size: 16, weight: .semibold, design: .rounded)
-        let nextBase = Color(red: 0.15, green: 0.23, blue: 0.37)
-
-        return VStack(spacing: metrics.buttonSpacing) {
+    private func sideBySideTurnButtons(height: Double) -> some View {
+        HStack(spacing: 7) {
             Button { sendPageTurn(.prev) } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 10.5, weight: .semibold))
                     Text(LocalizedStringKey("watch.previousPage"))
                 }
-                .font(prevFont)
+                .font(.system(size: 13.5, weight: .medium, design: .rounded))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.68)
+                .padding(.horizontal, 6)
             }
-            .buttonStyle(WatchPageTurnButtonStyle(
-                fill: Color.white.opacity(isLuminanceReduced ? 0.08 : 0.14),
-                foreground: Color.white.opacity(isLuminanceReduced ? 0.42 : 0.78),
-                height: metrics.previousButtonHeight
-            ))
+            .buttonStyle(
+                WatchSoftGlassButtonStyle(
+                    topFill: Color.white.opacity(isLuminanceReduced ? 0.06 : 0.14),
+                    bottomFill: Color.white.opacity(isLuminanceReduced ? 0.04 : 0.09),
+                    rimColor: Color.white.opacity(isLuminanceReduced ? 0.10 : 0.22),
+                    foreground: Color.white.opacity(isLuminanceReduced ? 0.42 : 0.86),
+                    height: height
+                )
+            )
             .accessibilityIdentifier("watch.pageTurn.previous")
 
             Button { sendPageTurn(.next) } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 3) {
                     Text(LocalizedStringKey("watch.nextPage"))
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10.5, weight: .semibold))
                 }
-                .font(nextFont)
+                .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.68)
+                .padding(.horizontal, 6)
             }
-            .buttonStyle(WatchPageTurnButtonStyle(
-                fill: nextBase.opacity(isLuminanceReduced ? 0.42 : (turnPulse ? 0.85 : 1.0)),
-                foreground: Color.white.opacity(isLuminanceReduced ? 0.55 : 0.94),
-                height: metrics.nextButtonHeight
-            ))
+            .buttonStyle(
+                WatchSoftGlassButtonStyle(
+                    topFill: WatchNocturnalPalette.buttonBlueTop.opacity(isLuminanceReduced ? 0.36 : (turnPulse ? 1.0 : 0.92)),
+                    bottomFill: WatchNocturnalPalette.buttonBlueBottom.opacity(isLuminanceReduced ? 0.28 : 0.90),
+                    rimColor: WatchNocturnalPalette.arcBright.opacity(isLuminanceReduced ? 0.18 : 0.52),
+                    foreground: Color.white.opacity(isLuminanceReduced ? 0.54 : 0.96),
+                    height: height
+                )
+            )
             .accessibilityIdentifier("watch.pageTurn.next")
         }
-        .frame(height: metrics.buttonsTotalHeight)
     }
 
     // MARK: - Actions (100% Silent, Zero Haptic/Audio Noise)
@@ -374,6 +453,66 @@ struct ContentView: View {
     }
 }
 
+// MARK: - Direction 2 Nocturnal Palette & Signature Ring
+
+private enum WatchNocturnalPalette {
+    static let arcStart = Color(red: 0.30, green: 0.50, blue: 0.86)
+    static let arcBright = Color(red: 0.53, green: 0.73, blue: 1.00)
+    static let endpointCore = Color(red: 0.88, green: 0.94, blue: 1.00)
+    static let buttonBlueTop = Color(red: 0.19, green: 0.31, blue: 0.53)
+    static let buttonBlueBottom = Color(red: 0.12, green: 0.20, blue: 0.36)
+}
+
+private struct QuietWatchProgressRing: View {
+    let progression: Double
+    let size: CGFloat
+    let lineWidth: CGFloat
+    let dimmed: Bool
+    let pulsing: Bool
+
+    private var visibleArc: Double { max(min(max(progression, 0.0), 1.0), 0.02) }
+    private var radius: CGFloat { (size - lineWidth) / 2 }
+    private var endAngleRadians: Double { (-90.0 + visibleArc * 360.0) * .pi / 180.0 }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(.white.opacity(dimmed ? 0.08 : 0.14), lineWidth: lineWidth)
+
+            Circle()
+                .trim(from: 0, to: visibleArc)
+                .stroke(
+                    AngularGradient(
+                        gradient: Gradient(colors: [
+                            WatchNocturnalPalette.arcStart.opacity(dimmed ? 0.34 : 0.88),
+                            WatchNocturnalPalette.arcBright.opacity(dimmed ? 0.44 : (pulsing ? 1.0 : 0.96)),
+                        ]),
+                        center: .center,
+                        startAngle: .degrees(0),
+                        endAngle: .degrees(max(visibleArc * 360, 12))
+                    ),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+
+            if !dimmed {
+                Circle()
+                    .fill(WatchNocturnalPalette.endpointCore)
+                    .frame(width: lineWidth * 1.15, height: lineWidth * 1.15)
+                    .shadow(
+                        color: WatchNocturnalPalette.arcBright.opacity(pulsing ? 1.0 : 0.78),
+                        radius: pulsing ? lineWidth * 1.4 : lineWidth * 0.85
+                    )
+                    .offset(
+                        x: CGFloat(cos(endAngleRadians)) * radius,
+                        y: CGFloat(sin(endAngleRadians)) * radius
+                    )
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 extension View {
     @ViewBuilder
     func handGestureShortcutIfEnabled(_ enabled: Bool) -> some View {
@@ -385,8 +524,10 @@ extension View {
     }
 }
 
-private struct WatchPageTurnButtonStyle: ButtonStyle {
-    let fill: Color
+private struct WatchSoftGlassButtonStyle: ButtonStyle {
+    let topFill: Color
+    let bottomFill: Color
+    let rimColor: Color
     let foreground: Color
     let height: Double
 
@@ -394,9 +535,29 @@ private struct WatchPageTurnButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(foreground)
             .frame(maxWidth: .infinity, minHeight: height, idealHeight: height, maxHeight: height)
-            .background(fill, in: Capsule())
-            .opacity(configuration.isPressed ? 0.78 : 1.0)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .background(
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [topFill, bottomFill],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [rimColor, rimColor.opacity(0.28)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.9
+                    )
+            )
+            .opacity(configuration.isPressed ? 0.76 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Capsule())
     }

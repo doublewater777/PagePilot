@@ -293,6 +293,51 @@ final class ReadingLiveActivityCoordinatorTests: XCTestCase {
         XCTAssertEqual(client.ends.count, 1)
         XCTAssertTrue(client.activeActivityIDs.isEmpty)
     }
+
+    func testWidgetSharedStoreRoundTripAndMidnightReset() throws {
+        let suiteName = "com.panyang.PagePilot.widget.test.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let coverURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("widget-cover-\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: coverURL) }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 21, minute: 30))!
+        let tomorrow = calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 0, minute: 5))!
+
+        let snapshot = PagePilotWidgetSnapshot(
+            todayReadingSeconds: 24 * 60,
+            dailyGoalMinutes: 30,
+            streakDays: 12,
+            bookTitle: "人类简史",
+            bookAuthor: "尤瓦尔·赫拉利",
+            bookProgression: 0.42,
+            hasBookCover: true,
+            quotes: [
+                PagePilotWidgetQuote(id: "q1", text: "凡是过去，皆为序章。", bookTitle: "暴风雨", author: "莎士比亚"),
+            ],
+            languageCode: "zh-Hans",
+            updatedAt: today
+        )
+        let sampleCover = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        PagePilotWidgetSharedStore.save(snapshot, coverJPEGData: sampleCover, defaults: defaults, coverURL: coverURL)
+
+        let loaded = try XCTUnwrap(PagePilotWidgetSharedStore.load(defaults: defaults))
+        XCTAssertEqual(loaded, snapshot)
+        XCTAssertEqual(PagePilotWidgetSharedStore.loadCoverData(coverURL: coverURL), sampleCover)
+        XCTAssertEqual(loaded.effectiveTodayMinutes(now: today, calendar: calendar), 24)
+        XCTAssertEqual(loaded.effectiveGoalProgress(now: today, calendar: calendar), 0.8, accuracy: 0.001)
+        XCTAssertEqual(loaded.effectiveTodayReadingSeconds(now: tomorrow, calendar: calendar), 0)
+        XCTAssertEqual(loaded.effectiveGoalProgress(now: tomorrow, calendar: calendar), 0.0, accuracy: 0.001)
+
+        PagePilotWidgetSharedStore.save(snapshot, coverJPEGData: nil, defaults: defaults, coverURL: coverURL)
+        let cleared = try XCTUnwrap(PagePilotWidgetSharedStore.load(defaults: defaults))
+        XCTAssertFalse(cleared.hasBookCover)
+        XCTAssertNil(PagePilotWidgetSharedStore.loadCoverData(coverURL: coverURL))
+    }
 }
 
 @MainActor

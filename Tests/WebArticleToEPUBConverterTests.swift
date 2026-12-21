@@ -298,6 +298,14 @@ final class WebArticleToEPUBConverterTests: XCTestCase {
             .settings
         )
         XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://continue")!),
+            .continueReading
+        )
+        XCTAssertEqual(
+            WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://resume")!),
+            .continueReading
+        )
+        XCTAssertEqual(
             WebArticleToEPUBConverter.parseAppDeepLink(URL(string: "pagepilot://import-web?url=https%3A%2F%2Fexample.com%2Fpost")!),
             .importWeb(URL(string: "https://example.com/post")!)
         )

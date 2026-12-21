@@ -51,7 +51,7 @@
 "onboarding_ipad_handoff_subtitle" = "Your iPhone relays Apple Watch page turns to a nearby iPad.";
 "onboarding_ipad_handoff_step1" = "Open PagePilot on your iPad and keep Wi-Fi on (no shared network needed)";
 "onboarding_ipad_handoff_step2" = "Import or receive the book you want to read";
-"onboarding_ipad_handoff_step3" = "Open the book on iPad, then on iPhone choose it in Me → Watch Page Turn → Choose Nearby iPad";
+"onboarding_ipad_handoff_step3" = "Open the book on iPad, then connect it from the Page Turn tab on iPhone";
 "onboarding_handoff_done" = "Done";
 "paywall_ipad_watch_title" = "Turn pages without touching the iPad";
 "paywall_ipad_watch_subtitle" = "A tap on the iPhone or a turn of the watch is enough.";
@@ -70,9 +70,9 @@
 "onboarding_watch_install_title" = "Install PagePilot on Apple Watch";
 "onboarding_watch_install_detail" = "Open the Watch app on your iPhone, find PagePilot under Available Apps, and install it.";
 "onboarding_watch_open_title" = "Open PagePilot on Your Watch";
-"onboarding_watch_open_detail" = "Keep the Reader open, then send one page turn from your Watch.";
+"onboarding_watch_open_detail" = "Keep the reader open, then tap your Watch or turn the crown once.";
 "onboarding_watch_ready_title" = "Turn a Page from Your Wrist";
-"onboarding_watch_ready_detail" = "Tap forward, back, or rotate the crown and watch this page change.";
+"onboarding_watch_ready_detail" = "Tap your Watch for next, double-tap back, or turn the crown and watch this page change.";
 "onboarding_watch_try" = "Try a Watch page turn";
 "onboarding_watch_success" = "Connected — ready to read";
 "onboarding_ipad_reader_hint_title" = "Remote Page Turns on iPad";
@@ -885,7 +885,7 @@
 "onboarding_tour_start_books" = "Choose a Book";
 "onboarding_tour_page1_title" = "Read in comfort";
 "onboarding_tour_page1_tagline" = "PagePilot · Turn pages with Apple Watch";
-"onboarding_tour_page1_desc" = "Stay under the covers.\nTurn the crown, turn the page.";
+"onboarding_tour_page1_desc" = "Stay under the covers.\nTap your watch or turn the crown, turn the page.";
 "onboarding_tour_page1_chip1" = "Digital Crown";
 "onboarding_tour_page1_chip2" = "Watch Tap";
 "onboarding_tour_page1_chip3" = "Haptic Touch";
@@ -1433,8 +1433,8 @@
 "turn_phone_title_mac" = "Tap the phone, the Mac turns";
 "turn_volume_title" = "One press, one hand";
 "turn_clicker_title" = "One click, next page";
-"turn_watch_ready_line" = "Your watch is connected. Turn the crown or tap an arrow.";
-"turn_watch_line" = "Turn the crown or tap an arrow on your watch.";
+"turn_watch_ready_line" = "Your watch is connected. Tap the screen or turn the crown.";
+"turn_watch_line" = "Tap your watch for next, double-tap back, or turn the crown.";
 "turn_phone_line" = "Put the screen further away and keep the phone in your hand.";
 "turn_volume_line" = "While you read, the volume buttons turn the page.";
 "turn_clicker_line" = "A Bluetooth clicker or a keyboard, both work.";
@@ -1502,9 +1502,9 @@
 "guide_watch_title" = "Turn Pages from Apple Watch";
 "guide_watch_subtitle" = "Read on a stand or tucked in bed — tap your Watch or roll the Digital Crown without reaching for the screen.";
 "guide_watch_step1_title" = "1. Open PagePilot on Apple Watch";
-"guide_watch_step1_detail" = "Install the Watch app from the iPhone Watch app. Once you open a book, controls appear automatically.";
+"guide_watch_step1_detail" = "Install the Watch app from the iPhone Watch app. Once you open a book, progress syncs automatically and controls are ready.";
 "guide_watch_step2_title" = "2. Tap, Roll Crown, or Double Tap";
-"guide_watch_step2_detail" = "Tap the large button for next page, spin the Digital Crown to glide forward or back, or use Apple Watch Double Tap.";
+"guide_watch_step2_detail" = "Tap anywhere on your Watch for next, double-tap back, roll the Digital Crown, or use Apple Watch Double Tap.";
 "guide_watch_step3_title" = "3. Control iPhone, iPad & Mac";
 "guide_watch_step3_detail" = "Once linked in the Page Turn tab, your Watch turns pages on nearby iPads and Macs too.";
 "guide_watch_cta" = "Open Apple Watch Settings";
@@ -1571,11 +1571,11 @@
 "watch_connection_failed_detail" = "Keep your unlocked iPhone and watch close together. Open PagePilot on your watch and try again.";
 "tour_start" = "Start using PagePilot";
 "tour_read_sample" = "Open the first page";
-"tour_tablet_watch" = "Open PagePilot on your paired iPhone, connect this device in Page Turn, then turn the Digital Crown.";
+"tour_tablet_watch" = "Open PagePilot on your paired iPhone, connect this device in Page Turn, then tap your Watch or turn the Digital Crown.";
 "tour_tablet_phone" = "Open PagePilot on your iPhone, connect this device in Page Turn, then tap the phone to turn pages.";
 "tour_watch_pro_note" = "Turning pages on iPad or Mac from your watch needs PagePilot Pro.";
-"tour_method_phone" = "Control an iPad or Mac from your iPhone. Tap the lower button for the next page.";
-"tour_method_watch" = "Turn the Digital Crown or tap the arrows on your Apple Watch.";
+"tour_method_phone" = "Control an iPad or Mac from your iPhone. Tap anywhere for next, double-tap back.";
+"tour_method_watch" = "Tap your Apple Watch for next, double-tap back, or turn the Digital Crown.";
 "tour_method_volume" = "Press a volume button to turn the page with one hand. Switch it on in Page Turn first.";
 "tour_method_clicker" = "Connect a Bluetooth clicker or keyboard and press a key to turn the page.";
 "tour_control_label_phone" = "iPhone";
@@ -1694,7 +1694,7 @@
 "remote_style_blind_tap_title" = "Blind Tap";
 "remote_style_blind_tap_detail" = "Tap anywhere for next, double-tap back";
 "remote_style_classic_title" = "Classic Buttons";
-"remote_style_classic_detail" = "Two stacked Previous & Next buttons";
+"remote_style_classic_detail" = "Dedicated Previous & Next buttons";
 "whats_new_blind_tap_title" = "Effortless Blind Page Turning";
 "whats_new_blind_tap_subtitle" = "No more hunting for buttons in bed—Phone Control and Apple Watch now support full-screen blind taps.";
 "whats_new_point_blind_title" = "Tap Next · Double-Tap Back";

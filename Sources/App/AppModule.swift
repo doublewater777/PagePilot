@@ -99,9 +99,14 @@ final class AppModule {
         }
 
         let readingSessionsRepo = readingSessions
-        Task { [cloudSync, readingSessionsRepo] in
+        let widgetBooksRepo = books
+        let widgetHighlightsRepo = highlights
+        Task { [cloudSync, readingSessionsRepo, widgetBooksRepo, widgetHighlightsRepo] in
             if let existingSessions = try? await readingSessionsRepo.all(), !existingSessions.isEmpty {
                 ReadingStatsStore.shared.enqueueMergeReadingSessions(existingSessions)
+            }
+            await MainActor.run {
+                PagePilotWidgetSyncCoordinator.shared.start(books: widgetBooksRepo, highlights: widgetHighlightsRepo)
             }
             try? await Task.sleep(nanoseconds: 150_000_000)
             await MainActor.run { RevenueCatConfiguration.configure() }
@@ -185,6 +190,16 @@ final class AppModule {
               let all = try? await books.allOnce(),
               shouldStillOpen(),
               let selected = ContinueReadingSelector.select(from: all, lastReadIds: LastReadBooks.orderedIds) else {
+            return
+        }
+        openBook(selected)
+    }
+
+    @MainActor
+    func openContinueReadingFromWidget() async {
+        guard let all = try? await books.allOnce(),
+              let selected = PagePilotWidgetSyncCoordinator.selectWidgetBook(from: all) else {
+            selectTab(.desk)
             return
         }
         openBook(selected)

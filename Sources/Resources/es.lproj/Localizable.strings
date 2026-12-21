@@ -51,7 +51,7 @@
 "onboarding_ipad_handoff_subtitle" = "Su iPhone transmite la página de Apple Watch a un iPad cercano.";
 "onboarding_ipad_handoff_step1" = "Abre PagePilot en el iPad y mantén la Wi-Fi activada (no hace falta compartir red)";
 "onboarding_ipad_handoff_step2" = "Importa o recibe el libro que deseas leer";
-"onboarding_ipad_handoff_step3" = "Abre el libro en el iPad y luego elígelo en el iPhone en A mí → Pasar página con el Watch → Elegir un iPad cercano";
+"onboarding_ipad_handoff_step3" = "Abre el libro en el iPad y conéctalo desde la pestaña Pasar página en tu iPhone";
 "onboarding_handoff_done" = "Hecho";
 "paywall_ipad_watch_title" = "Pasa página sin tocar el iPad";
 "paywall_ipad_watch_subtitle" = "Basta con tocar el iPhone o girar la corona.";
@@ -70,9 +70,9 @@
 "onboarding_watch_install_title" = "Instalar PagePilot en Apple Watch";
 "onboarding_watch_install_detail" = "Abre la app Watch en tu iPhone e instala PagePilot desde «Apps disponibles».";
 "onboarding_watch_open_title" = "Abra PagePilot en su reloj";
-"onboarding_watch_open_detail" = "Mantenga el lector abierto y luego envíe una página desde su reloj.";
+"onboarding_watch_open_detail" = "Mantén el lector abierto y toca el reloj o gira la corona una vez.";
 "onboarding_watch_ready_title" = "Pasa una página desde tu muñeca";
-"onboarding_watch_ready_detail" = "Toque hacia adelante, hacia atrás o gire la corona y observe cómo cambia esta página.";
+"onboarding_watch_ready_detail" = "Toca el reloj para avanzar, toca dos veces para volver o gira la corona y mira cómo cambia la página.";
 "onboarding_watch_try" = "Prueba a pasar una página con el Watch";
 "onboarding_watch_success" = "Conectado: listo para leer";
 "onboarding_ipad_reader_hint_title" = "Pasa páginas a distancia en el iPad";
@@ -885,7 +885,7 @@
 "onboarding_tour_start_books" = "Elegir un libro";
 "onboarding_tour_page1_title" = "Lee a tu manera";
 "onboarding_tour_page1_tagline" = "PagePilot · Pasa páginas con Apple Watch";
-"onboarding_tour_page1_desc" = "Quédate bajo la manta. Gira la corona del Apple Watch y pasas de página.";
+"onboarding_tour_page1_desc" = "No te muevas.\nToca el reloj o gira la corona y pasa la página.";
 "onboarding_tour_page1_chip1" = "Digital Crown";
 "onboarding_tour_page1_chip2" = "Toque en pantalla";
 "onboarding_tour_page1_chip3" = "Respuesta háptica";
@@ -1433,8 +1433,8 @@
 "turn_phone_title_mac" = "Toca el iPhone y el Mac pasa página";
 "turn_volume_title" = "Un toque, una sola mano";
 "turn_clicker_title" = "Un clic y pasas página";
-"turn_watch_ready_line" = "El reloj está conectado. Gira la corona o toca una flecha.";
-"turn_watch_line" = "Gira la corona o toca una flecha en el reloj.";
+"turn_watch_ready_line" = "Tu reloj está conectado. Toca la pantalla o gira la corona.";
+"turn_watch_line" = "Toca el reloj para avanzar, toca dos veces para volver o gira la corona.";
 "turn_phone_line" = "Aleja la pantalla y quédate con el iPhone en la mano.";
 "turn_volume_line" = "Mientras lees, los botones de volumen pasan la página.";
 "turn_clicker_line" = "Un mando Bluetooth o un teclado, los dos sirven.";
@@ -1502,9 +1502,9 @@
 "guide_watch_title" = "Pasa páginas desde Apple Watch";
 "guide_watch_subtitle" = "Lee en soporte o bajo las sábanas: toca el reloj o gira la Digital Crown sin tocar la pantalla.";
 "guide_watch_step1_title" = "1. Abre PagePilot en tu Apple Watch";
-"guide_watch_step1_detail" = "Instala la app desde la app Watch del iPhone. Al abrir un libro, los controles aparecen al instante.";
+"guide_watch_step1_detail" = "Instala la app en el Apple Watch desde la app Watch del iPhone. Al abrir un libro, el progreso se sincroniza y los controles quedan listos.";
 "guide_watch_step2_title" = "2. Toca, gira la corona o haz doble toque";
-"guide_watch_step2_detail" = "Toca el botón grande para avanzar, gira la Digital Crown para navegar o usa el gesto Doble toque.";
+"guide_watch_step2_detail" = "Toca la pantalla del reloj para avanzar, toca dos veces para volver, gira la Digital Crown o usa Doble toque.";
 "guide_watch_step3_title" = "3. Controla iPhone, iPad y Mac";
 "guide_watch_step3_detail" = "Una vez vinculado en la pestaña Pasar página, el reloj también pasa páginas en iPad y Mac.";
 "guide_watch_cta" = "Abrir ajustes de Apple Watch";
@@ -1571,11 +1571,11 @@
 "watch_connection_failed_detail" = "Mantén el iPhone y el reloj desbloqueados y cerca. Abre PagePilot en el reloj e inténtalo de nuevo.";
 "tour_start" = "Empezar con PagePilot";
 "tour_read_sample" = "Abrir la primera página";
-"tour_tablet_watch" = "Abre PagePilot en el iPhone enlazado, conecta este dispositivo en «Pasar página» y gira la Digital Crown.";
+"tour_tablet_watch" = "Abre PagePilot en tu iPhone enlazado, conecta este dispositivo en Pasar página y toca el reloj o gira la Digital Crown.";
 "tour_tablet_phone" = "Abre PagePilot en el iPhone, conecta este dispositivo en «Pasar página» y toca el teléfono para pasar página.";
 "tour_watch_pro_note" = "Pasar páginas en iPad o Mac desde el reloj requiere PagePilot Pro.";
-"tour_method_phone" = "Controla el iPad o el Mac desde el iPhone. Toca el botón inferior para avanzar.";
-"tour_method_watch" = "Gira la Digital Crown o toca las flechas de tu Apple Watch.";
+"tour_method_phone" = "Controla un iPad o Mac desde tu iPhone. Toca la pantalla para avanzar y dos veces para volver.";
+"tour_method_watch" = "Toca tu Apple Watch para avanzar, toca dos veces para volver o gira la Digital Crown.";
 "tour_method_volume" = "Pasa de página con una mano usando un botón de volumen. Actívalo antes en «Pasar página».";
 "tour_method_clicker" = "Conecta un pasapáginas Bluetooth o un teclado y pulsa una tecla.";
 "tour_control_label_phone" = "iPhone";
@@ -1694,7 +1694,7 @@
 "remote_style_blind_tap_title" = "Toque a ciegas";
 "remote_style_blind_tap_detail" = "Toca para avanzar, doble toque para volver";
 "remote_style_classic_title" = "Botones clásicos";
-"remote_style_classic_detail" = "Dos botones clásicos: Anterior y Siguiente";
+"remote_style_classic_detail" = "Botones dedicados de Anterior y Siguiente";
 "whats_new_blind_tap_title" = "Pasa páginas sin mirar";
 "whats_new_blind_tap_subtitle" = "Ya no hace falta buscar botones a oscuras: iPhone y Apple Watch admiten toque a ciegas.";
 "whats_new_point_blind_title" = "1 toque: siguiente · 2 toques: anterior";

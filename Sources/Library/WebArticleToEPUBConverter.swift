@@ -112,7 +112,7 @@ enum WebArticleToEPUBConverter {
     }
 
     enum AppDeepLink: Equatable {
-        case importWeb(URL), tab(MainAppTab), settings, unhandledAppScheme
+        case importWeb(URL), tab(MainAppTab), continueReading, settings, unhandledAppScheme
     }
 
     static func parseAppDeepLink(_ url: URL) -> AppDeepLink? {
@@ -125,6 +125,7 @@ enum WebArticleToEPUBConverter {
         case "library", "public-library", "catalog": return .tab(.publicLibrary)
         case "remote", "pageturn", "page-turn", "watch": return .tab(.remote)
         case "journal", "stats", "notes", "imprints": return .tab(.journal)
+        case "continue", "continue-reading", "resume", "read": return .continueReading
         case "settings", "me": return .settings
         default: return .unhandledAppScheme
         }

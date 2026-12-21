@@ -816,7 +816,7 @@ struct HomeView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(1200))
             guard isFree, !Self.isAutomated else { return }
-            if RemoteControlWhatsNewPolicy.shouldShowWhatsNew() {
+            if UIDevice.current.userInterfaceIdiom == .phone, RemoteControlWhatsNewPolicy.shouldShowWhatsNew() {
                 showWhatsNewSheet = true
                 return
             }

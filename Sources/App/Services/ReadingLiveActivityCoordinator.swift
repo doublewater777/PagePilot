@@ -6,8 +6,13 @@
 
 #if !targetEnvironment(macCatalyst)
 import ActivityKit
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 #endif
 import Foundation
+import ImageIO
+import UIKit
 
 @MainActor
 protocol ReadingLiveActivityClient: AnyObject {
@@ -180,6 +185,7 @@ final class ReadingLiveActivityCoordinator {
         if let activityID { ids.insert(activityID) }
         self.activityID = nil
         _ = await endActivities(ids, state: finalState, context: "end")
+        PagePilotWidgetSyncCoordinator.shared.scheduleRefresh(delay: .milliseconds(150), forceReloadTimelines: true)
     }
 
     private func shouldPublish(
@@ -236,5 +242,203 @@ final class ReadingLiveActivityCoordinator {
         } catch {
             print("ReadingLiveActivityCoordinator: request failed: \(error)")
         }
+    }
+}
+
+// MARK: - Home & Lock Screen Widget Sync Coordinator
+
+@MainActor
+final class PagePilotWidgetSyncCoordinator {
+    static let shared = PagePilotWidgetSyncCoordinator()
+
+    private struct VisualFingerprint: Equatable {
+        let todayMinutes: Int
+        let todayUnderMinute: Bool
+        let dailyGoalMinutes: Int
+        let streakDays: Int
+        let bookTitle: String?
+        let bookAuthor: String?
+        let bookPercent: Int
+        let coverSignature: String?
+        let quotes: [PagePilotWidgetQuote]
+        let languageCode: String
+    }
+
+    private var books: BookRepository?
+    private var highlights: HighlightRepository?
+    private var observerTokens: [NSObjectProtocol] = []
+    private var pendingTask: Task<Void, Never>?
+    private var lastFingerprint: VisualFingerprint?
+    private var lastCoverSignature: String?
+    private var lastCoverJPEGData: Data?
+
+    private init() {}
+
+    func start(books: BookRepository, highlights: HighlightRepository) {
+        self.books = books
+        self.highlights = highlights
+        guard observerTokens.isEmpty else {
+            scheduleRefresh(delay: .milliseconds(100))
+            return
+        }
+
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            .readingStatsDidChange,
+            LastReadBooks.didChange,
+            ReadingPreferences.dailyGoalDidChange,
+            AppAppearancePreferences.languageDidChange,
+            .NSCalendarDayChanged,
+            UIApplication.willResignActiveNotification,
+            UIApplication.didEnterBackgroundNotification,
+        ]
+        observerTokens = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                let force = name == UIApplication.willResignActiveNotification
+                    || name == UIApplication.didEnterBackgroundNotification
+                    || name == ReadingPreferences.dailyGoalDidChange
+                    || name == AppAppearancePreferences.languageDidChange
+                Task { @MainActor [weak self] in
+                    self?.scheduleRefresh(delay: force ? .zero : .milliseconds(300), forceReloadTimelines: force)
+                }
+            }
+        }
+        scheduleRefresh(delay: .milliseconds(150), forceReloadTimelines: true)
+    }
+
+    func scheduleRefresh(delay: Duration = .milliseconds(250), forceReloadTimelines: Bool = false) {
+        pendingTask?.cancel()
+        pendingTask = Task { @MainActor [weak self] in
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
+            }
+            guard !Task.isCancelled else { return }
+            await self?.refreshNow(forceReloadTimelines: forceReloadTimelines)
+        }
+    }
+
+    func refreshNow(forceReloadTimelines: Bool = false) async {
+        guard let books, let highlights else { return }
+        let allBooks = (try? await books.allOnce()) ?? []
+        let allHighlights = (try? await highlights.allOnce()) ?? []
+
+        let selectedBook = Self.selectWidgetBook(from: allBooks)
+        let todaySeconds = ReadingStatsStore.shared.todayReadingSeconds()
+        let dailyGoal = ReadingPreferences.dailyGoalMinutes
+        let streakDays = ReadingStatsStore.shared.snapshot(for: .summary).currentStreakDays
+        let languageCode = AppAppearancePreferences.language.rawValue
+
+        let quotes = Self.extractQuotes(from: allHighlights, books: allBooks)
+        let coverFileURL = selectedBook?.cover?.url
+        let coverSignature = Self.coverFileSignature(for: coverFileURL)
+        let coverJPEGData: Data?
+        if coverSignature == lastCoverSignature {
+            coverJPEGData = lastCoverJPEGData
+        } else {
+            let resized = await Self.renderThumbnailJPEG(from: coverFileURL, maxPixelSize: 320)
+            lastCoverSignature = coverSignature
+            lastCoverJPEGData = resized
+            coverJPEGData = resized
+        }
+
+        let snapshot = PagePilotWidgetSnapshot(
+            todayReadingSeconds: todaySeconds,
+            dailyGoalMinutes: dailyGoal,
+            streakDays: streakDays,
+            bookTitle: selectedBook?.title,
+            bookAuthor: selectedBook?.authors,
+            bookProgression: selectedBook?.progression ?? 0,
+            hasBookCover: coverJPEGData != nil,
+            quotes: quotes,
+            languageCode: languageCode,
+            updatedAt: Date()
+        )
+
+        let fingerprint = VisualFingerprint(
+            todayMinutes: todaySeconds / 60,
+            todayUnderMinute: todaySeconds > 0 && todaySeconds < 60,
+            dailyGoalMinutes: dailyGoal,
+            streakDays: streakDays,
+            bookTitle: snapshot.bookTitle,
+            bookAuthor: snapshot.bookAuthor,
+            bookPercent: Int((snapshot.clampedBookProgression * 100).rounded()),
+            coverSignature: coverSignature,
+            quotes: quotes,
+            languageCode: languageCode
+        )
+
+        PagePilotWidgetSharedStore.save(snapshot, coverJPEGData: coverJPEGData)
+
+        let changed = fingerprint != lastFingerprint
+        lastFingerprint = fingerprint
+        if changed || forceReloadTimelines {
+            #if canImport(WidgetKit) && !targetEnvironment(macCatalyst)
+            WidgetCenter.shared.reloadAllTimelines()
+            #endif
+        }
+    }
+
+    static func selectWidgetBook(from allBooks: [Book]) -> Book? {
+        if let continued = ContinueReadingSelector.select(from: allBooks, lastReadIds: LastReadBooks.orderedIds) {
+            return continued
+        }
+        return allBooks.first(where: { !OnboardingSamplePublication.isSampleBook($0) }) ?? allBooks.first
+    }
+
+    private static func extractQuotes(from highlights: [Highlight], books: [Book]) -> [PagePilotWidgetQuote] {
+        let booksById = Dictionary(
+            books.compactMap { book in book.id.map { ($0, book) } },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        var result: [PagePilotWidgetQuote] = []
+        var seenTexts: Set<String> = []
+        for highlight in highlights {
+            guard let raw = highlight.locator.text.highlight?
+                .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+                raw.count >= 4
+            else { continue }
+            let clipped = raw.count > 120 ? String(raw.prefix(118)) + "…" : raw
+            guard seenTexts.insert(clipped).inserted else { continue }
+            let book = booksById[highlight.bookId]
+            let title = book?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !title.isEmpty else { continue }
+            let author = book?.authors?.trimmingCharacters(in: .whitespacesAndNewlines)
+            result.append(
+                PagePilotWidgetQuote(
+                    id: highlight.syncID,
+                    text: clipped,
+                    bookTitle: title,
+                    author: (author?.isEmpty == false) ? author : nil
+                )
+            )
+            if result.count >= 12 { break }
+        }
+        return result
+    }
+
+    private static func coverFileSignature(for url: URL?) -> String? {
+        guard let url else { return nil }
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        let mod = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(url.lastPathComponent)-\(size)-\(Int(mod))"
+    }
+
+    private static func renderThumbnailJPEG(from url: URL?, maxPixelSize: Int) async -> Data? {
+        guard let url else { return nil }
+        return await Task.detached(priority: .utility) {
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            ]
+            guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+                return nil
+            }
+            return UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.82)
+        }.value
     }
 }
