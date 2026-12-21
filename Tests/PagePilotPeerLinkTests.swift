@@ -51,13 +51,36 @@ final class PagePilotPeerLinkTests: XCTestCase {
     // MARK: - Messages
 
     func testCommandRequestRoundTripsWithStableCommandID() throws {
-        let request = PagePilotPeerRequest(target: firstID.uppercased(), kind: .command, action: .next, commandID: "turn-1")
+        let request = PagePilotPeerRequest(
+            target: firstID.uppercased(),
+            kind: .command,
+            action: .next,
+            commandID: "turn-1",
+            originPositionKey: "Dune|4200"
+        )
 
         let decoded = try XCTUnwrap(PagePilotPeerRequest(frameObject: request.frameObject))
 
         XCTAssertEqual(decoded, request)
         XCTAssertEqual(decoded.target, firstID)
         XCTAssertEqual(decoded.commandID, "turn-1")
+        XCTAssertEqual(decoded.originPositionKey, "Dune|4200")
+    }
+
+    func testNoticeRequestRoundTripsAndBypassesProGate() throws {
+        let notice = PagePilotPeerRequest(
+            target: firstID.uppercased(),
+            kind: .notice,
+            noticeCode: "slumber_armed",
+            source: .iPhone
+        )
+        let decoded = try XCTUnwrap(PagePilotPeerRequest(frameObject: notice.frameObject))
+        XCTAssertEqual(decoded, notice)
+        XCTAssertEqual(decoded.kind, .notice)
+        XCTAssertEqual(decoded.noticeCode, "slumber_armed")
+        XCTAssertNil(PagePilotPeerHostValidation.rejection(
+            for: decoded, localIdentifier: firstID, hasProAccess: false
+        ))
     }
 
     func testCommandWithoutPageDirectionIsInvalid() {

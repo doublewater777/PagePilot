@@ -432,6 +432,59 @@ enum SlumberGuardStage: Equatable, Sendable {
     }
 }
 
+// MARK: - Server-Side Position-Versioned Idempotency (Codex Breakthrough)
+
+enum RemotePositionKey {
+    static func make(title: String, progress: Double) -> String? {
+        guard !title.isEmpty else { return nil }
+        let bucket = Int((min(max(progress, 0.0), 1.0) * 10_000).rounded())
+        return "\(title)|\(bucket)"
+    }
+}
+
+/// Host-side guard that drops late/retransmitted page-turn commands referencing an already-turned page position.
+struct ServerPositionIdempotencyGate: Equatable, Sendable {
+    struct Entry: Equatable, Sendable {
+        let originKey: String
+        let direction: PageCommand
+        let recordedAt: Date
+    }
+
+    static let defaultWindow: TimeInterval = 2.0
+
+    let window: TimeInterval
+    private var recent: [Entry] = []
+
+    init(window: TimeInterval = defaultWindow) {
+        self.window = window
+    }
+
+    /// Returns `true` when the command should be executed, or `false` if it is a stale duplicate
+    /// targeting a page position we already moved away from.
+    mutating func shouldExecute(
+        direction: PageCommand,
+        originPositionKey: String?,
+        currentPositionKey: String?,
+        at now: Date
+    ) -> Bool {
+        recent.removeAll { now.timeIntervalSince($0.recordedAt) >= window }
+        guard let originPositionKey, !originPositionKey.isEmpty else { return true }
+
+        // If we already executed the same direction from this exact origin position recently,
+        // and the reader has already advanced to a different position, treat this late packet as a stale duplicate.
+        let alreadyHandledOrigin = recent.contains { $0.originKey == originPositionKey && $0.direction == direction }
+        if alreadyHandledOrigin, let currentPositionKey, currentPositionKey != originPositionKey {
+            return false
+        }
+        recent.append(Entry(originKey: originPositionKey, direction: direction, recordedAt: now))
+        return true
+    }
+
+    mutating func reset() {
+        recent.removeAll()
+    }
+}
+
 enum RemoteTurnControlStyle: String, CaseIterable, Identifiable, Sendable {
     case blindTap = "blind_tap"
     case classicButtons = "classic_buttons"

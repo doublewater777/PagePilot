@@ -1735,3 +1735,9 @@
 "remote_slumber_armor_hint" = "Bookmark protected · Tap to resume";
 "watch_stay_awake_tip_title" = "Keep PagePilot on Screen Longer";
 "watch_stay_awake_tip_detail" = "In the iPhone Watch app, set General → Return to Clock → PagePilot to After 1 Hour, and Display & Brightness → Wake Duration to 70 Seconds.";
+"remote_end_button" = "End";
+"remote_peripheral_connected" = "Remote ready";
+"remote_peripheral_disconnected" = "Remote disconnected";
+"remote_peripheral_slumber" = "Remote in bookmark guard";
+"remote_peripheral_end" = "End of book";
+"remote_peripheral_start" = "Start of book";

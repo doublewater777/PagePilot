@@ -129,14 +129,16 @@ private struct PaintedScreen: Shape {
     }
 }
 
-// MARK: - Zero-Delay Apple TV Remote-Style Phone Control
+// MARK: - Zero-Delay Darkroom OLED Phone Control (Codex × Carbon Synthesis)
 
-/// Full-screen remote for a nearby iPad or Mac.
-/// - Zero-delay tap anywhere -> Next Page (0ms disambiguation on touch-up)
-/// - Swipe down (`↓`), swipe right (`→`), or 2-finger tap -> Previous Page (tactile cocking detent + pull-back cancel)
-/// - Resting thumb (>320ms) & palm touches -> silently disarmed (rest your thumb naturally between pages)
-/// - Slumber Guard: protects bookmarks after 5 min idle and restores iOS auto-lock after 12 min idle
-/// - All low-frequency controls live cleanly in the always-visible top bar (never trapping exit, never mis-tapped)
+/// Full-screen pure-black OLED remote for a nearby iPad or Mac.
+/// - Pure `#000000` OLED darkroom canvas (98.5%+ pixels off; warm-gray `#B8AEA0` & muted amber `#BB956B`)
+/// - 3-stage 5s visual convergence: subtle amber hairline frame -> whisper-minimal centered `›`
+/// - Zero-delay tap anywhere -> Next Page (0ms disambiguation on touch-up) + TouchDown TCP pre-warm
+/// - Swipe down (`↓`), swipe right (`→`), or 2-finger tap -> Previous Page (cocking detent + pull-back cancel)
+/// - Resting thumb (>320ms) & palm touches -> silently disarmed
+/// - 100% silent on routine turns (no nightstand vibration); peripheral notices live on the reading screen
+/// - Slumber Guard: protects bookmarks after 5 min idle (notifying iPad) and restores auto-lock after 12 min
 struct PhoneControlView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -157,6 +159,7 @@ struct PhoneControlView: View {
     @State private var idempotentTracker = IdempotentTurnTracker()
     @State private var lastPressedDirection: PageCommand?
     @State private var isSwipeBackArmed = false
+    @State private var isVisualSettled = false
     @State private var flashTask: Task<Void, Never>?
     @AppStorage(RemoteTurnControlStyle.userDefaultsKey)
     private var controlStyleRaw: String = RemoteTurnControlStyle.blindTap.rawValue
@@ -181,21 +184,23 @@ struct PhoneControlView: View {
     private var isSending: Bool { inFlightTurns > 0 }
     private var isReady: Bool { readerState == .ready && !isChoosing }
     private var controlStyle: RemoteTurnControlStyle { RemoteTurnControlStyle(rawValue: controlStyleRaw) ?? .blindTap }
-    private var effectiveScheme: ColorScheme { isDimmed ? .dark : colorScheme }
+    private var effectiveScheme: ColorScheme { isReady || isDimmed ? .dark : colorScheme }
     private var canControlRemote: Bool { proPurchase.hasProAccess }
     private var keepsAsking: Bool {
         (readerState == .waitingForBook || readerState == .disconnected) && inForeground && !isChoosing && !showPaywall
     }
     private var currentPositionKey: String {
         guard let snap = readerSnapshot else { return "none" }
-        let bucket = Int((min(max(snap.bookProgress, 0.0), 1.0) * 10_000).rounded())
-        return "\(snap.bookTitle)|\(bucket)"
+        return RemotePositionKey.make(title: snap.bookTitle, progress: snap.bookProgress) ?? "none"
+    }
+    private var visualConvergenceKey: String {
+        "\(isReady)-\(controlStyleRaw)-\(slumberStage)"
     }
 
     var body: some View {
         Group {
             if isReady, let readerSnapshot {
-                activeTrackpadRemote(readerSnapshot)
+                activeDarkroomRemote(readerSnapshot)
                     .transition(.opacity)
             } else {
                 setupAndNoticeStage
@@ -217,6 +222,16 @@ struct PhoneControlView: View {
             do { try await Task.sleep(for: .seconds(1.25)) } catch { return }
             turnFeedback = nil
         }
+        // Codex 3-stage 5s visual convergence: hairline frame & hints dissolve into whisper-minimal `›`.
+        .task(id: visualConvergenceKey) {
+            isVisualSettled = false
+            guard isReady, controlStyle == .blindTap, slumberStage == .active else { return }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 1.0)) {
+                isVisualSettled = true
+            }
+        }
         .task(id: keepsAsking) {
             while keepsAsking {
                 do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
@@ -224,7 +239,7 @@ struct PhoneControlView: View {
                 fetchRemoteStatus()
             }
         }
-        // Adaptive Slumber Guard monitor (protects bookmarks at 5 min, restores auto-lock at 12 min)
+        // Adaptive Slumber Guard monitor (protects bookmarks at 5 min + notifies iPad, restores auto-lock at 12 min)
         .task(id: isReady && inForeground) {
             guard isReady && inForeground else { return }
             while !Task.isCancelled {
@@ -232,8 +247,12 @@ struct PhoneControlView: View {
                 guard !Task.isCancelled, isReady, inForeground else { return }
                 let resolved = SlumberGuardStage.resolve(idleSeconds: Date().timeIntervalSince(lastInteractionAt))
                 if resolved != slumberStage {
+                    let enteredArmor = (slumberStage == .active && resolved != .active)
                     slumberStage = resolved
                     syncIdleTimerForSlumberStage()
+                    if enteredArmor {
+                        watchService.sendRemoteNoticeToSelectedIPad("slumber_armed")
+                    }
                 }
             }
         }
@@ -323,25 +342,18 @@ struct PhoneControlView: View {
         }
     }
 
-    // MARK: - Active Remote Canvas (100% of Lower 85% Reserved for Thumbs)
+    // MARK: - Active Pure-Black Darkroom OLED Remote
 
-    private var activeCanvasBackground: Color {
-        if isDimmed { return .black }
-        return effectiveScheme == .dark
-            ? Color(red: 0.045, green: 0.055, blue: 0.082)
-            : Color(red: 0.955, green: 0.942, blue: 0.918)
-    }
-
-    private func activeTrackpadRemote(_ book: PhoneControlSnapshot) -> some View {
+    private func activeDarkroomRemote(_ book: PhoneControlSnapshot) -> some View {
         ZStack {
-            activeCanvasBackground.ignoresSafeArea()
+            Color.black.ignoresSafeArea()
 
-            VStack(spacing: 14) {
-                activeTopBar(book)
-                    .padding(.top, 6)
+            VStack(spacing: 12) {
+                activeTopBar
+                    .padding(.top, 4)
 
                 if controlStyle == .blindTap {
-                    appleTVTrackpad(book)
+                    darkroomBlindCanvas
                 } else {
                     classicAsymmetricPaddles(book)
                 }
@@ -359,38 +371,43 @@ struct PhoneControlView: View {
         .gesture(swipe, including: controlStyle != .blindTap ? .all : .subviews)
     }
 
-    /// Always-visible top bar holding ALL low-frequency controls (device, mode switch, dim, close)
-    /// so blind-tapping the lower surface never accidentally hits settings or exit.
-    private func activeTopBar(_ book: PhoneControlSnapshot) -> some View {
-        let controlFill: Color = isDimmed
-            ? Color.white.opacity(0.09)
-            : (effectiveScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
-        let controlStroke: Color = isDimmed
-            ? Color.white.opacity(0.16)
-            : (effectiveScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
-        let primaryLabel: Color = isDimmed
-            ? Color.white.opacity(0.62)
-            : (effectiveScheme == .dark ? Color.white.opacity(0.88) : AppColors.primaryText)
+    /// Always-visible, low-glare darkroom top bar: [结束] · [iPad ⌄] · [模式] [亮度].
+    /// Never hidden and never traps the user; softly relaxes opacity after 5s of calm reading.
+    private var activeTopBar: some View {
+        let settledBlind = isVisualSettled && controlStyle == .blindTap && slumberStage == .active
+        let barOpacity: Double = settledBlind ? (isDimmed ? 0.44 : 0.56) : (isDimmed ? 0.68 : 0.88)
 
-        return HStack(spacing: 8) {
+        return HStack(spacing: 6) {
+            Button(action: closeRemote) {
+                Text(meL10n("remote_end_button"))
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundStyle(DarkroomRemotePalette.warmInk)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .layoutPriority(1)
+            .accessibilityLabel(meL10n("remote_end_button"))
+            .accessibilityIdentifier("phoneControl.close")
+
+            Spacer(minLength: 4)
+
             Button { isChoosing = true } label: {
                 HStack(spacing: 5) {
                     Image(systemName: selectedTarget?.systemImage ?? "ipad")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(isDimmed ? PhoneTrackpadPalette.arcBright.opacity(0.68) : AppColors.accentBlue)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(DarkroomRemotePalette.amber.opacity(0.82))
                     Text(selectedTarget?.name ?? "iPad")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(primaryLabel)
+                        .font(.system(size: 14.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(DarkroomRemotePalette.warmInk)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(primaryLabel.opacity(0.65))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(DarkroomRemotePalette.mutedInk)
                 }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 40)
-                .background(controlFill, in: Capsule())
-                .overlay(Capsule().strokeBorder(controlStroke, lineWidth: 0.75))
+                .padding(.horizontal, 10)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -399,198 +416,127 @@ struct PhoneControlView: View {
 
             Spacer(minLength: 4)
 
-            // 1-tap Blind Tap <-> Classic Buttons toggle (safely in top bar, synced to Apple Watch)
-            Button(action: toggleControlStyle) {
-                Image(systemName: controlStyle == .blindTap ? "rectangle.split.1x2" : "hand.tap")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(primaryLabel)
-                    .frame(width: 40, height: 40)
-                    .background(controlFill, in: Circle())
-                    .overlay(Circle().strokeBorder(controlStroke, lineWidth: 0.75))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(controlStyle == .blindTap ? "remote_style_classic_title" : "remote_style_blind_tap_title"))
-            .accessibilityIdentifier("phoneControl.styleToggle")
+            HStack(spacing: 2) {
+                Button(action: toggleControlStyle) {
+                    Image(systemName: controlStyle == .blindTap ? "rectangle.split.1x2" : "hand.tap")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(DarkroomRemotePalette.warmInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(controlStyle == .blindTap ? "remote_style_classic_title" : "remote_style_blind_tap_title"))
+                .accessibilityIdentifier("phoneControl.styleToggle")
 
-            // 1-tap Minimum Brightness Toggle (never traps the user)
-            Button(action: toggleDimmed) {
-                Image(systemName: isDimmed ? "sun.max.fill" : "moon.fill")
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundStyle(
-                        isDimmed
-                            ? Color(red: 0.96, green: 0.85, blue: 0.62).opacity(0.84)
-                            : primaryLabel
-                    )
-                    .frame(width: 40, height: 40)
-                    .background(controlFill, in: Circle())
-                    .overlay(
-                        Circle().strokeBorder(
-                            isDimmed ? Color(red: 0.96, green: 0.85, blue: 0.62).opacity(0.32) : controlStroke,
-                            lineWidth: 0.85
-                        )
-                    )
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                Button(action: toggleDimmed) {
+                    Image(systemName: isDimmed ? "sun.max" : "moon")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(isDimmed ? DarkroomRemotePalette.amber : DarkroomRemotePalette.warmInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(meL10n(isDimmed ? "remote_restore_screen" : "remote_dim_screen")))
+                .accessibilityIdentifier("phoneControl.dimToggle")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(meL10n(isDimmed ? "remote_restore_screen" : "remote_dim_screen")))
-            .accessibilityIdentifier("phoneControl.dimToggle")
-
-            // Always-visible Close button
-            Button(action: closeRemote) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(primaryLabel)
-                    .frame(width: 40, height: 40)
-                    .background(controlFill, in: Circle())
-                    .overlay(Circle().strokeBorder(controlStroke, lineWidth: 0.75))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(meL10n("close_button"))
-            .accessibilityIdentifier("phoneControl.close")
+            .layoutPriority(1)
         }
+        .opacity(barOpacity)
+        .animation(.easeOut(duration: 0.6), value: settledBlind)
     }
 
-    /// Expansive zero-delay blind touchpad (resting thumb allowed, swipe down/right back).
-    private func appleTVTrackpad(_ book: PhoneControlSnapshot) -> some View {
+    /// Pure-black OLED blind touch canvas (Codex D -> B -> A convergence).
+    /// First 5s: subtle warm-amber hairline frame + quiet instructions.
+    /// After 5s: dissolves cleanly to a whisper-quiet centered `›` with 98.5%+ pixels physically off.
+    private var darkroomBlindCanvas: some View {
         let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
-        let clampedProgress = min(max(book.bookProgress, 0.0), 1.0)
         let isNextPulse = lastPressedDirection == .next
         let isPrevPulse = lastPressedDirection == .prev || isSwipeBackArmed
         let isArmored = slumberStage != .active
-
-        let surfaceFill: AnyShapeStyle = {
-            if isDimmed {
-                return AnyShapeStyle(
-                    LinearGradient(
-                        colors: [Color(white: 0.05), Color(white: 0.02)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            }
-            if effectiveScheme == .dark {
-                return AnyShapeStyle(
-                    LinearGradient(
-                        colors: [Color(red: 0.10, green: 0.125, blue: 0.185), Color(red: 0.068, green: 0.084, blue: 0.125)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            }
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [Color(red: 0.13, green: 0.165, blue: 0.235), Color(red: 0.088, green: 0.112, blue: 0.165)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-        }()
-
-        let rimGradient = LinearGradient(
-            colors: [
-                Color.white.opacity(isDimmed ? 0.16 : 0.22),
-                Color.white.opacity(isDimmed ? 0.05 : 0.06),
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-
-        let titleOpacity: Double = isDimmed ? 0.54 : 0.92
-        let hintOpacity: Double = isDimmed ? 0.40 : (turns >= 3 ? 0.44 : 0.68)
+        let showOnboardingChrome = !isVisualSettled && !isArmored
 
         return ZStack {
-            if lastPressedDirection != nil || isSwipeBackArmed {
-                RadialGradient(
-                    colors: [
-                        PhoneTrackpadPalette.arcBright.opacity(isDimmed ? 0.15 : 0.22),
-                        .clear,
-                    ],
-                    center: isNextPulse ? UnitPoint(x: 0.68, y: 0.46) : UnitPoint(x: 0.32, y: 0.46),
-                    startRadius: 16,
-                    endRadius: 210
+            // Subtle warm-amber hairline boundary (Study D -> dissolves cleanly after 5s)
+            shape
+                .strokeBorder(
+                    DarkroomRemotePalette.amber.opacity(showOnboardingChrome ? (isDimmed ? 0.20 : 0.30) : 0),
+                    lineWidth: 1
                 )
                 .allowsHitTesting(false)
-                .transition(.opacity)
-            }
 
             VStack(spacing: 0) {
-                Spacer(minLength: 20)
+                Spacer(minLength: 24)
 
-                HStack(spacing: 18) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(PhoneTrackpadPalette.arcBright.opacity(isPrevPulse ? (isDimmed ? 0.65 : 0.95) : 0))
-                        .offset(x: isPrevPulse ? -4 : 0)
-                        .frame(width: 22)
-
-                    PhoneTrackpadProgressRing(
-                        progression: clampedProgress,
-                        size: 92,
-                        lineWidth: 4.5,
-                        dimmed: isDimmed || isArmored,
-                        pulsing: lastPressedDirection != nil
-                    )
-                    .scaleEffect(isNextPulse ? 1.035 : (isPrevPulse ? 0.97 : 1.0))
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(PhoneTrackpadPalette.arcBright.opacity(isNextPulse ? (isDimmed ? 0.65 : 0.95) : 0))
-                        .offset(x: isNextPulse ? 4 : 0)
-                        .frame(width: 22)
+                // Single quiet directional anchor — never flashes the background
+                Group {
+                    if isPrevPulse {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 28, weight: .medium))
+                            .foregroundStyle(DarkroomRemotePalette.amber.opacity(isDimmed ? 0.65 : 0.90))
+                            .offset(x: -3)
+                    } else if showOnboardingChrome {
+                        HStack(spacing: 8) {
+                            Text(meL10n("nearby_ipad_next"))
+                                .font(.system(size: 22, weight: .medium, design: .rounded))
+                                .foregroundStyle(DarkroomRemotePalette.warmInk.opacity(isDimmed ? 0.68 : 0.92))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(DarkroomRemotePalette.amber.opacity(isNextPulse ? 0.96 : (isDimmed ? 0.60 : 0.85)))
+                                .offset(x: isNextPulse ? 3 : 0)
+                        }
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 28, weight: .regular))
+                            .foregroundStyle(
+                                isNextPulse
+                                    ? DarkroomRemotePalette.amber.opacity(isDimmed ? 0.64 : 0.84)
+                                    : DarkroomRemotePalette.warmInk.opacity(isArmored ? 0.14 : (isDimmed ? 0.20 : 0.28))
+                            )
+                            .scaleEffect(isNextPulse ? 1.08 : 1.0)
+                            .offset(x: isNextPulse ? 3 : 0)
+                    }
                 }
                 .animation(.easeOut(duration: 0.16), value: lastPressedDirection)
                 .animation(.easeOut(duration: 0.12), value: isSwipeBackArmed)
 
-                VStack(spacing: 6) {
-                    Text(book.bookTitle.isEmpty ? meL10n("phone_control_ready_title") : book.bookTitle)
-                        .font(.system(.title3, design: .serif, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(isArmored ? titleOpacity * 0.68 : titleOpacity))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.82)
+                if let turnFeedback {
+                    Text(turnFeedback)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(DarkroomRemotePalette.alertAmber.opacity(isDimmed ? 0.68 : 0.90))
+                        .padding(.top, 14)
+                        .transition(.opacity)
+                }
 
-                    if let turnFeedback {
-                        Text(turnFeedback)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(Color.orange.opacity(isDimmed ? 0.68 : 0.92))
+                VStack(spacing: 6) {
+                    Text("remote_blind_mode_hint")
+                        .font(.system(size: 14, weight: .regular, design: .rounded))
+                        .foregroundStyle(DarkroomRemotePalette.mutedInk.opacity(isDimmed ? 0.56 : 0.82))
+
+                    if volumeKeyEnabled {
+                        HStack(spacing: 5) {
+                            Image(systemName: "speaker.wave.2")
+                                .font(.system(size: 11, weight: .regular))
+                            Text("tour_control_label_volume")
+                                .font(.system(size: 12, weight: .regular, design: .rounded))
+                        }
+                        .foregroundStyle(DarkroomRemotePalette.mutedInk.opacity(0.62))
                     }
                 }
-                .padding(.top, 18)
+                .multilineTextAlignment(.center)
+                .padding(.top, 28)
                 .padding(.horizontal, 28)
+                .opacity(showOnboardingChrome ? 1 : 0)
 
                 Spacer(minLength: 24)
-
-                if !isArmored {
-                    VStack(spacing: 5) {
-                        Text("remote_blind_mode_hint")
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(hintOpacity))
-
-                        if volumeKeyEnabled {
-                            HStack(spacing: 5) {
-                                Image(systemName: "speaker.wave.2")
-                                    .font(.system(size: 11, weight: .medium))
-                                Text("tour_control_label_volume")
-                                    .font(.system(size: 12, weight: .regular, design: .rounded))
-                            }
-                            .foregroundStyle(Color.white.opacity(hintOpacity * 0.8))
-                        }
-                    }
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 26)
-                }
             }
             .allowsHitTesting(false)
 
-            // Zero-delay touch surface with resting-thumb disarm & swipe-back cocking detent
+            // Zero-delay touch surface with TouchDown pre-warm, resting-thumb disarm & swipe-back detent
             PhoneControlBlindTouchSurface(
                 isBookmarkArmored: isArmored,
+                onTouchDown: {
+                    watchService.prewarmIPadLink()
+                },
                 onArmedPreviousChanged: { armed in
                     isSwipeBackArmed = armed
                     if armed {
@@ -613,15 +559,16 @@ struct PhoneControlView: View {
                     Button { wakeFromSlumber(haptic: true) } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "bookmark.fill")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(DarkroomRemotePalette.amber)
                             Text("remote_slumber_armor_hint")
                                 .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                                .foregroundStyle(DarkroomRemotePalette.warmInk.opacity(0.88))
                         }
-                        .foregroundStyle(Color.white.opacity(isDimmed ? 0.70 : 0.92))
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
-                        .background(Color.white.opacity(isDimmed ? 0.12 : 0.16), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8))
+                        .background(DarkroomRemotePalette.charcoalSurface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(DarkroomRemotePalette.amber.opacity(0.28), lineWidth: 0.8))
                     }
                     .buttonStyle(.plain)
                     .padding(.bottom, 26)
@@ -630,10 +577,7 @@ struct PhoneControlView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(surfaceFill, in: shape)
-        .overlay(shape.strokeBorder(rimGradient, lineWidth: 1))
         .clipShape(shape)
-        .shadow(color: isDimmed ? .clear : Color.black.opacity(effectiveScheme == .dark ? 0.32 : 0.14), radius: 18, y: 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("remote_blind_pad_primary"))
         .accessibilityHint(Text("remote_blind_pad_secondary"))
@@ -641,53 +585,38 @@ struct PhoneControlView: View {
         .accessibilityAction(named: Text("nearby_ipad_prev")) { trigger(.prev, inputMethod: .swipe) }
     }
 
-    /// Classic Buttons layout: compact reading header + Fitts's Law 27% / 73% paddles.
+    /// Classic Buttons layout: darkroom OLED asymmetric 27% / 73% warm-charcoal & muted-amber paddles.
     private func classicAsymmetricPaddles(_ book: PhoneControlSnapshot) -> some View {
         let clampedProgress = min(max(book.bookProgress, 0.0), 1.0)
-        let titleColor: Color = isDimmed
-            ? Color.white.opacity(0.58)
-            : (effectiveScheme == .dark ? Color.white.opacity(0.92) : AppColors.primaryText)
-        let secondaryColor: Color = isDimmed
-            ? Color.white.opacity(0.42)
-            : (effectiveScheme == .dark ? Color.white.opacity(0.60) : AppColors.secondaryText)
 
         return VStack(spacing: 14) {
             VStack(spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(book.bookTitle.isEmpty ? meL10n("phone_control_ready_title") : book.bookTitle)
-                        .font(.system(.headline, design: .serif, weight: .semibold))
-                        .foregroundStyle(titleColor)
+                        .font(.system(.subheadline, design: .serif, weight: .medium))
+                        .foregroundStyle(DarkroomRemotePalette.warmInk.opacity(isDimmed ? 0.60 : 0.86))
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 8)
                     Text(turnFeedback ?? formattedProgress(clampedProgress))
-                        .font(.system(.subheadline, design: .rounded).weight(.medium))
+                        .font(.system(.footnote, design: .rounded).weight(.medium))
                         .monospacedDigit()
-                        .foregroundStyle(turnFeedback != nil ? Color.orange.opacity(0.85) : secondaryColor)
+                        .foregroundStyle(turnFeedback != nil ? DarkroomRemotePalette.alertAmber : DarkroomRemotePalette.mutedInk)
                 }
 
                 GeometryReader { bar in
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill((effectiveScheme == .dark || isDimmed ? Color.white : Color.black).opacity(isDimmed ? 0.12 : 0.14))
+                            .fill(Color.white.opacity(0.08))
                         Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        PhoneTrackpadPalette.arcStart.opacity(isDimmed ? 0.45 : 0.90),
-                                        PhoneTrackpadPalette.arcBright.opacity(isDimmed ? 0.55 : 1.0),
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(6, bar.size.width * clampedProgress))
+                            .fill(DarkroomRemotePalette.amber.opacity(isDimmed ? 0.45 : 0.72))
+                            .frame(width: max(4, bar.size.width * clampedProgress))
                     }
                 }
-                .frame(height: 3.5)
+                .frame(height: 2.5)
             }
             .padding(.horizontal, 6)
-            .padding(.top, 4)
+            .padding(.top, 2)
 
             GeometryReader { proxy in
                 let gap: CGFloat = 14
@@ -709,60 +638,36 @@ struct PhoneControlView: View {
         let highlighted = lastPressedDirection == command
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
 
-        let fill: AnyShapeStyle = {
-            if next {
-                if isDimmed {
-                    return AnyShapeStyle(
-                        LinearGradient(
-                            colors: [Color(red: 0.08, green: 0.13, blue: 0.22), Color(red: 0.04, green: 0.07, blue: 0.12)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                }
-                return AnyShapeStyle(
-                    LinearGradient(
-                        colors: [Color(red: 0.17, green: 0.28, blue: 0.48), Color(red: 0.10, green: 0.17, blue: 0.31)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-            }
-            if isDimmed { return AnyShapeStyle(Color.white.opacity(0.07)) }
-            return effectiveScheme == .dark
-                ? AnyShapeStyle(Color.white.opacity(0.10))
-                : AnyShapeStyle(AppColors.cardBackground)
-        }()
+        let fill: Color = next
+            ? (isDimmed ? Color(red: 0.08, green: 0.065, blue: 0.05) : DarkroomRemotePalette.espressoSurface)
+            : (isDimmed ? Color(white: 0.05) : DarkroomRemotePalette.charcoalSurface)
 
-        let fg: Color = {
-            if next { return Color.white.opacity(isDimmed ? 0.65 : 0.96) }
-            return isDimmed
-                ? Color.white.opacity(0.55)
-                : (effectiveScheme == .dark ? Color.white.opacity(0.86) : AppColors.primaryText)
-        }()
+        let fg: Color = next
+            ? DarkroomRemotePalette.warmInk.opacity(isDimmed ? 0.66 : 0.92)
+            : DarkroomRemotePalette.mutedInk.opacity(isDimmed ? 0.58 : 0.88)
 
         let border: Color = next
-            ? PhoneTrackpadPalette.arcBright.opacity(isDimmed ? 0.24 : 0.42)
-            : Color.white.opacity(isDimmed ? 0.12 : (effectiveScheme == .dark ? 0.14 : 0.0))
+            ? DarkroomRemotePalette.amber.opacity(highlighted ? 0.58 : (isDimmed ? 0.22 : 0.34))
+            : Color.white.opacity(highlighted ? 0.20 : (isDimmed ? 0.08 : 0.12))
 
         return Button { trigger(command, inputMethod: .tap) } label: {
-            HStack(spacing: 12) {
-                if !next { Image(systemName: "chevron.left") }
+            HStack(spacing: 10) {
+                if !next {
+                    Image(systemName: "chevron.left")
+                        .foregroundStyle(DarkroomRemotePalette.mutedInk)
+                }
                 Text(title).lineLimit(1).minimumScaleFactor(0.75)
-                if next { Image(systemName: "chevron.right") }
+                if next {
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(DarkroomRemotePalette.amber.opacity(0.88))
+                }
             }
-            .font(.system(next ? .title : .title3, design: .rounded, weight: .semibold))
+            .font(.system(next ? .title2 : .title3, design: .rounded, weight: .medium))
             .foregroundStyle(fg)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(fill, in: shape)
-            .overlay(
-                shape.strokeBorder(
-                    next || effectiveScheme == .dark || isDimmed ? border : Color.black.opacity(0.08),
-                    lineWidth: 0.9
-                )
-            )
-            .brightness(highlighted ? (next ? 0.10 : 0.05) : 0)
+            .overlay(shape.strokeBorder(border, lineWidth: 0.9))
             .scaleEffect(highlighted ? 0.985 : 1)
             .animation(.easeOut(duration: 0.12), value: highlighted)
             .contentShape(shape)
@@ -904,7 +809,7 @@ struct PhoneControlView: View {
         }
     }
 
-    // MARK: - Actions (Idempotent Coalescing + Whisper-Quiet Haptics)
+    // MARK: - Actions (Idempotent Coalescing + Silent-by-Default Darkroom)
 
     private func presentPaywall(source: String) {
         paywallSource = source
@@ -922,32 +827,33 @@ struct PhoneControlView: View {
             refreshSelectedDeviceAndStatus()
             return
         }
+        let originKey = currentPositionKey
         // Idempotent guard: if user reflexively re-taps during transient Wi-Fi lag on the same page, coalesce.
-        guard idempotentTracker.shouldDispatch(command, positionKey: currentPositionKey, at: Date()) else {
+        guard idempotentTracker.shouldDispatch(command, positionKey: originKey, at: Date()) else {
             flashPressedDirection(command)
             return
         }
-        playWhisperTurnHaptic(for: command)
         flashPressedDirection(command)
         if inFlightTurns >= 3 {
             if pendingTurnCommands.count < 2 { pendingTurnCommands.append(command) }
             return
         }
-        dispatchTurn(command, inputMethod: inputMethod)
+        dispatchTurn(command, originPositionKey: originKey == "none" ? nil : originKey, inputMethod: inputMethod)
     }
 
     private func drainNextQueuedTurn() {
         while inFlightTurns < 3, !pendingTurnCommands.isEmpty {
             guard canControlRemote else { pendingTurnCommands.removeAll(); return }
-            dispatchTurn(pendingTurnCommands.removeFirst(), inputMethod: .tap)
+            let originKey = currentPositionKey
+            dispatchTurn(pendingTurnCommands.removeFirst(), originPositionKey: originKey == "none" ? nil : originKey, inputMethod: .tap)
         }
     }
 
-    private func dispatchTurn(_ command: PageCommand, inputMethod: PhoneControlInputMethod) {
+    private func dispatchTurn(_ command: PageCommand, originPositionKey: String?, inputMethod: PhoneControlInputMethod) {
         inFlightTurns += 1
         let epoch = sessionEpoch
         let targetID = selectedTarget?.id
-        watchService.sendPhoneControlCommand(command) { snapshot in
+        watchService.sendPhoneControlCommand(command, originPositionKey: originPositionKey) { snapshot in
             guard sessionEpoch == epoch else { return }
             inFlightTurns = max(0, inFlightTurns - 1)
             guard targetID == PagePilotNearbySelectionStore.selectedTarget()?.id else {
@@ -983,22 +889,11 @@ struct PhoneControlView: View {
         }
     }
 
-    /// Bedroom-quiet micro-haptics: tactile in your palm, silent on a mattress or nightstand.
-    private func playWhisperTurnHaptic(for command: PageCommand) {
-        if command == .next {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.45)
-        } else {
-            let gen = UIImpactFeedbackGenerator(style: .light)
-            gen.impactOccurred(intensity: 0.38)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.075) { gen.impactOccurred(intensity: 0.32) }
-        }
-    }
-
     private func flashPressedDirection(_ command: PageCommand) {
         flashTask?.cancel()
         lastPressedDirection = command
         flashTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(220))
+            try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
             lastPressedDirection = nil
         }
@@ -1037,68 +932,15 @@ struct PhoneControlView: View {
     }
 }
 
-// MARK: - Direction 2 Trackpad Ring (Unified with Watch & Live Activity)
+// MARK: - Darkroom OLED Palette (Pure #000000 + Warm Gray + Muted Amber)
 
-private enum PhoneTrackpadPalette {
-    static let arcStart = Color(red: 0.30, green: 0.50, blue: 0.86)
-    static let arcBright = Color(red: 0.53, green: 0.73, blue: 1.00)
-    static let endpointCore = Color(red: 0.88, green: 0.94, blue: 1.00)
-}
-
-private struct PhoneTrackpadProgressRing: View {
-    let progression: Double
-    let size: CGFloat
-    let lineWidth: CGFloat
-    let dimmed: Bool
-    let pulsing: Bool
-
-    private var value: Double { min(max(progression, 0.0), 1.0) }
-    private var visibleArc: Double { max(value, 0.02) }
-    private var radius: CGFloat { (size - lineWidth) / 2 }
-    private var endAngleRadians: Double { (-90.0 + visibleArc * 360.0) * .pi / 180.0 }
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(.white.opacity(dimmed ? 0.11 : 0.16), lineWidth: lineWidth)
-
-            Circle()
-                .trim(from: 0, to: visibleArc)
-                .stroke(
-                    AngularGradient(
-                        gradient: Gradient(colors: [
-                            PhoneTrackpadPalette.arcStart.opacity(dimmed ? 0.45 : 0.90),
-                            PhoneTrackpadPalette.arcBright.opacity(dimmed ? 0.58 : (pulsing ? 1.0 : 0.96)),
-                        ]),
-                        center: .center,
-                        startAngle: .degrees(0),
-                        endAngle: .degrees(max(visibleArc * 360, 12))
-                    ),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-
-            Circle()
-                .fill(PhoneTrackpadPalette.endpointCore.opacity(dimmed ? 0.65 : 1.0))
-                .frame(width: lineWidth * 1.18, height: lineWidth * 1.18)
-                .shadow(
-                    color: PhoneTrackpadPalette.arcBright.opacity(dimmed ? 0.45 : (pulsing ? 1.0 : 0.80)),
-                    radius: pulsing ? lineWidth * 1.4 : lineWidth * 0.9
-                )
-                .offset(
-                    x: CGFloat(cos(endAngleRadians)) * radius,
-                    y: CGFloat(sin(endAngleRadians)) * radius
-                )
-
-            Text(String(format: "%.0f%%", value * 100))
-                .font(.system(size: size * 0.24, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(dimmed ? 0.58 : 0.95))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .frame(width: size, height: size)
-    }
+private enum DarkroomRemotePalette {
+    static let warmInk = Color(red: 0.722, green: 0.682, blue: 0.627)          // #B8AEA0
+    static let mutedInk = Color(red: 0.580, green: 0.545, blue: 0.502)         // #948B80
+    static let amber = Color(red: 0.733, green: 0.584, blue: 0.420)            // #BB956B
+    static let alertAmber = Color(red: 0.851, green: 0.549, blue: 0.322)       // #D98C52
+    static let charcoalSurface = Color(red: 0.078, green: 0.071, blue: 0.063)  // #141210
+    static let espressoSurface = Color(red: 0.122, green: 0.094, blue: 0.071)  // #1F1812
 }
 
 enum PhoneControlInputMethod: String {
@@ -1139,6 +981,7 @@ final class PhoneControlBlindTapClassifier {
 
 private struct PhoneControlBlindTouchSurface: UIViewRepresentable {
     let isBookmarkArmored: Bool
+    let onTouchDown: @MainActor () -> Void
     let onArmedPreviousChanged: @MainActor (Bool) -> Void
     let onCommand: @MainActor (PageCommand, PhoneControlInputMethod) -> Void
     let onUnlockFromSlumber: @MainActor () -> Void
@@ -1146,6 +989,7 @@ private struct PhoneControlBlindTouchSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> BlindTouchUIView {
         let view = BlindTouchUIView()
         view.isBookmarkArmored = isBookmarkArmored
+        view.onTouchDown = onTouchDown
         view.onArmedPreviousChanged = onArmedPreviousChanged
         view.onCommand = onCommand
         view.onUnlockFromSlumber = onUnlockFromSlumber
@@ -1154,6 +998,7 @@ private struct PhoneControlBlindTouchSurface: UIViewRepresentable {
 
     func updateUIView(_ uiView: BlindTouchUIView, context: Context) {
         uiView.isBookmarkArmored = isBookmarkArmored
+        uiView.onTouchDown = onTouchDown
         uiView.onArmedPreviousChanged = onArmedPreviousChanged
         uiView.onCommand = onCommand
         uiView.onUnlockFromSlumber = onUnlockFromSlumber
@@ -1162,6 +1007,7 @@ private struct PhoneControlBlindTouchSurface: UIViewRepresentable {
 
 private final class BlindTouchUIView: UIView {
     var isBookmarkArmored = false
+    var onTouchDown: (@MainActor () -> Void)?
     var onArmedPreviousChanged: (@MainActor (Bool) -> Void)?
     var onCommand: (@MainActor (PageCommand, PhoneControlInputMethod) -> Void)?
     var onUnlockFromSlumber: (@MainActor () -> Void)?
@@ -1192,7 +1038,12 @@ private final class BlindTouchUIView: UIView {
             twoFingerBeganAt = nil
             twoFingerStartCenter = nil
             let p = touch.location(in: self)
-            stateMachine.begin(x: Double(p.x), y: Double(p.y), at: now, majorRadius: Double(touch.majorRadius))
+            let radius = Double(touch.majorRadius)
+            stateMachine.begin(x: Double(p.x), y: Double(p.y), at: now, majorRadius: radius)
+            // TouchDown protocol pre-warm: wake Wi-Fi/TCP link during the ~80ms finger press before touch-up.
+            if !isBookmarkArmored, radius <= BlindSurfaceGestureStateMachine.Configuration.iPhone.maxPalmMajorRadius {
+                onTouchDown?()
+            }
             return
         }
 

@@ -1735,3 +1735,9 @@
 "remote_slumber_armor_hint" = "Signet protégé · Touchez pour reprendre";
 "watch_stay_awake_tip_title" = "Garder PagePilot affiché plus longtemps";
 "watch_stay_awake_tip_detail" = "Dans l’app Watch sur iPhone, réglez Général → Revenir au cadran → PagePilot sur Après 1 heure et Luminosité → Durée d’activation sur 70 secondes.";
+"remote_end_button" = "Fin";
+"remote_peripheral_connected" = "Télécommande prête";
+"remote_peripheral_disconnected" = "Télécommande déconnectée";
+"remote_peripheral_slumber" = "Télécommande en veille protégée";
+"remote_peripheral_end" = "Fin du livre";
+"remote_peripheral_start" = "Début du livre";

@@ -109,6 +109,14 @@ enum WatchUnifiedRelayPolicy {
     }
 }
 
+/// Ultra-subtle peripheral status whisper shown on the reading screen (iPad/Mac/iPhone)
+/// only for high-value remote exceptions or state transitions (never for routine turns).
+struct RemotePeripheralNotice: Equatable {
+    let text: String
+    let systemImage: String
+    let isAlert: Bool
+}
+
 /// Typed status/turn snapshot returned by a nearby iPad or Mac reader to iPhone Phone Control mode.
 struct PhoneControlSnapshot: Equatable {
     let ok: Bool
@@ -172,6 +180,9 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     private var canRetryWatchActivation = false
     private let commandDedupWindow: TimeInterval = 8.0
     private var recentCommandIDs: [String: Date] = [:]
+    private var positionIdempotencyGate = ServerPositionIdempotencyGate()
+    private var previousPeerCount = 0
+    private var lastPrewarmAt: Date = .distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var progressBroadcastWorkItem: DispatchWorkItem?
     private var lastProgressBroadcastAt: ContinuousClock.Instant = .now - .seconds(5)
@@ -181,7 +192,25 @@ final class WatchPageTurnService: NSObject, ObservableObject {
 
     private override init() {
         super.init()
-        PagePilotPeerHost.shared.onStateChange = { [weak self] in self?.peerHostState = $0 }
+        PagePilotPeerHost.shared.onStateChange = { [weak self] newState in
+            guard let self else { return }
+            let oldCount = self.previousPeerCount
+            self.previousPeerCount = newState.connectedPeerCount
+            self.peerHostState = newState
+            if oldCount == 0, newState.connectedPeerCount > 0, self.isReaderReady {
+                self.postPeripheralNotice(
+                    messageKey: "remote_peripheral_connected",
+                    icon: "iphone.radiowaves.left.and.right",
+                    isAlert: false
+                )
+            } else if oldCount > 0, newState.connectedPeerCount == 0, self.isReaderReady {
+                self.postPeripheralNotice(
+                    messageKey: "remote_peripheral_disconnected",
+                    icon: "wifi.slash",
+                    isAlert: true
+                )
+            }
+        }
         PagePilotPeerHost.shared.onPeerReady = { [weak self] in
             DispatchQueue.main.async { self?.broadcastLocalReaderState() }
         }
@@ -410,6 +439,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     func disableIPadRelay() {
         guard PagePilotReaderHost.isSupported else { return }
         recentCommandIDs.removeAll()
+        positionIdempotencyGate.reset()
         PagePilotPeerHost.shared.stop()
     }
 
@@ -428,12 +458,28 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             reply(["ok": true, "pong": true])
         case .status:
             reply(localStatusPayload(route: WatchPageTurnRoute.direct))
+        case .notice:
+            if request.noticeCode == "slumber_armed", isReaderReady {
+                postPeripheralNotice(
+                    messageKey: "remote_peripheral_slumber",
+                    icon: "bookmark.fill",
+                    isAlert: false
+                )
+            }
+            reply(["ok": true])
         case .command:
             guard let command = request.action else {
                 reply(Self.errorPayload(route: WatchPageTurnRoute.direct, code: WatchPageTurnErrorCode.invalidCommand, message: "invalid page command"))
                 return
             }
-            guard shouldProcessCommand(id: request.commandID) else {
+            let currentPosKey = RemotePositionKey.make(title: currentBookTitle, progress: currentBookProgress)
+            guard shouldProcessCommand(id: request.commandID),
+                  positionIdempotencyGate.shouldExecute(
+                    direction: command,
+                    originPositionKey: request.originPositionKey,
+                    currentPositionKey: currentPosKey,
+                    at: Date()
+                  ) else {
                 reply(duplicateReply(for: command))
                 return
             }
@@ -443,6 +489,21 @@ final class WatchPageTurnService: NSObject, ObservableObject {
                     self?.recordActivity(command, commandID: request.commandID, source: source, destination: .thisDevice, payload: payload)
                 }
                 reply(payload)
+            }
+        }
+    }
+
+    private func postPeripheralNotice(messageKey: String, icon: String, isAlert: Bool) {
+        let notice = RemotePeripheralNotice(
+            text: NSLocalizedString(messageKey, comment: ""),
+            systemImage: icon,
+            isAlert: isAlert
+        )
+        if Thread.isMainThread {
+            NotificationCenter.default.post(name: .remotePeripheralNotice, object: notice)
+        } else {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .remotePeripheralNotice, object: notice)
             }
         }
     }
@@ -520,9 +581,26 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         relayToSelectedIPad(.status, source: .iPhone) { completion(PhoneControlSnapshot(payload: $0)) }
     }
 
-    func sendPhoneControlCommand(_ command: PageCommand, completion: @escaping (PhoneControlSnapshot) -> Void) {
+    func prewarmIPadLink() {
+        guard isPhone, let target = PagePilotNearbySelectionStore.selectedTarget() else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastPrewarmAt) >= 1.2 else { return }
+        lastPrewarmAt = now
+        PagePilotPeerClient.shared.prewarm(target: target.id)
+    }
+
+    func sendRemoteNoticeToSelectedIPad(_ noticeCode: String) {
+        guard isPhone, let target = PagePilotNearbySelectionStore.selectedTarget() else { return }
+        PagePilotPeerClient.shared.send(to: target.id, kind: .notice, noticeCode: noticeCode, source: .iPhone) { _ in }
+    }
+
+    func sendPhoneControlCommand(
+        _ command: PageCommand,
+        originPositionKey: String? = nil,
+        completion: @escaping (PhoneControlSnapshot) -> Void
+    ) {
         guard isPhone else { completion(.error(WatchPageTurnErrorCode.iPadNotFound)); return }
-        relayToSelectedIPad(.command, action: command, source: .iPhone) { [weak self] payload in
+        relayToSelectedIPad(.command, action: command, originPositionKey: originPositionKey, source: .iPhone) { [weak self] payload in
             MainActor.assumeIsolated {
                 self?.recordActivity(command, commandID: nil, source: .iPhone, destination: .iPad, payload: payload)
             }
@@ -534,6 +612,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         _ kind: PagePilotPeerRequestKind,
         action: PageCommand? = nil,
         commandID: String? = nil,
+        originPositionKey: String? = nil,
         source: PagePilotPeerRequestSource = .watch,
         replyHandler: (([String: Any]) -> Void)? = nil
     ) {
@@ -559,6 +638,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             kind: kind,
             action: action,
             commandID: kind == .command ? (commandID ?? UUID().uuidString) : nil,
+            originPositionKey: originPositionKey,
             source: source
         ) { [weak self] result in
             guard let self else { return }
@@ -584,6 +664,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         _ kind: PagePilotPeerRequestKind,
         action: PageCommand? = nil,
         commandID: String? = nil,
+        originPositionKey: String? = nil,
         deadline: TimeInterval,
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
@@ -602,7 +683,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             finish(Self.errorPayload(route: WatchPageTurnRoute.iPhoneRelay, code: WatchPageTurnErrorCode.relayTimeout, message: "relay timed out"))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + deadline, execute: timeoutWork)
-        relayToSelectedIPad(kind, action: action, commandID: commandID) { payload in
+        relayToSelectedIPad(kind, action: action, commandID: commandID, originPositionKey: originPositionKey) { payload in
             timeoutWork.cancel()
             finish(payload)
         }
@@ -734,7 +815,15 @@ final class WatchPageTurnService: NSObject, ObservableObject {
             @MainActor func completeOnce(_ succeeded: Bool) {
                 guard !didReply else { return }
                 didReply = true
-                if succeeded { self.markWatchTurnCompleted(origin: origin) }
+                if succeeded {
+                    self.markWatchTurnCompleted(origin: origin)
+                } else if self.isReaderReady, !self.isPageTurnSuppressed {
+                    self.postPeripheralNotice(
+                        messageKey: command == .next ? "remote_peripheral_end" : "remote_peripheral_start",
+                        icon: command == .next ? "book.closed" : "arrow.up.to.line",
+                        isAlert: false
+                    )
+                }
                 completion?(self.turnReply(for: command, didTurn: succeeded))
             }
 
@@ -815,6 +904,7 @@ extension WatchPageTurnService: WCSessionDelegate {
     private func executeLocalWatchTurn(
         _ command: PageCommand,
         commandID: String?,
+        originPositionKey: String? = nil,
         recordDestination: WatchPageTurnActivity.Destination?,
         completion: (([String: Any]) -> Void)?
     ) {
@@ -826,7 +916,14 @@ extension WatchPageTurnService: WCSessionDelegate {
             completion?(payload)
             return
         }
-        guard shouldProcessCommand(id: commandID) else {
+        let currentPosKey = RemotePositionKey.make(title: currentBookTitle, progress: currentBookProgress)
+        guard shouldProcessCommand(id: commandID),
+              positionIdempotencyGate.shouldExecute(
+                direction: command,
+                originPositionKey: originPositionKey,
+                currentPositionKey: currentPosKey,
+                at: Date()
+              ) else {
             completion?(duplicateReply(for: command))
             return
         }
@@ -880,16 +977,17 @@ extension WatchPageTurnService: WCSessionDelegate {
                 return
             }
             let commandID = message["commandId"] as? String
+            let originPositionKey = message["originPositionKey"] as? String
             switch target {
             case .iPad where isPhone:
-                relayToSelectedIPad(.command, action: command, commandID: commandID) { [weak self] payload in
+                relayToSelectedIPad(.command, action: command, commandID: commandID, originPositionKey: originPositionKey) { [weak self] payload in
                     MainActor.assumeIsolated { self?.recordWatchIPadRelayTurn(command, commandID: commandID, payload: payload) }
                     replyHandler?(payload)
                 }
             case .iPhone where isPhone:
-                executeLocalWatchTurn(command, commandID: commandID, recordDestination: .iPhone, completion: replyHandler)
+                executeLocalWatchTurn(command, commandID: commandID, originPositionKey: originPositionKey, recordDestination: .iPhone, completion: replyHandler)
             case .iPad where PagePilotReaderHost.isSupported:
-                executeLocalWatchTurn(command, commandID: commandID, recordDestination: nil, completion: replyHandler)
+                executeLocalWatchTurn(command, commandID: commandID, originPositionKey: originPositionKey, recordDestination: nil, completion: replyHandler)
             default:
                 replyHandler?(["status": "ignored", "reason": "unsupported target"])
             }
@@ -934,12 +1032,13 @@ extension WatchPageTurnService: WCSessionDelegate {
                 return
             }
             let commandID = message["commandId"] as? String
+            let originPositionKey = message["originPositionKey"] as? String
             let group = DispatchGroup()
             var iPhoneReply: [String: Any] = [:]
             var iPadReply: [String: Any] = [:]
 
             group.enter()
-            executeLocalWatchTurn(command, commandID: commandID, recordDestination: .iPhone) { payload in
+            executeLocalWatchTurn(command, commandID: commandID, originPositionKey: originPositionKey, recordDestination: .iPhone) { payload in
                 iPhoneReply = payload
                 group.leave()
             }
@@ -961,7 +1060,7 @@ extension WatchPageTurnService: WCSessionDelegate {
                 iPadReply = Self.errorPayload(route: WatchPageTurnRoute.iPhoneRelay, code: WatchPageTurnErrorCode.navigatorNotReady, message: WatchPageTurnErrorCode.navigatorNotReady)
                 group.leave()
             case .relayWithDeadline(let seconds):
-                relayToSelectedIPadBounded(.command, action: command, commandID: commandID, deadline: seconds) { [weak self] payload in
+                relayToSelectedIPadBounded(.command, action: command, commandID: commandID, originPositionKey: originPositionKey, deadline: seconds) { [weak self] payload in
                     DispatchQueue.main.async {
                         self?.recordWatchIPadRelayTurn(command, commandID: commandID, payload: payload)
                         iPadReply = payload
@@ -982,6 +1081,7 @@ extension WatchPageTurnService: WCSessionDelegate {
 
 extension Notification.Name {
     static let watchPageTurnDidSucceed = Notification.Name("watchPageTurnDidSucceed")
+    static let remotePeripheralNotice = Notification.Name("PagePilotRemotePeripheralNotice")
 }
 
 #if DEBUG

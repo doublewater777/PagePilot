@@ -1735,3 +1735,9 @@
 "remote_slumber_armor_hint" = "Marcador protegido · Toca para reanudar";
 "watch_stay_awake_tip_title" = "Mantener PagePilot visible más tiempo";
 "watch_stay_awake_tip_detail" = "En la app Watch del iPhone, ajusta General → Volver al reloj → PagePilot a 1 hora y Pantalla y brillo → Duración a 70 segundos.";
+"remote_end_button" = "Salir";
+"remote_peripheral_connected" = "Mando listo";
+"remote_peripheral_disconnected" = "Mando desconectado";
+"remote_peripheral_slumber" = "Mando en modo protección";
+"remote_peripheral_end" = "Final del libro";
+"remote_peripheral_start" = "Inicio del libro";

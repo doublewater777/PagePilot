@@ -1735,3 +1735,9 @@
 "remote_slumber_armor_hint" = "已保护书签 · 轻点恢复翻页";
 "watch_stay_awake_tip_title" = "整场阅读不退回表盘";
 "watch_stay_awake_tip_detail" = "可在 iPhone「Watch」App 中将「通用 → 返回时钟 → PagePilot」设为 1 小时后，并将「显示与亮度 → 唤醒时长」设为 70 秒。";
+"remote_end_button" = "结束";
+"remote_peripheral_connected" = "遥控已就绪";
+"remote_peripheral_disconnected" = "遥控连接已断开";
+"remote_peripheral_slumber" = "遥控已进入护签保护";
+"remote_peripheral_end" = "已到书末";
+"remote_peripheral_start" = "已到书首";

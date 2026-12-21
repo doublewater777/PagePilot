@@ -476,11 +476,41 @@ final class PagePilotPeerClient {
         kind: PagePilotPeerRequestKind,
         action: PageCommand? = nil,
         commandID: String? = nil,
+        originPositionKey: String? = nil,
+        noticeCode: String? = nil,
         source: PagePilotPeerRequestSource = .watch,
         completion: @escaping Completion
     ) {
-        let request = PagePilotPeerRequest(target: target, kind: kind, action: action, commandID: commandID, source: source)
+        let request = PagePilotPeerRequest(
+            target: target,
+            kind: kind,
+            action: action,
+            commandID: commandID,
+            originPositionKey: originPositionKey,
+            noticeCode: noticeCode,
+            source: source
+        )
         queue.async { self.perform(request, retriesLeft: 1, completion: completion) }
+    }
+
+    /// Fire-and-forget TouchDown prewarm pulse to wake dormant Wi-Fi / AWDL TCP sockets ahead of TouchUp.
+    func prewarm(target targetID: String) {
+        queue.async {
+            let normalized = targetID.lowercased()
+            if self.target != normalized {
+                self.switchTarget(to: normalized)
+            }
+            guard self.isReady, let connection = self.connection else {
+                self.ensureConnection()
+                return
+            }
+            // Only send a 1-frame wake ping if the link has been quiet for >1.2s
+            guard ContinuousClock.now - self.lastInboundAt >= .milliseconds(1200) else { return }
+            let ping = PagePilotPeerRequest(target: normalized, kind: .ping, source: .iPhone)
+            if let frame = try? PagePilotPeerFrame.encode(ping.frameObject) {
+                self.sendFrame(frame, on: connection)
+            }
+        }
     }
 
     private func perform(_ request: PagePilotPeerRequest, retriesLeft: Int, completion: @escaping Completion) {

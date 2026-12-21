@@ -251,4 +251,24 @@ final class PhoneControlBlindModeTests: XCTestCase {
         XCTAssertEqual(SlumberGuardStage.resolve(idleSeconds: 600), .bookmarkArmor)
         XCTAssertEqual(SlumberGuardStage.resolve(idleSeconds: 720), .systemSleepAllowed)
     }
+
+    func testServerPositionIdempotencyGateDropsStaleDuplicateAfterAdvance() {
+        var gate = ServerPositionIdempotencyGate(window: 2.0)
+        let t0 = Date(timeIntervalSince1970: 3_000)
+        let page1 = RemotePositionKey.make(title: "Dune", progress: 0.4200)
+        let page2 = RemotePositionKey.make(title: "Dune", progress: 0.4215)
+
+        // First turn from page1 executes cleanly.
+        XCTAssertTrue(gate.shouldExecute(direction: .next, originPositionKey: page1, currentPositionKey: page1, at: t0))
+        // Late duplicate arriving after reader has already advanced to page2 is dropped.
+        XCTAssertFalse(gate.shouldExecute(direction: .next, originPositionKey: page1, currentPositionKey: page2, at: t0.addingTimeInterval(0.6)))
+        // Deliberate turn targeting page2 executes cleanly.
+        XCTAssertTrue(gate.shouldExecute(direction: .next, originPositionKey: page2, currentPositionKey: page2, at: t0.addingTimeInterval(0.8)))
+        // Opposite direction (undo) from page1 is never dropped.
+        XCTAssertTrue(gate.shouldExecute(direction: .prev, originPositionKey: page1, currentPositionKey: page2, at: t0.addingTimeInterval(0.9)))
+        // After the 2.0s window expires, old origin keys are pruned.
+        XCTAssertTrue(gate.shouldExecute(direction: .next, originPositionKey: page1, currentPositionKey: page2, at: t0.addingTimeInterval(2.5)))
+        // Missing originPositionKey stays backwards-compatible and always executes.
+        XCTAssertTrue(gate.shouldExecute(direction: .next, originPositionKey: nil, currentPositionKey: page2, at: t0.addingTimeInterval(2.6)))
+    }
 }

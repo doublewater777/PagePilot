@@ -325,6 +325,9 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         var message = command.message
         message["target"] = "auto"
         message["commandId"] = commandID
+        if readerReady, let originKey = RemotePositionKey.make(title: bookTitle, progress: bookProgress) {
+            message["originPositionKey"] = originKey
+        }
         let request = UnifiedCommandRequest(
             message: message,
             command: command,

@@ -142,6 +142,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private var handsFreeFilamentWidthConstraint: NSLayoutConstraint?
     private var watchFeedbackPill: UIView?
     private var watchFeedbackHideWorkItem: DispatchWorkItem?
+    private var remotePeripheralPill: UIView?
+    private var remotePeripheralHideWorkItem: DispatchWorkItem?
+    private var remotePeripheralPillCenterXConstraint: NSLayoutConstraint?
     private var readerGuideHintPill: UIView?
     private var readerGuideHintHideWorkItem: DispatchWorkItem?
     static var readerPageTurnHintShownKey: String { "pagepilot.reader.pageTurnHintShown" }
@@ -371,6 +374,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         showOnboardingWatchGuideIfNeeded()
         showOnboardingIPadHintIfNeeded()
         observeHandsFreeApplicationState()
+        observeRemotePeripheralNotices()
 
         if let visualNavigator = navigator as? VisualNavigator,
            let target = AppModule.shared?.pendingNavigationTarget,
@@ -724,6 +728,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         dismissReaderGuideHintPill(animated: false)
+        dismissRemotePeripheralPill(animated: false)
         autoTurnController.stop()
         setHandsFreeMode(false, announce: false)
         navigationController?.navigationBar.overrideUserInterfaceStyle = .unspecified
@@ -1105,6 +1110,116 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         }
         watchFeedbackHideWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.35, execute: workItem)
+    }
+
+    private func observeRemotePeripheralNotices() {
+        NotificationCenter.default.publisher(for: .remotePeripheralNotice)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self,
+                      self.viewIfLoaded?.window != nil,
+                      self.isReadingWindowActive,
+                      let notice = notification.object as? RemotePeripheralNotice else { return }
+                self.showRemotePeripheralPill(notice)
+            }
+            .store(in: &subscriptions)
+    }
+
+    /// Whisper-quiet peripheral proxy notice shown on the reading screen (where the reader's eyes already are)
+    /// only for remote connect/disconnect, slumber bookmark guard, or book boundary — never for routine turns.
+    private func showRemotePeripheralPill(_ notice: RemotePeripheralNotice) {
+        dismissRemotePeripheralPill(animated: false)
+
+        let isDark = activeReaderThemeAppearance?.isDarkSurface ?? (traitCollection.userInterfaceStyle == .dark)
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        let pill = UIVisualEffectView(effect: UIBlurEffect(style: isDark ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight))
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        pill.applyCardSurface(
+            cornerRadius: 14,
+            borderColor: isDark ? UIColor.white.withAlphaComponent(0.11) : UIColor.black.withAlphaComponent(0.08),
+            borderWidth: 0.6
+        )
+        pill.clipsToBounds = true
+        pill.isUserInteractionEnabled = false
+        pill.isAccessibilityElement = false
+        pill.alpha = 0
+        if !reduceMotion {
+            pill.transform = CGAffineTransform(translationX: 0, y: navigationBarHidden ? 6 : -6)
+        }
+
+        let iconTint: UIColor = {
+            if notice.isAlert {
+                return isDark
+                    ? UIColor(red: 0.90, green: 0.60, blue: 0.34, alpha: 0.94)
+                    : UIColor(red: 0.76, green: 0.38, blue: 0.16, alpha: 0.94)
+            }
+            return isDark
+                ? UIColor(red: 0.733, green: 0.584, blue: 0.420, alpha: 0.92)
+                : UIColor(red: 0.54, green: 0.40, blue: 0.26, alpha: 0.92)
+        }()
+
+        let iconView = UIImageView.symbol(notice.systemImage, pointSize: 11, weight: .medium, tint: iconTint)
+        let label = UILabel()
+        label.text = notice.text
+        label.font = .systemFont(ofSize: 11.5, weight: .medium)
+        label.textColor = isDark
+            ? UIColor(red: 0.78, green: 0.75, blue: 0.71, alpha: 0.90)
+            : UIColor(white: 0.18, alpha: 0.86)
+        label.numberOfLines = 1
+
+        let stack = UIStackView(axis: .horizontal, alignment: .center, spacing: 6, arrangedSubviews: [iconView, label])
+        pill.contentView.addSubview(stack)
+        view.addSubview(pill)
+        stack.pinEdges(to: pill.contentView, insets: UIEdgeInsets(top: 6, left: 11, bottom: 6, right: 12))
+
+        let pillCenterX = pill.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: currentFloatingControlPlacement().centerX)
+        remotePeripheralPillCenterXConstraint = pillCenterX
+        let verticalAnchor = navigationBarHidden
+            ? pill.bottomAnchor.constraint(equalTo: positionLabel.topAnchor, constant: -10)
+            : pill.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10)
+        NSLayoutConstraint.activate([
+            pillCenterX,
+            verticalAnchor,
+            pill.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            pill.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+        ])
+        remotePeripheralPill = pill
+
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement, argument: notice.text)
+        }
+
+        UIView.animate(withDuration: reduceMotion ? 0.18 : 0.24, delay: 0, options: [.curveEaseOut]) {
+            pill.alpha = 1
+            pill.transform = .identity
+        }
+
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.dismissRemotePeripheralPill(animated: true)
+        }
+        remotePeripheralHideWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: workItem)
+    }
+
+    private func dismissRemotePeripheralPill(animated: Bool) {
+        remotePeripheralHideWorkItem?.cancel()
+        remotePeripheralHideWorkItem = nil
+        guard let pill = remotePeripheralPill else { return }
+        remotePeripheralPill = nil
+        remotePeripheralPillCenterXConstraint = nil
+        if animated {
+            let reduceMotion = UIAccessibility.isReduceMotionEnabled
+            UIView.animate(withDuration: reduceMotion ? 0.18 : 0.26, delay: 0, options: [.curveEaseIn], animations: {
+                pill.alpha = 0
+                if !reduceMotion {
+                    pill.transform = CGAffineTransform(translationX: 0, y: 4)
+                }
+            }) { _ in
+                pill.removeFromSuperview()
+            }
+        } else {
+            pill.removeFromSuperview()
+        }
     }
 
     func presentQuotePostcard(_ payload: QuotePostcardPayload) {
@@ -1506,6 +1621,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         ttsControlsCenterXConstraint?.constant = placement.centerX
         ttsControlsMaxWidthConstraint?.constant = min(460, placement.maxWidth)
         watchFeedbackPillCenterXConstraint?.constant = placement.centerX
+        remotePeripheralPillCenterXConstraint?.constant = placement.centerX
     }
 
     private func updateBottomControlBarVisibility(animated: Bool) {

@@ -118,7 +118,7 @@ enum PagePilotPeerError: String, Error, Equatable {
     var isRetryable: Bool { self == .unreachable || self == .connectionLost }
 }
 
-enum PagePilotPeerRequestKind: String, Equatable { case status, command, ping }
+enum PagePilotPeerRequestKind: String, Equatable { case status, command, ping, notice }
 
 enum PagePilotPeerRequestSource: String, Equatable {
     case watch
@@ -131,6 +131,8 @@ struct PagePilotPeerRequest: Equatable {
     let kind: PagePilotPeerRequestKind
     let action: PageCommand?
     let commandID: String?
+    let originPositionKey: String?
+    let noticeCode: String?
     let source: PagePilotPeerRequestSource
 
     init(
@@ -139,6 +141,8 @@ struct PagePilotPeerRequest: Equatable {
         kind: PagePilotPeerRequestKind,
         action: PageCommand? = nil,
         commandID: String? = nil,
+        originPositionKey: String? = nil,
+        noticeCode: String? = nil,
         source: PagePilotPeerRequestSource = .watch
     ) {
         self.id = id
@@ -146,6 +150,8 @@ struct PagePilotPeerRequest: Equatable {
         self.kind = kind
         self.action = action
         self.commandID = commandID
+        self.originPositionKey = originPositionKey
+        self.noticeCode = noticeCode
         self.source = source
     }
 
@@ -161,6 +167,8 @@ struct PagePilotPeerRequest: Equatable {
             kind: kind,
             action: action,
             commandID: object["commandId"] as? String,
+            originPositionKey: object["originPositionKey"] as? String,
+            noticeCode: object["noticeCode"] as? String,
             source: (object["source"] as? String).flatMap(PagePilotPeerRequestSource.init(rawValue:)) ?? .watch
         )
     }
@@ -169,6 +177,8 @@ struct PagePilotPeerRequest: Equatable {
         var object: [String: Any] = ["id": id, "target": target, "kind": kind.rawValue, "source": source.rawValue]
         if let action { object["action"] = action.rawValue }
         if let commandID { object["commandId"] = commandID }
+        if let originPositionKey { object["originPositionKey"] = originPositionKey }
+        if let noticeCode { object["noticeCode"] = noticeCode }
         return object
     }
 }
@@ -219,7 +229,7 @@ struct PagePilotReconnectSchedule: Equatable, Sendable {
 enum PagePilotPeerHostValidation {
     static func rejection(for request: PagePilotPeerRequest, localIdentifier: String, hasProAccess: Bool) -> PagePilotPeerError? {
         guard request.target == localIdentifier.lowercased() else { return .wrongTarget }
-        guard hasProAccess || request.kind == .status || request.kind == .ping else { return .proRequired }
+        guard hasProAccess || request.kind != .command else { return .proRequired }
         return nil
     }
 }

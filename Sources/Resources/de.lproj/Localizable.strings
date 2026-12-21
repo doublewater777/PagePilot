@@ -1735,3 +1735,9 @@
 "remote_slumber_armor_hint" = "Lesezeichen geschützt · Tippen zum Fortfahren";
 "watch_stay_awake_tip_title" = "PagePilot länger im Vordergrund halten";
 "watch_stay_awake_tip_detail" = "Stelle in der iPhone Watch-App unter Allgemein → Zur Uhr zurück → PagePilot „Nach 1 Stunde“ und unter Anzeige & Helligkeit „70 Sekunden“ ein.";
+"remote_end_button" = "Beenden";
+"remote_peripheral_connected" = "Fernbedienung bereit";
+"remote_peripheral_disconnected" = "Fernbedienung getrennt";
+"remote_peripheral_slumber" = "Fernbedienung im Leseschutz";
+"remote_peripheral_end" = "Buch-Ende";
+"remote_peripheral_start" = "Buch-Anfang";
