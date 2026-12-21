@@ -195,4 +195,60 @@ final class PhoneControlBlindModeTests: XCTestCase {
             .blindTap
         )
     }
+
+    func testBlindSurfaceStateMachineZeroDelayTapRestingThumbAndSwipeBack() {
+        var sm = BlindSurfaceGestureStateMachine(config: .iPhone)
+        let t0 = Date(timeIntervalSince1970: 1_000)
+
+        // 1. Short crisp tap -> .next immediately on touch-up (0ms delay)
+        sm.begin(x: 150, y: 300, at: t0)
+        XCTAssertEqual(sm.end(x: 154, y: 303, at: t0.addingTimeInterval(0.08)), .next)
+
+        // 2. Resting thumb (>320ms without swipe) -> silently disarms, never emits phantom turn
+        sm.begin(x: 150, y: 300, at: t0)
+        XCTAssertEqual(sm.end(x: 152, y: 301, at: t0.addingTimeInterval(0.60)), .none)
+
+        // 3. Swipe down >=44pt -> arms detent on move, commits .previous on lift
+        sm.begin(x: 150, y: 300, at: t0)
+        XCTAssertEqual(sm.move(x: 152, y: 350, at: t0.addingTimeInterval(0.10)), .armedPrevious)
+        XCTAssertTrue(sm.isPreviousArmed)
+        XCTAssertEqual(sm.end(x: 153, y: 356, at: t0.addingTimeInterval(0.16)), .previous)
+
+        // 4. Swipe right >=44pt -> also commits .previous
+        sm.begin(x: 150, y: 300, at: t0)
+        XCTAssertEqual(sm.move(x: 202, y: 304, at: t0.addingTimeInterval(0.10)), .armedPrevious)
+        XCTAssertEqual(sm.end(x: 210, y: 305, at: t0.addingTimeInterval(0.15)), .previous)
+
+        // 5. Armed swipe-back retracted back toward start -> disarms cleanly and emits .none
+        sm.begin(x: 150, y: 300, at: t0)
+        XCTAssertEqual(sm.move(x: 150, y: 352, at: t0.addingTimeInterval(0.10)), .armedPrevious)
+        XCTAssertEqual(sm.move(x: 150, y: 312, at: t0.addingTimeInterval(0.18)), .disarmedPrevious)
+        XCTAssertFalse(sm.isPreviousArmed)
+        XCTAssertEqual(sm.end(x: 150, y: 308, at: t0.addingTimeInterval(0.22)), .none)
+
+        // 6. Palm / oversized contact rejected cleanly
+        sm.begin(x: 150, y: 300, at: t0, majorRadius: 64)
+        XCTAssertEqual(sm.end(x: 150, y: 300, at: t0.addingTimeInterval(0.08)), .none)
+    }
+
+    func testIdempotentTurnTrackerCoalescesLagRetriesAndUnlocksOnAck() {
+        var tracker = IdempotentTurnTracker(coalesceWindow: 0.75)
+        let t0 = Date(timeIntervalSince1970: 2_000)
+
+        XCTAssertTrue(tracker.shouldDispatch(.next, positionKey: "Sapiens|4200", at: t0))
+        // Rapid retry on same unacknowledged page is coalesced
+        XCTAssertFalse(tracker.shouldDispatch(.next, positionKey: "Sapiens|4200", at: t0.addingTimeInterval(0.25)))
+        // Opposite direction is never coalesced
+        XCTAssertTrue(tracker.shouldDispatch(.prev, positionKey: "Sapiens|4200", at: t0.addingTimeInterval(0.30)))
+        // Once acknowledged, next deliberate turn dispatches immediately
+        tracker.acknowledge(newPositionKey: "Sapiens|4210")
+        XCTAssertTrue(tracker.shouldDispatch(.next, positionKey: "Sapiens|4210", at: t0.addingTimeInterval(0.35)))
+    }
+
+    func testSlumberGuardStagesEscalateFromActiveToArmorToSleep() {
+        XCTAssertEqual(SlumberGuardStage.resolve(idleSeconds: 60), .active)
+        XCTAssertEqual(SlumberGuardStage.resolve(idleSeconds: 300), .bookmarkArmor)
+        XCTAssertEqual(SlumberGuardStage.resolve(idleSeconds: 600), .bookmarkArmor)
+        XCTAssertEqual(SlumberGuardStage.resolve(idleSeconds: 720), .systemSleepAllowed)
+    }
 }

@@ -72,7 +72,7 @@
 "onboarding_watch_open_title" = "Open PagePilot on Your Watch";
 "onboarding_watch_open_detail" = "Keep the reader open, then tap your Watch or turn the crown once.";
 "onboarding_watch_ready_title" = "Turn a Page from Your Wrist";
-"onboarding_watch_ready_detail" = "Tap your Watch for next, double-tap back, or turn the crown and watch this page change.";
+"onboarding_watch_ready_detail" = "Tap your Watch for next, swipe down for previous, or turn the crown and watch this page change.";
 "onboarding_watch_try" = "Try a Watch page turn";
 "onboarding_watch_success" = "Connected — ready to read";
 "onboarding_ipad_reader_hint_title" = "Remote Page Turns on iPad";
@@ -1434,7 +1434,7 @@
 "turn_volume_title" = "One press, one hand";
 "turn_clicker_title" = "One click, next page";
 "turn_watch_ready_line" = "Your watch is connected. Tap the screen or turn the crown.";
-"turn_watch_line" = "Tap your watch for next, double-tap back, or turn the crown.";
+"turn_watch_line" = "Tap your watch for next, swipe down for previous, or turn the crown.";
 "turn_phone_line" = "Put the screen further away and keep the phone in your hand.";
 "turn_volume_line" = "While you read, the volume buttons turn the page.";
 "turn_clicker_line" = "A Bluetooth clicker or a keyboard, both work.";
@@ -1504,7 +1504,7 @@
 "guide_watch_step1_title" = "1. Open PagePilot on Apple Watch";
 "guide_watch_step1_detail" = "Install the Watch app from the iPhone Watch app. Once you open a book, progress syncs automatically and controls are ready.";
 "guide_watch_step2_title" = "2. Tap, Roll Crown, or Double Tap";
-"guide_watch_step2_detail" = "Tap anywhere on your Watch for next, double-tap back, roll the Digital Crown, or use Apple Watch Double Tap.";
+"guide_watch_step2_detail" = "Tap anywhere on your Watch for next, swipe down for previous, roll the Digital Crown, or use Double Tap.";
 "guide_watch_step3_title" = "3. Control iPhone, iPad & Mac";
 "guide_watch_step3_detail" = "Once linked in the Page Turn tab, your Watch turns pages on nearby iPads and Macs too.";
 "guide_watch_cta" = "Open Apple Watch Settings";
@@ -1574,8 +1574,8 @@
 "tour_tablet_watch" = "Open PagePilot on your paired iPhone, connect this device in Page Turn, then tap your Watch or turn the Digital Crown.";
 "tour_tablet_phone" = "Open PagePilot on your iPhone, connect this device in Page Turn, then tap the phone to turn pages.";
 "tour_watch_pro_note" = "Turning pages on iPad or Mac from your watch needs PagePilot Pro.";
-"tour_method_phone" = "Control an iPad or Mac from your iPhone. Tap anywhere for next, double-tap back.";
-"tour_method_watch" = "Tap your Apple Watch for next, double-tap back, or turn the Digital Crown.";
+"tour_method_phone" = "Control an iPad or Mac from your iPhone. Tap anywhere for next, swipe down or right for previous.";
+"tour_method_watch" = "Tap your Apple Watch for next, swipe down for previous, or turn the Digital Crown.";
 "tour_method_volume" = "Press a volume button to turn the page with one hand. Switch it on in Page Turn first.";
 "tour_method_clicker" = "Connect a Bluetooth clicker or keyboard and press a key to turn the page.";
 "tour_control_label_phone" = "iPhone";
@@ -1685,14 +1685,14 @@
 /* Phone Control Blind Blackout Mode */
 "remote_blind_mode_enter" = "Blackout blind mode";
 "remote_blind_mode_title" = "Blackout Blind Pad";
-"remote_blind_mode_hint" = "Tap next · Double-tap back";
+"remote_blind_mode_hint" = "Tap next · Swipe down back";
 "remote_blind_mode_exit_hint" = "Hold anywhere to exit";
 "remote_blind_pad_primary" = "Tap for Next Page";
-"remote_blind_pad_secondary" = "Double-tap for Previous · Swipe to turn";
+"remote_blind_pad_secondary" = "Swipe down or right for Previous · Rest thumb safely";
 "remote_style_setting_title" = "Remote Control Style";
 "remote_style_setting_subtitle" = "Applies to Phone Control and Apple Watch.";
 "remote_style_blind_tap_title" = "Blind Tap";
-"remote_style_blind_tap_detail" = "Tap anywhere for next, double-tap back";
+"remote_style_blind_tap_detail" = "Instant tap anywhere for next, swipe down back";
 "remote_style_classic_title" = "Classic Buttons";
 "remote_style_classic_detail" = "Dedicated Previous & Next buttons";
 "whats_new_blind_tap_title" = "Effortless Blind Page Turning";
@@ -1732,3 +1732,6 @@
 "public_library_ai_reason_history" = "Brings distant eras down to human scale with vivid, unhurried detail. A grounding book to open when you want depth without noise.";
 "public_library_ai_reason_unread" = "It has been waiting quietly on your shelf, and its pace fits tonight well. Skip the decision fatigue and open page one.";
 "public_library_ai_reason_surprise" = "A fresh detour outside the usual shortlist, lively yet easy to enter. Just the kind of unexpected book that turns into a late-night favorite.";
+"remote_slumber_armor_hint" = "Bookmark protected · Tap to resume";
+"watch_stay_awake_tip_title" = "Keep PagePilot on Screen Longer";
+"watch_stay_awake_tip_detail" = "In the iPhone Watch app, set General → Return to Clock → PagePilot to After 1 Hour, and Display & Brightness → Wake Duration to 70 Seconds.";

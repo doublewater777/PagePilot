@@ -126,18 +126,23 @@ struct WatchCrownTurnAccumulator: Equatable, Sendable {
     private var lastObservedValue: Double
     private var lastEventTime: Date?
     private var lastTurnTime: Date?
+    private var lastTurnDirection: PageCommand?
 
     let maxThreshold: Double
     let cooldown: TimeInterval
     let speedWindow: TimeInterval
     let idleResetInterval: TimeInterval
+    let reverseReboundWindow: TimeInterval
+    let reverseReboundMultiplier: Double
 
     init(
         initialValue: Double = 0.0,
         maxThreshold: Double = WatchCrownTurnAccumulator.defaultMaxThreshold,
         cooldown: TimeInterval = WatchCrownTurnAccumulator.defaultCooldown,
         speedWindow: TimeInterval = WatchCrownTurnAccumulator.defaultSpeedWindow,
-        idleResetInterval: TimeInterval = WatchCrownTurnAccumulator.defaultIdleResetInterval
+        idleResetInterval: TimeInterval = WatchCrownTurnAccumulator.defaultIdleResetInterval,
+        reverseReboundWindow: TimeInterval = 0.42,
+        reverseReboundMultiplier: Double = 1.5
     ) {
         self.anchorValue = initialValue
         self.lastObservedValue = initialValue
@@ -145,6 +150,8 @@ struct WatchCrownTurnAccumulator: Equatable, Sendable {
         self.cooldown = cooldown
         self.speedWindow = speedWindow
         self.idleResetInterval = idleResetInterval
+        self.reverseReboundWindow = reverseReboundWindow
+        self.reverseReboundMultiplier = reverseReboundMultiplier
     }
 
     mutating func reset(to value: Double) {
@@ -179,12 +186,249 @@ struct WatchCrownTurnAccumulator: Equatable, Sendable {
         }
 
         let speedFactor = lastTurnTime.map { min(max(now.timeIntervalSince($0) / speedWindow, 0.0), 1.0) } ?? 1.0
-        let currentThreshold = effectiveBase + (effectiveMax - effectiveBase) * (1.0 - speedFactor)
+        var currentThreshold = effectiveBase + (effectiveMax - effectiveBase) * (1.0 - speedFactor)
         let delta = value - anchorValue
+        let candidate: PageCommand = delta > 0 ? .next : .prev
+
+        // Asymmetric anti-rebound shield: absorb accidental finger-lift spring-back immediately after a forward turn.
+        if let previousTurn = lastTurnTime,
+           lastTurnDirection == .next,
+           candidate == .prev,
+           now.timeIntervalSince(previousTurn) < reverseReboundWindow
+        {
+            currentThreshold *= reverseReboundMultiplier
+        }
+
         guard abs(delta) >= currentThreshold else { return nil }
         anchorValue = value
         lastTurnTime = now
-        return delta > 0 ? .next : .prev
+        lastTurnDirection = candidate
+        return candidate
+    }
+}
+
+// MARK: - Zero-Delay Blind Surface Gesture State Machine (Codex × Carbon Synthesis)
+
+/// Spatial-agnostic, zero-delay blind-touch recognizer shared by iPhone Remote and Apple Watch.
+/// - Single short tap anywhere -> `.next` immediately on touch-up (0ms disambiguation delay)
+/// - Swipe down (`↓`) or swipe right (`→`) -> `.prev` (with live cocking detent & pull-back cancel)
+/// - Swipe left (`←`) -> `.next`
+/// - Resting finger held motionless (`> maxTapDuration`) -> silently disarmed (zero phantom turn on lift)
+/// - Palm / oversized touch (`majorRadius > maxPalmMajorRadius`) or multi-touch grab -> cancelled cleanly
+struct BlindSurfaceGestureStateMachine: Equatable, Sendable {
+    struct Configuration: Equatable, Sendable {
+        let maxTapDuration: TimeInterval
+        let maxTapTravel: Double
+        let swipeThreshold: Double
+        let swipeDisarmThreshold: Double
+        let maxPalmMajorRadius: Double
+
+        static let iPhone = Configuration(
+            maxTapDuration: 0.32,
+            maxTapTravel: 16.0,
+            swipeThreshold: 44.0,
+            swipeDisarmThreshold: 26.0,
+            maxPalmMajorRadius: 52.0
+        )
+
+        static let watch = Configuration(
+            maxTapDuration: 0.34,
+            maxTapTravel: 12.0,
+            swipeThreshold: 26.0,
+            swipeDisarmThreshold: 16.0,
+            maxPalmMajorRadius: 60.0
+        )
+    }
+
+    enum MoveFeedback: Equatable, Sendable {
+        case none
+        case armedPrevious
+        case disarmedPrevious
+    }
+
+    enum EndOutcome: Equatable, Sendable {
+        case none
+        case next
+        case previous
+    }
+
+    let config: Configuration
+    private(set) var isTracking = false
+    private var beganAt: Date?
+    private var startX: Double = 0
+    private var startY: Double = 0
+    private var maxTravel: Double = 0
+    private var lastX: Double = 0
+    private var lastY: Double = 0
+    private(set) var isPreviousArmed = false
+    private var isCancelled = false
+
+    init(config: Configuration) {
+        self.config = config
+    }
+
+    mutating func reset() {
+        isTracking = false
+        beganAt = nil
+        startX = 0
+        startY = 0
+        maxTravel = 0
+        lastX = 0
+        lastY = 0
+        isPreviousArmed = false
+        isCancelled = false
+    }
+
+    mutating func begin(x: Double, y: Double, at now: Date, majorRadius: Double = 0) {
+        reset()
+        if majorRadius > config.maxPalmMajorRadius {
+            isCancelled = true
+            return
+        }
+        isTracking = true
+        beganAt = now
+        startX = x
+        startY = y
+        lastX = x
+        lastY = y
+    }
+
+    mutating func cancel() {
+        isTracking = false
+        isPreviousArmed = false
+        isCancelled = true
+    }
+
+    @discardableResult
+    mutating func move(x: Double, y: Double, at now: Date, majorRadius: Double = 0) -> MoveFeedback {
+        guard isTracking, !isCancelled else { return .none }
+        if majorRadius > config.maxPalmMajorRadius {
+            cancel()
+            return .none
+        }
+
+        lastX = x
+        lastY = y
+        let dx = x - startX
+        let dy = y - startY
+        let travel = hypot(dx, dy)
+        if travel > maxTravel { maxTravel = travel }
+
+        let prevIntent = isSwipeBackIntent(dx: dx, dy: dy, threshold: config.swipeThreshold)
+        if !isPreviousArmed, prevIntent {
+            isPreviousArmed = true
+            return .armedPrevious
+        }
+        if isPreviousArmed, !isSwipeBackIntent(dx: dx, dy: dy, threshold: config.swipeDisarmThreshold) {
+            isPreviousArmed = false
+            return .disarmedPrevious
+        }
+        return .none
+    }
+
+    mutating func end(x: Double, y: Double, at now: Date) -> EndOutcome {
+        defer { reset() }
+        guard isTracking, !isCancelled, let beganAt else { return .none }
+
+        let dx = x - startX
+        let dy = y - startY
+        let travel = max(maxTravel, hypot(dx, dy))
+        let duration = max(0, now.timeIntervalSince(beganAt))
+
+        // 1. Deliberate swipe down (`↓`) or swipe right (`→`) -> Previous Page
+        if isSwipeBackIntent(dx: dx, dy: dy, threshold: config.swipeThreshold) {
+            return .previous
+        }
+        // If user previously armed swipe-back and pulled back to cancel, do not accidentally emit a tap.
+        if isPreviousArmed {
+            return .none
+        }
+        // 2. Deliberate horizontal swipe left (`←`) -> Next Page
+        if dx <= -config.swipeThreshold, abs(dx) > abs(dy) * 1.15 {
+            return .next
+        }
+        // 3. Resting thumb (> maxTapDuration) or ambiguous drift (> maxTapTravel) -> silent disarm!
+        guard travel <= config.maxTapTravel, duration <= config.maxTapDuration else {
+            return .none
+        }
+        // 4. Crisp short tap anywhere -> Next Page with 0ms delay!
+        return .next
+    }
+
+    private func isSwipeBackIntent(dx: Double, dy: Double, threshold: Double) -> Bool {
+        let downSwipe = dy >= threshold && abs(dy) >= abs(dx) * 1.1
+        let rightSwipe = dx >= threshold && abs(dx) >= abs(dy) * 1.15
+        return downSwipe || rightSwipe
+    }
+}
+
+// MARK: - Page-Versioned Idempotent Turn Coalescing (Codex Breakthrough)
+
+/// Prevents accidental double-skip when a user instinctively re-taps during transient wireless lag.
+struct IdempotentTurnTracker: Equatable, Sendable {
+    static let defaultCoalesceWindow: TimeInterval = 0.75
+
+    private var inFlightDirection: PageCommand?
+    private var inFlightPositionKey: String?
+    private var inFlightStartedAt: Date?
+    let coalesceWindow: TimeInterval
+
+    init(coalesceWindow: TimeInterval = defaultCoalesceWindow) {
+        self.coalesceWindow = coalesceWindow
+    }
+
+    /// Returns `false` if this command is a duplicate retry for the exact same unacknowledged page position.
+    mutating func shouldDispatch(
+        _ command: PageCommand,
+        positionKey: String,
+        at now: Date
+    ) -> Bool {
+        if let activeDir = inFlightDirection,
+           let activePos = inFlightPositionKey,
+           let startedAt = inFlightStartedAt,
+           activeDir == command,
+           activePos == positionKey,
+           now.timeIntervalSince(startedAt) < coalesceWindow
+        {
+            return false
+        }
+        inFlightDirection = command
+        inFlightPositionKey = positionKey
+        inFlightStartedAt = now
+        return true
+    }
+
+    mutating func acknowledge(newPositionKey: String? = nil) {
+        if let newPositionKey, newPositionKey == inFlightPositionKey {
+            // Reader acknowledged same page (e.g. boundary) — still unlock for user retry.
+            clear()
+            return
+        }
+        clear()
+    }
+
+    mutating func clear() {
+        inFlightDirection = nil
+        inFlightPositionKey = nil
+        inFlightStartedAt = nil
+    }
+}
+
+// MARK: - Adaptive Slumber Guard (Carbon Breakthrough)
+
+/// Protects bookmarks and battery if a reader falls asleep holding the iPhone remote.
+enum SlumberGuardStage: Equatable, Sendable {
+    case active
+    case bookmarkArmor
+    case systemSleepAllowed
+
+    static let armorIdleSeconds: TimeInterval = 300   // 5 min idle -> guard against blanket rollovers
+    static let sleepIdleSeconds: TimeInterval = 720   // 12 min idle -> restore iOS auto-lock
+
+    static func resolve(idleSeconds: TimeInterval) -> SlumberGuardStage {
+        if idleSeconds >= sleepIdleSeconds { return .systemSleepAllowed }
+        if idleSeconds >= armorIdleSeconds { return .bookmarkArmor }
+        return .active
     }
 }
 

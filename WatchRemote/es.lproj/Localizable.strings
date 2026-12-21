@@ -25,7 +25,7 @@
 
 /* Blackout blind mode */
 "watch.blindMode.enter" = "Modo táctil en negro";
-"watch.blindMode.hint" = "1 toque: sig. · 2 toques: ant.";
+"watch.blindMode.hint" = "Toca: sig. · Desliza abajo: ant.";
 "watch.blindMode.exitHint" = "Mantén pulsado para salir";
 "watch.blindPad.primary" = "Toca: siguiente";
-"watch.blindPad.secondary" = "Doble toque: anterior";
+"watch.blindPad.secondary" = "Abajo: anterior";

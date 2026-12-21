@@ -72,7 +72,7 @@
 "onboarding_watch_open_title" = "PagePilot auf Ihrer Watch öffnen";
 "onboarding_watch_open_detail" = "Lass den Reader geöffnet und tippe einmal auf die Watch oder drehe die Krone.";
 "onboarding_watch_ready_title" = "Von Ihrem Handgelenk aus umblättern";
-"onboarding_watch_ready_detail" = "Tippe auf die Watch für weiter, doppelt für zurück oder drehe die Krone und sieh, wie sich diese Seite ändert.";
+"onboarding_watch_ready_detail" = "Tippe auf die Watch für weiter, streiche nach unten für zurück oder drehe die Krone.";
 "onboarding_watch_try" = "Watch-Seitenwechsel ausprobieren";
 "onboarding_watch_success" = "Verbunden – bereit zum Lesen";
 "onboarding_ipad_reader_hint_title" = "Auf dem iPad per Fernbedienung blättern";
@@ -1434,7 +1434,7 @@
 "turn_volume_title" = "Ein Druck, eine Hand";
 "turn_clicker_title" = "Ein Klick, nächste Seite";
 "turn_watch_ready_line" = "Deine Watch ist verbunden. Tippe auf das Display oder dreh die Krone.";
-"turn_watch_line" = "Tippe auf die Watch für weiter, doppelt für zurück oder dreh die Krone.";
+"turn_watch_line" = "Tippe auf die Watch für weiter, streiche nach unten für zurück oder dreh die Krone.";
 "turn_phone_line" = "Stell den Bildschirm weiter weg und behalte das iPhone in der Hand.";
 "turn_volume_line" = "Beim Lesen blättern die Lautstärketasten um.";
 "turn_clicker_line" = "Ob Bluetooth-Blätterer oder Tastatur, beides geht.";
@@ -1504,7 +1504,7 @@
 "guide_watch_step1_title" = "1. PagePilot auf der Watch öffnen";
 "guide_watch_step1_detail" = "Installiere die Watch-App über die iPhone Watch-App. Sobald ein Buch geöffnet ist, wird der Fortschritt synchronisiert und die Steuerung ist bereit.";
 "guide_watch_step2_title" = "2. Tippen, Crown drehen oder Doppeltipp";
-"guide_watch_step2_detail" = "Tippe zum Vorblättern auf die Watch, doppelt für zurück, dreh die Digital Crown oder nutze die Doppeltipp-Geste.";
+"guide_watch_step2_detail" = "Tippe auf die Watch für weiter, streiche nach unten für zurück, dreh die Digital Crown oder nutze Doppeltippen.";
 "guide_watch_step3_title" = "3. Steuert iPhone, iPad & Mac";
 "guide_watch_step3_detail" = "Einmal im Tab „Umblättern“ verbunden, blättert die Watch auch auf iPad und Mac um.";
 "guide_watch_cta" = "Apple Watch-Einstellungen öffnen";
@@ -1574,8 +1574,8 @@
 "tour_tablet_watch" = "Öffne PagePilot auf dem gekoppelten iPhone, verbinde dieses Gerät unter „Umblättern“ und tippe auf die Watch oder dreh die Digital Crown.";
 "tour_tablet_phone" = "Öffne PagePilot auf dem iPhone, verbinde dieses Gerät unter „Umblättern“ und tippe zum Blättern auf das iPhone.";
 "tour_watch_pro_note" = "Umblättern auf iPad oder Mac mit der Uhr braucht PagePilot Pro.";
-"tour_method_phone" = "Steuere iPad oder Mac mit dem iPhone. Einmal tippen blättert vor, doppelt zurück.";
-"tour_method_watch" = "Tippe auf die Apple Watch für weiter, doppelt für zurück oder drehe die Digital Crown.";
+"tour_method_phone" = "Steuere iPad oder Mac mit dem iPhone. Tippen blättert vor, nach unten oder rechts wischen zurück.";
+"tour_method_watch" = "Tippe auf die Apple Watch für weiter, streiche nach unten für zurück oder drehe die Digital Crown.";
 "tour_method_volume" = "Blättere einhändig mit der Lautstärketaste um. Schalte das zuerst unter „Umblättern“ ein.";
 "tour_method_clicker" = "Verbinde einen Bluetooth-Blätterer oder eine Tastatur und drücke eine Taste.";
 "tour_control_label_phone" = "iPhone";
@@ -1685,14 +1685,14 @@
 /* Phone Control Blind Blackout Mode */
 "remote_blind_mode_enter" = "Schwarz-Blindmodus";
 "remote_blind_mode_title" = "Schwarz-Blindmodus";
-"remote_blind_mode_hint" = "Tippen: weiter · Doppeltippen: zurück";
+"remote_blind_mode_hint" = "Tippen: weiter · Nach unten: zurück";
 "remote_blind_mode_exit_hint" = "Zum Beenden gedrückt halten";
 "remote_blind_pad_primary" = "Tippen für nächste Seite";
-"remote_blind_pad_secondary" = "Doppeltippen: zurück · Wischen zum Blättern";
+"remote_blind_pad_secondary" = "Nach unten oder rechts wischen: zurück · Daumen sicher auflegen";
 "remote_style_setting_title" = "Fernbedienungs-Stil";
 "remote_style_setting_subtitle" = "Gilt für iPhone-Fernbedienung und Apple Watch.";
 "remote_style_blind_tap_title" = "Blind-Tippen";
-"remote_style_blind_tap_detail" = "Tippen: vor, Doppeltippen: zurück";
+"remote_style_blind_tap_detail" = "Sofort tippen für weiter, nach unten für zurück";
 "remote_style_classic_title" = "Klassische Tasten";
 "remote_style_classic_detail" = "Feste Tasten für Zurück und Weiter";
 "whats_new_blind_tap_title" = "Mühelos blind umblättern";
@@ -1732,3 +1732,6 @@
 "public_library_ai_reason_history" = "Bringt ferne Epochen mit lebendigen, unaufgeregten Details auf menschliches Maß. Ein geerdetes Buch für ruhige Stunden.";
 "public_library_ai_reason_unread" = "Es wartet schon eine Weile ruhig auf deinem Schreibtisch und passt gut zu heute Abend. Einfach aufschlagen und loslesen.";
 "public_library_ai_reason_surprise" = "Ein frischer Abstecher jenseits der üblichen Klassikerliste – lebendig und leicht zugänglich. Genau die Art Zufallsfund, die bleibt.";
+"remote_slumber_armor_hint" = "Lesezeichen geschützt · Tippen zum Fortfahren";
+"watch_stay_awake_tip_title" = "PagePilot länger im Vordergrund halten";
+"watch_stay_awake_tip_detail" = "Stelle in der iPhone Watch-App unter Allgemein → Zur Uhr zurück → PagePilot „Nach 1 Stunde“ und unter Anzeige & Helligkeit „70 Sekunden“ ein.";

@@ -3,7 +3,9 @@ import SwiftUI
 struct ContentView: View {
     @State private var crownValue = 0.0
     @State private var crownAccumulator = WatchCrownTurnAccumulator()
-    @State private var blindTapClassifier = WatchBlindTapClassifier()
+    @State private var blindGestureMachine = BlindSurfaceGestureStateMachine(config: .watch)
+    @State private var idempotentTracker = IdempotentTurnTracker()
+    @State private var isSwipeBackArmed = false
     @State private var turnPulse = false
     @State private var lastTurnDirection: PageCommand?
     @State private var pulseTask: Task<Void, Never>?
@@ -14,6 +16,10 @@ struct ContentView: View {
 
     private var isConnected: Bool { connectivityManager.isReachable }
     private var clampedBookProgress: Double { min(max(connectivityManager.bookProgress, 0.0), 1.0) }
+    private var currentPositionKey: String {
+        let bucket = Int((clampedBookProgress * 10_000).rounded())
+        return "\(connectivityManager.bookTitle)|\(bucket)"
+    }
 
     private var topSlot: WatchRemoteTopSlot {
         WatchRemoteLayoutMetrics.resolveTopSlot(
@@ -41,20 +47,22 @@ struct ContentView: View {
         .focusable()
         .focused($isCrownFocused)
         .onAppear {
-            blindTapClassifier.setHandler { sendPageTurn($0) }
             isCrownFocused = true
         }
         .onDisappear {
             pulseTask?.cancel()
             pulseTask = nil
-            blindTapClassifier.cancelPendingTap()
+            blindGestureMachine.reset()
+            isSwipeBackArmed = false
+            idempotentTracker.clear()
         }
         #if os(watchOS)
         .digitalCrownRotation($crownValue, onChange: { _ in }, onIdle: { crownAccumulator.reset(to: crownValue) })
         #endif
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase != .active {
-                blindTapClassifier.cancelPendingTap()
+                blindGestureMachine.reset()
+                isSwipeBackArmed = false
                 connectivityManager.handleScenePhaseChange(isActive: false)
                 return
             }
@@ -73,38 +81,87 @@ struct ContentView: View {
             isCrownFocused = true
             connectivityManager.handleScenePhaseChange(isActive: true)
         }
+        .onChange(of: connectivityManager.bookProgress) { _, _ in
+            idempotentTracker.acknowledge(newPositionKey: currentPositionKey)
+        }
+        .onChange(of: connectivityManager.bookTitle) { _, _ in
+            idempotentTracker.acknowledge(newPositionKey: currentPositionKey)
+        }
+        .onChange(of: connectivityManager.lastStatusOK) { _, _ in
+            idempotentTracker.acknowledge(newPositionKey: currentPositionKey)
+        }
         .onChange(of: crownValue) { _, newValue in
             if let direction = crownAccumulator.consume(value: newValue, at: Date(), baseThreshold: connectivityManager.crownSensitivity) {
-                sendPageTurn(direction)
+                sendPageTurn(direction, coalesceIdempotent: false)
             }
         }
     }
 
-    // MARK: - Direction 2: Quiet Ring Blind Tap (.blindTap)
+    // MARK: - Zero-Delay Quiet Ring Blind Tap (.blindTap)
+    // - Short tap anywhere -> Next Page (0ms disambiguation)
+    // - Swipe down (`↓`) or swipe right (`→`) -> Previous Page
+    // - Resting finger (>340ms) -> silently disarmed
+    // - Always-On Display -> native Button receives 1-tap directly on wake
 
-    private var blindTurnGesture: some Gesture {
-        let swipe = DragGesture(minimumDistance: 24)
-            .onChanged { _ in blindTapClassifier.cancelPendingTap() }
-            .onEnded { value in
-                let dx = value.translation.width
-                guard abs(dx) > 28, abs(dx) > abs(value.translation.height) else { return }
-                sendPageTurn(dx < 0 ? .next : .prev)
+    private var zeroDelayBlindGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let now = Date()
+                if !blindGestureMachine.isTracking {
+                    blindGestureMachine.begin(
+                        x: Double(value.startLocation.x),
+                        y: Double(value.startLocation.y),
+                        at: now
+                    )
+                }
+                let feedback = blindGestureMachine.move(
+                    x: Double(value.location.x),
+                    y: Double(value.location.y),
+                    at: now
+                )
+                switch feedback {
+                case .armedPrevious: isSwipeBackArmed = true
+                case .disarmedPrevious: isSwipeBackArmed = false
+                case .none: break
+                }
             }
-        return swipe.exclusively(before: TapGesture(count: 1).onEnded { blindTapClassifier.registerTap() })
+            .onEnded { value in
+                let outcome = blindGestureMachine.end(
+                    x: Double(value.location.x),
+                    y: Double(value.location.y),
+                    at: Date()
+                )
+                isSwipeBackArmed = false
+                switch outcome {
+                case .next: sendPageTurn(.next)
+                case .previous: sendPageTurn(.prev)
+                case .none: break
+                }
+            }
     }
 
     private var quietRingBlindCanvas: some View {
         let isFamiliar = connectivityManager.watchPageTurnCount >= 3
         let hintOpacity: Double = isLuminanceReduced ? 0.14 : (isFamiliar ? 0.24 : 0.48)
         let combinedHint = "\(NSLocalizedString("watch.blindPad.primary", comment: "")) · \(NSLocalizedString("watch.blindPad.secondary", comment: ""))"
+        let showPrevArrow = !isLuminanceReduced && ((turnPulse && lastTurnDirection == .prev) || isSwipeBackArmed)
+        let showNextArrow = !isLuminanceReduced && turnPulse && lastTurnDirection == .next
 
         return GeometryReader { proxy in
             let ringSize = min(max(min(proxy.size.width * 0.66, proxy.size.height * 0.58), 80), 116)
 
             ZStack {
-                Color.black.ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .gesture(blindTurnGesture)
+                if isLuminanceReduced {
+                    // Native Button in Always-On Display lets watchOS execute 1-tap Next directly on wake.
+                    Button { sendPageTurn(.next) } label: {
+                        Color.black.ignoresSafeArea()
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Color.black.ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .gesture(zeroDelayBlindGesture)
+                }
 
                 VStack(spacing: 0) {
                     Spacer(minLength: 4)
@@ -112,20 +169,25 @@ struct ContentView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(WatchNocturnalPalette.arcBright.opacity(turnPulse && lastTurnDirection == .prev && !isLuminanceReduced ? 0.90 : 0))
-                            .offset(x: turnPulse && lastTurnDirection == .prev ? -2.5 : 0)
+                            .foregroundStyle(WatchNocturnalPalette.arcBright.opacity(showPrevArrow ? 0.90 : 0))
+                            .offset(x: showPrevArrow ? -2.5 : 0)
                             .frame(width: 12)
 
                         quietRingCenterpiece(size: ringSize)
-                            .scaleEffect(turnPulse ? (lastTurnDirection == .prev ? 0.968 : 1.036) : 1.0)
+                            .scaleEffect(
+                                isSwipeBackArmed
+                                    ? 0.968
+                                    : (turnPulse ? (lastTurnDirection == .prev ? 0.968 : 1.036) : 1.0)
+                            )
 
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(WatchNocturnalPalette.arcBright.opacity(turnPulse && lastTurnDirection == .next && !isLuminanceReduced ? 0.90 : 0))
-                            .offset(x: turnPulse && lastTurnDirection == .next ? 2.5 : 0)
+                            .foregroundStyle(WatchNocturnalPalette.arcBright.opacity(showNextArrow ? 0.90 : 0))
+                            .offset(x: showNextArrow ? 2.5 : 0)
                             .frame(width: 12)
                     }
                     .animation(.easeOut(duration: 0.16), value: turnPulse)
+                    .animation(.easeOut(duration: 0.12), value: isSwipeBackArmed)
 
                     Spacer(minLength: 8)
 
@@ -162,7 +224,7 @@ struct ContentView: View {
                     size: size,
                     lineWidth: lineWidth,
                     dimmed: isLuminanceReduced,
-                    pulsing: turnPulse
+                    pulsing: turnPulse || isSwipeBackArmed
                 )
 
                 VStack(spacing: 2) {
@@ -275,7 +337,7 @@ struct ContentView: View {
         .frame(width: size, height: size)
     }
 
-    // MARK: - Direction 2: Soft Blue Dual Buttons (.classicButtons)
+    // MARK: - Direction 2: Asymmetric Soft Blue Dual Buttons (.classicButtons)
 
     private var softBlueDualButtonsView: some View {
         GeometryReader { proxy in
@@ -290,6 +352,8 @@ struct ContentView: View {
                 Spacer(minLength: 16)
 
                 sideBySideTurnButtons(height: pillHeight)
+                    .opacity(connectivityManager.readerReady || isLuminanceReduced ? 1.0 : 0.48)
+                    .animation(.easeOut(duration: 0.2), value: connectivityManager.readerReady)
                     .padding(.bottom, 6)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -461,7 +525,13 @@ struct ContentView: View {
             .handGestureShortcutIfEnabled(connectivityManager.doubleTapPageTurn)
     }
 
-    private func sendPageTurn(_ command: PageCommand) {
+    private func sendPageTurn(_ command: PageCommand, coalesceIdempotent: Bool = true) {
+        if coalesceIdempotent, connectivityManager.readerReady {
+            guard idempotentTracker.shouldDispatch(command, positionKey: currentPositionKey, at: Date()) else {
+                triggerQuietPulse(direction: command)
+                return
+            }
+        }
         triggerQuietPulse(direction: command)
         if !isCrownFocused { isCrownFocused = true }
         connectivityManager.sendCommand(command)

@@ -24,6 +24,7 @@ struct WatchSettingsView: View {
             deviceChainSection
             RemoteControlStyleCard(analyticsSource: "watch_settings")
             doubleTapGestureCard
+            stayAwakeTipCard
             WatchPageTurnRecentSection(
                 entries: watchService.activityLog.entries,
                 emptyText: "page_turn_recent_empty_phone",
@@ -157,6 +158,28 @@ struct WatchSettingsView: View {
                 .tint(AppColors.actionFill)
                 .accessibilityLabel(meL10n("watch_double_tap_toggle"))
             }
+        }
+        .meElevatedCard()
+    }
+
+    // MARK: - Native watchOS Stay-Awake Tip (100% HIG-Compliant)
+
+    private var stayAwakeTipCard: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "clock.badge.checkmark")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(AppColors.accentBlue)
+                .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(meL10n("watch_stay_awake_tip_title"))
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(AppColors.primaryText)
+                Text(meL10n("watch_stay_awake_tip_detail"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppColors.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
         .meElevatedCard()
     }

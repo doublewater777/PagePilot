@@ -25,7 +25,7 @@
 
 /* Blackout blind mode */
 "watch.blindMode.enter" = "Schwarz-Blindmodus";
-"watch.blindMode.hint" = "Tippen: vor · Doppelt: zurück";
+"watch.blindMode.hint" = "Tippen: vor · Nach unten: zurück";
 "watch.blindMode.exitHint" = "Halten zum Beenden";
 "watch.blindPad.primary" = "Tippen: weiter";
-"watch.blindPad.secondary" = "Doppelt: zurück";
+"watch.blindPad.secondary" = "Runter: zurück";

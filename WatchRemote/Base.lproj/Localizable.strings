@@ -25,7 +25,7 @@
 
 /* Blackout blind mode */
 "watch.blindMode.enter" = "Blackout blind mode";
-"watch.blindMode.hint" = "Tap next · Double-tap back";
+"watch.blindMode.hint" = "Tap next · Swipe down back";
 "watch.blindMode.exitHint" = "Hold to exit";
-"watch.blindPad.primary" = "Tap for Next";
-"watch.blindPad.secondary" = "Double-tap back";
+"watch.blindPad.primary" = "Tap next";
+"watch.blindPad.secondary" = "Swipe down back";

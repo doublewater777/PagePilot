@@ -72,7 +72,7 @@
 "onboarding_watch_open_title" = "打开手表上的 PagePilot";
 "onboarding_watch_open_detail" = "保持当前阅读页打开，再在手表上轻点或转动表冠试翻一页。";
 "onboarding_watch_ready_title" = "从手腕翻一页";
-"onboarding_watch_ready_detail" = "轻点表盘下一页、双击上一页，或转动表冠，看看这一页发生变化。";
+"onboarding_watch_ready_detail" = "轻点表盘下一页、下滑上一页，或转动表冠，看看这一页发生变化。";
 "onboarding_watch_try" = "试试用 Watch 翻页";
 "onboarding_watch_success" = "连接成功，可以开始阅读";
 "onboarding_ipad_reader_hint_title" = "在 iPad 上遥控翻页";
@@ -1434,7 +1434,7 @@
 "turn_volume_title" = "按一下，单手也能翻";
 "turn_clicker_title" = "按一下，就翻过去了";
 "turn_watch_ready_line" = "手表已连上。轻点表盘或转动表冠就能翻页。";
-"turn_watch_line" = "轻点表盘下一页、双击上一页，或转动表冠。";
+"turn_watch_line" = "轻点表盘下一页、下滑上一页，或转动表冠。";
 "turn_phone_line" = "屏幕放远一点，手机拿在手里。";
 "turn_volume_line" = "读书的时候，音量键就是翻页键。";
 "turn_clicker_line" = "蓝牙翻页器、键盘，都可以。";
@@ -1504,7 +1504,7 @@
 "guide_watch_step1_title" = "1. 打开手表上的 PagePilot";
 "guide_watch_step1_detail" = "在 iPhone「Watch」App 安装手表端；打开书本后，手表自动同步进度，随时可翻页。";
 "guide_watch_step2_title" = "2. 轻点表盘、转表冠或双指互点";
-"guide_watch_step2_detail" = "轻点表盘翻下一页、双击回上一页，旋转数码表冠顺滑翻页，也支持双指互点手势。";
+"guide_watch_step2_detail" = "轻点表盘翻下一页、下滑回上一页，旋转数码表冠顺滑翻页，也支持双指互点手势。";
 "guide_watch_step3_title" = "3. 一只手表，通控 iPhone / iPad / Mac";
 "guide_watch_step3_detail" = "在「翻页」中连上附近的 iPad 或 Mac，手表也能控制大屏翻页。";
 "guide_watch_cta" = "前往手表连接设置";
@@ -1574,8 +1574,8 @@
 "tour_tablet_watch" = "在 iPhone 上打开 PagePilot，进「翻页」连接这台设备，轻点手表或转表冠就能翻页。";
 "tour_tablet_phone" = "在 iPhone 上打开 PagePilot，进「翻页」连接这台设备，轻点手机就能翻页。";
 "tour_watch_pro_note" = "用手表给 iPad 或 Mac 翻页，需要 PagePilot Pro。";
-"tour_method_phone" = "用 iPhone 遥控 iPad 或 Mac。轻点屏幕下一页，双击返回上一页。";
-"tour_method_watch" = "轻点 Apple Watch 下一页、双击上一页，或转动数码表冠。";
+"tour_method_phone" = "用 iPhone 遥控 iPad 或 Mac。轻点任意处下一页，下滑或右滑上一页。";
+"tour_method_watch" = "轻点 Apple Watch 下一页、下滑上一页，或转动数码表冠。";
 "tour_method_volume" = "按一下音量键就翻页，单手也能读。先在「翻页」里打开。";
 "tour_method_clicker" = "连接蓝牙翻页器或键盘，按一下就能翻页。";
 "tour_control_label_phone" = "iPhone";
@@ -1685,14 +1685,14 @@
 /* Phone Control Blind Blackout Mode */
 "remote_blind_mode_enter" = "纯黑盲按模式";
 "remote_blind_mode_title" = "纯黑盲按模式";
-"remote_blind_mode_hint" = "单击下一页 · 双击上一页";
+"remote_blind_mode_hint" = "轻点下一页 · 下滑上一页";
 "remote_blind_mode_exit_hint" = "长按屏幕退出";
-"remote_blind_pad_primary" = "单击下一页";
-"remote_blind_pad_secondary" = "双击上一页 · 左右滑也可翻页";
+"remote_blind_pad_primary" = "轻点下一页";
+"remote_blind_pad_secondary" = "下滑或右滑上一页 · 拇指放着不动不误触";
 "remote_style_setting_title" = "遥控翻页方式";
 "remote_style_setting_subtitle" = "同时应用于手机遥控与 Apple Watch。";
 "remote_style_blind_tap_title" = "全屏盲按";
-"remote_style_blind_tap_detail" = "单击任意处下一页，双击上一页";
+"remote_style_blind_tap_detail" = "轻点任意处 0 延迟下页，下滑上页";
 "remote_style_classic_title" = "经典双按钮";
 "remote_style_classic_detail" = "保留「上一页 / 下一页」双按钮";
 "whats_new_blind_tap_title" = "被窝翻页，现在更顺手";
@@ -1732,3 +1732,6 @@
 "public_library_ai_reason_history" = "把时代人物与日常细节写得鲜活克制，读起来像隔着灯火听旧事。很适合静下心来读一章。";
 "public_library_ai_reason_unread" = "它已经在你的书房里安静等了一阵子，气质和今晚的阅读状态正好合拍。不用再纠结，直接翻开第一页吧。";
 "public_library_ai_reason_surprise" = "跳出日常书单的一次轻巧偶遇，文风鲜明又不费力。或许正是你今晚想不到却很合心意的那一本。";
+"remote_slumber_armor_hint" = "已保护书签 · 轻点恢复翻页";
+"watch_stay_awake_tip_title" = "整场阅读不退回表盘";
+"watch_stay_awake_tip_detail" = "可在 iPhone「Watch」App 中将「通用 → 返回时钟 → PagePilot」设为 1 小时后，并将「显示与亮度 → 唤醒时长」设为 70 秒。";

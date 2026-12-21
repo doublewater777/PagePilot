@@ -72,7 +72,7 @@
 "onboarding_watch_open_title" = "Ouvrir PagePilot sur votre Apple Watch";
 "onboarding_watch_open_detail" = "Gardez le lecteur ouvert, puis touchez votre montre ou tournez la couronne une fois.";
 "onboarding_watch_ready_title" = "Tournez une page depuis votre poignet";
-"onboarding_watch_ready_detail" = "Touchez la montre pour avancer, touchez deux fois pour reculer ou tournez la couronne pour voir la page tourner.";
+"onboarding_watch_ready_detail" = "Touchez la montre pour avancer, glissez vers le bas pour reculer ou tournez la couronne pour voir la page tourner.";
 "onboarding_watch_try" = "Essayez de tourner une page avec l’Apple Watch";
 "onboarding_watch_success" = "Connecté — prêt à lire";
 "onboarding_ipad_reader_hint_title" = "Tourner les pages à distance sur iPad";
@@ -1434,7 +1434,7 @@
 "turn_volume_title" = "Un appui, une seule main";
 "turn_clicker_title" = "Un clic, page suivante";
 "turn_watch_ready_line" = "Votre montre est connectée. Touchez l’écran ou tournez la couronne.";
-"turn_watch_line" = "Touchez la montre pour avancer, deux fois pour reculer, ou tournez la couronne.";
+"turn_watch_line" = "Touchez la montre pour avancer, glissez vers le bas pour reculer ou tournez la couronne.";
 "turn_phone_line" = "Éloignez l’écran et gardez l’iPhone en main.";
 "turn_volume_line" = "Pendant la lecture, les boutons de volume tournent la page.";
 "turn_clicker_line" = "Télécommande Bluetooth ou clavier, les deux marchent.";
@@ -1504,7 +1504,7 @@
 "guide_watch_step1_title" = "1. Ouvrez PagePilot sur Apple Watch";
 "guide_watch_step1_detail" = "Installez l’app depuis l’app Watch de l’iPhone. Dès qu’un livre est ouvert, la progression se synchronise et les commandes sont prêtes.";
 "guide_watch_step2_title" = "2. Touchez, tournez la couronne ou pincez";
-"guide_watch_step2_detail" = "Touchez la montre pour avancer, deux fois pour reculer, tournez la Digital Crown ou utilisez le geste Toucher deux fois.";
+"guide_watch_step2_detail" = "Touchez la montre pour avancer, glissez vers le bas pour reculer, tournez la Digital Crown ou utilisez Toucher deux fois.";
 "guide_watch_step3_title" = "3. Pilotez iPhone, iPad et Mac";
 "guide_watch_step3_detail" = "Une fois connecté dans Tourner les pages, votre montre tourne aussi les pages sur iPad et Mac.";
 "guide_watch_cta" = "Ouvrir les réglages Apple Watch";
@@ -1574,8 +1574,8 @@
 "tour_tablet_watch" = "Ouvrez PagePilot sur votre iPhone jumelé, connectez cet appareil dans Tourner les pages, puis touchez la montre ou tournez la Digital Crown.";
 "tour_tablet_phone" = "Ouvrez PagePilot sur votre iPhone, connectez cet appareil dans « Tourner les pages », puis touchez le téléphone.";
 "tour_watch_pro_note" = "Tourner les pages sur iPad ou Mac depuis la montre nécessite PagePilot Pro.";
-"tour_method_phone" = "Contrôlez un iPad ou un Mac depuis votre iPhone. Touchez l’écran pour avancer, deux fois pour reculer.";
-"tour_method_watch" = "Touchez votre Apple Watch pour avancer, touchez deux fois pour reculer ou tournez la Digital Crown.";
+"tour_method_phone" = "Contrôlez un iPad ou un Mac depuis votre iPhone. Touchez pour avancer, glissez vers le bas ou la droite pour reculer.";
+"tour_method_watch" = "Touchez votre Apple Watch pour avancer, glissez vers le bas pour reculer ou tournez la Digital Crown.";
 "tour_method_volume" = "Tournez la page d’une main avec un bouton de volume. Activez-le d’abord dans « Tourner les pages ».";
 "tour_method_clicker" = "Connectez une télécommande Bluetooth ou un clavier et appuyez sur une touche.";
 "tour_control_label_phone" = "iPhone";
@@ -1685,14 +1685,14 @@
 /* Phone Control Blind Blackout Mode */
 "remote_blind_mode_enter" = "Mode tactile noir";
 "remote_blind_mode_title" = "Mode tactile noir";
-"remote_blind_mode_hint" = "1 tap : suivant · 2 taps : précédent";
+"remote_blind_mode_hint" = "Tap : suivant · Glissez bas : précédent";
 "remote_blind_mode_exit_hint" = "Appui long pour quitter";
 "remote_blind_pad_primary" = "Touchez pour avancer";
-"remote_blind_pad_secondary" = "Double-tap : précédent · Glissez pour tourner";
+"remote_blind_pad_secondary" = "Glissez bas ou droite : précédent · Posez le pouce librement";
 "remote_style_setting_title" = "Mode de télécommande";
 "remote_style_setting_subtitle" = "S’applique à la télécommande iPhone et à l’Apple Watch.";
 "remote_style_blind_tap_title" = "Tactile aveugle";
-"remote_style_blind_tap_detail" = "1 tap pour avancer, 2 taps pour reculer";
+"remote_style_blind_tap_detail" = "Tap instantané pour avancer, glissez bas pour reculer";
 "remote_style_classic_title" = "Boutons classiques";
 "remote_style_classic_detail" = "Boutons dédiés Précédente et Suivante";
 "whats_new_blind_tap_title" = "Tournez les pages les yeux fermés";
@@ -1732,3 +1732,6 @@
 "public_library_ai_reason_history" = "Ramène des époques lointaines à hauteur d’homme grâce à des détails justes et sobres. Une lecture posée pour ce soir.";
 "public_library_ai_reason_unread" = "Il vous attendait tranquillement sur votre bureau et son rythme convient bien à ce soir. Ouvrez simplement la première page.";
 "public_library_ai_reason_surprise" = "Un détour inattendu hors des sentiers battus, vivant et facile d’accès. Le genre de découverte qui marque une soirée.";
+"remote_slumber_armor_hint" = "Signet protégé · Touchez pour reprendre";
+"watch_stay_awake_tip_title" = "Garder PagePilot affiché plus longtemps";
+"watch_stay_awake_tip_detail" = "Dans l’app Watch sur iPhone, réglez Général → Revenir au cadran → PagePilot sur Après 1 heure et Luminosité → Durée d’activation sur 70 secondes.";
