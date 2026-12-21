@@ -78,7 +78,7 @@ struct RemoteStage<Paper: View>: View {
                 .padding(.top, layout.isWide ? layout.headerBottom : -14)
                 .padding(.bottom, max(layout.insets.bottom, 16) + 4)
                 .padding(.leading, layout.isWide ? 0 : layout.insets.leading)
-                .padding(.trailing, layout.insets.trailing)
+                .padding(.trailing, layout.isWide ? layout.insets.trailing : layout.insets.trailing)
                 .frame(maxWidth: .infinity)
         }
     }
@@ -129,7 +129,11 @@ private struct PaintedScreen: Shape {
     }
 }
 
-/// Full-screen remote for a nearby iPad. Starts with the device list when none is connected.
+// MARK: - Apple TV Remote-Style Unified Phone Control
+
+/// Full-screen remote for a nearby iPad or Mac.
+/// Shows the setup illustration only while choosing/connecting; once connected and reading,
+/// transitions to a clean Apple TV Remote-style trackpad with always-reachable Dim & Close controls.
 struct PhoneControlView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -148,14 +152,15 @@ struct PhoneControlView: View {
     @State private var sessionEpoch = UUID()
     @State private var pendingTurnCommands: [PageCommand] = []
     @State private var lastPressedDirection: PageCommand?
+    @State private var flashTask: Task<Void, Never>?
     @AppStorage(RemoteTurnControlStyle.userDefaultsKey)
     private var controlStyleRaw: String = RemoteTurnControlStyle.blindTap.rawValue
+    @AppStorage(VolumeKeyService.volumeKeyEnabledKey)
+    private var volumeKeyEnabled = false
     @State private var isChoosing = false
     @State private var showPaywall = false
     @State private var paywallSource = "phone_control_mode"
-    @State private var isBlindMode = false
-    @State private var blindHintDimmed = false
-    @State private var blindHintTask: Task<Void, Never>?
+    @State private var isDimmed = false
     @State private var volumeBridge = PhoneControlVolumeBridge()
     #if !targetEnvironment(macCatalyst)
     @State private var dimmedScreen: UIScreen?
@@ -169,40 +174,26 @@ struct PhoneControlView: View {
     private var isSending: Bool { inFlightTurns > 0 }
     private var isReady: Bool { readerState == .ready && !isChoosing }
     private var controlStyle: RemoteTurnControlStyle { RemoteTurnControlStyle(rawValue: controlStyleRaw) ?? .blindTap }
-    private var scheme: ColorScheme { isBlindMode ? .dark : colorScheme }
+    private var effectiveScheme: ColorScheme { isDimmed ? .dark : colorScheme }
     private var canControlRemote: Bool { proPurchase.hasProAccess }
     private var keepsAsking: Bool {
         (readerState == .waitingForBook || readerState == .disconnected) && inForeground && !isChoosing && !showPaywall
     }
 
     var body: some View {
-        ZStack {
-            PaintedReader { layout in
-                RemoteStage(layout: layout.wholeWidth, turns: turns) {
-                    if isChoosing || readerState == .unselected {
-                        NearbyIPadList(layout: layout) {
-                            isChoosing = false
-                            refreshSelectedDeviceAndStatus()
-                        }
-                    } else if readerState == .ready, let readerSnapshot {
-                        remote(readerSnapshot, layout)
-                    } else {
-                        RemoteNotice { notice(layout) }
-                    }
-                }
-                .contentShape(Rectangle())
-                .gesture(swipe, including: isReady && !isBlindMode && controlStyle != .blindTap ? .all : .subviews)
-                .overlay(alignment: .top) { header(layout) }
-            }
-
-            if isBlindMode, isReady {
-                blindBlackoutOverlay.transition(.opacity)
+        Group {
+            if isReady, let readerSnapshot {
+                activeTrackpadRemote(readerSnapshot)
+                    .transition(.opacity)
+            } else {
+                setupAndNoticeStage
+                    .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: isBlindMode)
-        .environment(\.colorScheme, scheme)
+        .animation(.easeInOut(duration: 0.22), value: isReady)
+        .animation(.easeInOut(duration: 0.20), value: isDimmed)
+        .environment(\.colorScheme, effectiveScheme)
         .environment(\.locale, AppAppearancePreferences.locale)
-        .statusBarHidden()
         .refreshProgressAfterTurn(
             id: inForeground && isReady && !showPaywall && requestID == nil ? feedbackID : nil,
             targetID: selectedTarget?.id, snapshot: $readerSnapshot
@@ -223,8 +214,8 @@ struct PhoneControlView: View {
             guard inForeground, !isChoosing, let pushed, selectedTarget != nil else { return }
             readerSnapshot = pushed
         }
-        .onChange(of: isReady) { _, ready in syncVolumeBridge(exitBlindIf: !ready) }
-        .onChange(of: showPaywall) { _, showing in syncVolumeBridge(exitBlindIf: showing) }
+        .onChange(of: isReady) { _, ready in syncVolumeBridge(restoreBrightnessIf: !ready) }
+        .onChange(of: showPaywall) { _, showing in syncVolumeBridge(restoreBrightnessIf: showing) }
         .onChange(of: proPurchase.hasProAccess) { _, _ in syncVolumeBridge() }
         .sheet(isPresented: $showPaywall, onDismiss: refreshSelectedDeviceAndStatus) {
             PaywallView(context: .iPadWatchRelay, analyticsSource: paywallSource)
@@ -243,9 +234,11 @@ struct PhoneControlView: View {
             ])
         }
         .onDisappear {
+            flashTask?.cancel()
+            flashTask = nil
             VolumeKeyService.shared.unregister(volumeBridge)
             invalidateRemoteRequests()
-            exitBlindMode(haptic: false)
+            setDimmed(false, haptic: false)
             pendingTurnCommands.removeAll()
             UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
         }
@@ -257,7 +250,7 @@ struct PhoneControlView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             inForeground = false
-            syncVolumeBridge(exitBlindIf: true)
+            syncVolumeBridge(restoreBrightnessIf: true)
             invalidateRemoteRequests()
         }
         .onChange(of: watchService.isIPadLinkConnected) { _, connected in
@@ -270,74 +263,470 @@ struct PhoneControlView: View {
         }
     }
 
-    // MARK: - Pure-Black Blind Touchpad & Volume Keys
+    // MARK: - Setup & Connecting Stage (Editorial Painting)
 
-    private var blindBlackoutOverlay: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            PhoneControlBlindTouchPad(onCommand: trigger, onExit: { exitBlindMode(haptic: true) }).ignoresSafeArea()
-            VStack(spacing: 10) {
-                if let feedback = turnFeedback {
-                    Text(feedback).font(.subheadline.weight(.medium))
-                } else if let progress = readerSnapshot?.bookProgress {
-                    Text(verbatim: formattedProgress(progress))
-                        .font(.system(.title3, design: .serif, weight: .medium))
-                        .monospacedDigit()
+    private var setupAndNoticeStage: some View {
+        PaintedReader { layout in
+            RemoteStage(layout: layout.wholeWidth, turns: turns) {
+                if isChoosing || readerState == .unselected {
+                    NearbyIPadList(layout: layout) {
+                        isChoosing = false
+                        refreshSelectedDeviceAndStatus()
+                    }
+                } else {
+                    RemoteNotice { notice(layout) }
                 }
-                Text("remote_blind_mode_hint").font(.subheadline)
-                Text("remote_blind_mode_exit_hint").font(.caption)
             }
-            .multilineTextAlignment(.center)
-            .foregroundStyle(Color.white.opacity(turnFeedback != nil ? 0.30 : (blindHintDimmed ? 0.10 : 0.28)))
-            .padding(.horizontal, 32)
-            .allowsHitTesting(false)
-            .animation(.easeInOut(duration: 0.6), value: blindHintDimmed)
+            .overlay(alignment: .top) {
+                HStack {
+                    Spacer()
+                    Button(action: closeRemote) {
+                        RoundIcon(name: "xmark", onPainting: !layout.isWide)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(meL10n("close_button"))
+                }
+                .paintedHeaderPlace(layout)
+            }
         }
+    }
+
+    // MARK: - Active Remote Canvas (Apple TV Remote Style — Always-Visible Top Controls)
+
+    private var activeCanvasBackground: Color {
+        if isDimmed { return .black }
+        return effectiveScheme == .dark
+            ? Color(red: 0.045, green: 0.055, blue: 0.082)
+            : Color(red: 0.955, green: 0.942, blue: 0.918)
+    }
+
+    private func activeTrackpadRemote(_ book: PhoneControlSnapshot) -> some View {
+        ZStack {
+            activeCanvasBackground.ignoresSafeArea()
+
+            VStack(spacing: 14) {
+                activeTopBar(book)
+                    .padding(.top, 6)
+
+                if controlStyle == .blindTap {
+                    appleTVTrackpad(book)
+                } else {
+                    classicAsymmetricPaddles(book)
+                }
+
+                if !proPurchase.hasProAccess {
+                    ProNote(key: "phone_control_pro_banner") { presentPaywall(source: "phone_control_inline_pill") }
+                        .padding(.bottom, 2)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 16)
+            .frame(maxWidth: 520, maxHeight: .infinity)
+        }
+        .contentShape(Rectangle())
+        .gesture(swipe, including: controlStyle != .blindTap ? .all : .subviews)
+    }
+
+    /// Always-visible top bar: never hidden, never covered by any blackout overlay.
+    private func activeTopBar(_ book: PhoneControlSnapshot) -> some View {
+        let controlFill: Color = isDimmed
+            ? Color.white.opacity(0.09)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+        let controlStroke: Color = isDimmed
+            ? Color.white.opacity(0.16)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+        let primaryLabel: Color = isDimmed
+            ? Color.white.opacity(0.60)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.88) : AppColors.primaryText)
+
+        return HStack(spacing: 10) {
+            Button { isChoosing = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: selectedTarget?.systemImage ?? "ipad")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isDimmed ? PhoneTrackpadPalette.arcBright.opacity(0.68) : AppColors.accentBlue)
+                    Text(selectedTarget?.name ?? "iPad")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(primaryLabel)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(primaryLabel.opacity(0.65))
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 40)
+                .background(controlFill, in: Capsule())
+                .overlay(Capsule().strokeBorder(controlStroke, lineWidth: 0.75))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text(meL10n("remote_change")))
+
+            Spacer(minLength: 8)
+
+            // One-tap Minimum Brightness Toggle (never traps the user)
+            Button { toggleDimmed() } label: {
+                Image(systemName: isDimmed ? "sun.max.fill" : "moon.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(
+                        isDimmed
+                            ? Color(red: 0.96, green: 0.85, blue: 0.62).opacity(0.82)
+                            : primaryLabel
+                    )
+                    .frame(width: 40, height: 40)
+                    .background(controlFill, in: Circle())
+                    .overlay(
+                        Circle().strokeBorder(
+                            isDimmed ? Color(red: 0.96, green: 0.85, blue: 0.62).opacity(0.32) : controlStroke,
+                            lineWidth: 0.85
+                        )
+                    )
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(meL10n(isDimmed ? "remote_restore_screen" : "remote_dim_screen")))
+            .accessibilityIdentifier("phoneControl.dimToggle")
+
+            // Always-visible Close button
+            Button(action: closeRemote) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(primaryLabel)
+                    .frame(width: 40, height: 40)
+                    .background(controlFill, in: Circle())
+                    .overlay(Circle().strokeBorder(controlStroke, lineWidth: 0.75))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(meL10n("close_button"))
+            .accessibilityIdentifier("phoneControl.close")
+        }
+    }
+
+    /// Apple TV Remote-style expansive blind touchpad.
+    private func appleTVTrackpad(_ book: PhoneControlSnapshot) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        let clampedProgress = min(max(book.bookProgress, 0.0), 1.0)
+        let isNextPulse = lastPressedDirection == .next
+        let isPrevPulse = lastPressedDirection == .prev
+
+        let surfaceFill: AnyShapeStyle = {
+            if isDimmed {
+                return AnyShapeStyle(
+                    LinearGradient(
+                        colors: [Color(white: 0.055), Color(white: 0.025)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+            if effectiveScheme == .dark {
+                return AnyShapeStyle(
+                    LinearGradient(
+                        colors: [Color(red: 0.10, green: 0.125, blue: 0.185), Color(red: 0.068, green: 0.084, blue: 0.125)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [Color(red: 0.13, green: 0.165, blue: 0.235), Color(red: 0.088, green: 0.112, blue: 0.165)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }()
+
+        let rimGradient = LinearGradient(
+            colors: [
+                Color.white.opacity(isDimmed ? 0.16 : 0.22),
+                Color.white.opacity(isDimmed ? 0.05 : 0.06),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+
+        let titleOpacity: Double = isDimmed ? 0.56 : 0.92
+        let hintOpacity: Double = isDimmed ? 0.42 : (turns >= 4 ? 0.48 : 0.68)
+
+        return ZStack {
+            // Subtle directional ambient glow on page turn
+            if lastPressedDirection != nil {
+                RadialGradient(
+                    colors: [
+                        PhoneTrackpadPalette.arcBright.opacity(isDimmed ? 0.16 : 0.24),
+                        .clear,
+                    ],
+                    center: isNextPulse ? UnitPoint(x: 0.68, y: 0.46) : UnitPoint(x: 0.32, y: 0.46),
+                    startRadius: 16,
+                    endRadius: 210
+                )
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+
+            VStack(spacing: 0) {
+                Spacer(minLength: 20)
+
+                // Centerpiece: Quiet Ring + directional whisper chevrons (matching Watch & Live Activity)
+                HStack(spacing: 18) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(PhoneTrackpadPalette.arcBright.opacity(isPrevPulse ? (isDimmed ? 0.65 : 0.95) : 0))
+                        .offset(x: isPrevPulse ? -4 : 0)
+                        .frame(width: 22)
+
+                    PhoneTrackpadProgressRing(
+                        progression: clampedProgress,
+                        size: 92,
+                        lineWidth: 4.5,
+                        dimmed: isDimmed,
+                        pulsing: lastPressedDirection != nil
+                    )
+                    .scaleEffect(isNextPulse ? 1.035 : (isPrevPulse ? 0.97 : 1.0))
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(PhoneTrackpadPalette.arcBright.opacity(isNextPulse ? (isDimmed ? 0.65 : 0.95) : 0))
+                        .offset(x: isNextPulse ? 4 : 0)
+                        .frame(width: 22)
+                }
+                .animation(.easeOut(duration: 0.16), value: lastPressedDirection)
+
+                VStack(spacing: 6) {
+                    Text(book.bookTitle.isEmpty ? meL10n("phone_control_ready_title") : book.bookTitle)
+                        .font(.system(.title3, design: .serif, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(titleOpacity))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
+
+                    if let turnFeedback {
+                        Text(turnFeedback)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.orange.opacity(isDimmed ? 0.68 : 0.92))
+                    }
+                }
+                .padding(.top, 18)
+                .padding(.horizontal, 28)
+
+                Spacer(minLength: 24)
+
+                // Quiet gesture guidance inside bottom of trackpad
+                VStack(spacing: 5) {
+                    Text("remote_blind_mode_hint")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(hintOpacity))
+
+                    if volumeKeyEnabled {
+                        HStack(spacing: 5) {
+                            Image(systemName: "speaker.wave.2")
+                                .font(.system(size: 11, weight: .medium))
+                            Text("tour_control_label_volume")
+                                .font(.system(size: 12, weight: .regular, design: .rounded))
+                        }
+                        .foregroundStyle(Color.white.opacity(hintOpacity * 0.8))
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 26)
+            }
+            .allowsHitTesting(false)
+
+            // Full-surface tap / double-tap / horizontal swipe recognizer (no hidden long-press trap)
+            PhoneControlBlindTouchPad(onCommand: trigger)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(surfaceFill, in: shape)
+        .overlay(shape.strokeBorder(rimGradient, lineWidth: 1))
+        .clipShape(shape)
+        .shadow(color: isDimmed ? .clear : Color.black.opacity(effectiveScheme == .dark ? 0.32 : 0.14), radius: 18, y: 8)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("remote_blind_mode_title"))
-        .accessibilityHint(Text("remote_blind_mode_hint"))
-        .accessibilityAction(.escape) { exitBlindMode(haptic: true) }
+        .accessibilityLabel(Text("remote_blind_pad_primary"))
+        .accessibilityHint(Text("remote_blind_pad_secondary"))
         .accessibilityAction(named: Text("nearby_ipad_next")) { trigger(.next, inputMethod: .blindTap) }
         .accessibilityAction(named: Text("nearby_ipad_prev")) { trigger(.prev, inputMethod: .blindDoubleTap) }
-        .accessibilityAction(named: Text("remote_restore_screen")) { exitBlindMode(haptic: true) }
     }
 
-    private func enterBlindMode() {
-        meImpact(.soft)
-        #if !targetEnvironment(macCatalyst)
-        if dimmedScreen == nil, let screen = DuoLayoutPolicy.activeDisplayScreen() {
-            previousBrightness = screen.brightness
-            dimmedScreen = screen
-            screen.brightness = 0
+    /// Classic Buttons layout: compact reading header + Fitts's Law 28% / 72% paddles.
+    private func classicAsymmetricPaddles(_ book: PhoneControlSnapshot) -> some View {
+        let clampedProgress = min(max(book.bookProgress, 0.0), 1.0)
+        let titleColor: Color = isDimmed
+            ? Color.white.opacity(0.58)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.92) : AppColors.primaryText)
+        let secondaryColor: Color = isDimmed
+            ? Color.white.opacity(0.42)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.60) : AppColors.secondaryText)
+
+        return VStack(spacing: 14) {
+            VStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(book.bookTitle.isEmpty ? meL10n("phone_control_ready_title") : book.bookTitle)
+                        .font(.system(.headline, design: .serif, weight: .semibold))
+                        .foregroundStyle(titleColor)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 8)
+                    Text(turnFeedback ?? formattedProgress(clampedProgress))
+                        .font(.system(.subheadline, design: .rounded).weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(turnFeedback != nil ? Color.orange.opacity(0.85) : secondaryColor)
+                }
+
+                GeometryReader { bar in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill((effectiveScheme == .dark || isDimmed ? Color.white : Color.black).opacity(isDimmed ? 0.12 : 0.14))
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        PhoneTrackpadPalette.arcStart.opacity(isDimmed ? 0.45 : 0.90),
+                                        PhoneTrackpadPalette.arcBright.opacity(isDimmed ? 0.55 : 1.0),
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(6, bar.size.width * clampedProgress))
+                    }
+                }
+                .frame(height: 3.5)
+            }
+            .padding(.horizontal, 6)
+            .padding(.top, 4)
+
+            GeometryReader { proxy in
+                let gap: CGFloat = 14
+                let prevHeight = max(68, (proxy.size.height - gap) * 0.27)
+                VStack(spacing: gap) {
+                    remoteButton(.prev)
+                        .frame(height: prevHeight)
+                    remoteButton(.next)
+                }
+            }
+            .frame(minHeight: 240)
         }
-        #endif
-        blindHintDimmed = false
-        isBlindMode = true
-        blindHintTask?.cancel()
-        blindHintTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3.5))
-            guard !Task.isCancelled, isBlindMode else { return }
-            blindHintDimmed = true
-        }
-        PostHogAnalytics.shared.capture("phone_control_blind_mode_toggled", properties: ["enabled": true])
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func exitBlindMode(haptic: Bool) {
-        let wasActive = isBlindMode
-        blindHintTask?.cancel()
-        blindHintTask = nil
-        isBlindMode = false
-        blindHintDimmed = false
-        #if !targetEnvironment(macCatalyst)
-        if let screen = dimmedScreen {
-            if screen.brightness < 0.01 { screen.brightness = previousBrightness }
-            dimmedScreen = nil
+    private func remoteButton(_ command: PageCommand) -> some View {
+        let next = command == .next
+        let title = meL10n(next ? "nearby_ipad_next" : "nearby_ipad_prev")
+        let highlighted = lastPressedDirection == command
+        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+
+        let fill: AnyShapeStyle = {
+            if next {
+                if isDimmed {
+                    return AnyShapeStyle(
+                        LinearGradient(
+                            colors: [Color(red: 0.08, green: 0.13, blue: 0.22), Color(red: 0.04, green: 0.07, blue: 0.12)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                }
+                return AnyShapeStyle(
+                    LinearGradient(
+                        colors: [Color(red: 0.17, green: 0.28, blue: 0.48), Color(red: 0.10, green: 0.17, blue: 0.31)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+            if isDimmed {
+                return AnyShapeStyle(Color.white.opacity(0.07))
+            }
+            return effectiveScheme == .dark
+                ? AnyShapeStyle(Color.white.opacity(0.10))
+                : AnyShapeStyle(AppColors.cardBackground)
+        }()
+
+        let fg: Color = {
+            if next { return Color.white.opacity(isDimmed ? 0.65 : 0.96) }
+            return isDimmed
+                ? Color.white.opacity(0.55)
+                : (effectiveScheme == .dark ? Color.white.opacity(0.86) : AppColors.primaryText)
+        }()
+
+        let border: Color = next
+            ? PhoneTrackpadPalette.arcBright.opacity(isDimmed ? 0.24 : 0.42)
+            : Color.white.opacity(isDimmed ? 0.12 : (effectiveScheme == .dark ? 0.14 : 0.0))
+
+        return Button { trigger(command, inputMethod: .tap) } label: {
+            HStack(spacing: 12) {
+                if !next { Image(systemName: "chevron.left") }
+                Text(title).lineLimit(1).minimumScaleFactor(0.75)
+                if next { Image(systemName: "chevron.right") }
+            }
+            .font(.system(next ? .title : .title3, design: .rounded, weight: .semibold))
+            .foregroundStyle(fg)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(fill, in: shape)
+            .overlay(
+                shape.strokeBorder(
+                    next || effectiveScheme == .dark || isDimmed ? border : Color.black.opacity(0.08),
+                    lineWidth: 0.9
+                )
+            )
+            .brightness(highlighted ? (next ? 0.10 : 0.05) : 0)
+            .scaleEffect(highlighted ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.12), value: highlighted)
+            .contentShape(shape)
         }
-        #endif
-        if haptic, wasActive {
-            meImpact(.rigid)
-            PostHogAnalytics.shared.capture("phone_control_blind_mode_toggled", properties: ["enabled": false])
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    // MARK: - Brightness & Volume Key Bridge
+
+    private func toggleDimmed() {
+        setDimmed(!isDimmed, haptic: true)
+    }
+
+    private func setDimmed(_ dimmed: Bool, haptic: Bool) {
+        let changed = isDimmed != dimmed
+        if dimmed {
+            #if !targetEnvironment(macCatalyst)
+            if dimmedScreen == nil, let screen = DuoLayoutPolicy.activeDisplayScreen() {
+                previousBrightness = screen.brightness
+                dimmedScreen = screen
+                screen.brightness = 0
+            }
+            #endif
+            isDimmed = true
+            if haptic, changed {
+                meImpact(.soft)
+                PostHogAnalytics.shared.capture("phone_control_blind_mode_toggled", properties: ["enabled": true])
+            }
+        } else {
+            isDimmed = false
+            #if !targetEnvironment(macCatalyst)
+            if let screen = dimmedScreen {
+                if screen.brightness < 0.01 { screen.brightness = previousBrightness }
+                dimmedScreen = nil
+            }
+            #endif
+            if haptic, changed {
+                meImpact(.light)
+                PostHogAnalytics.shared.capture("phone_control_blind_mode_toggled", properties: ["enabled": false])
+            }
         }
+    }
+
+    private func closeRemote() {
+        meImpact()
+        setDimmed(false, haptic: false)
+        UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
+        dismiss()
     }
 
     private func registerVolumeKeys() {
@@ -347,39 +736,15 @@ struct PhoneControlView: View {
         VolumeKeyService.shared.refresh(for: volumeBridge)
     }
 
-    private func syncVolumeBridge(exitBlindIf shouldExitBlind: Bool = false) {
+    private func syncVolumeBridge(restoreBrightnessIf shouldRestore: Bool = false) {
         let wasReady = volumeBridge.isRemoteReady
         let nowReady = isReady && inForeground && !showPaywall && canControlRemote
         volumeBridge.isRemoteReady = nowReady
         if nowReady && !wasReady { VolumeKeyService.shared.refresh(for: volumeBridge) }
-        if shouldExitBlind, isBlindMode { exitBlindMode(haptic: false) }
+        if shouldRestore, isDimmed { setDimmed(false, haptic: false) }
     }
 
-    // MARK: - Header & Notice
-
-    private func header(_ layout: PaintedLayout) -> some View {
-        HStack(spacing: 2) {
-            Spacer()
-            if isReady {
-                Button {
-                    isBlindMode ? exitBlindMode(haptic: true) : enterBlindMode()
-                } label: {
-                    RoundIcon(name: isBlindMode ? "sun.max.fill" : "moon.fill", onPainting: !layout.isWide)
-                }
-                .accessibilityLabel(Text(meL10n(isBlindMode ? "remote_restore_screen" : "remote_blind_mode_enter")))
-            }
-            Button {
-                meImpact()
-                UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
-                dismiss()
-            } label: {
-                RoundIcon(name: "xmark", onPainting: !layout.isWide)
-            }
-            .accessibilityLabel(meL10n("close_button"))
-        }
-        .buttonStyle(.plain)
-        .paintedHeaderPlace(layout)
-    }
+    // MARK: - Setup Notices
 
     @ViewBuilder
     private func notice(_ layout: PaintedLayout) -> some View {
@@ -417,103 +782,8 @@ struct PhoneControlView: View {
         }
     }
 
-    // MARK: - Remote Surface
-
-    @ViewBuilder
-    private func remote(_ book: PhoneControlSnapshot, _ layout: PaintedLayout) -> some View {
-        PaintedWords(title: book.bookTitle.isEmpty ? meL10n("phone_control_ready_title") : book.bookTitle,
-                     layout: layout, isBook: true) {
-            Button { isChoosing = true } label: {
-                HStack(spacing: 5) {
-                    if let turnFeedback {
-                        Text(turnFeedback)
-                    } else {
-                        if !typeSize.isAccessibilitySize {
-                            Text(selectedTarget?.name ?? "iPad")
-                            Text(verbatim: "·")
-                        }
-                        Text(verbatim: meL10n("desk_progress_format", formattedProgress(book.bookProgress))).layoutPriority(1)
-                    }
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
-                }
-                .lineLimit(1)
-                .font(layout.textFont)
-                .foregroundStyle(.primary.opacity(0.62))
-                .frame(minHeight: 30)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(Text(meL10n("remote_change")))
-        }
-        .lineLimit(2)
-        .layoutPriority(1)
-
-        GeometryReader { proxy in
-            if controlStyle == .blindTap {
-                blindTapPadCard
-            } else {
-                let gap: CGFloat = 14
-                VStack(spacing: gap) {
-                    remoteButton(.prev).frame(height: max(56, (proxy.size.height - gap) * 0.24))
-                    remoteButton(.next)
-                }
-            }
-        }
-        .frame(minHeight: 170)
-        .padding(.top, 16)
-
-        Button(action: enterBlindMode) {
-            Label(meL10n("remote_blind_mode_enter"), systemImage: "moon.fill")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(AppColors.secondaryText)
-                .frame(minHeight: 36)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 4)
-
-        ProNote(key: "phone_control_pro_banner") { presentPaywall(source: "phone_control_inline_pill") }
-    }
-
     private func formattedProgress(_ progress: Double) -> String {
         progress.formatted(.percent.precision(.fractionLength(0)).locale(AppAppearancePreferences.locale))
-    }
-
-    private var primaryRemoteFill: AnyShapeStyle {
-        scheme == .dark
-            ? AnyShapeStyle(LinearGradient(
-                colors: [Color(red: 0.14, green: 0.24, blue: 0.43), Color(red: 0.07, green: 0.12, blue: 0.22)],
-                startPoint: .top, endPoint: .bottom
-            ))
-            : AnyShapeStyle(AppColors.primaryButtonFill)
-    }
-
-    private var blindTapPadCard: some View {
-        let highlighted = lastPressedDirection != nil
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        return ZStack {
-            VStack(spacing: 8) {
-                Image(systemName: "hand.tap.fill").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.82))
-                Text("remote_blind_pad_primary").font(.system(.title3, weight: .semibold)).foregroundStyle(.white)
-                Text("remote_blind_pad_secondary").font(.caption).foregroundStyle(.white.opacity(0.72))
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .allowsHitTesting(false)
-            PhoneControlBlindTouchPad(onCommand: trigger, onExit: nil)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(primaryRemoteFill, in: shape)
-        .overlay(shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.75))
-        .brightness(highlighted ? 0.12 : 0)
-        .scaleEffect(highlighted ? 0.985 : 1)
-        .animation(.easeOut(duration: 0.12), value: highlighted)
-        .clipShape(shape)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("remote_blind_pad_primary"))
-        .accessibilityHint(Text("remote_blind_pad_secondary"))
-        .accessibilityAction(named: Text("nearby_ipad_next")) { trigger(.next, inputMethod: .blindTap) }
-        .accessibilityAction(named: Text("nearby_ipad_prev")) { trigger(.prev, inputMethod: .blindDoubleTap) }
     }
 
     private var swipe: some Gesture {
@@ -522,32 +792,6 @@ struct PhoneControlView: View {
             guard abs(dx) > 48, abs(dx) > abs(value.translation.height) else { return }
             trigger(dx < 0 ? .next : .prev, inputMethod: .swipe)
         }
-    }
-
-    private func remoteButton(_ command: PageCommand) -> some View {
-        let next = command == .next
-        let title = meL10n(next ? "nearby_ipad_next" : "nearby_ipad_prev")
-        let highlighted = lastPressedDirection == command
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        return Button { trigger(command, inputMethod: .tap) } label: {
-            HStack(spacing: 14) {
-                if !next { Image(systemName: "chevron.left") }
-                Text(title).lineLimit(1).minimumScaleFactor(0.7)
-                if next { Image(systemName: "chevron.right") }
-            }
-            .font(.system(next ? .title : .title3, weight: .semibold))
-            .foregroundStyle(next ? .white : AppColors.primaryText)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(next ? primaryRemoteFill : AnyShapeStyle(AppColors.cardBackground), in: shape)
-            .overlay(shape.strokeBorder(next ? .white.opacity(0.1) : Color.paintedRim(false, scheme), lineWidth: 0.75))
-            .brightness(highlighted ? (next ? 0.14 : -0.08) : 0)
-            .scaleEffect(highlighted ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.12), value: highlighted)
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
     }
 
     // MARK: - Actions (FIFO 3-Item Pipeline + Distinct Next/Prev Haptics)
@@ -633,9 +877,12 @@ struct PhoneControlView: View {
     }
 
     private func flashPressedDirection(_ command: PageCommand) {
+        flashTask?.cancel()
         lastPressedDirection = command
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            if lastPressedDirection == command { lastPressedDirection = nil }
+        flashTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(220))
+            guard !Task.isCancelled else { return }
+            lastPressedDirection = nil
         }
     }
 
@@ -668,6 +915,70 @@ struct PhoneControlView: View {
             }
             readerSnapshot = snapshot
         }
+    }
+}
+
+// MARK: - Direction 2 Trackpad Ring (Unified with Watch & Live Activity)
+
+private enum PhoneTrackpadPalette {
+    static let arcStart = Color(red: 0.30, green: 0.50, blue: 0.86)
+    static let arcBright = Color(red: 0.53, green: 0.73, blue: 1.00)
+    static let endpointCore = Color(red: 0.88, green: 0.94, blue: 1.00)
+}
+
+private struct PhoneTrackpadProgressRing: View {
+    let progression: Double
+    let size: CGFloat
+    let lineWidth: CGFloat
+    let dimmed: Bool
+    let pulsing: Bool
+
+    private var value: Double { min(max(progression, 0.0), 1.0) }
+    private var visibleArc: Double { max(value, 0.02) }
+    private var radius: CGFloat { (size - lineWidth) / 2 }
+    private var endAngleRadians: Double { (-90.0 + visibleArc * 360.0) * .pi / 180.0 }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(.white.opacity(dimmed ? 0.11 : 0.16), lineWidth: lineWidth)
+
+            Circle()
+                .trim(from: 0, to: visibleArc)
+                .stroke(
+                    AngularGradient(
+                        gradient: Gradient(colors: [
+                            PhoneTrackpadPalette.arcStart.opacity(dimmed ? 0.45 : 0.90),
+                            PhoneTrackpadPalette.arcBright.opacity(dimmed ? 0.58 : (pulsing ? 1.0 : 0.96)),
+                        ]),
+                        center: .center,
+                        startAngle: .degrees(0),
+                        endAngle: .degrees(max(visibleArc * 360, 12))
+                    ),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+
+            Circle()
+                .fill(PhoneTrackpadPalette.endpointCore.opacity(dimmed ? 0.65 : 1.0))
+                .frame(width: lineWidth * 1.18, height: lineWidth * 1.18)
+                .shadow(
+                    color: PhoneTrackpadPalette.arcBright.opacity(dimmed ? 0.45 : (pulsing ? 1.0 : 0.80)),
+                    radius: pulsing ? lineWidth * 1.4 : lineWidth * 0.9
+                )
+                .offset(
+                    x: CGFloat(cos(endAngleRadians)) * radius,
+                    y: CGFloat(sin(endAngleRadians)) * radius
+                )
+
+            Text(String(format: "%.0f%%", value * 100))
+                .font(.system(size: size * 0.24, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(dimmed ? 0.58 : 0.95))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(width: size, height: size)
     }
 }
 
@@ -707,9 +1018,8 @@ final class PhoneControlBlindTapClassifier {
 
 private struct PhoneControlBlindTouchPad: UIViewRepresentable {
     let onCommand: @MainActor (PageCommand, PhoneControlInputMethod) -> Void
-    let onExit: (@MainActor () -> Void)?
 
-    func makeCoordinator() -> Coordinator { Coordinator(onCommand: onCommand, onExit: onExit) }
+    func makeCoordinator() -> Coordinator { Coordinator(onCommand: onCommand) }
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -720,18 +1030,11 @@ private struct PhoneControlBlindTouchPad: UIViewRepresentable {
         pan.maximumNumberOfTouches = 1
         view.addGestureRecognizer(tap)
         view.addGestureRecognizer(pan)
-        if onExit != nil {
-            let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
-            longPress.minimumPressDuration = 0.85
-            longPress.allowableMovement = 28
-            view.addGestureRecognizer(longPress)
-        }
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.onCommand = onCommand
-        context.coordinator.onExit = onExit
     }
 
     static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) { coordinator.teardown() }
@@ -739,12 +1042,10 @@ private struct PhoneControlBlindTouchPad: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject {
         var onCommand: @MainActor (PageCommand, PhoneControlInputMethod) -> Void
-        var onExit: (@MainActor () -> Void)?
         private lazy var classifier = PhoneControlBlindTapClassifier { [weak self] in self?.onCommand($0, $1) }
 
-        init(onCommand: @escaping @MainActor (PageCommand, PhoneControlInputMethod) -> Void, onExit: (@MainActor () -> Void)?) {
+        init(onCommand: @escaping @MainActor (PageCommand, PhoneControlInputMethod) -> Void) {
             self.onCommand = onCommand
-            self.onExit = onExit
         }
 
         func teardown() { classifier.cancelPendingTap() }
@@ -761,12 +1062,6 @@ private struct PhoneControlBlindTouchPad: UIViewRepresentable {
                 guard abs(t.x) > 48, abs(t.x) > abs(t.y) else { return }
                 onCommand(t.x < 0 ? .next : .prev, .swipe)
             }
-        }
-
-        @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
-            guard recognizer.state == .began else { return }
-            classifier.cancelPendingTap()
-            onExit?()
         }
     }
 }

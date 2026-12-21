@@ -5,6 +5,7 @@ struct ContentView: View {
     @State private var crownAccumulator = WatchCrownTurnAccumulator()
     @State private var blindTapClassifier = WatchBlindTapClassifier()
     @State private var turnPulse = false
+    @State private var lastTurnDirection: PageCommand?
     @State private var pulseTask: Task<Void, Never>?
     @FocusState private var isCrownFocused: Bool
     @EnvironmentObject var connectivityManager: WatchConnectivityManager
@@ -108,9 +109,23 @@ struct ContentView: View {
                 VStack(spacing: 0) {
                     Spacer(minLength: 4)
 
-                    quietRingCenterpiece(size: ringSize)
-                        .scaleEffect(turnPulse ? 1.035 : 1.0)
-                        .animation(.easeOut(duration: 0.14), value: turnPulse)
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(WatchNocturnalPalette.arcBright.opacity(turnPulse && lastTurnDirection == .prev && !isLuminanceReduced ? 0.90 : 0))
+                            .offset(x: turnPulse && lastTurnDirection == .prev ? -2.5 : 0)
+                            .frame(width: 12)
+
+                        quietRingCenterpiece(size: ringSize)
+                            .scaleEffect(turnPulse ? (lastTurnDirection == .prev ? 0.968 : 1.036) : 1.0)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(WatchNocturnalPalette.arcBright.opacity(turnPulse && lastTurnDirection == .next && !isLuminanceReduced ? 0.90 : 0))
+                            .offset(x: turnPulse && lastTurnDirection == .next ? 2.5 : 0)
+                            .frame(width: 12)
+                    }
+                    .animation(.easeOut(duration: 0.16), value: turnPulse)
 
                     Spacer(minLength: 8)
 
@@ -378,51 +393,61 @@ struct ContentView: View {
     }
 
     private func sideBySideTurnButtons(height: Double) -> some View {
-        HStack(spacing: 7) {
-            Button { sendPageTurn(.prev) } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 10.5, weight: .semibold))
-                    Text(LocalizedStringKey("watch.previousPage"))
-                }
-                .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-                .padding(.horizontal, 6)
-            }
-            .buttonStyle(
-                WatchSoftGlassButtonStyle(
-                    topFill: Color.white.opacity(isLuminanceReduced ? 0.06 : 0.14),
-                    bottomFill: Color.white.opacity(isLuminanceReduced ? 0.04 : 0.09),
-                    rimColor: Color.white.opacity(isLuminanceReduced ? 0.10 : 0.22),
-                    foreground: Color.white.opacity(isLuminanceReduced ? 0.42 : 0.86),
-                    height: height
-                )
-            )
-            .accessibilityIdentifier("watch.pageTurn.previous")
+        let gap: CGFloat = 7
+        return GeometryReader { row in
+            let usable = max(0, row.size.width - gap)
+            let prevWidth = usable * 0.38
+            let nextWidth = usable - prevWidth
 
-            Button { sendPageTurn(.next) } label: {
-                HStack(spacing: 3) {
-                    Text(LocalizedStringKey("watch.nextPage"))
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10.5, weight: .semibold))
+            HStack(spacing: gap) {
+                Button { sendPageTurn(.prev) } label: {
+                    HStack(spacing: 2.5) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(LocalizedStringKey("watch.previousPage"))
+                    }
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.62)
+                    .padding(.horizontal, 5)
                 }
-                .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-                .padding(.horizontal, 6)
-            }
-            .buttonStyle(
-                WatchSoftGlassButtonStyle(
-                    topFill: WatchNocturnalPalette.buttonBlueTop.opacity(isLuminanceReduced ? 0.36 : (turnPulse ? 1.0 : 0.92)),
-                    bottomFill: WatchNocturnalPalette.buttonBlueBottom.opacity(isLuminanceReduced ? 0.28 : 0.90),
-                    rimColor: WatchNocturnalPalette.arcBright.opacity(isLuminanceReduced ? 0.18 : 0.52),
-                    foreground: Color.white.opacity(isLuminanceReduced ? 0.54 : 0.96),
-                    height: height
+                .buttonStyle(
+                    WatchSoftGlassButtonStyle(
+                        topFill: Color.white.opacity(isLuminanceReduced ? 0.06 : (turnPulse && lastTurnDirection == .prev ? 0.22 : 0.14)),
+                        bottomFill: Color.white.opacity(isLuminanceReduced ? 0.04 : 0.09),
+                        rimColor: Color.white.opacity(isLuminanceReduced ? 0.10 : (turnPulse && lastTurnDirection == .prev ? 0.36 : 0.22)),
+                        foreground: Color.white.opacity(isLuminanceReduced ? 0.42 : 0.86),
+                        height: height
+                    )
                 )
-            )
-            .accessibilityIdentifier("watch.pageTurn.next")
+                .frame(width: prevWidth)
+                .accessibilityIdentifier("watch.pageTurn.previous")
+
+                Button { sendPageTurn(.next) } label: {
+                    HStack(spacing: 4) {
+                        Text(LocalizedStringKey("watch.nextPage"))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.70)
+                    .padding(.horizontal, 7)
+                }
+                .buttonStyle(
+                    WatchSoftGlassButtonStyle(
+                        topFill: WatchNocturnalPalette.buttonBlueTop.opacity(isLuminanceReduced ? 0.36 : (turnPulse && lastTurnDirection == .next ? 1.0 : 0.92)),
+                        bottomFill: WatchNocturnalPalette.buttonBlueBottom.opacity(isLuminanceReduced ? 0.28 : 0.90),
+                        rimColor: WatchNocturnalPalette.arcBright.opacity(isLuminanceReduced ? 0.18 : (turnPulse && lastTurnDirection == .next ? 0.72 : 0.52)),
+                        foreground: Color.white.opacity(isLuminanceReduced ? 0.54 : 0.96),
+                        height: height
+                    )
+                )
+                .frame(width: nextWidth)
+                .accessibilityIdentifier("watch.pageTurn.next")
+            }
         }
+        .frame(height: height)
     }
 
     // MARK: - Actions (100% Silent, Zero Haptic/Audio Noise)
@@ -437,16 +462,17 @@ struct ContentView: View {
     }
 
     private func sendPageTurn(_ command: PageCommand) {
-        triggerQuietPulse()
+        triggerQuietPulse(direction: command)
         if !isCrownFocused { isCrownFocused = true }
         connectivityManager.sendCommand(command)
     }
 
-    private func triggerQuietPulse() {
+    private func triggerQuietPulse(direction: PageCommand) {
         pulseTask?.cancel()
+        lastTurnDirection = direction
         turnPulse = true
         pulseTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(140))
+            try? await Task.sleep(for: .milliseconds(210))
             guard !Task.isCancelled else { return }
             turnPulse = false
         }
