@@ -49,20 +49,13 @@ enum RemoteControlWhatsNewPolicy {
         if !isPrior || defaults.string(forKey: styleKey) == nil {
             defaults.set(style.rawValue, forKey: styleKey)
         }
-        if isPrior {
-            if defaults.string(forKey: Keys.seenReleaseID) != releaseID {
-                defaults.set(releaseID, forKey: Keys.pendingReleaseID)
-            }
-        } else {
-            markWhatsNewSeen(defaults: defaults)
-        }
+        markWhatsNewSeen(defaults: defaults)
         defaults.set(true, forKey: Keys.bootstrapped)
         return style
     }
 
     static func shouldShowWhatsNew(defaults: UserDefaults = .standard) -> Bool {
-        defaults.string(forKey: Keys.pendingReleaseID) == releaseID
-            && defaults.string(forKey: Keys.seenReleaseID) != releaseID
+        false
     }
 
     static func markWhatsNewSeen(defaults: UserDefaults = .standard) {

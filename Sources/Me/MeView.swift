@@ -19,9 +19,6 @@ struct MeView: View {
         case proStatus(String)
         case share
         case rescueOffer(ProResolvedOffer, String, clearOnSuccess: Bool)
-        #if DEBUG
-        case whatsNewPreview
-        #endif
 
         var id: String {
             switch self {
@@ -30,9 +27,6 @@ struct MeView: View {
             case .proStatus(let src): return "proStatus-\(src)"
             case .share: return "share"
             case .rescueOffer(let offer, let src, _): return "rescue-\(offer.id)-\(src)"
-            #if DEBUG
-            case .whatsNewPreview: return "whatsNew"
-            #endif
             }
         }
     }
@@ -160,10 +154,6 @@ struct MeView: View {
             AbandonedCheckoutRescueSheet(offer: offer, analyticsSource: source) {
                 if clearOnSuccess { proactiveOffer = nil }
             }
-        #if DEBUG
-        case .whatsNewPreview:
-            RemoteBlindTapWhatsNewSheet(isDebugPreview: true)
-        #endif
         }
     }
 
@@ -386,9 +376,6 @@ struct MeView: View {
                 }
                 MeActionRow(icon: "arrow.triangle.2.circlepath", iconColor: .orange, title: meL10n("settings_debug_preview_retention")) {
                     activeSheet = .proStatus("debug_preview")
-                }
-                MeActionRow(icon: "sparkles.rectangle.stack.fill", iconColor: AppColors.accentBlue, title: meL10n("settings_debug_preview_whats_new")) {
-                    activeSheet = .whatsNewPreview
                 }
                 #endif
 

@@ -314,17 +314,79 @@ struct PhoneControlView: View {
                     classicAsymmetricPaddles(book)
                 }
 
+                inlineControlStyleSwitcher
+
                 if !proPurchase.hasProAccess {
                     ProNote(key: "phone_control_pro_banner") { presentPaywall(source: "phone_control_inline_pill") }
                         .padding(.bottom, 2)
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 16)
+            .padding(.bottom, 12)
             .frame(maxWidth: 520, maxHeight: .infinity)
         }
+        .animation(.easeInOut(duration: 0.20), value: controlStyleRaw)
         .contentShape(Rectangle())
         .gesture(swipe, including: controlStyle != .blindTap ? .all : .subviews)
+    }
+
+    /// Quiet 1-tap in-place switcher between Blind Tap and Classic Buttons (synced to Apple Watch).
+    private var inlineControlStyleSwitcher: some View {
+        let trackFill: Color = isDimmed
+            ? Color.white.opacity(0.06)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.055))
+        let trackStroke: Color = isDimmed
+            ? Color.white.opacity(0.11)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.07))
+
+        return HStack(spacing: 4) {
+            styleSegmentButton(.blindTap, titleKey: "remote_style_blind_tap_title")
+            styleSegmentButton(.classicButtons, titleKey: "remote_style_classic_title")
+        }
+        .padding(3)
+        .background(trackFill, in: Capsule())
+        .overlay(Capsule().strokeBorder(trackStroke, lineWidth: 0.75))
+        .padding(.top, 2)
+    }
+
+    private func styleSegmentButton(_ style: RemoteTurnControlStyle, titleKey: LocalizedStringKey) -> some View {
+        let isSelected = controlStyle == style
+        let activeFill: Color = isDimmed
+            ? Color.white.opacity(0.15)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.16) : AppColors.cardBackground)
+        let activeText: Color = isDimmed
+            ? Color.white.opacity(0.68)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.94) : AppColors.primaryText)
+        let inactiveText: Color = isDimmed
+            ? Color.white.opacity(0.36)
+            : (effectiveScheme == .dark ? Color.white.opacity(0.54) : AppColors.secondaryText)
+
+        return Button {
+            guard controlStyle != style else { return }
+            meImpact(.light)
+            withAnimation(.easeOut(duration: 0.18)) { controlStyleRaw = style.rawValue }
+            var settings = WatchPageTurnSettings()
+            settings.remoteControlStyle = style
+            settings.syncToWatch()
+            Analytics.shared.log(.remoteControlStyleChanged(style: style.rawValue, source: "phone_control"))
+        } label: {
+            Text(titleKey)
+                .font(.system(size: 13, weight: isSelected ? .semibold : .medium, design: .rounded))
+                .foregroundStyle(isSelected ? activeText : inactiveText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 34)
+                .background {
+                    if isSelected {
+                        Capsule().fill(activeFill)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("phoneControl.style." + style.rawValue)
     }
 
     /// Always-visible top bar: never hidden, never covered by any blackout overlay.

@@ -133,7 +133,7 @@ final class PhoneControlBlindModeTests: XCTestCase {
         XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
     }
 
-    func testExistingUpgraderKeepsClassicButtonsAndShowsWhatsNewUntilChoice() {
+    func testExistingUpgraderKeepsClassicButtonsWithoutModalPopup() {
         let suite = "WhatsNewUpgrader.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -144,14 +144,14 @@ final class PhoneControlBlindModeTests: XCTestCase {
         let style = RemoteControlWhatsNewPolicy.bootstrapIfNeeded(defaults: defaults)
         XCTAssertEqual(style, .classicButtons)
         XCTAssertEqual(defaults.string(forKey: RemoteTurnControlStyle.userDefaultsKey), RemoteTurnControlStyle.classicButtons.rawValue)
-        XCTAssertTrue(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
+        XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
 
-        // User opts into the new blind-tap mode in What's New.
+        // User switches via inline remote switcher or settings; choice persists across launches.
         RemoteControlWhatsNewPolicy.applyChoice(.blindTap, defaults: defaults, syncToWatch: false)
         XCTAssertEqual(defaults.string(forKey: RemoteTurnControlStyle.userDefaultsKey), RemoteTurnControlStyle.blindTap.rawValue)
         XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
 
-        // Subsequent launches stay on the user's chosen style and never re-show What's New.
+        // Subsequent launches stay on the user's chosen style and never show a modal popup.
         XCTAssertEqual(RemoteControlWhatsNewPolicy.bootstrapIfNeeded(defaults: defaults), .blindTap)
         XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
     }

@@ -407,7 +407,6 @@ struct HomeView: View {
     @State private var showDeleteAlert = false
     @State private var showSettingsSheet = false
     @State private var showAddContentSheet = false
-    @State private var showWhatsNewSheet = false
     @State private var preparingSample = false
     @State private var pendingAddContentAction: (() -> Void)?
     @State private var offeredLink: Int?
@@ -509,7 +508,6 @@ struct HomeView: View {
         .sheet(isPresented: Binding(get: { viewModel.proStatusSource != nil }, set: { if !$0 { viewModel.proStatusSource = nil } })) {
             ProStatusView(source: viewModel.proStatusSource ?? "")
         }
-        .sheet(isPresented: $showWhatsNewSheet) { RemoteBlindTapWhatsNewSheet() }
         .settingsSheet(isPresented: $showSettingsSheet)
         .alert(homeL10n("library_delete_confirm_title"), isPresented: $showDeleteAlert) {
             Button(homeL10n("library_delete_button"), role: .destructive) {
@@ -809,17 +807,13 @@ struct HomeView: View {
 
     private var isFree: Bool {
         isInSight && openingBookID == nil && paywallPresentation == nil && proOffer == nil && viewModel.proStatusSource == nil
-            && !showSettingsSheet && !showAddContentSheet && !showWhatsNewSheet
+            && !showSettingsSheet && !showAddContentSheet
     }
 
     private func suggest() {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(1200))
             guard isFree, !Self.isAutomated else { return }
-            if UIDevice.current.userInterfaceIdiom == .phone, RemoteControlWhatsNewPolicy.shouldShowWhatsNew() {
-                showWhatsNewSheet = true
-                return
-            }
             proPurchase.checkHalfDayPassExpiration()
             let status = proPurchase.subscriptionStatus
             let notice = ProDeskNotice.notice(for: status, wantsTrialReminder: ReadingReminderScheduler.shared.wantsTrialReminder,
