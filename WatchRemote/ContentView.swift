@@ -324,6 +324,7 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .opacity(0.01)
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
         .handGestureShortcutIfEnabled(connectivityManager.doubleTapPageTurn)
     }

@@ -268,9 +268,14 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.markLiveReplyReceived()
-                if reply["unified"] as? Bool == true {
+                switch WatchUnifiedReplyResolution.resolve(reply) {
+                case .unified:
                     if let ip = reply["iphone"] as? [String: Any] { self.handleStatusReply(ip, from: .iPhone) }
                     if let pd = reply["ipad"] as? [String: Any] { self.handleStatusReply(pd, from: .iPad) }
+                case .legacyIPhoneHandledOnlyFanOutIPad:
+                    self.handleStatusReply(reply, from: .iPhone)
+                case .legacyIgnoredFanOutBoth:
+                    break
                 }
             }
         }, errorHandler: { _ in })
@@ -382,7 +387,8 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                     watchdog.cancel()
                     self.inFlightCommandCount = max(0, self.inFlightCommandCount - 1)
                     self.markLiveReplyReceived()
-                    if reply["unified"] as? Bool == true {
+                    switch WatchUnifiedReplyResolution.resolve(reply) {
+                    case .unified:
                         if let iPhoneReply = reply["iphone"] as? [String: Any] {
                             self.handleWatchConnectivityReply(
                                 iPhoneReply,
@@ -399,8 +405,17 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                                 commandID: commandID
                             )
                         }
-                    } else {
-                        // Fallback if talking to an older companion build without "auto".
+                    case .legacyIPhoneHandledOnlyFanOutIPad:
+                        // Pre-3.0 companions treated unknown "auto" as .iPhone and already handled it.
+                        self.handleWatchConnectivityReply(
+                            reply,
+                            from: .iPhone,
+                            token: iPhoneToken,
+                            commandID: commandID
+                        )
+                        self.send(command, to: .iPad, commandID: commandID)
+                    case .legacyIgnoredFanOutBoth:
+                        // Fallback if talking to an older companion build that ignored "auto".
                         self.send(command, to: .iPhone, commandID: commandID)
                         self.send(command, to: .iPad, commandID: commandID)
                     }
@@ -607,14 +622,18 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                     self.statusPollResetWorkItem?.cancel()
                     self.statusPollResetWorkItem = nil
                     self.markLiveReplyReceived()
-                    if reply["unified"] as? Bool == true {
+                    switch WatchUnifiedReplyResolution.resolve(reply) {
+                    case .unified:
                         if let ip = reply["iphone"] as? [String: Any] {
                             self.handleWatchConnectivityReply(ip, from: .iPhone, token: iPhoneToken)
                         }
                         if let pd = reply["ipad"] as? [String: Any] {
                             self.handleWatchConnectivityReply(pd, from: .iPad, token: iPadToken)
                         }
-                    } else {
+                    case .legacyIPhoneHandledOnlyFanOutIPad:
+                        self.handleWatchConnectivityReply(reply, from: .iPhone, token: iPhoneToken)
+                        self.pollStatus(for: .iPad)
+                    case .legacyIgnoredFanOutBoth:
                         self.pollStatus(for: .iPhone)
                         self.pollStatus(for: .iPad)
                     }

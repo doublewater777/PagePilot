@@ -5,6 +5,37 @@ enum WatchReaderDestination: String, Sendable {
     case iPad = "ipad"
 }
 
+/// Classifies a Watch -> iPhone reply to a `"target": "auto"` request.
+///
+/// Pre-3.0 iPhone builds resolved unknown targets (`"auto"`) via `?? .iPhone`,
+/// meaning the companion already executed the `.iPhone` turn/status and
+/// returned a direct payload without `"unified": true`. Re-sending `.iPhone` in
+/// that case turns two pages for a single Watch tap.
+enum WatchUnifiedReplyResolution: Equatable, Sendable {
+    case unified
+    case legacyIPhoneHandledOnlyFanOutIPad
+    case legacyIgnoredFanOutBoth
+
+    static func resolve(_ reply: [String: Any]) -> Self {
+        if reply["unified"] as? Bool == true {
+            return .unified
+        }
+        if (reply["status"] as? String) == "ignored" {
+            return .legacyIgnoredFanOutBoth
+        }
+        let status = reply["status"] as? String
+        let target = reply["target"] as? String
+        let hasDirectPayload = status == "ok"
+            || status == "error"
+            || target == WatchReaderDestination.iPhone.rawValue
+            || reply["ok"] != nil
+            || reply["didTurnPage"] != nil
+            || reply["errorCode"] != nil
+            || reply["error"] != nil
+        return hasDirectPayload ? .legacyIPhoneHandledOnlyFanOutIPad : .legacyIgnoredFanOutBoth
+    }
+}
+
 /// Pure routing state shared by the Watch target and iOS unit tests.
 ///
 /// Reader readiness is owned by live status responses. A lost Watch -> iPhone

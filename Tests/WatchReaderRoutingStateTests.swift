@@ -345,4 +345,48 @@ final class WatchReaderRoutingStateTests: XCTestCase {
             )
         )
     }
+
+    func testUnifiedReplyResolutionRecognizesUnifiedPayloads() {
+        let reply: [String: Any] = [
+            "unified": true,
+            "iphone": ["status": "ok", "ok": true, "didTurnPage": true],
+            "ipad": ["status": "error", "ok": false, "errorCode": WatchPageTurnErrorCode.iPadNotSelected]
+        ]
+        XCTAssertEqual(WatchUnifiedReplyResolution.resolve(reply), .unified)
+    }
+
+    func testUnifiedReplyResolutionPreventsDoubleTurnWhenLegacyIPhoneAlreadyHandledAutoTarget() {
+        let legacyTurnSuccess: [String: Any] = [
+            "status": "ok",
+            "ok": true,
+            "route": "direct",
+            "target": "iphone",
+            "didTurnPage": true
+        ]
+        XCTAssertEqual(
+            WatchUnifiedReplyResolution.resolve(legacyTurnSuccess),
+            .legacyIPhoneHandledOnlyFanOutIPad
+        )
+
+        let legacyNavigatorNotReady: [String: Any] = [
+            "status": "error",
+            "ok": false,
+            "route": "direct",
+            "errorCode": "NAVIGATOR_NOT_READY",
+            "error": "reader is not ready"
+        ]
+        XCTAssertEqual(
+            WatchUnifiedReplyResolution.resolve(legacyNavigatorNotReady),
+            .legacyIPhoneHandledOnlyFanOutIPad
+        )
+    }
+
+    func testUnifiedReplyResolutionFallsBackToBothRoutesOnlyWhenIgnoredOrEmpty() {
+        let ignoredReply: [String: Any] = [
+            "status": "ignored",
+            "reason": "unsupported target"
+        ]
+        XCTAssertEqual(WatchUnifiedReplyResolution.resolve(ignoredReply), .legacyIgnoredFanOutBoth)
+        XCTAssertEqual(WatchUnifiedReplyResolution.resolve([:]), .legacyIgnoredFanOutBoth)
+    }
 }

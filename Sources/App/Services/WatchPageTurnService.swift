@@ -1129,6 +1129,14 @@ extension WatchPageTurnService: WCSessionDelegate {
                     ))
                     return
                 }
+                guard shouldProcessCommand(id: commandID) else {
+                    var payload = localStatusPayload(route: WatchPageTurnRoute.direct)
+                    payload["pageDirection"] = command.rawValue
+                    payload["didTurnPage"] = true
+                    payload["duplicate"] = true
+                    replyHandler?(payload)
+                    return
+                }
                 handleCommand(command, completion: replyHandler)
             default:
                 replyHandler?(["status": "ignored", "reason": "unsupported target"])
