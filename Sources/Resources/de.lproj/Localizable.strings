@@ -1158,6 +1158,20 @@
 "ai_error_unsupported_language" = "Diese Sprache wird vom lokalen Modell noch nicht unterstützt.";
 "ai_error_empty_context" = "An der aktuellen Position wurde nicht genügend Text gefunden.";
 "settings_debug_simulate_ai" = "Apple Intelligence simulieren";
+"ai_settings_status_ready" = "Bereit";
+"ai_settings_status_not_enabled" = "Aus";
+"ai_settings_status_preparing" = "Vorbereitung";
+"ai_settings_status_unavailable" = "Nicht verfügbar";
+"ai_settings_open_system_settings" = "Einstellungen öffnen";
+"ai_settings_check_again" = "Erneut prüfen";
+"ai_settings_ready_message" = "Apple Intelligence ist lokal bereit für Texterklärungen, Zusammenfassungen, Zitat-Impulse und „Für dich“-Buchempfehlungen.";
+"ai_settings_not_enabled_message" = "Apple Intelligence wird in den iOS-Einstellungen verwaltet (Apps können keinen Berechtigungsdialog anzeigen). Aktiviere es unter Einstellungen → Apple Intelligence & Siri und kehre zurück.";
+"ai_settings_preparing_message" = "iOS lädt oder bereitet das lokale Sprachmodell noch vor. Bleibe im WLAN und prüfe es gleich erneut.";
+"ai_settings_ineligible_message" = "iOS meldet, dass FoundationModels auf diesem Gerät oder in dieser Region für Drittanbieter-Apps derzeit nicht verfügbar ist. „Für dich“ funktioniert dennoch lokal.";
+"settings_notifications_title" = "Mitteilungen";
+"settings_notifications_subtitle_on" = "Erlaubt · Leseerinnerungen & Test-Hinweise";
+"settings_notifications_subtitle_off" = "Aktivieren für Leseerinnerungen & Hinweise";
+"settings_notifications_subtitle_denied" = "In Systemeinstellungen deaktiviert";
 
 /* App Intents & Shortcuts */
 "settings_shortcuts_title" = "Kurzbefehle & Siri";
@@ -1707,6 +1721,8 @@
 "public_library_ai_pick_another" = "Anderes Buch";
 "public_library_ai_footnote_catalog" = "Lokal gewählt mit Apple Intelligence · Gemeinfrei";
 "public_library_ai_footnote_shelf" = "Lokal gewählt mit Apple Intelligence · Von deinem Schreibtisch";
+"public_library_local_footnote_catalog" = "Lokal ausgewählt · Gemeinfrei";
+"public_library_local_footnote_shelf" = "Lokal gewählt · Von deinem Schreibtisch";
 "public_library_ai_empty" = "Gerade kein passendes Buch gefunden. Probier eine andere Stimmung.";
 "public_library_ai_reason_history_format" = "Nach %@ knüpft dieses Buch an denselben ruhigen, nachhaltigen Ton an. Man findet schnell hinein – ein stimmiger nächster Titel für heute Abend.";
 "public_library_ai_reason_history_generic" = "Ruhige, klare Sprache mit feinem Rhythmus ab der ersten Seite. Ein angenehmes Buch zum Ankommen heute Abend.";

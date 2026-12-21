@@ -261,6 +261,38 @@ final class ReadingLiveActivityCoordinatorTests: XCTestCase {
         XCTAssertEqual(client.ends[0].state?.progression, 0.8)
         XCTAssertTrue(client.activeActivityIDs.isEmpty)
     }
+
+    func testPrewarmStartsSynchronouslyAndSyncAdoptsWithoutRecreating() async {
+        let client = FakeReadingLiveActivityClient()
+        let coordinator = ReadingLiveActivityCoordinator(client: client)
+
+        coordinator.prewarm(title: "Sapiens", progression: 0.42)
+        XCTAssertEqual(client.requests.count, 1)
+        XCTAssertEqual(client.activeActivityIDs.count, 1)
+
+        let sessionStart = Date(timeIntervalSince1970: 1_500)
+        await coordinator.sync(title: "Sapiens", progression: 0.42, startedAt: sessionStart)
+
+        XCTAssertEqual(client.requests.count, 1)
+        XCTAssertTrue(client.ends.isEmpty)
+        XCTAssertEqual(client.activeActivityIDs.count, 1)
+
+        await coordinator.end(startedAt: sessionStart)
+        XCTAssertEqual(client.ends.count, 1)
+        XCTAssertTrue(client.activeActivityIDs.isEmpty)
+    }
+
+    func testCancelPrewarmEndsUncommittedActivity() async {
+        let client = FakeReadingLiveActivityClient()
+        let coordinator = ReadingLiveActivityCoordinator(client: client)
+
+        coordinator.prewarm(title: "Sapiens", progression: 0.42)
+        XCTAssertEqual(client.activeActivityIDs.count, 1)
+
+        await coordinator.cancelPrewarmIfNeeded()
+        XCTAssertEqual(client.ends.count, 1)
+        XCTAssertTrue(client.activeActivityIDs.isEmpty)
+    }
 }
 
 @MainActor

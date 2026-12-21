@@ -1158,6 +1158,20 @@
 "ai_error_unsupported_language" = "Cette langue n’est pas encore prise en charge localement.";
 "ai_error_empty_context" = "Texte insuffisant à la position actuelle.";
 "settings_debug_simulate_ai" = "Simuler Apple Intelligence";
+"ai_settings_status_ready" = "Prêt";
+"ai_settings_status_not_enabled" = "Désactivé";
+"ai_settings_status_preparing" = "Préparation";
+"ai_settings_status_unavailable" = "Indisponible";
+"ai_settings_open_system_settings" = "Ouvrir Réglages";
+"ai_settings_check_again" = "Vérifier à nouveau";
+"ai_settings_ready_message" = "Apple Intelligence sur l’appareil est prêt pour les explications, résumés, citations et sélections Pour vous.";
+"ai_settings_not_enabled_message" = "Apple Intelligence se gère dans Réglages iOS (les apps ne peuvent pas afficher de demande d’autorisation). Activez-le dans Réglages → Apple Intelligence et Siri puis revenez ici.";
+"ai_settings_preparing_message" = "iOS télécharge ou prépare encore le modèle local. Gardez le Wi-Fi actif et réessayez dans quelques minutes.";
+"ai_settings_ineligible_message" = "iOS indique que FoundationModels n’est pas encore disponible pour les apps tierces sur cet appareil ou cette région. « Pour vous » continue de fonctionner localement.";
+"settings_notifications_title" = "Notifications";
+"settings_notifications_subtitle_on" = "Autorisées · Rappels de lecture et d’essai";
+"settings_notifications_subtitle_off" = "Activez pour les rappels de lecture et d’essai";
+"settings_notifications_subtitle_denied" = "Désactivées dans Réglages système";
 
 /* App Intents & Shortcuts */
 "settings_shortcuts_title" = "Raccourcis et Siri";
@@ -1707,6 +1721,8 @@
 "public_library_ai_pick_another" = "Autre choix";
 "public_library_ai_footnote_catalog" = "Choisi sur l’appareil par Apple Intelligence · Domaine public";
 "public_library_ai_footnote_shelf" = "Choisi sur l’appareil par Apple Intelligence · De votre bureau";
+"public_library_local_footnote_catalog" = "Sélection locale · Domaine public";
+"public_library_local_footnote_shelf" = "Choisi sur l’appareil · De votre bureau";
 "public_library_ai_empty" = "Aucun livre trouvé pour le moment. Essayez une autre envie.";
 "public_library_ai_reason_history_format" = "Dans le prolongement de %@, ce livre offre la même cadence apaisée et durable. On y entre sans effort dès les premières pages.";
 "public_library_ai_reason_history_generic" = "Une prose calme et limpide qui s’ouvre avec naturel dès la première page. Un compagnon idéal pour ce soir.";

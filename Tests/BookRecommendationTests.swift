@@ -176,6 +176,49 @@ final class BookRecommendationTests: XCTestCase {
         XCTAssertTrue(shelfPick.groundedInHistory)
     }
 
+    func testRecommendWorksWithoutAppleIntelligenceOnDevice() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockCatalogOPDSURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let catalogService = PublicLibraryCatalogService(session: session)
+        let service = BookRecommendationService(catalogService: catalogService)
+
+        MockCatalogOPDSURLProtocol.xmlResponse = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <id>https://www.gutenberg.org/ebooks/23962.opds</id>
+            <title>吶喊 (Chinese)</title>
+            <content>Xun Lu</content>
+          </entry>
+        </feed>
+        """
+        defer { MockCatalogOPDSURLProtocol.xmlResponse = nil }
+
+        let readBook = makeLocalBook(id: 50, identifier: "local-50", title: "朝花夕拾", authors: "Lu Xun", progression: 0.8)
+        let history = ReaderHistoryProfile.build(localBooks: [readBook], dailyStats: [])
+        XCTAssertEqual(
+            BookRecommendationQueryPlanner.historyFallbackQueries(from: history, round: 0).map(\.query),
+            ["Lu Xun"]
+        )
+
+        let result = try await service.recommend(
+            mood: .fromHistory,
+            history: history,
+            ownedBooks: [readBook],
+            excludedCatalogIDs: [],
+            excludedLocalSyncIDs: [],
+            skippedTitles: [],
+            round: 0,
+            language: .simplifiedChinese,
+            availability: .unavailable(reason: "Device or region not eligible")
+        )
+        XCTAssertEqual(result.candidate.catalogBook?.gutenbergID, 23962)
+        XCTAssertTrue(result.groundedInHistory)
+        XCTAssertFalse(result.usedAppleIntelligence)
+        XCTAssertFalse(result.reason.isEmpty)
+    }
+
     func testEditorialFallbackReasonsAreLocalizedAcrossAllFiveLanguages() {
         let candidate = BookRecommendationCandidate.catalog(
             PublicCatalogBook(gutenbergID: 23962, title: "吶喊", author: "Xun Lu")

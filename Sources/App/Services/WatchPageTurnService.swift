@@ -651,10 +651,12 @@ final class WatchPageTurnService: NSObject, ObservableObject {
 
     func updateProgress(title: String, progression: Double?) {
         currentBookTitle = title
-        currentBookProgress = progression ?? 0.0
+        let clamped = progression ?? 0.0
+        currentBookProgress = clamped
+        WatchReadingSessionContext.refreshLiveActivityIfActive(title: title, progression: clamped)
         broadcastLocalReaderState(throttled: true)
         guard watchAvailability == .ready || watchAvailability == .unreachable else { return }
-        syncWatchApplicationContext(title: title, progress: progression ?? 0.0)
+        syncWatchApplicationContext(title: title, progress: clamped)
     }
 
     private func syncWatchApplicationContext(title: String, progress: Double) {

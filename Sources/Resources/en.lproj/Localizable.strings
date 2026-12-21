@@ -1158,6 +1158,20 @@
 "ai_error_unsupported_language" = "This language is not yet supported by the on-device model.";
 "ai_error_empty_context" = "Not enough readable text was found at the current position.";
 "settings_debug_simulate_ai" = "Simulate Apple Intelligence";
+"ai_settings_status_ready" = "Ready";
+"ai_settings_status_not_enabled" = "Off";
+"ai_settings_status_preparing" = "Preparing";
+"ai_settings_status_unavailable" = "Unavailable";
+"ai_settings_open_system_settings" = "Open Settings";
+"ai_settings_check_again" = "Check Again";
+"ai_settings_ready_message" = "On-device Apple Intelligence is ready for passage explanations, chapter summaries, quote insights, and For You book picks.";
+"ai_settings_not_enabled_message" = "Apple Intelligence is managed in iOS Settings (apps cannot display a system permission prompt). Turn it on in Settings → Apple Intelligence & Siri, then return to PagePilot.";
+"ai_settings_preparing_message" = "iOS is still downloading or preparing the on-device language model. Keep Wi-Fi connected and check again shortly.";
+"ai_settings_ineligible_message" = "iOS reported that on-device FoundationModels is currently unavailable for third-party apps on this device or region. For You picks in Library still work locally.";
+"settings_notifications_title" = "Notifications";
+"settings_notifications_subtitle_on" = "Allowed · Reading reminders & trial alerts";
+"settings_notifications_subtitle_off" = "Turn on for reading reminders & trial alerts";
+"settings_notifications_subtitle_denied" = "Disabled in System Settings";
 
 /* App Intents & Shortcuts */
 "settings_shortcuts_title" = "Shortcuts & Siri";
@@ -1707,6 +1721,8 @@
 "public_library_ai_pick_another" = "Another Pick";
 "public_library_ai_footnote_catalog" = "Picked on-device by Apple Intelligence · Free public domain";
 "public_library_ai_footnote_shelf" = "Picked on-device by Apple Intelligence · From your desk";
+"public_library_local_footnote_catalog" = "Curated on-device · Free public domain";
+"public_library_local_footnote_shelf" = "Picked on-device · From your desk";
 "public_library_ai_empty" = "Couldn’t find a book right now. Try another mood.";
 "public_library_ai_reason_history_format" = "Following %@, this book carries a similarly unhurried cadence and staying power. It settles in quickly and makes a natural next read tonight.";
 "public_library_ai_reason_history_generic" = "Unhurried prose with a clear arc that welcomes you in from the first page. An easy book to settle into tonight.";

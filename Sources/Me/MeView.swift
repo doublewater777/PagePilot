@@ -8,6 +8,7 @@ import AVFoundation
 import SafariServices
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // MARK: - Root Me View
 
@@ -42,6 +43,8 @@ struct MeView: View {
     @AppStorage(ReadingPreferences.Keys.launchDirectlyToReader) private var launchDirectlyToReader = ReadingPreferences.defaultLaunchDirectlyToReader
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var activeSheet: ActiveSheet?
+    @State private var showIntelligenceStatusAlert = false
+    @State private var notificationAuthStatus: UNAuthorizationStatus = .notDetermined
     @State private var proactiveOffer: ProResolvedOffer?
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var intelligenceEngine = ReadingIntelligenceEngine.shared
@@ -56,6 +59,31 @@ struct MeView: View {
     private var ttsRateSummary: String {
         let ratio = Double(TTSPreferences().rate / AVSpeechUtteranceDefaultSpeechRate)
         return String(format: "%.1f×", max(0.5, min(2.0, ratio)))
+    }
+
+    private var intelligenceRowTrailing: String {
+        switch intelligenceEngine.nativeAvailability {
+        case .available: return meL10n("ai_settings_status_ready")
+        case .simulated: return meL10n("ai_badge_simulated_preview")
+        case .unavailable:
+            switch intelligenceEngine.nativeUnavailableKind {
+            case .notEnabled: return meL10n("ai_settings_status_not_enabled")
+            case .modelNotReady: return meL10n("ai_settings_status_preparing")
+            default: return meL10n("ai_settings_status_unavailable")
+            }
+        }
+    }
+
+    private var intelligenceAlertMessage: String {
+        switch intelligenceEngine.nativeAvailability {
+        case .available, .simulated: return meL10n("ai_settings_ready_message")
+        case .unavailable:
+            switch intelligenceEngine.nativeUnavailableKind {
+            case .notEnabled: return meL10n("ai_settings_not_enabled_message")
+            case .modelNotReady: return meL10n("ai_settings_preparing_message")
+            default: return meL10n("ai_settings_ineligible_message")
+            }
+        }
     }
 
     private var nativeIntelligenceStatusText: String {
@@ -86,8 +114,25 @@ struct MeView: View {
         .onReceive(NotificationCenter.default.publisher(for: AppAppearancePreferences.languageDidChange)) { _ in
             localizationRefreshID = AppAppearancePreferences.language.rawValue
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            Task { await refreshNotificationAuthStatus() }
+        }
         .sheet(item: $activeSheet) { sheetContent(for: $0) }
+        .alert(meL10n("ai_badge_apple_intelligence"), isPresented: $showIntelligenceStatusAlert) {
+            if intelligenceEngine.nativeUnavailableKind == .notEnabled {
+                Button(meL10n("ai_settings_open_system_settings")) {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+            }
+            Button(meL10n("ai_settings_check_again")) {
+                intelligenceEngine.refreshAvailability(prewarm: true)
+            }
+            Button(meL10n("ok_button"), role: .cancel) {}
+        } message: {
+            Text(intelligenceAlertMessage)
+        }
         .task {
+            await refreshNotificationAuthStatus()
             let status = await ProPurchaseManager.shared.refreshSubscriptionStatus(forceRefresh: false)
             if status.isCancelledPendingExpiry {
                 proactiveOffer = await ProPurchaseManager.shared.resolveCancelRetentionOffer(forceRefresh: false)
@@ -175,11 +220,30 @@ struct MeView: View {
             navRow(icon: "target", color: AppColors.accentBlue, titleKey: "settings_goal_reminder", trailing: goalSummaryText) {
                 ReadingGoalSettingsView()
             }
+            Toggle(isOn: notificationPermissionBinding) {
+                MeRow(
+                    icon: "bell.badge.fill", iconColor: .red,
+                    title: meL10n("settings_notifications_title"),
+                    subtitle: notificationPermissionSubtitle
+                )
+            }
+            .tint(AppColors.actionFill)
             navRow(icon: "waveform", color: .indigo, titleKey: "settings_tts_voice", trailing: ttsRateSummary) {
                 TTSSettingsView()
             }
             navRow(icon: "square.stack.3d.up.fill", color: AppColors.accentBlue, titleKey: "settings_shortcuts_title") {
                 ShortcutsGuideView()
+            }
+            if #available(iOS 26.0, macCatalyst 26.0, *) {
+                MeActionRow(
+                    icon: "sparkles", iconColor: .purple,
+                    title: meL10n("ai_badge_apple_intelligence"),
+                    trailingText: intelligenceRowTrailing
+                ) {
+                    meImpact()
+                    intelligenceEngine.refreshAvailability(prewarm: true)
+                    showIntelligenceStatusAlert = true
+                }
             }
         } header: { sectionHeader("settings_reading_section") }
     }
@@ -392,6 +456,55 @@ struct MeView: View {
             selectedTheme = $0
             AppAppearancePreferences.theme = AppTheme(rawValue: $0) ?? .system
         })
+    }
+
+    private var isNotificationPermissionOn: Bool {
+        switch notificationAuthStatus {
+        case .authorized, .provisional, .ephemeral: return true
+        default: return false
+        }
+    }
+
+    private var notificationPermissionSubtitle: String {
+        switch notificationAuthStatus {
+        case .authorized, .provisional, .ephemeral: return meL10n("settings_notifications_subtitle_on")
+        case .denied: return meL10n("settings_notifications_subtitle_denied")
+        default: return meL10n("settings_notifications_subtitle_off")
+        }
+    }
+
+    private var notificationPermissionBinding: Binding<Bool> {
+        Binding(
+            get: { isNotificationPermissionOn },
+            set: { wantsEnabled in
+                meImpact()
+                Task { @MainActor in
+                    let current = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                    notificationAuthStatus = current
+                    if wantsEnabled {
+                        if current == .notDetermined || current == .provisional {
+                            let granted = await ReadingReminderScheduler.shared.requestAuthorization(source: "settings_permission_toggle")
+                            await refreshNotificationAuthStatus()
+                            if granted { await ReadingReminderScheduler.shared.reschedule() }
+                        } else if current == .denied {
+                            openSystemNotificationSettings()
+                        }
+                    } else {
+                        openSystemNotificationSettings()
+                    }
+                }
+            }
+        )
+    }
+
+    private func openSystemNotificationSettings() {
+        let target = URL(string: UIApplication.openNotificationSettingsURLString)
+            ?? URL(string: UIApplication.openSettingsURLString)
+        if let target { UIApplication.shared.open(target) }
+    }
+
+    private func refreshNotificationAuthStatus() async {
+        notificationAuthStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 }
 

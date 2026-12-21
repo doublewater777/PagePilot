@@ -135,6 +135,7 @@ struct BookRecommendationResult: Equatable {
     let mood: BookRecommendationMood
     let groundedInHistory: Bool
     let candidatePoolSize: Int
+    let usedAppleIntelligence: Bool
 }
 
 // MARK: - Two-Stage Query Planner & Candidate Pool Merger
@@ -177,6 +178,20 @@ enum BookRecommendationQueryPlanner {
         case .history: return language == .simplifiedChinese ? [("l.zh", next2), ("history", offset)] : [("history", offset), ("biography", next1)]
         case .unreadShelf: return []
         }
+    }
+
+    static func historyFallbackQueries(from history: ReaderHistoryProfile, round: Int) -> [(query: String, startIndex: Int)] {
+        let ignored = Set(["unknown", "anonymous", "未知", "佚名"])
+        var seen = Set<String>()
+        let authors = history.books.compactMap { entry -> String? in
+            guard let raw = entry.author?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  (2...40).contains(raw.count),
+                  !ignored.contains(raw.lowercased()),
+                  seen.insert(raw.lowercased()).inserted else { return nil }
+            return raw
+        }
+        guard !authors.isEmpty else { return [] }
+        return [(authors[round % authors.count], 1)]
     }
 
     static func sanitizeAIQueries(_ rawQueries: [String], maxCount: Int = 2) -> [String] {
@@ -281,8 +296,6 @@ actor BookRecommendationService {
         language: AppLanguage,
         availability: ReadingIntelligenceAvailability
     ) async throws -> BookRecommendationResult {
-        guard availability.isUsable else { throw ReadingIntelligenceError.unavailable }
-
         if mood == .unreadShelf {
             var unread = BookRecommendationQueryPlanner.unreadShelfCandidates(localBooks: ownedBooks, excludedSyncIDs: excludedLocalSyncIDs)
             if unread.isEmpty { unread = BookRecommendationQueryPlanner.unreadShelfCandidates(localBooks: ownedBooks, excludedSyncIDs: []) }
@@ -296,8 +309,14 @@ actor BookRecommendationService {
         }
 
         let aiQueries = await generateSearchQueries(mood: mood, history: history, skippedTitles: skippedTitles, language: language, availability: availability)
+        let historyQueries = (mood == .fromHistory && aiQueries.isEmpty)
+            ? BookRecommendationQueryPlanner.historyFallbackQueries(from: history, round: round)
+            : []
         let baseline = BookRecommendationQueryPlanner.baselineQueries(mood: mood, language: language, round: round)
-        var merged = merge(await fetchCandidateBuckets(requests: aiQueries.map { ($0, 1) } + baseline), excluding: excludedCatalogIDs)
+        var merged = merge(
+            await fetchCandidateBuckets(requests: aiQueries.map { ($0, 1) } + historyQueries + baseline),
+            excluding: excludedCatalogIDs
+        )
 
         if merged.isEmpty {
             let cached = await catalogService.allCachedBooks()
@@ -342,9 +361,12 @@ actor BookRecommendationService {
 
             Propose 1–2 targeted Project Gutenberg search queries.
             """
-            if let response = try? await LanguageModelSession(model: .default, instructions: instructions)
-                .respond(to: prompt, generating: BookSearchPlanOutput.self) {
+            do {
+                let response = try await LanguageModelSession(model: .default, instructions: instructions)
+                    .respond(to: prompt, generating: BookSearchPlanOutput.self)
                 return BookRecommendationQueryPlanner.sanitizeAIQueries(response.content.queries)
+            } catch {
+                print("BookRecommendationService: search plan fell back to local planner: \(error)")
             }
         }
         #endif
@@ -376,6 +398,7 @@ actor BookRecommendationService {
         let groundedInHistory = (mood == .fromHistory || mood == .unreadShelf) && history.hasRealHistory
         var picked = candidates[0]
         var customReason = ""
+        var usedAI = false
 
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macCatalyst 26.0, *), availability == .available {
@@ -397,14 +420,15 @@ actor BookRecommendationService {
             Pick exactly ONE book from the numbered list above by returning its 1-based `pickedNumber`, and write `reason` in \(ReadingIntelligencePromptBuilder.languageDisplayName(language)): two calm, warm, literary sentences explaining why this book is worth opening tonight (reference their reading history only when history is provided above). Keep it concise and unhurried.
             """
             do {
-                let session = LanguageModelSession(model: .default, instructions: ReadingIntelligencePromptBuilder.systemInstructions(for: language))
-                let response = try await session.respond(to: prompt, generating: BookPickDecisionOutput.self)
+                let response = try await LanguageModelSession(model: .default, instructions: ReadingIntelligencePromptBuilder.systemInstructions(for: language))
+                    .respond(to: prompt, generating: BookPickDecisionOutput.self)
                 let index = BookRecommendationQueryPlanner.resolveCandidateIndex(pickedNumber: response.content.pickedNumber, candidateCount: candidates.count)
                 picked = candidates[index]
                 customReason = response.content.reason.trimmingCharacters(in: .whitespacesAndNewlines)
-            } catch let error as LanguageModelSession.GenerationError {
-                if case .assetsUnavailable = error { throw ReadingIntelligenceError.modelNotReady }
-            } catch {}
+                usedAI = true
+            } catch {
+                print("BookRecommendationService: pick decision fell back to local curation: \(error)")
+            }
         }
         #endif
 
@@ -414,7 +438,8 @@ actor BookRecommendationService {
             : customReason
         return BookRecommendationResult(
             candidate: picked, reason: reason, mood: mood,
-            groundedInHistory: groundedInHistory, candidatePoolSize: candidates.count
+            groundedInHistory: groundedInHistory, candidatePoolSize: candidates.count,
+            usedAppleIntelligence: usedAI
         )
     }
 
@@ -526,6 +551,7 @@ final class BookRecommendationViewModel: ObservableObject {
         roundByMood[mood] = nextRound
         let (booksSnapshot, excludedCatalog, excludedLocal, skipped) = (localBooks, excludedCatalogIDs, excludedLocalSyncIDs, skippedTitles)
         let language = AppAppearancePreferences.language
+        ReadingIntelligenceEngine.shared.refreshAvailability(prewarm: true)
         let availability = ReadingIntelligenceEngine.shared.effectiveAvailability
 
         recommendTask = Task { [weak self] in

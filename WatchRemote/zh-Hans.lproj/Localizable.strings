@@ -27,5 +27,5 @@
 "watch.blindMode.enter" = "纯黑盲按模式";
 "watch.blindMode.hint" = "单击下一页 · 双击上一页";
 "watch.blindMode.exitHint" = "长按表盘退出";
-"watch.blindPad.primary" = "单击下一页";
-"watch.blindPad.secondary" = "双击上一页";
+"watch.blindPad.primary" = "轻点翻页";
+"watch.blindPad.secondary" = "双击回退";

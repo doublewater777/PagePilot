@@ -67,9 +67,10 @@ final class ReadingLiveActivityCoordinator {
 
     private struct Session: Equatable {
         let id: String
-        let startedAt: Date
+        var startedAt: Date
         var title: String
         var progression: Double
+        var isPrewarmed: Bool = false
         var lastPublishedState: ReadingLiveActivityAttributes.ContentState?
 
         var attributes: ReadingLiveActivityAttributes {
@@ -83,6 +84,7 @@ final class ReadingLiveActivityCoordinator {
     private let client: ReadingLiveActivityClient
     private var session: Session?
     private var activityID: String?
+    private var startingSessionID: String?
 
     init() { self.client = ActivityKitReadingLiveActivityClient() }
     init(client: ReadingLiveActivityClient) { self.client = client }
@@ -93,9 +95,42 @@ final class ReadingLiveActivityCoordinator {
         _ = await endActivities(client.activeActivityIDs, state: nil, context: "launch cleanup")
     }
 
+    /// Starts the Live Activity early (during viewWillAppear) so iOS can mirror it to Apple Watch
+    /// while the reader transition is still animating; `sync` later adopts it without recreating.
+    func prewarm(title: String, progression: Double) {
+        guard client.areActivitiesEnabled, session == nil, activityID == nil else { return }
+        let clamped = min(max(progression, 0.0), 1.0)
+        let pending = Session(
+            id: UUID().uuidString,
+            startedAt: Date(),
+            title: title,
+            progression: clamped,
+            isPrewarmed: true,
+            lastPublishedState: nil
+        )
+        session = pending
+        if client.activeActivityIDs.isEmpty {
+            requestActivitySynchronously(for: pending)
+        } else {
+            Task { @MainActor in await startActivityIfNeeded(for: pending) }
+        }
+    }
+
+    /// Cleans up a prewarmed Live Activity if the reader exited before `viewDidAppear` committed it.
+    func cancelPrewarmIfNeeded() async {
+        guard let current = session, current.isPrewarmed else { return }
+        session = nil
+        var ids = Set(client.activeActivityIDs)
+        if let activityID { ids.insert(activityID) }
+        self.activityID = nil
+        _ = await endActivities(ids, state: nil, context: "prewarm cancel")
+    }
+
     func sync(title: String, progression: Double, startedAt: Date) async {
         let progression = min(max(progression, 0.0), 1.0)
-        if var current = session, current.startedAt == startedAt {
+        if var current = session, current.startedAt == startedAt || current.isPrewarmed {
+            current.startedAt = startedAt
+            current.isPrewarmed = false
             current.title = title
             current.progression = progression
             let stateToPublish = current.state
@@ -123,6 +158,18 @@ final class ReadingLiveActivityCoordinator {
         session = next
         activityID = nil
         await startActivityIfNeeded(for: next)
+    }
+
+    /// Synchronous entry point for callers already on MainActor: avoids an extra Task hop when no cleanup is needed.
+    func syncFast(title: String, progression: Double, startedAt: Date) {
+        let clamped = min(max(progression, 0.0), 1.0)
+        if session == nil, activityID == nil, client.areActivitiesEnabled, client.activeActivityIDs.isEmpty {
+            let next = Session(id: UUID().uuidString, startedAt: startedAt, title: title, progression: clamped, lastPublishedState: nil)
+            session = next
+            requestActivitySynchronously(for: next)
+            return
+        }
+        Task { @MainActor in await sync(title: title, progression: clamped, startedAt: startedAt) }
     }
 
     func end(startedAt: Date) async {
@@ -168,9 +215,21 @@ final class ReadingLiveActivityCoordinator {
     }
 
     private func startActivityIfNeeded(for expectedSession: Session) async {
-        guard client.areActivitiesEnabled else { return }
-        let cleaned = await endActivities(client.activeActivityIDs, state: nil, context: "stale activity cleanup")
+        guard client.areActivitiesEnabled, startingSessionID != expectedSession.id else { return }
+        let staleIDs = client.activeActivityIDs
+        if staleIDs.isEmpty {
+            guard activityID == nil, let current = session, current.id == expectedSession.id else { return }
+            requestActivitySynchronously(for: current)
+            return
+        }
+        startingSessionID = expectedSession.id
+        defer { if startingSessionID == expectedSession.id { startingSessionID = nil } }
+        let cleaned = await endActivities(staleIDs, state: nil, context: "stale activity cleanup")
         guard cleaned, activityID == nil, let current = session, current.id == expectedSession.id else { return }
+        requestActivitySynchronously(for: current)
+    }
+
+    private func requestActivitySynchronously(for current: Session) {
         do {
             activityID = try client.request(attributes: current.attributes, state: current.state)
             markPublished(current.state, forSessionID: current.id)

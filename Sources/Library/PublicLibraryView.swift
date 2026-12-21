@@ -221,9 +221,9 @@ struct PublicLibraryView: View {
             }
             recommender.handleLanguageChange(reloadIfActive: showsForYouInline)
         }
-        .onAppear { viewModel.loadInitialIfNeeded() }
-        .onChange(of: intelligenceEngine.isFeatureAvailable) { _, available in
-            if !available && isForYouSelected { isForYouSelected = false }
+        .onAppear {
+            viewModel.loadInitialIfNeeded()
+            intelligenceEngine.refreshAvailability(prewarm: true)
         }
         .sheet(item: $selectedBook) { book in
             PublicBookDetailSheet(
@@ -252,7 +252,7 @@ struct PublicLibraryView: View {
     }
 
     private var isSearching: Bool { searchFocused || !viewModel.activeSearchTerm.isEmpty }
-    private var showsForYouInline: Bool { isForYouSelected && intelligenceEngine.isFeatureAvailable && !isSearching }
+    private var showsForYouInline: Bool { isForYouSelected && !isSearching }
 
     private var catalogBody: some View {
         VerticalBarAwareReader { hasVerticalBar in
@@ -336,17 +336,16 @@ struct PublicLibraryView: View {
     private var categoryPillsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 9) {
-                if intelligenceEngine.isFeatureAvailable {
-                    categoryPill(isSelected: showsForYouInline) {
-                        viewModel.clearSearch()
-                        recommendationActionError = nil
-                        isForYouSelected = true
-                        recommender.loadInitialIfNeeded()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "sparkle").font(.caption.weight(.bold)).accessibilityHidden(true)
-                            Text("public_library_for_you_pill")
-                        }
+                categoryPill(isSelected: showsForYouInline) {
+                    viewModel.clearSearch()
+                    recommendationActionError = nil
+                    isForYouSelected = true
+                    intelligenceEngine.refreshAvailability(prewarm: true)
+                    recommender.loadInitialIfNeeded()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkle").font(.caption.weight(.bold)).accessibilityHidden(true)
+                        Text("public_library_for_you_pill")
                     }
                 }
                 ForEach(viewModel.categories) { category in
@@ -584,8 +583,12 @@ struct PublicLibraryView: View {
             }
             .padding(.top, 6)
 
+            let usesAIFootnote = pick.usedAppleIntelligence || intelligenceEngine.effectiveAvailability.isSimulated
+            let footnoteKey = pick.candidate.localBook != nil
+                ? (usesAIFootnote ? "public_library_ai_footnote_shelf" : "public_library_local_footnote_shelf")
+                : (usesAIFootnote ? "public_library_ai_footnote_catalog" : "public_library_local_footnote_catalog")
             HStack(spacing: 6) {
-                Text(LocalizedStringKey(pick.candidate.localBook != nil ? "public_library_ai_footnote_shelf" : "public_library_ai_footnote_catalog"))
+                Text(LocalizedStringKey(footnoteKey))
                 if intelligenceEngine.effectiveAvailability.isSimulated {
                     Text(verbatim: "·").accessibilityHidden(true)
                     Text("ai_badge_simulated_preview").foregroundStyle(.orange)

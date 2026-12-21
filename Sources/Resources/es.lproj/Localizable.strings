@@ -1158,6 +1158,20 @@
 "ai_error_unsupported_language" = "Este idioma aún no es compatible con el modelo local.";
 "ai_error_empty_context" = "No se encontró suficiente texto en la posición actual.";
 "settings_debug_simulate_ai" = "Simular Apple Intelligence";
+"ai_settings_status_ready" = "Listo";
+"ai_settings_status_not_enabled" = "Desactivado";
+"ai_settings_status_preparing" = "Preparando";
+"ai_settings_status_unavailable" = "No disponible";
+"ai_settings_open_system_settings" = "Abrir Ajustes";
+"ai_settings_check_again" = "Comprobar de nuevo";
+"ai_settings_ready_message" = "Apple Intelligence está listo en el dispositivo para explicaciones, resúmenes, citas y recomendaciones en Para ti.";
+"ai_settings_not_enabled_message" = "Apple Intelligence se gestiona en Ajustes de iOS (las apps no pueden mostrar una alerta de permiso). Actívalo en Ajustes → Apple Intelligence y Siri y vuelve aquí.";
+"ai_settings_preparing_message" = "iOS aún está descargando o preparando el modelo local. Mantén el Wi-Fi conectado y vuelve a comprobar pronto.";
+"ai_settings_ineligible_message" = "iOS indica que FoundationModels no está disponible ahora para apps de terceros en este dispositivo o región. «Para ti» sigue funcionando localmente.";
+"settings_notifications_title" = "Notificaciones";
+"settings_notifications_subtitle_on" = "Permitidas · Recordatorios de lectura y prueba";
+"settings_notifications_subtitle_off" = "Actívalas para recordatorios y avisos de prueba";
+"settings_notifications_subtitle_denied" = "Desactivadas en Ajustes del sistema";
 
 /* App Intents & Shortcuts */
 "settings_shortcuts_title" = "Atajos y Siri";
@@ -1707,6 +1721,8 @@
 "public_library_ai_pick_another" = "Probar otro";
 "public_library_ai_footnote_catalog" = "Elegido en el dispositivo con Apple Intelligence · Dominio público";
 "public_library_ai_footnote_shelf" = "Elegido en el dispositivo con Apple Intelligence · De tu escritorio";
+"public_library_local_footnote_catalog" = "Selección local · Dominio público";
+"public_library_local_footnote_shelf" = "Elegido en tu dispositivo · De tu escritorio";
 "public_library_ai_empty" = "No encontramos un libro ahora. Prueba otro estilo.";
 "public_library_ai_reason_history_format" = "Tras leer %@, esta obra comparte un pulso sereno y perdurable. Te envuelve desde las primeras páginas y encaja de forma natural esta noche.";
 "public_library_ai_reason_history_generic" = "Prosa pausada y clara que te invita a entrar sin esfuerzo. Una lectura tranquila para abrir hoy mismo.";

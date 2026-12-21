@@ -31,10 +31,6 @@ enum WatchReadingSessionContext {
 
     static var contextValues: [String: Any] {
         let active = isActiveInCurrentProcess
-        if active {
-            let service = WatchPageTurnService.shared
-            refreshLiveActivity(title: service.currentBookTitle, progression: service.currentBookProgress)
-        }
         return [
             Keys.isActive: active,
             Keys.startedAt: active ? defaults.double(forKey: StorageKeys.startedAt) : 0.0,
@@ -43,6 +39,7 @@ enum WatchReadingSessionContext {
     }
 
     /// Starts a Watch-visible session only for a visual Reader (audiobooks intentionally no-op).
+    @MainActor
     static func begin(at startDate: Date, progression: Double) {
         let service = WatchPageTurnService.shared
         guard service.isReaderReady else { return }
@@ -50,10 +47,15 @@ enum WatchReadingSessionContext {
         defaults.set(startDate.timeIntervalSince1970, forKey: StorageKeys.startedAt)
         defaults.set(clampProgress(progression), forKey: StorageKeys.startProgress)
         defaults.set(processToken, forKey: StorageKeys.processToken)
-        refreshLiveActivity(title: service.currentBookTitle, progression: progression)
+        ReadingLiveActivityCoordinator.shared.syncFast(
+            title: service.currentBookTitle,
+            progression: clampProgress(progression),
+            startedAt: startDate
+        )
         publishCurrentReaderContext()
     }
 
+    @MainActor
     static func end() {
         guard isActiveInCurrentProcess else { return }
         let startedAt = Date(timeIntervalSince1970: defaults.double(forKey: StorageKeys.startedAt))
@@ -65,7 +67,7 @@ enum WatchReadingSessionContext {
         publishCurrentReaderContext()
     }
 
-    private static func refreshLiveActivity(title: String, progression: Double) {
+    static func refreshLiveActivityIfActive(title: String, progression: Double) {
         guard isActiveInCurrentProcess else { return }
         let startedAt = Date(timeIntervalSince1970: defaults.double(forKey: StorageKeys.startedAt))
         let progression = clampProgress(progression)

@@ -13,27 +13,53 @@ struct PagePilotReadingLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ReadingLiveActivityAttributes.self) { context in
             ReadingLiveActivityContent(context: context)
+                .activityBackgroundTint(ReadingLiveActivityPalette.surface)
+                .activitySystemActionForegroundColor(.white.opacity(0.85))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label { Text(context.state.title).lineLimit(1) } icon: { Image(systemName: "book.closed") }
+                    ReadingProgressRing(
+                        progression: context.state.progression,
+                        size: 40,
+                        lineWidth: 3.5,
+                        fontSize: 11,
+                        dimmed: false
+                    )
+                    .padding(.leading, 4)
                 }
-                DynamicIslandExpandedRegion(.trailing) {
-                    Text(percentText(context.state.progression)).monospacedDigit()
-                }
-                DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 6) {
-                        ProgressView(value: clamped(context.state.progression))
-                        ReadingElapsedTime(startedAt: context.attributes.startedAt).font(.caption)
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(context.state.title)
+                            .font(.system(.headline, design: .rounded).weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.95))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text(ReadingLiveActivityCopy.readingNow)
+                            .font(.system(.caption, design: .rounded))
+                            .foregroundStyle(ReadingLiveActivityPalette.secondaryText)
+                            .lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
                 Image(systemName: "book.closed")
+                    .font(.caption)
+                    .foregroundStyle(ReadingLiveActivityPalette.accentRing)
             } compactTrailing: {
-                Text(percentText(context.state.progression)).monospacedDigit()
+                Text(percentText(context.state.progression))
+                    .font(.system(.caption2, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.92))
             } minimal: {
-                Image(systemName: "book.closed")
+                ReadingProgressRing(
+                    progression: context.state.progression,
+                    size: 20,
+                    lineWidth: 2.2,
+                    fontSize: 0,
+                    dimmed: false
+                )
             }
+            .keylineTint(ReadingLiveActivityPalette.accentRing)
         }
         .pagePilotSupplementalActivityFamilies()
     }
@@ -45,6 +71,40 @@ private extension ActivityConfiguration {
         return self
     }
 }
+
+// MARK: - Design Tokens (Direction 2: Minimal Progress Ring)
+
+private enum ReadingLiveActivityPalette {
+    static let surface = Color(red: 0.055, green: 0.063, blue: 0.082)
+    static let accentRing = Color(red: 0.431, green: 0.573, blue: 0.769)
+    static let secondaryText = Color(red: 0.52, green: 0.55, blue: 0.61)
+}
+
+private enum ReadingLiveActivityCopy {
+    private static var languageCode: String {
+        Locale.preferredLanguages.first?.lowercased() ?? "en"
+    }
+
+    static var tapToTurnPages: String {
+        let lang = languageCode
+        if lang.hasPrefix("zh") { return "轻点打开翻页" }
+        if lang.hasPrefix("es") { return "Toca para pasar página" }
+        if lang.hasPrefix("fr") { return "Toucher pour tourner" }
+        if lang.hasPrefix("de") { return "Tippen zum Blättern" }
+        return "Tap to turn pages"
+    }
+
+    static var readingNow: String {
+        let lang = languageCode
+        if lang.hasPrefix("zh") { return "正在阅读 · PagePilot" }
+        if lang.hasPrefix("es") { return "Leyendo · PagePilot" }
+        if lang.hasPrefix("fr") { return "En lecture · PagePilot" }
+        if lang.hasPrefix("de") { return "Liest gerade · PagePilot" }
+        return "Reading · PagePilot"
+    }
+}
+
+// MARK: - Views
 
 private struct ReadingLiveActivityContent: View {
     let context: ActivityViewContext<ReadingLiveActivityAttributes>
@@ -61,25 +121,44 @@ private struct ReadingLiveActivityContent: View {
 @available(iOSApplicationExtension 18.0, *)
 private struct ReadingLiveActivityAdaptiveContent: View {
     @Environment(\.activityFamily) private var activityFamily
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     let context: ActivityViewContext<ReadingLiveActivityAttributes>
 
     var body: some View {
         switch activityFamily {
         case .small:
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 5) {
-                    Image(systemName: "book.closed").font(.caption)
-                    Text(context.state.title).font(.caption).fontWeight(.semibold).lineLimit(1)
+            // Apple Watch Smart Stack — Direction 2: Minimal Progress Ring
+            HStack(alignment: .center, spacing: 11) {
+                ReadingProgressRing(
+                    progression: context.state.progression,
+                    size: 40,
+                    lineWidth: 3.4,
+                    fontSize: 11,
+                    dimmed: isLuminanceReduced
+                )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(context.state.title)
+                        .font(.system(size: 14.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(isLuminanceReduced ? 0.55 : 0.96))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    HStack(spacing: 3) {
+                        Text(ReadingLiveActivityCopy.tapToTurnPages)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                    .foregroundStyle(ReadingLiveActivityPalette.secondaryText.opacity(isLuminanceReduced ? 0.55 : 1.0))
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(percentText(context.state.progression)).font(.title3).fontWeight(.bold).monospacedDigit()
-                    Spacer(minLength: 2)
-                    ReadingElapsedTime(startedAt: context.attributes.startedAt).font(.caption2)
-                }
-                ProgressView(value: clamped(context.state.progression))
+
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         case .medium:
             ReadingLiveActivityMediumView(context: context)
         @unknown default:
@@ -92,29 +171,70 @@ private struct ReadingLiveActivityMediumView: View {
     let context: ActivityViewContext<ReadingLiveActivityAttributes>
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "book.closed")
-                Text(context.state.title).font(.headline).lineLimit(1)
-                Spacer(minLength: 4)
-                Text(percentText(context.state.progression)).font(.headline).monospacedDigit()
+        HStack(alignment: .center, spacing: 14) {
+            ReadingProgressRing(
+                progression: context.state.progression,
+                size: 44,
+                lineWidth: 3.8,
+                fontSize: 12,
+                dimmed: false
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(context.state.title)
+                    .font(.system(.headline, design: .rounded).weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Text(ReadingLiveActivityCopy.readingNow)
+                    .font(.system(.subheadline, design: .rounded))
+                    .foregroundStyle(ReadingLiveActivityPalette.secondaryText)
+                    .lineLimit(1)
             }
-            ProgressView(value: clamped(context.state.progression))
-            ReadingElapsedTime(startedAt: context.attributes.startedAt)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(ReadingLiveActivityPalette.secondaryText.opacity(0.75))
         }
-        .padding()
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
     }
 }
 
-private struct ReadingElapsedTime: View {
-    let startedAt: Date
+private struct ReadingProgressRing: View {
+    let progression: Double
+    let size: CGFloat
+    let lineWidth: CGFloat
+    let fontSize: CGFloat
+    let dimmed: Bool
+
+    private var value: Double { clamped(progression) }
 
     var body: some View {
-        Text(timerInterval: startedAt ... Date.distantFuture, countsDown: false)
-            .monospacedDigit()
-            .lineLimit(1)
+        ZStack {
+            Circle()
+                .stroke(.white.opacity(dimmed ? 0.10 : 0.15), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: max(value, 0.02))
+                .stroke(
+                    ReadingLiveActivityPalette.accentRing.opacity(dimmed ? 0.48 : 1.0),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+            if fontSize > 0 {
+                Text(percentText(value))
+                    .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(dimmed ? 0.55 : 0.94))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                    .padding(.horizontal, 3)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }
 

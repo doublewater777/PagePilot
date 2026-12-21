@@ -673,6 +673,10 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         super.viewWillAppear(animated)
         if isReadingWindowActiveForAppearance, let visualNavigator = navigator as? VisualNavigator {
             WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)
+            ReadingLiveActivityCoordinator.shared.prewarm(
+                title: publication.metadata.title ?? "",
+                progression: visualNavigator.currentLocation?.locations.totalProgression ?? 0.0
+            )
         }
 
         VolumeKeyService.shared.register(self)
@@ -729,6 +733,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         if let visualNavigator = navigator as? VisualNavigator {
             WatchPageTurnService.shared.unregisterNavigator(visualNavigator)
         }
+        Task { @MainActor in await ReadingLiveActivityCoordinator.shared.cancelPrewarmIfNeeded() }
     }
 
     deinit {
@@ -1427,9 +1432,11 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private func setupBottomControlBar() {
         bottomBarModel.supportsQuickTheme = supportsQuickThemeCycle
         bottomBarModel.supportsIntelligence = ReadingIntelligenceEngine.shared.isFeatureAvailable && !publication.isProtected
+        ReadingIntelligenceEngine.shared.refreshAvailability(prewarm: true)
         ReadingIntelligenceEngine.shared.$simulationEnabled
+            .combineLatest(ReadingIntelligenceEngine.shared.$nativeAvailability)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
+            .sink { [weak self] _, _ in
                 guard let self else { return }
                 self.bottomBarModel.supportsIntelligence = ReadingIntelligenceEngine.shared.isFeatureAvailable && !self.publication.isProtected
                 if PagePilotReaderHost.isMac { self.navigationItem.rightBarButtonItems = self.makeNavigationBarButtons() }

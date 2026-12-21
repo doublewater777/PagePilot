@@ -1158,6 +1158,20 @@
 "ai_error_unsupported_language" = "当前端侧模型暂不支持该语言。";
 "ai_error_empty_context" = "当前位置暂未提取到足够的文本上下文。";
 "settings_debug_simulate_ai" = "模拟 Apple 智能（开发预览）";
+"ai_settings_status_ready" = "已就绪";
+"ai_settings_status_not_enabled" = "未开启";
+"ai_settings_status_preparing" = "准备中";
+"ai_settings_status_unavailable" = "暂不可用";
+"ai_settings_open_system_settings" = "前往系统设置";
+"ai_settings_check_again" = "重新检测";
+"ai_settings_ready_message" = "端侧 Apple 智能已就绪，可用于正文解读、前情提要、书摘灵感与书库「为你挑」推荐。";
+"ai_settings_not_enabled_message" = "Apple 智能由系统统一管理（App 无法弹出系统授权框）。请前往「系统设置 → Apple 智能与 Siri」开启后返回，PagePilot 会自动检测并启用。";
+"ai_settings_preparing_message" = "系统仍在下载或准备端侧语言模型，请保持连接 Wi-Fi 并在稍后点「重新检测」。";
+"ai_settings_ineligible_message" = "系统当前向第三方 App 返回设备或地区暂不支持端侧模型接口（FoundationModels）。书库中的「为你挑」仍会通过本地规则为你正常推荐。";
+"settings_notifications_title" = "通知权限";
+"settings_notifications_subtitle_on" = "已允许 · 阅读提醒与试用通知";
+"settings_notifications_subtitle_off" = "开启每日阅读提醒与试用通知";
+"settings_notifications_subtitle_denied" = "已在系统设置中关闭 · 点此开启";
 
 /* App Intents & Shortcuts */
 "settings_shortcuts_title" = "快捷指令与 Siri";
@@ -1707,6 +1721,8 @@
 "public_library_ai_pick_another" = "换一本";
 "public_library_ai_footnote_catalog" = "Apple 智能端侧挑选 · 公版免费";
 "public_library_ai_footnote_shelf" = "Apple 智能端侧挑选 · 来自你的书房";
+"public_library_local_footnote_catalog" = "本地按口味挑选 · 公版免费";
+"public_library_local_footnote_shelf" = "本地从未读书架为你挑选";
 "public_library_ai_empty" = "暂时没挑到合适的书，换个口味试试。";
 "public_library_ai_reason_history_format" = "顺着你最近读过的《%@》，这本书同样有着克制而耐读的节奏。翻开几页就能安静沉进去，适合接着往下看。";
 "public_library_ai_reason_history_generic" = "笔触从容、结构利落，不需要太多铺垫就能读进去。很适合今晚安静翻开第一章。";

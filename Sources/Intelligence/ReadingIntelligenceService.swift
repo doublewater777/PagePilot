@@ -6,14 +6,24 @@
 
 import Combine
 import Foundation
+import Observation
 import ReadiumShared
 import SwiftUI
+import UIKit
 
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
 // MARK: - Availability State
+
+enum ReadingIntelligenceUnavailableKind: Equatable {
+    case deviceNotEligible
+    case notEnabled
+    case modelNotReady
+    case osUnsupported
+    case unknown
+}
 
 enum ReadingIntelligenceAvailability: Equatable {
     case available, simulated
@@ -288,9 +298,13 @@ final class ReadingIntelligenceEngine: ObservableObject {
     static let launchArgumentSimulate = "-SimulateAppleIntelligence"
 
     @Published private(set) var simulationEnabled: Bool
+    @Published private(set) var nativeAvailability: ReadingIntelligenceAvailability = .unavailable(reason: "")
+    @Published private(set) var nativeUnavailableKind: ReadingIntelligenceUnavailableKind?
 
     private let defaults: UserDefaults
     private let isDeveloperModeProvider: () -> Bool
+    private var cancellables = Set<AnyCancellable>()
+    private var hasPrewarmedDefaultSession = false
 
     init(
         defaults: UserDefaults = .standard,
@@ -299,6 +313,8 @@ final class ReadingIntelligenceEngine: ObservableObject {
         self.defaults = defaults
         self.isDeveloperModeProvider = isDeveloperModeProvider
         self.simulationEnabled = defaults.bool(forKey: Self.simulationPreferenceKey)
+        refreshAvailability(prewarm: false)
+        startObservingSystemAvailability()
     }
 
     var isSimulationActive: Bool {
@@ -312,23 +328,66 @@ final class ReadingIntelligenceEngine: ObservableObject {
         objectWillChange.send()
     }
 
-    var nativeAvailability: ReadingIntelligenceAvailability {
+    func refreshAvailability(prewarm: Bool = false) {
+        let (resolved, kind) = Self.evaluateNativeAvailability()
+        if nativeAvailability != resolved { nativeAvailability = resolved }
+        if nativeUnavailableKind != kind { nativeUnavailableKind = kind }
+        if prewarm, resolved == .available {
+            prewarmDefaultModelIfNeeded()
+        }
+    }
+
+    private func prewarmDefaultModelIfNeeded() {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, macCatalyst 26.0, *), !hasPrewarmedDefaultSession {
+            hasPrewarmedDefaultSession = true
+            LanguageModelSession(model: .default).prewarm()
+        }
+        #endif
+    }
+
+    private func startObservingSystemAvailability() {
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshAvailability(prewarm: false) }
+            .store(in: &cancellables)
+        observeSystemModelChanges()
+    }
+
+    private func observeSystemModelChanges() {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macCatalyst 26.0, *) {
-            switch SystemLanguageModel.default.availability {
-            case .available: return .available
-            case .unavailable(let reason):
-                let key: String = switch reason {
-                case .deviceNotEligible: "ai_status_device_not_eligible"
-                case .appleIntelligenceNotEnabled: "ai_status_not_enabled"
-                case .modelNotReady: "ai_status_model_not_ready"
-                @unknown default: "ai_status_unavailable"
+            withObservationTracking {
+                _ = SystemLanguageModel.default.availability
+            } onChange: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.refreshAvailability(prewarm: false)
+                    self.observeSystemModelChanges()
                 }
-                return .unavailable(reason: NSLocalizedString(key, comment: ""))
             }
         }
         #endif
-        return .unavailable(reason: NSLocalizedString("ai_status_os_unsupported", comment: ""))
+    }
+
+    private static func evaluateNativeAvailability() -> (ReadingIntelligenceAvailability, ReadingIntelligenceUnavailableKind?) {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, macCatalyst 26.0, *) {
+            switch SystemLanguageModel.default.availability {
+            case .available:
+                return (.available, nil)
+            case .unavailable(let reason):
+                let (key, kind): (String, ReadingIntelligenceUnavailableKind) = switch reason {
+                case .deviceNotEligible: ("ai_status_device_not_eligible", .deviceNotEligible)
+                case .appleIntelligenceNotEnabled: ("ai_status_not_enabled", .notEnabled)
+                case .modelNotReady: ("ai_status_model_not_ready", .modelNotReady)
+                @unknown default: ("ai_status_unavailable", .unknown)
+                }
+                return (.unavailable(reason: NSLocalizedString(key, comment: "")), kind)
+            }
+        }
+        #endif
+        return (.unavailable(reason: NSLocalizedString("ai_status_os_unsupported", comment: "")), .osUnsupported)
     }
 
     var effectiveAvailability: ReadingIntelligenceAvailability {
