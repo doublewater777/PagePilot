@@ -10,15 +10,7 @@ import ReadiumShared
 import SwiftUI
 import UIKit
 
-final class ReaderFactory {
-    final class Storyboards {
-        let drm = UIStoryboard(name: "DRM", bundle: nil)
-    }
-
-    let storyboards = Storyboards()
-}
-
-extension ReaderFactory: OutlineTableViewControllerFactory {
+final class ReaderFactory: OutlineTableViewControllerFactory {
     func make(
         publication: Publication,
         bookId: Book.Id,
@@ -35,29 +27,10 @@ extension ReaderFactory: OutlineTableViewControllerFactory {
         )
         let hostingVC = OutlineHostingController(rootView: view)
         hostingVC.title = NSLocalizedString("reader_bar_contents", comment: "")
-
         return (hostingVC, view.goToLocatorPublisher)
     }
 }
 
-#if LCP
-
-    extension ReaderFactory: LCPManagementTableViewControllerFactory {
-        func make(publication: Publication, delegate: ReaderModuleDelegate?) -> LCPManagementTableViewController? {
-            guard let license = publication.lcpLicense else {
-                return nil
-            }
-
-            let controller = storyboards.drm.instantiateViewController(withIdentifier: "DRMManagementTableViewController") as! LCPManagementTableViewController
-            controller.moduleDelegate = delegate
-            controller.viewModel = LCPViewModel(license: license, presentingViewController: controller)
-            return controller
-        }
-    }
-
-#endif
-
-/// This is a wrapper for the "OutlineTableView" to encapsulate the  "Cancel" button behaviour
 class OutlineHostingController: UIHostingController<OutlineTableView> {
     override init(rootView: OutlineTableView) {
         super.init(rootView: rootView)
@@ -72,11 +45,9 @@ class OutlineHostingController: UIHostingController<OutlineTableView> {
     }
 
     @available(*, unavailable)
-    @MainActor @objc dynamic required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    @MainActor @objc dynamic required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     @objc func cancelButtonPressed(_ sender: UIBarItem) {
-        navigationController?.dismiss(animated: true, completion: nil)
+        navigationController?.dismiss(animated: true)
     }
 }

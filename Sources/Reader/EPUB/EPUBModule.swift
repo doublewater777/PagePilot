@@ -12,9 +12,7 @@ import UIKit
 final class EPUBModule: ReaderFormatModule {
     weak var delegate: ReaderFormatModuleDelegate?
 
-    init(delegate: ReaderFormatModuleDelegate?) {
-        self.delegate = delegate
-    }
+    init(delegate: ReaderFormatModuleDelegate?) { self.delegate = delegate }
 
     func supports(_ publication: Publication) -> Bool {
         publication.conforms(to: .epub) || publication.conforms(to: .divina) || publication.readingOrder.allAreHTML
@@ -31,29 +29,21 @@ final class EPUBModule: ReaderFormatModule {
         readium: Readium
     ) async throws -> UIViewController {
         let preferencesStore = makePreferencesStore(books: books)
-
-        let initialPreferences = try await preferencesStore.preferences(for: bookId)
-
-        let epubViewController = try EPUBViewController(
+        let viewController = try EPUBViewController(
             publication: publication,
             locator: locator,
             bookId: bookId,
             books: books,
             bookmarks: bookmarks,
             highlights: highlights,
-            initialPreferences: initialPreferences,
+            initialPreferences: try await preferencesStore.preferences(for: bookId),
             preferencesStore: preferencesStore
         )
-        epubViewController.moduleDelegate = delegate
-        return epubViewController
+        viewController.moduleDelegate = delegate
+        return viewController
     }
 
     func makePreferencesStore(books: BookRepository) -> AnyUserPreferencesStore<EPUBPreferences> {
-        CompositeUserPreferencesStore(
-            publicationStore: DatabaseUserPreferencesStore(books: books),
-            sharedStore: UserDefaultsUserPreferencesStore(),
-            publicationFilter: { $0.filterPublicationPreferences() },
-            sharedFilter: { $0.filterSharedPreferences() }
-        ).eraseToAnyPreferencesStore()
+        makeCompositePreferencesStore(books: books, publicationFilter: { $0.filterPublicationPreferences() }, sharedFilter: { $0.filterSharedPreferences() })
     }
 }

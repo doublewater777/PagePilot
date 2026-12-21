@@ -18,17 +18,14 @@ struct TTSControls: View {
     @State private var speedPresetIndex: Int = Self.nearestPresetIndex(for: TTSPreferences().rate)
     @Environment(\.colorScheme) private var colorScheme
 
-    private struct SpeedPreset {
-        let label: String
-        let rate: Float
-    }
+    private struct SpeedPreset { let label: String; let rate: Float }
 
     private static let presets: [SpeedPreset] = [
-        SpeedPreset(label: "0.8×", rate: max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 0.8)),
-        SpeedPreset(label: "1.0×", rate: AVSpeechUtteranceDefaultSpeechRate),
-        SpeedPreset(label: "1.2×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.15)),
-        SpeedPreset(label: "1.5×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.3)),
-        SpeedPreset(label: "1.8×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.45)),
+        .init(label: "0.8×", rate: max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 0.8)),
+        .init(label: "1.0×", rate: AVSpeechUtteranceDefaultSpeechRate),
+        .init(label: "1.2×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.15)),
+        .init(label: "1.5×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.3)),
+        .init(label: "1.8×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.45)),
     ]
 
     private static func nearestPresetIndex(for rate: Float) -> Int {
@@ -41,9 +38,7 @@ struct TTSControls: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button {
-                cycleSpeed()
-            } label: {
+            Button(action: cycleSpeed) {
                 Text(currentPreset.label)
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
@@ -56,17 +51,7 @@ struct TTSControls: View {
             .accessibilityLabel(String(format: NSLocalizedString("tts_speed_a11y", comment: ""), currentPreset.label))
 
             Spacer(minLength: 4)
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                viewModel.previous()
-            } label: {
-                Image(systemName: "backward.end.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
-            }
-            .buttonStyle(.plain)
+            transportButton(icon: "backward.end.fill", action: viewModel.previous)
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -81,62 +66,47 @@ struct TTSControls: View {
             }
             .buttonStyle(.plain)
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                viewModel.next()
-            } label: {
-                Image(systemName: "forward.end.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
-            }
-            .buttonStyle(.plain)
-
+            transportButton(icon: "forward.end.fill", action: viewModel.next)
             Spacer(minLength: 4)
 
-            Button {
-                showSettings.toggle()
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 34, height: 34)
-                    .background(Color.primary.opacity(0.06), in: Circle())
-            }
-            .buttonStyle(.plain)
-            .popover(isPresented: $showSettings) {
-                TTSSettings(viewModel: viewModel)
-                    .frame(
-                        minWidth: 320, idealWidth: 380, maxWidth: nil,
-                        minHeight: 300, idealHeight: 320, maxHeight: nil,
-                        alignment: .top
-                    )
-            }
+            secondaryCircleButton(icon: "slider.horizontal.3", size: 15, weight: .semibold, haptic: false) { showSettings.toggle() }
+                .popover(isPresented: $showSettings) {
+                    TTSSettings(viewModel: viewModel)
+                        .frame(minWidth: 320, idealWidth: 380, minHeight: 300, idealHeight: 320, alignment: .top)
+                }
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                viewModel.stop()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 34, height: 34)
-                    .background(Color.primary.opacity(0.06), in: Circle())
-            }
-            .buttonStyle(.plain)
+            secondaryCircleButton(icon: "xmark", size: 13, weight: .bold, haptic: true, action: viewModel.stop)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: 420)
         .background(colorScheme == .dark ? .thickMaterial : .ultraThinMaterial, in: Capsule())
-        .overlay(
-            Capsule()
-                .stroke(
-                    colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08),
-                    lineWidth: 0.75
-                )
-        )
+        .overlay(Capsule().stroke(colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08), lineWidth: 0.75))
         .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 18, y: 8)
+    }
+
+    private func transportButton(icon: String, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary).frame(width: 36, height: 36)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func secondaryCircleButton(icon: String, size: CGFloat, weight: Font.Weight, haptic: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            if haptic { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            action()
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: size, weight: weight))
+                .foregroundStyle(.secondary)
+                .frame(width: 34, height: 34)
+                .background(Color.primary.opacity(0.06), in: Circle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func cycleSpeed() {
@@ -162,7 +132,6 @@ struct TTSSettings: View {
                         choices: settings.availableLanguages,
                         choiceLabel: { $0?.localizedDescription() ?? NSLocalizedString("tts_default", comment: "") }
                     )
-
                     picker(
                         caption: NSLocalizedString("tts_voice", comment: ""),
                         for: \.voiceIdentifier,
@@ -178,9 +147,7 @@ struct TTSSettings: View {
             .navigationTitle(NSLocalizedString("tts_settings", comment: ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    SheetCloseButton { dismiss() }
-                }
+                ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss() } }
             }
         }
     }
@@ -192,9 +159,7 @@ struct TTSSettings: View {
         choiceLabel: @escaping (T) -> String
     ) -> some View {
         Picker(caption, selection: configBinding(for: keyPath)) {
-            ForEach(choices, id: \.self) {
-                Text(choiceLabel($0))
-            }
+            ForEach(choices, id: \.self) { Text(choiceLabel($0)) }
         }
     }
 
@@ -207,18 +172,5 @@ struct TTSSettings: View {
                 viewModel.setConfig(config)
             }
         )
-    }
-}
-
-private extension Optional where Wrapped == TTSVoice {
-    func localizedDescription() -> String {
-        guard case let .some(voice) = self else {
-            return NSLocalizedString("tts_default", comment: "")
-        }
-        var desc = voice.name
-        if let region = voice.language.localizedRegion() {
-            desc += " (\(region))"
-        }
-        return desc
     }
 }

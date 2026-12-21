@@ -9,11 +9,6 @@ import Foundation
 import UIKit
 
 /// Bidirectional iCloud sync for the user's private PagePilot library.
-///
-/// GRDB remains the source of truth. CKSyncEngine is the transport: local writes
-/// set a durable `needsSync` bit (or deletion tombstone), then this service
-/// projects those rows into CloudKit records. Fetched records are merged back
-/// into GRDB before CKSyncEngine state is persisted.
 final actor CloudSyncService: CKSyncEngineDelegate {
     static let containerIdentifier = "iCloud.com.panyang.PagePilot"
     static let zoneName = "PagePilotSync"
@@ -23,10 +18,7 @@ final actor CloudSyncService: CKSyncEngineDelegate {
     private let zone = CKRecordZone(zoneName: CloudSyncService.zoneName)
 
     private var syncEngine: CKSyncEngine?
-    private var localChangesTask: Task<Void, Never>?
-    private var foregroundTask: Task<Void, Never>?
-    private var preferenceTask: Task<Void, Never>?
-    private var entitlementTask: Task<Void, Never>?
+    private var observerTasks: [Task<Void, Never>] = []
     private var enqueueTask: Task<Void, Never>?
     private var status: CloudSyncStatus = .starting
     private var canPersistEngineState = true
@@ -39,20 +31,13 @@ final actor CloudSyncService: CKSyncEngineDelegate {
     private var configuring = false
     private var accountAvailable = true
 
-    init(
-        db: Database,
-        defaults: UserDefaults = .standard,
-        readingStatsStore: ReadingStatsStore? = .shared
-    ) {
+    init(db: Database, defaults: UserDefaults = .standard, readingStatsStore: ReadingStatsStore? = .shared) {
         store = CloudSyncStore(db: db, readingStatsStore: readingStatsStore)
         self.defaults = defaults
     }
 
     deinit {
-        localChangesTask?.cancel()
-        foregroundTask?.cancel()
-        preferenceTask?.cancel()
-        entitlementTask?.cancel()
+        observerTasks.forEach { $0.cancel() }
         enqueueTask?.cancel()
     }
 
@@ -61,21 +46,14 @@ final actor CloudSyncService: CKSyncEngineDelegate {
         await configureForCurrentPreference()
     }
 
-    func currentStatus() -> CloudSyncStatus {
-        status
-    }
+    func currentStatus() -> CloudSyncStatus { status }
 
     func syncNow() async {
-        guard canSync else {
-            await setStatus(.disabled)
-            return
-        }
+        guard canSync else { await setStatus(.disabled); return }
         guard !manualSyncInProgress else { return }
         manualSyncInProgress = true
         defer { manualSyncInProgress = false }
-        if syncEngine == nil {
-            await configureForCurrentPreference()
-        }
+        if syncEngine == nil { await configureForCurrentPreference() }
         guard let syncEngine else { return }
 
         await setStatus(.syncing)
@@ -94,14 +72,11 @@ final actor CloudSyncService: CKSyncEngineDelegate {
 
     private func configureForCurrentPreference() async {
         guard canSync else {
-            if let syncEngine {
-                await syncEngine.cancelOperations()
-            }
+            await syncEngine?.cancelOperations()
             syncEngine = nil
             await setStatus(.disabled)
             return
         }
-
         guard syncEngine == nil, !configuring else { return }
         configuring = true
         defer { configuring = false }
@@ -109,17 +84,16 @@ final actor CloudSyncService: CKSyncEngineDelegate {
         sending = false
         fetchError = nil
         sendError = nil
-        await setStatus(.starting)
         accountAvailable = true
+        await setStatus(.starting)
+
         do {
             try await store.prepareStableIDs()
-
             guard canSync else { return }
             let container = CKContainer(identifier: Self.containerIdentifier)
-            let state = loadStateSerialization()
             var configuration = CKSyncEngine.Configuration(
                 database: container.privateCloudDatabase,
-                stateSerialization: state,
+                stateSerialization: loadStateSerialization(),
                 delegate: self
             )
             configuration.automaticallySync = true
@@ -129,9 +103,6 @@ final actor CloudSyncService: CKSyncEngineDelegate {
             syncEngine = engine
             engine.state.add(pendingDatabaseChanges: [.saveZone(zone)])
             try await enqueueDirtyChanges()
-
-            // Do one eager pull on launch; automatic scheduling and push wakes
-            // handle subsequent syncs.
             try await engine.fetchChanges()
             if !(try await store.pendingChanges(limit: 1)).isEmpty {
                 try await engine.sendChanges()
@@ -146,33 +117,19 @@ final actor CloudSyncService: CKSyncEngineDelegate {
     }
 
     private func installObserversIfNeeded() {
-        guard localChangesTask == nil else { return }
-
-        localChangesTask = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: .cloudSyncLocalDataDidChange) {
-                guard !Task.isCancelled, let self else { break }
-                await self.scheduleEnqueue()
-            }
-        }
-
-        foregroundTask = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification) {
-                guard !Task.isCancelled, let self else { break }
-                await self.syncNow()
-            }
-        }
-
-        preferenceTask = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: .cloudSyncPreferenceDidChange) {
-                guard !Task.isCancelled, let self else { break }
-                await self.configureForCurrentPreference()
-            }
-        }
-
-        entitlementTask = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: .proAccessDidChange) {
-                guard !Task.isCancelled, let self else { break }
-                await self.configureForCurrentPreference()
+        guard observerTasks.isEmpty else { return }
+        let bindings: [(Notification.Name, @Sendable (CloudSyncService) async -> Void)] = [
+            (.cloudSyncLocalDataDidChange, { await $0.scheduleEnqueue() }),
+            (UIApplication.willEnterForegroundNotification, { await $0.syncNow() }),
+            (.cloudSyncPreferenceDidChange, { await $0.configureForCurrentPreference() }),
+            (.proAccessDidChange, { await $0.configureForCurrentPreference() }),
+        ]
+        observerTasks = bindings.map { name, action in
+            Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: name) {
+                    guard !Task.isCancelled, let self else { break }
+                    await action(self)
+                }
             }
         }
     }
@@ -187,30 +144,21 @@ final actor CloudSyncService: CKSyncEngineDelegate {
         }
     }
 
-    /// Adds a bounded slice of the durable GRDB outbox to CKSyncEngine. Sending
-    /// another slice after each completion avoids a huge first-launch engine
-    /// state for users with large libraries.
     private func enqueueDirtyChanges() async throws {
         guard canSync, let syncEngine else { return }
         let changes = try await store.pendingChanges(limit: 400)
         guard !changes.isEmpty else { return }
 
-        var pending: [CKSyncEngine.PendingRecordZoneChange] = []
-        pending.reserveCapacity(changes.count)
-        for change in changes {
-            let recordID = CKRecord.ID(recordName: change.syncID, zoneID: zone.zoneID)
-            switch change.kind {
-            case .save:
-                pending.append(.saveRecord(recordID))
-            case .delete:
-                pending.append(.deleteRecord(recordID))
-            }
-        }
         let existing = Set(syncEngine.state.pendingRecordZoneChanges)
-        let additions = pending.filter { !existing.contains($0) }
-        if !additions.isEmpty {
-            syncEngine.state.add(pendingRecordZoneChanges: additions)
+        let additions: [CKSyncEngine.PendingRecordZoneChange] = changes.compactMap { change in
+            let recordID = CKRecord.ID(recordName: change.syncID, zoneID: zone.zoneID)
+            let pending: CKSyncEngine.PendingRecordZoneChange = switch change.kind {
+            case .save: .saveRecord(recordID)
+            case .delete: .deleteRecord(recordID)
+            }
+            return existing.contains(pending) ? nil : pending
         }
+        if !additions.isEmpty { syncEngine.state.add(pendingRecordZoneChanges: additions) }
     }
 
     // MARK: - CKSyncEngineDelegate
@@ -226,12 +174,9 @@ final actor CloudSyncService: CKSyncEngineDelegate {
             return scope.contains(change)
         }
         let store = self.store
-
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: changes) { recordID in
             do {
-                if let record = try await store.record(for: recordID) {
-                    return record
-                }
+                if let record = try await store.record(for: recordID) { return record }
                 syncEngine.state.remove(pendingRecordZoneChanges: [.saveRecord(recordID)])
                 return nil
             } catch {
@@ -242,7 +187,6 @@ final actor CloudSyncService: CKSyncEngineDelegate {
     }
 
     private func recordPreparationFailed(_ error: Error, for id: CKRecord.ID) async {
-        // Leave the durable change queued, but do not retry the same file in this send pass.
         skippedSaves.insert(id)
         await setSendFailure(error, for: id)
     }
@@ -257,22 +201,15 @@ final actor CloudSyncService: CKSyncEngineDelegate {
         guard canSync, self.syncEngine === syncEngine else { return }
         switch event {
         case .stateUpdate(let event):
-            if canPersistEngineState {
-                saveStateSerialization(event.stateSerialization)
-            }
-
+            if canPersistEngineState { saveStateSerialization(event.stateSerialization) }
         case .accountChange(let event):
             await handleAccountChange(event, syncEngine: syncEngine)
-
         case .fetchedDatabaseChanges(let event):
             await handleFetchedDatabaseChanges(event, syncEngine: syncEngine)
-
         case .fetchedRecordZoneChanges(let event):
             await handleFetchedRecordZoneChanges(event, syncEngine: syncEngine)
-
         case .sentRecordZoneChanges(let event):
             await handleSentRecordZoneChanges(event, syncEngine: syncEngine)
-
         case .willFetchChanges:
             fetchError = nil
             fetching = true
@@ -300,7 +237,6 @@ final actor CloudSyncService: CKSyncEngineDelegate {
             }
         case .willFetchRecordZoneChanges:
             break
-
         @unknown default:
             break
         }
@@ -311,22 +247,13 @@ final actor CloudSyncService: CKSyncEngineDelegate {
         syncEngine: CKSyncEngine
     ) async {
         do {
-            let records = event.modifications.map(\.record)
-            let localWins = try await store.applyFetchedRecords(records)
-            for deletion in event.deletions {
-                try await store.applyRemoteDeletion(deletion.recordID)
-            }
-
+            let localWins = try await store.applyFetchedRecords(event.modifications.map(\.record))
+            for deletion in event.deletions { try await store.applyRemoteDeletion(deletion.recordID) }
             if !localWins.isEmpty {
-                syncEngine.state.add(
-                    pendingRecordZoneChanges: localWins.map { .saveRecord($0) }
-                )
+                syncEngine.state.add(pendingRecordZoneChanges: localWins.map { .saveRecord($0) })
             }
             canPersistEngineState = true
         } catch {
-            // Do not checkpoint past a remote batch that failed to reach GRDB.
-            // If the process restarts, the last durable CKSyncEngine state will
-            // cause CloudKit to deliver the batch again.
             canPersistEngineState = false
             await setStatus(.failed(error.localizedDescription))
         }
@@ -338,11 +265,7 @@ final actor CloudSyncService: CKSyncEngineDelegate {
     ) async {
         guard event.deletions.contains(where: { $0.zoneID == zone.zoneID }) else { return }
         do {
-            // A server-side zone reset must never erase the user's local books.
-            // Recreate the zone and republish the local cache instead.
-            try await store.markEverythingDirtyAndClearServerMetadata()
-            syncEngine.state.add(pendingDatabaseChanges: [.saveZone(zone)])
-            try await enqueueDirtyChanges()
+            try await republishLocalLibrary(using: syncEngine)
         } catch {
             await setStatus(.failed(error.localizedDescription))
         }
@@ -353,12 +276,8 @@ final actor CloudSyncService: CKSyncEngineDelegate {
         syncEngine: CKSyncEngine
     ) async {
         do {
-            for record in event.savedRecords {
-                try await store.acknowledgeSavedRecord(record)
-            }
-            for recordID in event.deletedRecordIDs {
-                try await store.acknowledgeDeletedRecord(recordID)
-            }
+            for record in event.savedRecords { try await store.acknowledgeSavedRecord(record) }
+            for recordID in event.deletedRecordIDs { try await store.acknowledgeDeletedRecord(recordID) }
 
             var recordRetries: [CKSyncEngine.PendingRecordZoneChange] = []
             var databaseRetries: [CKSyncEngine.PendingDatabaseChange] = []
@@ -368,34 +287,26 @@ final actor CloudSyncService: CKSyncEngineDelegate {
                 switch failure.error.code {
                 case .serverRecordChanged:
                     if let serverRecord = failure.error.serverRecord {
-                        let localWins = try await store.applyRemoteRecord(serverRecord)
-                        if localWins {
-                            recordRetries.append(.saveRecord(recordID))
-                        }
+                        if try await store.applyRemoteRecord(serverRecord) { recordRetries.append(.saveRecord(recordID)) }
                     } else {
                         recordRetries.append(.saveRecord(recordID))
                     }
-
                 case .zoneNotFound:
                     try await store.clearMetadata(for: recordID)
                     databaseRetries.append(.saveZone(zone))
                     recordRetries.append(.saveRecord(recordID))
-
                 case .unknownItem:
                     try await store.clearMetadata(for: recordID)
                     recordRetries.append(.saveRecord(recordID))
-
-                case .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable,
-                     .notAuthenticated, .accountTemporarilyUnavailable, .requestRateLimited,
-                     .operationCancelled:
-                    // CKSyncEngine schedules the retry. Surface the reason while waiting.
-                    await setSendFailure(failure.error, for: recordID)
-
                 default:
                     await setSendFailure(failure.error, for: recordID)
                 }
             }
 
+            let transientErrors: Set<CKError.Code> = [
+                .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable,
+                .notAuthenticated, .accountTemporarilyUnavailable, .requestRateLimited, .operationCancelled,
+            ]
             for (recordID, error) in event.failedRecordDeletes {
                 switch error.code {
                 case .unknownItem:
@@ -403,25 +314,16 @@ final actor CloudSyncService: CKSyncEngineDelegate {
                 case .zoneNotFound:
                     databaseRetries.append(.saveZone(zone))
                     recordRetries.append(.deleteRecord(recordID))
-                case .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable,
-                     .notAuthenticated, .accountTemporarilyUnavailable, .requestRateLimited,
-                     .operationCancelled:
+                case let code where transientErrors.contains(code):
                     await setSendFailure(error, for: recordID)
                 default:
-                    if try await store.isDeletePending(recordID) {
-                        recordRetries.append(.deleteRecord(recordID))
-                    }
+                    if try await store.isDeletePending(recordID) { recordRetries.append(.deleteRecord(recordID)) }
                     await setStatus(.failed(error.localizedDescription))
                 }
             }
 
-            if !databaseRetries.isEmpty {
-                syncEngine.state.add(pendingDatabaseChanges: databaseRetries)
-            }
-            if !recordRetries.isEmpty {
-                syncEngine.state.add(pendingRecordZoneChanges: recordRetries)
-            }
-
+            if !databaseRetries.isEmpty { syncEngine.state.add(pendingDatabaseChanges: databaseRetries) }
+            if !recordRetries.isEmpty { syncEngine.state.add(pendingRecordZoneChanges: recordRetries) }
             try await enqueueDirtyChanges()
             try await updateSettledStatus()
         } catch {
@@ -429,33 +331,28 @@ final actor CloudSyncService: CKSyncEngineDelegate {
         }
     }
 
-    private func handleAccountChange(
-        _ event: CKSyncEngine.Event.AccountChange,
-        syncEngine: CKSyncEngine
-    ) async {
+    private func handleAccountChange(_ event: CKSyncEngine.Event.AccountChange, syncEngine: CKSyncEngine) async {
         switch event.changeType {
         case .signOut:
             accountAvailable = false
             await setStatus(.unavailable("iCloud account unavailable"))
-
         case .signIn, .switchAccounts:
             do {
                 accountAvailable = true
-                // Keep the local-first library intact. CKSyncEngine resets its
-                // account-scoped state; record system fields are account-scoped
-                // too, so discard them and publish the local cache to the newly
-                // active private database.
-                try await store.markEverythingDirtyAndClearServerMetadata()
-                syncEngine.state.add(pendingDatabaseChanges: [.saveZone(zone)])
-                try await enqueueDirtyChanges()
+                try await republishLocalLibrary(using: syncEngine)
                 try await updateSettledStatus()
             } catch {
                 await setStatus(.failed(error.localizedDescription))
             }
-
         @unknown default:
             break
         }
+    }
+
+    private func republishLocalLibrary(using syncEngine: CKSyncEngine) async throws {
+        try await store.markEverythingDirtyAndClearServerMetadata()
+        syncEngine.state.add(pendingDatabaseChanges: [.saveZone(zone)])
+        try await enqueueDirtyChanges()
     }
 
     // MARK: - State / status
@@ -468,15 +365,14 @@ final actor CloudSyncService: CKSyncEngineDelegate {
     }
 
     private func loadStateSerialization() -> CKSyncEngine.State.Serialization? {
-        guard let data = defaults.data(forKey: CloudSyncPreferences.stateSerializationKey) else {
-            return nil
-        }
-        return try? JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: data)
+        defaults.data(forKey: CloudSyncPreferences.stateSerializationKey)
+            .flatMap { try? JSONDecoder().decode(CKSyncEngine.State.Serialization.self, from: $0) }
     }
 
     private func saveStateSerialization(_ state: CKSyncEngine.State.Serialization) {
-        guard let data = try? JSONEncoder().encode(state) else { return }
-        defaults.set(data, forKey: CloudSyncPreferences.stateSerializationKey)
+        if let data = try? JSONEncoder().encode(state) {
+            defaults.set(data, forKey: CloudSyncPreferences.stateSerializationKey)
+        }
     }
 
     private func showActivityIfAvailable() async {
@@ -486,11 +382,8 @@ final actor CloudSyncService: CKSyncEngineDelegate {
     }
 
     private func updateSettledStatusIgnoringErrors() async {
-        do {
-            try await updateSettledStatus()
-        } catch {
-            await setStatus(.failed(error.localizedDescription))
-        }
+        do { try await updateSettledStatus() }
+        catch { await setStatus(.failed(error.localizedDescription)) }
     }
 
     private func updateSettledStatus() async throws {
@@ -499,8 +392,7 @@ final actor CloudSyncService: CKSyncEngineDelegate {
             await setStatus(failure)
             return
         }
-        let pending = try await store.pendingChanges(limit: 1)
-        if pending.isEmpty {
+        if try await store.pendingChanges(limit: 1).isEmpty {
             try await store.cleanDeletedDriveFiles()
             let date = Date()
             defaults.set(date, forKey: CloudSyncPreferences.lastSuccessfulSyncKey)
@@ -515,10 +407,7 @@ final actor CloudSyncService: CKSyncEngineDelegate {
         guard status != newStatus else { return }
         status = newStatus
         await MainActor.run {
-            NotificationCenter.default.post(
-                name: .cloudSyncStatusDidChange,
-                object: newStatus
-            )
+            NotificationCenter.default.post(name: .cloudSyncStatusDidChange, object: newStatus)
         }
     }
 }

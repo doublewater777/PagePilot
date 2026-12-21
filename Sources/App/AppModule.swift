@@ -19,71 +19,37 @@ enum MainAppTab: String, CaseIterable {
     case journal
 }
 
-/// Base module delegate, that sub-modules' delegate can extend.
-/// Provides basic shared functionalities.
 protocol ModuleDelegate: AnyObject {
     func presentAlert(_ title: String, message: String, from viewController: UIViewController)
     func presentError<T: UserErrorConvertible>(_ error: T, from viewController: UIViewController)
 }
 
-/// Main application module, it:
-/// - owns the sub-modules (library, reader, home/desk, journal)
-/// - orchestrates the communication between its sub-modules, through the modules' delegates.
+/// Main application module owning sub-modules (library, reader, home/desk, journal) and routing.
 final class AppModule {
     static weak var shared: AppModule?
 
-    // App modules
     var library: LibraryModuleAPI!
     var reader: ReaderModuleAPI!
     var home: HomeModuleAPI!
 
     let remotePresentation = RemoteHubPresentation()
     private(set) lazy var remoteRootViewController: UINavigationController = {
-        remotePresentation.openLibrary = { [weak self] in
-            Task { @MainActor in self?.selectTab(.desk) }
-        }
-        let hostingController = PaintedHostingController(page: RemoteHubView(presentation: remotePresentation))
-        hostingController.view.backgroundColor = AppColors.uiBackground
-        let nav = JournalNavigationController(rootViewController: hostingController)
-        nav.view.backgroundColor = AppColors.uiBackground
-        return nav
+        remotePresentation.openLibrary = { [weak self] in Task { @MainActor in self?.selectTab(.desk) } }
+        return makeTabNavigation(page: RemoteHubView(presentation: remotePresentation))
     }()
 
-    /// Root navigation controller for the overseas-only Public Domain Library ("公开书库") tab.
-    /// Lazily instantiated only when regional compliance gating allows it.
-    private(set) lazy var publicLibraryRootViewController: UINavigationController = {
-        let view = PublicLibraryView(
-            bookRepository: books,
-            libraryService: library.service,
-            onOpenBook: { [weak self] book in
-                self?.openBook(book)
-            }
-        )
-        let hostingController = PaintedHostingController(page: view)
-        hostingController.view.backgroundColor = AppColors.uiBackground
-        let nav = JournalNavigationController(rootViewController: hostingController)
-        nav.view.backgroundColor = AppColors.uiBackground
-        return nav
-    }()
+    private(set) lazy var publicLibraryRootViewController: UINavigationController = makeTabNavigation(
+        page: PublicLibraryView(bookRepository: books, libraryService: library.service, onOpenBook: { [weak self] in self?.openBook($0) })
+    )
 
-    /// Root navigation controller for the unified Journal ("印记") tab.
-    private(set) lazy var journalRootViewController: UINavigationController = {
-        let hostingController = PaintedHostingController(page: JournalView())
-        hostingController.view.backgroundColor = AppColors.uiBackground
-        let nav = JournalNavigationController(rootViewController: hostingController)
-        nav.view.backgroundColor = AppColors.uiBackground
-        return nav
-    }()
+    private(set) lazy var journalRootViewController: UINavigationController = makeTabNavigation(page: JournalView())
 
-    /// Pending locator to navigate to when opening a book (from Journal / MyNotes, etc.)
     var pendingNavigationTarget: (bookId: Book.Id, locator: Locator)?
-
     weak var tabBarController: UITabBarController?
 
     let readium: Readium
     let db: Database
     let cloudSync: CloudSyncService
-
     let books: BookRepository
     let readingSessions: ReadingSessionRepository
     let bookmarkRepository: BookmarkRepository
@@ -95,7 +61,6 @@ final class AppModule {
 
     init() throws {
         StartupProfiler.shared.record("AppModule Init Start")
-
         let file = Paths.library.appendingPath("database.db", isDirectory: false)
         StartupProfiler.shared.record("AppModule: Initializing SQLite Database Queue")
         db = try Database(file: file.url)
@@ -114,86 +79,56 @@ final class AppModule {
         opdsFeeds = OPDSFeedRepository(db: db)
 
         StartupProfiler.shared.record("AppModule: Initializing Submodules (Library, Reader, Home)")
-        library = LibraryModule(
-            delegate: self,
-            books: books,
-            opdsFeeds: opdsFeeds,
-            readium: readium
-        )
+        library = LibraryModule(books: books, readium: readium)
+        reader = ReaderModule(delegate: self, books: books, bookmarks: bookmarks, highlights: highlights, readium: readium)
+        home = HomeModule(delegate: self, books: books)
 
-        reader = ReaderModule(
-            delegate: self,
-            books: books,
-            bookmarks: bookmarks,
-            highlights: highlights,
-            readium: readium
-        )
-
-        home = HomeModule(
-            delegate: self,
-            books: books
-        )
-
-        // Set Readium 2's logging minimum level.
         #if DEBUG
         ReadiumEnableLog(withMinimumSeverityLevel: .debug)
         #endif
-
         Self.shared = self
 
         let booksRepo = books
         let libraryService = library.service
         sampleBookStartupTask = Task {
             await OnboardingSamplePublication.seedInitialSampleBookIfNeeded(books: booksRepo) { url in
-                guard let source = url.anyURL.absoluteURL else {
-                    throw LibraryError.importFailed(URLError(.badURL))
-                }
+                guard let source = url.anyURL.absoluteURL else { throw LibraryError.importFailed(URLError(.badURL)) }
                 _ = try await libraryService.importPublication(from: source, sender: nil)
             }
             await OnboardingSamplePublication.migrateLegacySampleBookIfNeeded(books: booksRepo)
         }
 
-        // Defer RevenueCat + StoreKit verification + CloudKit sync until right after the
-        // first frame paints so cold launch stays instantaneous and never acts on a stale
-        // cached Pro flag before verification.
         let readingSessionsRepo = readingSessions
         Task { [cloudSync, readingSessionsRepo] in
             if let existingSessions = try? await readingSessionsRepo.all(), !existingSessions.isEmpty {
                 ReadingStatsStore.shared.enqueueMergeReadingSessions(existingSessions)
             }
             try? await Task.sleep(nanoseconds: 150_000_000)
-            await MainActor.run {
-                RevenueCatConfiguration.configure()
-            }
+            await MainActor.run { RevenueCatConfiguration.configure() }
             await ProPurchaseManager.shared.verifyCurrentEntitlements()
             await cloudSync.start()
         }
-
         StartupProfiler.shared.record("AppModule Init End")
-
-        // NOTE: Orphaned-file cleanup deliberately does NOT run at launch.
-        // Cold-starting from Files/Share runs an import concurrently with
-        // launch; a cleanup racing it deleted freshly imported publications
-        // from Documents/ before their database row existed. Cleanup now runs
-        // on `applicationDidEnterBackground` (see AppDelegate).
     }
 
-    /// Presents Settings (`MeView`) as a clean modal drawer from any screen or `⌘,`.
+    private func makeTabNavigation<Page: View>(page: Page) -> UINavigationController {
+        let hostingController = PaintedHostingController(page: page)
+        hostingController.view.backgroundColor = AppColors.uiBackground
+        let nav = JournalNavigationController(rootViewController: hostingController)
+        nav.view.backgroundColor = AppColors.uiBackground
+        return nav
+    }
+
     @MainActor
     func presentSettings(from presenter: UIViewController? = nil) {
-        let host = presenter ?? topMostPresenter()
-        guard let host else { return }
-
+        guard let host = presenter ?? topMostPresenter() else { return }
         weak var presentedSheet: UIViewController?
         let settingsRoot = NavigationView {
-            MeView()
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        SheetCloseButton {
-                            presentedSheet?.dismiss(animated: true)
-                        }
-                    }
+            MeView().toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    SheetCloseButton { presentedSheet?.dismiss(animated: true) }
                 }
+            }
         }
         .navigationViewStyle(.stack)
 
@@ -211,18 +146,16 @@ final class AppModule {
         host.present(controller, animated: true)
     }
 
-    /// From the reminder before the trial ends
     @MainActor
     func showProStatus() {
         selectTab(.desk)
         home.showProStatus(source: "trial_notification")
     }
 
-    /// Opens a book in the Reader, optionally navigating to a specific locator.
     @MainActor
     func openBook(_ book: Book, locator: Locator? = nil) {
         Task { @MainActor in
-            let nav = preferredReaderNavigationController()
+            let nav = home.rootViewController
             do {
                 try await openBookAndAwait(book, locator: locator)
             } catch {
@@ -231,63 +164,39 @@ final class AppModule {
         }
     }
 
-    /// Opens a book in the Reader and awaits full publication validation & presentation,
-    /// throwing on failure (used by App Intents so Shortcuts accurately reports failures).
     @MainActor
     func openBookAndAwait(
         _ book: Book,
         locator: Locator? = nil,
         in navigationController: UINavigationController? = nil
     ) async throws {
-        guard let bookId = book.id else {
-            throw LibraryError.bookNotFound
-        }
-
-        if let locator {
-            pendingNavigationTarget = (bookId, locator)
-        }
-
-        let nav = navigationController ?? preferredReaderNavigationController()
-        if nav === home.rootViewController {
-            selectTab(.desk)
-        }
+        guard let bookId = book.id else { throw LibraryError.bookNotFound }
+        if let locator { pendingNavigationTarget = (bookId, locator) }
+        let nav = navigationController ?? home.rootViewController
+        if nav === home.rootViewController { selectTab(.desk) }
         nav.popToRootViewController(animated: false)
-
-        guard let pub = try await library.openBook(book, sender: nav) else {
-            throw LibraryError.bookNotFound
-        }
+        guard let pub = try await library.openBook(book, sender: nav) else { throw LibraryError.bookNotFound }
         try await reader.presentPublicationAndAwait(publication: pub, book: book, in: nav)
     }
 
-    /// Optional Scheme-B cold-launch helper: immediately resumes the user's last-read book
-    /// unless an explicit navigation (such as an App Intent or incoming URL) claimed launch.
     @MainActor
     func autoOpenLastReadBookIfAvailable(shouldStillOpen: @MainActor () -> Bool = { true }) async {
-        guard shouldStillOpen() else { return }
-        guard let all = try? await books.allOnce(),
+        guard shouldStillOpen(),
+              let all = try? await books.allOnce(),
               shouldStillOpen(),
-              let selected = ContinueReadingSelector.select(from: all, lastReadIds: LastReadBooks.orderedIds)
-        else {
+              let selected = ContinueReadingSelector.select(from: all, lastReadIds: LastReadBooks.orderedIds) else {
             return
         }
         openBook(selected)
     }
 
     @MainActor
-    private func preferredReaderNavigationController() -> UINavigationController {
-        home.rootViewController
-    }
-
-    @MainActor
     private func topMostPresenter() -> UIViewController? {
         var top: UIViewController? = tabBarController ?? home.rootViewController
-        while let presented = top?.presentedViewController {
-            top = presented
-        }
+        while let presented = top?.presentedViewController { top = presented }
         return top
     }
 
-    /// Brings files to the desk, where the new books show up.
     @MainActor
     func importFiles(_ urls: [URL]) {
         let vc = home.rootViewController
@@ -296,33 +205,58 @@ final class AppModule {
             defer { NotificationCenter.default.post(name: .deskImportDidChange, object: false) }
             do {
                 try await library.service.importPublications(from: urls, sender: vc)
-                PostHogAnalytics.shared.capture("book_imported", properties: [
-                    "count": urls.count,
-                    "source": "file_picker"
-                ])
+                PostHogAnalytics.shared.capture("book_imported", properties: ["count": urls.count, "source": "file_picker"])
             } catch LibraryError.bookLimitReached {
-                let paywall = UIHostingController(rootView: PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"))
-                paywall.modalPresentationStyle = .formSheet
-                vc.present(paywall, animated: true)
+                presentFormSheet(PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"), from: vc)
             } catch {
                 presentError(UserError(error), from: vc)
             }
         }
     }
+
+    @MainActor
+    private func presentFormSheet<Content: View>(
+        _ view: Content,
+        from presenter: UIViewController? = nil,
+        usePresentedHost: Bool = false,
+        screen: String? = nil
+    ) {
+        if let screen { PostHogAnalytics.shared.screen(screen) }
+        let controller = UIHostingController(rootView: view)
+        controller.modalPresentationStyle = .formSheet
+        let base = presenter ?? home.rootViewController
+        let host = usePresentedHost ? (base.presentedViewController ?? base) : base
+        host.present(controller, animated: true)
+    }
+
+    @MainActor
+    private func presentClosableNavigationSheet<Content: View>(
+        from presenter: UIViewController,
+        @ViewBuilder content: @escaping (@escaping ((() -> Void)?) -> Void) -> Content
+    ) {
+        weak var presentedSheet: UIViewController?
+        let dismiss: ((() -> Void)?) -> Void = { completion in
+            presentedSheet?.dismiss(animated: true, completion: completion)
+        }
+        let root = NavigationStack {
+            content(dismiss).toolbar {
+                ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss(nil) } }
+            }
+        }
+        let controller = UIHostingController(rootView: root)
+        controller.modalPresentationStyle = .formSheet
+        presentedSheet = controller
+        presenter.present(controller, animated: true)
+    }
 }
 
 extension Notification.Name {
-    /// The object says whether files are on their way to the desk.
     static let deskImportDidChange = Notification.Name("PagePilotDeskImportDidChange")
 }
 
 fileprivate final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
     weak var module: AppModule?
-
-    init(module: AppModule) {
-        self.module = module
-        super.init()
-    }
+    init(module: AppModule) { self.module = module }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard !urls.isEmpty else { return }
@@ -334,20 +268,13 @@ extension AppModule: ModuleDelegate {
     func presentAlert(_ title: String, message: String, from viewController: UIViewController) {
         DispatchQueue.main.async {
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-            let dismissButton = UIAlertAction(title: NSLocalizedString("ok_button", comment: "Alert button"), style: .cancel)
-            alert.addAction(dismissButton)
+            alert.addAction(UIAlertAction(title: NSLocalizedString("ok_button", comment: "Alert button"), style: .cancel))
             viewController.present(alert, animated: true)
         }
     }
 
     func presentError<T: UserErrorConvertible>(_ error: T, from viewController: UIViewController) {
         viewController.alert(error)
-    }
-}
-
-extension AppModule: LibraryModuleDelegate {
-    func libraryDidSelectPublication(_ publication: Publication, book: Book) {
-        reader.presentPublication(publication: publication, book: book, in: library.rootViewController)
     }
 }
 
@@ -379,15 +306,11 @@ extension AppModule: HomeModuleDelegate {
         }
     }
 
-    func homeDidSelectGoToLibrary() {
-        homeDidRequestImportLocalFiles()
-    }
+    func homeDidSelectGoToLibrary() { homeDidRequestImportLocalFiles() }
 
     func homeDidRequestImportLocalFiles() {
         DispatchQueue.main.async {
-            var types = DocumentTypes.main.supportedUTTypes
-            types.append(UTType.text)
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: types)
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: DocumentTypes.main.supportedUTTypes + [UTType.text])
             picker.allowsMultipleSelection = true
             picker.delegate = self.documentPickerDelegate
             self.home.rootViewController.present(picker, animated: true)
@@ -395,68 +318,41 @@ extension AppModule: HomeModuleDelegate {
     }
 
     func homeDidRequestWebArticleImport(initialURL: String? = nil, autoStart: Bool = false) {
-        DispatchQueue.main.async {
-            let sheet = WebArticleImportSheet(
-                library: self.library.service,
-                initialURLString: initialURL,
-                autoStartIfValidURL: autoStart,
-                onImported: { [weak self] book in
-                    guard let self, let bookId = book.id else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        Task { await self.openBookFromHome(bookId: bookId) }
-                    }
-                }
+        Task { @MainActor in
+            presentFormSheet(
+                WebArticleImportSheet(
+                    library: library.service,
+                    initialURLString: initialURL,
+                    autoStartIfValidURL: autoStart,
+                    onImported: { [weak self] in self?.scheduleOpenImportedBook($0) }
+                ),
+                usePresentedHost: true
             )
-            let controller = UIHostingController(rootView: sheet)
-            controller.modalPresentationStyle = .formSheet
-            let presenter = self.home.rootViewController.presentedViewController ?? self.home.rootViewController
-            presenter.present(controller, animated: true)
         }
     }
 
     func homeDidRequestWebDAV() {
-        DispatchQueue.main.async {
-            let webdavView = WebDAVLibraryView(
-                library: self.library.service,
-                onOpenBook: { [weak self] book in
-                    guard let self, let bookId = book.id else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        Task { await self.openBookFromHome(bookId: bookId) }
-                    }
-                }
+        Task { @MainActor in
+            presentFormSheet(
+                WebDAVLibraryView(library: library.service, onOpenBook: { [weak self] in self?.scheduleOpenImportedBook($0) }),
+                usePresentedHost: true
             )
-            let controller = UIHostingController(rootView: webdavView)
-            controller.modalPresentationStyle = .formSheet
-            let presenter = self.home.rootViewController.presentedViewController ?? self.home.rootViewController
-            presenter.present(controller, animated: true)
         }
     }
 
     func homeDidRequestWiFiTransfer() {
-        DispatchQueue.main.async {
-            PostHogAnalytics.shared.screen("wifi_transfer")
-            let wifiView = WiFiTransferView(library: self.library.service)
-            let controller = UIHostingController(rootView: wifiView)
-            controller.modalPresentationStyle = .formSheet
-            self.home.rootViewController.present(controller, animated: true)
+        Task { @MainActor in
+            presentFormSheet(WiFiTransferView(library: library.service), screen: "wifi_transfer")
         }
     }
 
     func homeDidRequestDeviceTransfer(books: [Book]) {
-        DispatchQueue.main.async {
-            PostHogAnalytics.shared.screen("device_transfer")
-            let transferView = DeviceTransferView(books: books, library: self.library.service)
-            let controller = UIHostingController(rootView: transferView)
-            controller.modalPresentationStyle = .formSheet
-            self.home.rootViewController.present(controller, animated: true)
+        Task { @MainActor in
+            presentFormSheet(DeviceTransferView(books: books, library: library.service), screen: "device_transfer")
         }
     }
 
     func homeDidRequestOPDSFeeds() {
-        presentOPDSFeeds(from: home.rootViewController)
-    }
-
-    private func presentOPDSFeeds(from presenter: UIViewController) {
         DispatchQueue.main.async {
             PostHogAnalytics.shared.screen("opds_catalog")
             weak var navController: UINavigationController?
@@ -466,16 +362,14 @@ extension AppModule: HomeModuleDelegate {
                 onPublicationImported: { [weak self] book in
                     guard let self, let bookId = book.id else { return }
                     navController?.dismiss(animated: true) {
-                        Task { @MainActor in
-                            await self.openBookFromHome(bookId: bookId)
-                        }
+                        Task { @MainActor in await self.openBookFromHome(bookId: bookId) }
                     }
                 }
             )
             let nav = UINavigationController(rootViewController: vc)
             navController = nav
             nav.modalPresentationStyle = .formSheet
-            presenter.present(nav, animated: true)
+            self.home.rootViewController.present(nav, animated: true)
         }
     }
 
@@ -484,29 +378,11 @@ extension AppModule: HomeModuleDelegate {
             let nav = home.rootViewController
             do {
                 guard let publication = try await library.openBook(book, sender: nav) else { return }
-                weak var presentedSheet: UIViewController?
-                let metadataView = NavigationStack {
-                    PublicationMetadataView(
-                        publication: publication,
-                        book: book,
-                        onOpen: { [weak self] in
-                            presentedSheet?.dismiss(animated: true) {
-                                self?.reader.presentPublication(publication: publication, book: book, in: nav)
-                            }
-                        }
-                    )
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            SheetCloseButton {
-                                presentedSheet?.dismiss(animated: true)
-                            }
-                        }
-                    }
+                presentClosableNavigationSheet(from: nav) { [weak self] dismiss in
+                    PublicationMetadataView(publication: publication, book: book, onOpen: {
+                        dismiss { self?.reader.presentPublication(publication: publication, book: book, in: nav) }
+                    })
                 }
-                let controller = UIHostingController(rootView: metadataView)
-                controller.modalPresentationStyle = .formSheet
-                presentedSheet = controller
-                nav.present(controller, animated: true)
             } catch {
                 presentError(UserError(error), from: nav)
             }
@@ -517,22 +393,15 @@ extension AppModule: HomeModuleDelegate {
     func homeDidRequestDeleteBooks(_ books: [Book]) async -> [Book] {
         var failed: [Book] = []
         for book in books {
-            do {
-                try await library.service.remove(book)
-            } catch {
-                failed.append(book)
-            }
+            do { try await library.service.remove(book) } catch { failed.append(book) }
         }
         return failed
     }
 
     func homeDidRequestSettings() {
-        Task { @MainActor in
-            presentSettings(from: home.rootViewController)
-        }
+        Task { @MainActor in presentSettings(from: home.rootViewController) }
     }
 
-    /// Selects a main application tab safely regardless of whether 3 or 4 tabs are currently visible.
     @MainActor
     func selectTab(_ tab: MainAppTab) {
         guard let tabBar = tabBarController else { return }
@@ -542,13 +411,11 @@ extension AppModule: HomeModuleDelegate {
                 PostHogAnalytics.shared.screen(tab.rawValue)
             }
         } else if let viewControllers = tabBar.viewControllers {
-            let targetVC: UIViewController?
-            switch tab {
-            case .desk: targetVC = home.rootViewController
-            case .publicLibrary:
-                targetVC = PublicLibraryAvailabilityService.shared.isAvailable ? publicLibraryRootViewController : nil
-            case .remote: targetVC = remoteRootViewController
-            case .journal: targetVC = journalRootViewController
+            let targetVC: UIViewController? = switch tab {
+            case .desk: home.rootViewController
+            case .publicLibrary: PublicLibraryAvailabilityService.shared.isAvailable ? publicLibraryRootViewController : nil
+            case .remote: remoteRootViewController
+            case .journal: journalRootViewController
             }
             if let targetVC, let index = viewControllers.firstIndex(where: { $0 === targetVC }) {
                 tabBar.selectedIndex = index
@@ -563,9 +430,7 @@ extension AppModule: HomeModuleDelegate {
     }
 
     func homeDidRequestJournal() {
-        Task { @MainActor in
-            selectTab(.journal)
-        }
+        Task { @MainActor in selectTab(.journal) }
     }
 
     func homeDidRequestPublicLibrary() {
@@ -577,35 +442,20 @@ extension AppModule: HomeModuleDelegate {
 
     func homeDidRequestWatchSettings() {
         Task { @MainActor in
-            weak var presentedSheet: UIViewController?
-            let root: AnyView
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                root = AnyView(
-                    NavigationStack {
-                        IPadWatchConnectionView()
-                            .toolbar {
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    SheetCloseButton { presentedSheet?.dismiss(animated: true) }
-                                }
-                            }
-                    }
-                )
-            } else {
-                root = AnyView(
-                    NavigationStack {
-                        WatchSettingsView()
-                            .toolbar {
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    SheetCloseButton { presentedSheet?.dismiss(animated: true) }
-                                }
-                            }
-                    }
-                )
+            presentClosableNavigationSheet(from: home.rootViewController) { _ in
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    IPadWatchConnectionView()
+                } else {
+                    WatchSettingsView()
+                }
             }
-            let controller = UIHostingController(rootView: root)
-            controller.modalPresentationStyle = .formSheet
-            presentedSheet = controller
-            home.rootViewController.present(controller, animated: true)
+        }
+    }
+
+    private func scheduleOpenImportedBook(_ book: Book) {
+        guard let bookId = book.id else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            Task { await self.openBookFromHome(bookId: bookId) }
         }
     }
 

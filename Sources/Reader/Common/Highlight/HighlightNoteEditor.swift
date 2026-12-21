@@ -42,11 +42,7 @@ struct HighlightNoteEditor: View {
     }
 
     private var canSave: Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if initialNote.isEmpty {
-            return !trimmed.isEmpty
-        }
-        return true
+        !initialNote.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -54,10 +50,7 @@ struct HighlightNoteEditor: View {
             VStack(spacing: 16) {
                 if !quotedText.isEmpty {
                     HStack(alignment: .top, spacing: 12) {
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(selectedColor.swiftUIColor)
-                            .frame(width: 4)
-
+                        RoundedRectangle(cornerRadius: 2, style: .continuous).fill(selectedColor.swiftUIColor).frame(width: 4)
                         Text(quotedText)
                             .font(.system(size: 14, weight: .regular, design: .serif))
                             .foregroundStyle(.secondary)
@@ -66,33 +59,22 @@ struct HighlightNoteEditor: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(14)
-                    .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.05), lineWidth: 1)
-                    )
+                    .readerPanelCard(colorScheme: colorScheme, cornerRadius: 14, lightBorderOpacity: 0.05)
                 }
 
                 if onColorChange != nil {
                     HStack(spacing: 14) {
                         ForEach([HighlightColor.yellow, .green, .blue, .red], id: \.self) { color in
-                            let isSelected = selectedColor == color
                             Button {
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 selectedColor = color
                                 onColorChange?(color)
                             } label: {
                                 ZStack {
-                                    Circle()
-                                        .fill(color.swiftUIColor)
-                                        .frame(width: 26, height: 26)
-                                    if isSelected {
-                                        Circle()
-                                            .stroke(AppColors.primaryText, lineWidth: 2)
-                                            .frame(width: 32, height: 32)
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(.white)
+                                    Circle().fill(color.swiftUIColor).frame(width: 26, height: 26)
+                                    if selectedColor == color {
+                                        Circle().stroke(AppColors.primaryText, lineWidth: 2).frame(width: 32, height: 32)
+                                        Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
                                     }
                                 }
                                 .frame(width: 32, height: 32)
@@ -104,12 +86,7 @@ struct HighlightNoteEditor: View {
                 }
 
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(AppColors.cardBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.05), lineWidth: 1)
-                        )
+                    Color.clear.readerPanelCard(colorScheme: colorScheme, cornerRadius: 16, lightBorderOpacity: 0.05)
 
                     if text.isEmpty {
                         Text(NSLocalizedString("reader_highlight_note_placeholder", comment: ""))
@@ -136,22 +113,15 @@ struct HighlightNoteEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    SheetCloseButton(
-                        accessibilityLabel: NSLocalizedString("cancel_button", comment: ""),
-                        action: onCancel
-                    )
+                    SheetCloseButton(accessibilityLabel: NSLocalizedString("cancel_button", comment: ""), action: onCancel)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(NSLocalizedString("save_button", comment: "")) {
-                        onSave(text)
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(!canSave)
+                    Button(NSLocalizedString("save_button", comment: "")) { onSave(text) }
+                        .fontWeight(.semibold)
+                        .disabled(!canSave)
                 }
             }
-            .onAppear {
-                isFocused = true
-            }
+            .onAppear { isFocused = true }
         }
     }
 }

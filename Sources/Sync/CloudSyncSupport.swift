@@ -18,63 +18,52 @@ enum CloudSyncRecordType: String, CaseIterable, Sendable {
 
     var recordNamePrefix: String {
         switch self {
-        case .book: return "book"
-        case .progress: return "progress"
-        case .bookmark: return "bookmark"
-        case .highlight: return "highlight"
-        case .readingSession: return "session"
+        case .book: "book"
+        case .progress: "progress"
+        case .bookmark: "bookmark"
+        case .highlight: "highlight"
+        case .readingSession: "session"
         }
+    }
+
+    static func from(syncID: String) -> Self? {
+        allCases.first { syncID.hasPrefix($0.recordNamePrefix + "-") }
+    }
+
+    static func rank(for recordType: String) -> Int {
+        CloudSyncRecordType(rawValue: recordType).flatMap { allCases.firstIndex(of: $0) } ?? allCases.count
     }
 }
 
 enum CloudSyncIdentifier {
     static func book(identifier: String?) -> String {
-        guard let identifier, !identifier.isEmpty else {
-            return "book-\(UUID().uuidString.lowercased())"
-        }
+        guard let identifier, !identifier.isEmpty else { return "book-\(UUID().uuidString.lowercased())" }
         return "book-\(sha256(identifier))"
     }
 
-    static func progress(forBookSyncID bookSyncID: String) -> String {
-        "progress-\(bookSyncID)"
-    }
-
-    static func bookmark() -> String {
-        "bookmark-\(UUID().uuidString.lowercased())"
-    }
-
-    static func highlight() -> String {
-        "highlight-\(UUID().uuidString.lowercased())"
-    }
-
-    static func readingSession(sessionID: String) -> String {
-        "session-\(sessionID)"
-    }
+    static func progress(forBookSyncID bookSyncID: String) -> String { "progress-\(bookSyncID)" }
+    static func bookmark() -> String { "bookmark-\(UUID().uuidString.lowercased())" }
+    static func highlight() -> String { "highlight-\(UUID().uuidString.lowercased())" }
+    static func readingSession(sessionID: String) -> String { "session-\(sessionID)" }
 
     static func readingSessionID(from syncID: String) -> String? {
-        let prefix = "session-"
-        guard syncID.hasPrefix(prefix) else { return nil }
-        let sessionID = String(syncID.dropFirst(prefix.count))
+        guard syncID.hasPrefix("session-") else { return nil }
+        let sessionID = String(syncID.dropFirst("session-".count))
         return sessionID.isEmpty ? nil : sessionID
     }
 
     static func stableBook(identifier: String?, fallbackID: Int64) -> String {
-        guard let identifier, !identifier.isEmpty else {
-            return "book-legacy-\(fallbackID)"
-        }
+        guard let identifier, !identifier.isEmpty else { return "book-legacy-\(fallbackID)" }
         return "book-\(sha256(identifier))"
     }
 
-    private static func sha256(_ value: String) -> String {
-        SHA256.hash(data: Data(value.utf8))
-            .map { String(format: "%02x", $0) }
-            .joined()
+    static func sha256(_ value: String) -> String {
+        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }
 
 struct SyncTombstone: Codable, FetchableRecord, PersistableRecord, Sendable {
     static let databaseTableName = "syncTombstone"
-
     let recordType: String
     let syncID: String
     let deletedAt: Date
@@ -82,19 +71,14 @@ struct SyncTombstone: Codable, FetchableRecord, PersistableRecord, Sendable {
 
 struct CloudRecordMetadata: Codable, FetchableRecord, PersistableRecord, Sendable {
     static let databaseTableName = "cloudRecordMetadata"
-
     let recordType: String
     let syncID: String
     let systemFields: Data
 }
 
-/// Full remote records whose parent Book has not reached the local database
-/// yet. Keeping the archive on disk prevents a child record from being lost if
-/// CKSyncEngine splits related zone changes across fetch events or the app is
-/// terminated between those events.
+/// Full remote records whose parent Book has not reached the local database yet.
 struct DeferredCloudRecord: Codable, FetchableRecord, PersistableRecord, Sendable {
     static let databaseTableName = "deferredCloudRecord"
-
     let recordType: String
     let syncID: String
     let payload: Data
@@ -112,17 +96,10 @@ enum CloudSyncPreferences {
     }
 
     static func isEnabled(in defaults: UserDefaults) -> Bool {
-        if defaults.object(forKey: enabledKey) == nil {
-            return true
-        }
-        return defaults.bool(forKey: enabledKey)
+        defaults.object(forKey: enabledKey) == nil ? true : defaults.bool(forKey: enabledKey)
     }
 
-    static func setEnabled(
-        _ isEnabled: Bool,
-        in defaults: UserDefaults,
-        postNotification: Bool = true
-    ) {
+    static func setEnabled(_ isEnabled: Bool, in defaults: UserDefaults, postNotification: Bool = true) {
         defaults.set(isEnabled, forKey: enabledKey)
         if postNotification {
             NotificationCenter.default.post(name: .cloudSyncPreferenceDidChange, object: nil)
@@ -135,9 +112,7 @@ enum CloudSyncAccessPolicy {
         canSync(isEnabled: CloudSyncPreferences.isEnabled, hasProAccess: ProPurchaseManager.shared.hasProAccess)
     }
 
-    static func canSync(isEnabled: Bool, hasProAccess: Bool) -> Bool {
-        isEnabled && hasProAccess
-    }
+    static func canSync(isEnabled: Bool, hasProAccess: Bool) -> Bool { isEnabled && hasProAccess }
 }
 
 extension Notification.Name {
@@ -148,20 +123,15 @@ extension Notification.Name {
 }
 
 enum CloudSyncStatus: Equatable, Sendable {
-    case disabled
-    case starting
-    case syncing
-    case queued
+    case disabled, starting, syncing, queued
     case synced(Date)
     case unavailable(String)
     case failed(String, recordName: String? = nil)
 
     var isBusy: Bool {
         switch self {
-        case .starting, .syncing:
-            return true
-        case .disabled, .queued, .synced, .unavailable, .failed:
-            return false
+        case .starting, .syncing: true
+        case .disabled, .queued, .synced, .unavailable, .failed: false
         }
     }
 }
@@ -196,8 +166,7 @@ extension CKRecord {
     }
 }
 
-/// The CloudKit manifest points at an immutable publication in the app's Drive
-/// container. Names bind the book ID and the exact bytes, independent of title.
+/// Immutable publication storage in the app's iCloud Drive container.
 actor PublicationDrive {
     static let shared = PublicationDrive()
     static let cachePrefix = "PagePilotDrive/"
@@ -205,18 +174,19 @@ actor PublicationDrive {
     private let uploadConfirmed: (URL) throws -> Bool
     private let fm = FileManager.default
 
-    init(uploadConfirmed: @escaping (URL) throws -> Bool = {
-        try $0.resourceValues(forKeys: [.ubiquitousItemIsUploadedKey]).ubiquitousItemIsUploaded == true
-    }, containerURL: @escaping () -> URL? = {
-        FileManager.default.url(forUbiquityContainerIdentifier: CloudSyncService.containerIdentifier)
-    }) {
+    init(
+        uploadConfirmed: @escaping (URL) throws -> Bool = {
+            try $0.resourceValues(forKeys: [.ubiquitousItemIsUploadedKey]).ubiquitousItemIsUploaded == true
+        },
+        containerURL: @escaping () -> URL? = {
+            FileManager.default.url(forUbiquityContainerIdentifier: CloudSyncService.containerIdentifier)
+        }
+    ) {
         self.uploadConfirmed = uploadConfirmed
         self.containerURL = containerURL
     }
 
-    private static func prefix(_ syncID: String) -> String {
-        SHA256.hash(data: Data(syncID.utf8)).map { String(format: "%02x", $0) }.joined() + "-"
-    }
+    private static func prefix(_ syncID: String) -> String { CloudSyncIdentifier.sha256(syncID) + "-" }
 
     static func valid(_ name: String, for syncID: String) -> Bool {
         let bookPrefix = prefix(syncID)
@@ -227,11 +197,10 @@ actor PublicationDrive {
     }
 
     private func location(_ name: String, syncID: String) throws -> URL {
-        guard Self.valid(name, for: syncID), let root = containerURL() else {
-            throw DriveError.unavailable
-        }
+        guard Self.valid(name, for: syncID), let root = containerURL() else { throw DriveError.unavailable }
         return root.appendingPathComponent("Documents", isDirectory: true)
-            .appendingPathComponent("Publications", isDirectory: true).appendingPathComponent(name)
+            .appendingPathComponent("Publications", isDirectory: true)
+            .appendingPathComponent(name)
     }
 
     private func digest(_ source: URL, copyingTo destination: FileHandle? = nil) throws -> String {
@@ -254,18 +223,19 @@ actor PublicationDrive {
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try coordinated(url, writing: []) { target in
             if fm.fileExists(atPath: target.path) || fm.isUbiquitousItem(at: target) { return }
-            try copyAtomically(source, to: target)
+            let staged = target.deletingLastPathComponent().appendingPathComponent(".stage-" + UUID().uuidString)
+            defer { try? fm.removeItem(at: staged) }
+            try fm.copyItem(at: source, to: staged)
+            try fm.moveItem(at: staged, to: target)
         }
         return name
     }
 
     func download(name: String, syncID: String, to local: URL) async throws {
         let remote = try location(name, syncID: syncID)
-        // The CloudKit manifest can arrive before Drive indexes the file.
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .seconds(120))
         if !fm.fileExists(atPath: remote.path) && !fm.isUbiquitousItem(at: remote) {
-            // Ask Drive immediately; it may already know the item before it appears locally.
             try? fm.startDownloadingUbiquitousItem(at: remote)
         }
         while !fm.fileExists(atPath: remote.path) && !fm.isUbiquitousItem(at: remote) {
@@ -276,9 +246,9 @@ actor PublicationDrive {
             var requested = false
             while true {
                 try Task.checkCancellation()
-                // Read a fresh URL so Foundation does not reuse cached resource values.
                 let values = try URL(fileURLWithPath: remote.path).resourceValues(
-                    forKeys: [.ubiquitousItemDownloadingStatusKey, .ubiquitousItemDownloadingErrorKey])
+                    forKeys: [.ubiquitousItemDownloadingStatusKey, .ubiquitousItemDownloadingErrorKey]
+                )
                 if let error = values.ubiquitousItemDownloadingError { throw error }
                 if values.ubiquitousItemDownloadingStatus == .current || values.ubiquitousItemDownloadingStatus == .downloaded { break }
                 if !requested {
@@ -304,18 +274,9 @@ actor PublicationDrive {
                 try? output.close()
                 throw error
             }
-            guard name.hasPrefix(Self.prefix(syncID) + hash + ".") else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
+            guard name.hasPrefix(Self.prefix(syncID) + hash + ".") else { throw CocoaError(.fileReadCorruptFile) }
             try fm.moveItem(at: staged, to: local)
         }
-    }
-
-    private func copyAtomically(_ source: URL, to target: URL) throws {
-        let temporary = target.deletingLastPathComponent().appendingPathComponent(".stage-" + UUID().uuidString)
-        defer { try? fm.removeItem(at: temporary) }
-        try fm.copyItem(at: source, to: temporary)
-        try fm.moveItem(at: temporary, to: target)
     }
 
     func removeDownload(name: String, syncID: String, local: URL) throws {
@@ -336,19 +297,15 @@ actor PublicationDrive {
         } catch let error as CocoaError where [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code) {}
     }
 
-    private func coordinated(_ url: URL, writing options: NSFileCoordinator.WritingOptions?,
-                             action: (URL) throws -> Void) throws {
+    private func coordinated(_ url: URL, writing options: NSFileCoordinator.WritingOptions?, action: (URL) throws -> Void) throws {
         let coordinator = NSFileCoordinator()
         var error: NSError?
         var result: Result<Void, Error>?
+        let block: (URL) -> Void = { item in result = Result { try action(item) } }
         if let options {
-            coordinator.coordinate(writingItemAt: url, options: options, error: &error) { item in
-                result = Result { try action(item) }
-            }
+            coordinator.coordinate(writingItemAt: url, options: options, error: &error, byAccessor: block)
         } else {
-            coordinator.coordinate(readingItemAt: url, options: [], error: &error) { item in
-                result = Result { try action(item) }
-            }
+            coordinator.coordinate(readingItemAt: url, options: [], error: &error, byAccessor: block)
         }
         if let error { throw error }
         guard let result else { throw DriveError.unavailable }
@@ -358,9 +315,7 @@ actor PublicationDrive {
     enum DriveError: LocalizedError, UserErrorConvertible {
         case unavailable, uploadPending, originalUnavailable
 
-        var errorDescription: String? {
-            userError().message
-        }
+        var errorDescription: String? { userError().message }
 
         func userError() -> UserError {
             let key: String = switch self {

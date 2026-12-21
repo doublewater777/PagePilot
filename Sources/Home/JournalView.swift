@@ -9,7 +9,7 @@ import ReadiumShared
 import SwiftUI
 import UIKit
 
-// MARK: - Journal Root Navigation Controller
+// MARK: - Root Navigation Controller (shared by Home & Journal)
 
 final class JournalNavigationController: UINavigationController {
     private var didBecomeActiveObserver: NSObjectProtocol?
@@ -17,12 +17,8 @@ final class JournalNavigationController: UINavigationController {
     override func viewDidLoad() {
         super.viewDidLoad()
         didBecomeActiveObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.enforceHiddenNavigationBar()
-        }
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.enforceHiddenNavigationBar() }
         #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
             registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
@@ -34,9 +30,7 @@ final class JournalNavigationController: UINavigationController {
     }
 
     deinit {
-        if let didBecomeActiveObserver {
-            NotificationCenter.default.removeObserver(didBecomeActiveObserver)
-        }
+        if let didBecomeActiveObserver { NotificationCenter.default.removeObserver(didBecomeActiveObserver) }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -56,17 +50,12 @@ final class JournalNavigationController: UINavigationController {
 
     private func enforceHiddenNavigationBar() {
         guard topViewController === viewControllers.first else { return }
-        let wantsVerticalBar: Bool = {
-            #if compiler(>=6.4.1)
-            if #available(iOS 27.1, *) {
-                return traitCollection.verticalBarEdge != .unspecified
-            }
-            #endif
-            return false
-        }()
+        var wantsVerticalBar = false
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) { wantsVerticalBar = traitCollection.verticalBarEdge != .unspecified }
+        #endif
         let shouldHide = !wantsVerticalBar
-        guard isNavigationBarHidden != shouldHide else { return }
-        setNavigationBarHidden(shouldHide, animated: false)
+        if isNavigationBarHidden != shouldHide { setNavigationBarHidden(shouldHide, animated: false) }
     }
 }
 
@@ -87,7 +76,6 @@ struct JournalView: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
     @State private var highlightCount = 0
-    /// Every day of this month until today.
     @State private var readingDays: [ReadingActivityDay] = []
     @State private var streak = 0
     @State private var goalMinutes = ReadingPreferences.dailyGoalMinutes
@@ -105,17 +93,14 @@ struct JournalView: View {
     private let statsStore = ReadingStatsStore.shared
 
     private enum JournalFilter: String, CaseIterable, Identifiable {
-        case all
-        case highlights
-        case bookmarks
+        case all, highlights, bookmarks
 
         var id: String { rawValue }
-
         var title: String {
             switch self {
-            case .all: return NSLocalizedString("my_notes_filter_all", comment: "")
-            case .highlights: return NSLocalizedString("my_notes_highlights_label", comment: "")
-            case .bookmarks: return NSLocalizedString("my_notes_bookmarks_label", comment: "")
+            case .all: return homeL10n("my_notes_filter_all")
+            case .highlights: return homeL10n("my_notes_highlights_label")
+            case .bookmarks: return homeL10n("my_notes_bookmarks_label")
             }
         }
     }
@@ -146,7 +131,7 @@ struct JournalView: View {
                 } actions: {
                     if !hasVerticalBar {
                         Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            homeImpact()
                             showSettingsSheet = true
                         } label: {
                             RoundIcon(name: "gearshape", onPainting: !layout.isWide)
@@ -163,8 +148,8 @@ struct JournalView: View {
                 .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: isSearching)
             }
             .verticalBarActions(visible: hasVerticalBar) {
-                Button(NSLocalizedString("settings_title", comment: ""), systemImage: "gearshape") {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Button(homeL10n("settings_title"), systemImage: "gearshape") {
+                    homeImpact()
                     showSettingsSheet = true
                 }
             }
@@ -176,60 +161,36 @@ struct JournalView: View {
             goalMinutes = ReadingPreferences.dailyGoalMinutes
             Task { await reloadJournal() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .readingStatsDidChange)) { _ in
-            refreshReadingDays()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-            refreshReadingDays()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            refreshReadingDays()
-        }
+        .onReceive(
+            Publishers.Merge3(
+                NotificationCenter.default.publisher(for: .readingStatsDidChange),
+                NotificationCenter.default.publisher(for: .NSCalendarDayChanged),
+                NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            )
+        ) { _ in refreshReadingDays() }
         .onReceive(NotificationCenter.default.publisher(for: ReadingPreferences.dailyGoalDidChange)) { _ in
             goalMinutes = ReadingPreferences.dailyGoalMinutes
         }
         .onReceive(NotificationCenter.default.publisher(for: AppAppearancePreferences.languageDidChange)) { _ in
             localizationRefreshID = AppAppearancePreferences.language.rawValue
         }
-        .sheet(isPresented: $showFullStats) {
-            ReadingStatsView()
-                .appSheetStyle(.painted)
-        }
-        .sheet(item: $postcardPayload) { payload in
-            QuotePostcardView(payload: payload)
-                .appSheetStyle(.content)
-        }
+        .sheet(isPresented: $showFullStats) { ReadingStatsView().appSheetStyle(.painted) }
+        .sheet(item: $postcardPayload) { QuotePostcardView(payload: $0).appSheetStyle(.content) }
         .settingsSheet(isPresented: $showSettingsSheet)
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .notesLimit, analyticsSource: "notes_quota_banner")
-        }
+        .sheet(isPresented: $showPaywall) { PaywallView(context: .notesLimit, analyticsSource: "notes_quota_banner") }
         .sheet(isPresented: $showQuoteInsights) {
-            ReadingIntelligenceSheet(task: .quoteInsights(quotes: quoteSamplesForInsights))
-                .appSheetStyle(.content)
+            ReadingIntelligenceSheet(task: .quoteInsights(quotes: quoteSamplesForInsights)).appSheetStyle(.content)
         }
-        .alert(
-            NSLocalizedString("my_notes_delete_confirm_title", comment: ""),
-            isPresented: $showDeleteConfirmation
-        ) {
-            Button(NSLocalizedString("delete_button", comment: ""), role: .destructive) {
+        .alert(homeL10n("my_notes_delete_confirm_title"), isPresented: $showDeleteConfirmation) {
+            Button(homeL10n("delete_button"), role: .destructive) {
                 guard let target = entryPendingDeletion else { return }
                 entryPendingDeletion = nil
                 Task { await deleteEntry(target) }
             }
-            Button(NSLocalizedString("cancel_button", comment: ""), role: .cancel) {
-                entryPendingDeletion = nil
-            }
+            Button(homeL10n("cancel_button"), role: .cancel) { entryPendingDeletion = nil }
         }
-        .alert(
-            NSLocalizedString("my_notes_delete_error_title", comment: ""),
-            isPresented: Binding(
-                get: { deleteErrorMessage != nil },
-                set: { if !$0 { deleteErrorMessage = nil } }
-            )
-        ) {
-            Button(NSLocalizedString("ok_button", comment: ""), role: .cancel) {
-                deleteErrorMessage = nil
-            }
+        .alert(homeL10n("my_notes_delete_error_title"), isPresented: Binding(get: { deleteErrorMessage != nil }, set: { if !$0 { deleteErrorMessage = nil } })) {
+            Button(homeL10n("ok_button"), role: .cancel) { deleteErrorMessage = nil }
         } message: {
             Text(deleteErrorMessage ?? "")
         }
@@ -238,40 +199,33 @@ struct JournalView: View {
     // MARK: - The month
 
     private func wall(_ layout: PaintedLayout) -> some View {
-        // Under the title if there is room, but with all its weeks in sight
         let height = layout.paintingHeight(0.6, typeSize).upperBound
         let side = max(layout.paintingWidth, height * 1.07)
         let shift = max(height * 0.56 - side * 0.6, min(layout.headerBottom - side * 0.355, height * 0.92 - side * 0.798))
-        // Beside the sidebar of a small iPad the painting is hardly wider than the calendar.
         let isTight = layout.isWide && layout.paintingWidth < layout.size.height * 0.62
         return PaintedScene(name: "JournalWall", scale: isTight ? 1 : 1.07, point: layout.isWide ? .center : UnitPoint(x: 0.4984, y: 0.6),
                             spot: layout.isWide ? UnitPoint(x: isTight ? 0.475 : 0.5, y: 0.5) : UnitPoint(x: 0.5, y: (shift + side * 0.6) / height)) { side in
-            // The sheet of paper in the painting
             Button { showFullStats = true } label: {
-                JournalCalendar(days: readingDays, goalMinutes: goalMinutes)
-                    .frame(width: side * 0.4837, height: side * 0.4185)
+                JournalCalendar(days: readingDays, goalMinutes: goalMinutes).frame(width: side * 0.4837, height: side * 0.4185)
             }
             .accessibilityLabel(Text("journal_view_full_stats"))
             .offset(x: side * 0.2566, y: side * 0.3792)
         }
-        // The calendar reaches further towards the paper than other things do.
         .paintedEdges(layout, fade: layout.isWide ? 1 - 44 / layout.paintingWidth : 0.78,
                       dusk: layout.isWide ? (0.7, 0.84, 0.95) : (0.74, 0.88, 0.97))
     }
 
     private func month(_ layout: PaintedLayout) -> some View {
         let daysRead = readingDays.count { $0.seconds > 0 }
-        let title = streak > 1 ? String(format: NSLocalizedString("journal_streak_format", comment: ""), streak)
-            : daysRead > 1 ? String(format: NSLocalizedString("journal_month_days_format", comment: ""), daysRead)
-            : NSLocalizedString("journal_first_day_title", comment: "")
+        let title = streak > 1 ? homeL10n("journal_streak_format", streak)
+            : daysRead > 1 ? homeL10n("journal_month_days_format", daysRead)
+            : homeL10n("journal_first_day_title")
         let seconds = readingDays.last?.seconds ?? 0
-        let duration = seconds < 60 ? NSLocalizedString("journal_habit_under_minute", comment: "")
-            : String(format: NSLocalizedString("home_minutes", comment: ""), seconds / 60)
-        let today = seconds == 0 ? NSLocalizedString("journal_today_none", comment: "")
-            : String(format: NSLocalizedString("journal_today_format", comment: ""), duration)
+        let duration = seconds < 60 ? homeL10n("journal_habit_under_minute") : homeL10n("home_minutes", seconds / 60)
+        let today = seconds == 0 ? homeL10n("journal_today_none") : homeL10n("journal_today_format", duration)
         return PaintedWords(title: title, layout: layout) {
             Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                homeImpact()
                 showFullStats = true
             } label: {
                 let link = Text("journal_view_full_stats").foregroundStyle(AppColors.accentBlue).fontWeight(.medium)
@@ -279,17 +233,13 @@ struct JournalView: View {
                     Text("\(Text(today)) · \(link)")
                     Text("\(Text(today))\n\(link)")
                 }
-                .font(layout.textFont)
-                .foregroundStyle(.primary.opacity(0.62))
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                .font(layout.textFont).foregroundStyle(.primary.opacity(0.62))
+                .frame(minHeight: 44).contentShape(Rectangle())
             }
             .padding(.vertical, -9)
             .accessibilityIdentifier("journal.fullStats")
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: 480)
-        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center).frame(maxWidth: 480).frame(maxWidth: .infinity)
     }
 
     private func refreshReadingDays() {
@@ -305,12 +255,7 @@ struct JournalView: View {
             let raw = hl.locator.text.sanitized().highlight ?? hl.locator.text.highlight ?? ""
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
-            return ReadingQuoteSample(
-                text: trimmed,
-                note: hl.note,
-                bookTitle: entry.book.title,
-                chapterTitle: hl.locator.title
-            )
+            return ReadingQuoteSample(text: trimmed, note: hl.note, bookTitle: entry.book.title, chapterTitle: hl.locator.title)
         }
     }
 
@@ -320,8 +265,7 @@ struct JournalView: View {
                 PaintedHeading("journal_quote_box_title")
                 if !proPurchase.hasProAccess, highlightCount >= NotesQuota.warningThreshold, layout.pageWidth >= 300 {
                     let limit = ProPurchaseManager.freeHighlightLimit
-                    QuotaPill(count: highlightCount, limit: limit,
-                              label: String(format: NSLocalizedString("my_notes_quota_banner", comment: ""), highlightCount, limit)) {
+                    QuotaPill(count: highlightCount, limit: limit, label: homeL10n("my_notes_quota_banner", highlightCount, limit)) {
                         showPaywall = true
                     }
                 }
@@ -340,18 +284,14 @@ struct JournalView: View {
 
             let shown = filteredEntries
             if isLoading {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 36)
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 36)
             } else if shown.isEmpty {
                 Text(LocalizedStringKey(entries.isEmpty ? "journal_quotes_empty" : "journal_no_match"))
-                    .font(.system(size: quoteSize, design: .serif))
-                    .lineSpacing(6)
-                    .foregroundStyle(AppColors.secondaryText)
-                    .paperSlip()
+                    .font(.system(size: quoteSize, design: .serif)).lineSpacing(6)
+                    .foregroundStyle(AppColors.secondaryText).paperSlip()
             } else {
-                let isDouble = layout.pageWidth >= 620 && !typeSize.isAccessibilitySize
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: isDouble ? 2 : 1), spacing: 14) {
+                let count = (layout.pageWidth >= 620 && !typeSize.isAccessibilitySize) ? 2 : 1
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: count), spacing: 14) {
                     ForEach(shown) { slip($0) }
                 }
             }
@@ -383,95 +323,62 @@ struct JournalView: View {
         .padding(.trailing, -12)
     }
 
-    /// One line on a slip of paper. A tap goes back to its page.
     private func slip(_ entry: JournalEntry) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            let postcard = postcard(for: entry)
+        let entryPostcard = postcard(for: entry)
+        return VStack(alignment: .leading, spacing: 8) {
             Group {
                 switch entry.kind {
                 case .highlight(let highlight):
-                    let text = highlight.locator.text.sanitized()
-                    MarkedSentence(text: text, color: Color(highlight.color.uiColor))
+                    MarkedSentence(text: highlight.locator.text.sanitized(), color: Color(highlight.color.uiColor))
                     if let note = highlight.note, !note.isEmpty {
-                        Text(note)
-                            .font(.subheadline)
-                            .lineSpacing(3)
-                            .foregroundStyle(AppColors.secondaryText)
+                        Text(note).font(.subheadline).lineSpacing(3).foregroundStyle(AppColors.secondaryText)
                     }
                 case .bookmark(let bookmark):
-                    Text(bookmarkExcerpt(bookmark) ?? bookmark.locator.title ?? NSLocalizedString("my_notes_bookmark_label", comment: ""))
-                        .lineLimit(3)
+                    Text(bookmarkExcerpt(bookmark) ?? bookmark.locator.title ?? homeL10n("my_notes_bookmark_label")).lineLimit(3)
                 }
             }
-            .font(.system(size: quoteSize, design: .serif))
-            .lineSpacing(6)
-            .foregroundStyle(AppColors.primaryText)
-            .fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: quoteSize, design: .serif)).lineSpacing(6)
+            .foregroundStyle(AppColors.primaryText).fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                Text(String(format: NSLocalizedString("journal_source_format", comment: ""), entry.book.title, Self.day(entry.date)))
-                    .font(.footnote)
-                    .foregroundStyle(AppColors.secondaryText)
-                    .lineLimit(1)
+                Text(homeL10n("journal_source_format", entry.book.title, homeDateText(entry.date, dateStyle: .medium, relative: true)))
+                    .font(.footnote).foregroundStyle(AppColors.secondaryText).lineLimit(1)
                 Spacer(minLength: 6)
-                if let postcard {
+                if let entryPostcard {
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        postcardPayload = postcard
+                        homeImpact()
+                        postcardPayload = entryPostcard
                     } label: {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 15))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+                        Image(systemName: "square.and.arrow.up").font(.system(size: 15)).foregroundStyle(AppColors.secondaryText)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("quote_postcard_title"))
+                    .buttonStyle(.plain).accessibilityLabel(Text("quote_postcard_title"))
                 } else {
-                    Image(systemName: "bookmark.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(AppColors.accentBlue)
-                        .frame(width: 44, height: 44)
-                        .accessibilityLabel(Text("my_notes_bookmark_label"))
+                    Image(systemName: "bookmark.fill").font(.system(size: 13)).foregroundStyle(AppColors.accentBlue)
+                        .frame(width: 44, height: 44).accessibilityLabel(Text("my_notes_bookmark_label"))
                 }
             }
-            .padding(.vertical, -11)
-            .padding(.trailing, -14)
+            .padding(.vertical, -11).padding(.trailing, -14)
         }
         .paperSlip()
         .contentShape(Rectangle())
         .onTapGesture {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            homeImpact()
             AppModule.shared?.openBook(entry.book, locator: entry.locator)
         }
         .accessibilityAction { AppModule.shared?.openBook(entry.book, locator: entry.locator) }
         .contextMenu {
-            Button {
-                AppModule.shared?.openBook(entry.book, locator: entry.locator)
-            } label: {
-                Label(NSLocalizedString("home_continue_reading_button", comment: ""), systemImage: "book.pages")
+            Button { AppModule.shared?.openBook(entry.book, locator: entry.locator) } label: {
+                Label(homeL10n("home_continue_reading_button"), systemImage: "book.pages")
             }
-
-            if let postcard = postcard(for: entry) {
-                Button {
-                    postcardPayload = postcard
-                } label: {
-                    Label(NSLocalizedString("quote_postcard_title", comment: ""), systemImage: "square.and.arrow.up")
-                }
-
-                Button {
-                    UIPasteboard.general.string = postcard.quote
-                } label: {
-                    Label(NSLocalizedString("reader_copy", comment: ""), systemImage: "doc.on.doc")
-                }
+            if let entryPostcard {
+                Button { postcardPayload = entryPostcard } label: { Label(homeL10n("quote_postcard_title"), systemImage: "square.and.arrow.up") }
+                Button { UIPasteboard.general.string = entryPostcard.quote } label: { Label(homeL10n("reader_copy"), systemImage: "doc.on.doc") }
             }
-
             Button(role: .destructive) {
                 entryPendingDeletion = entry
                 showDeleteConfirmation = true
-            } label: {
-                Label(NSLocalizedString("delete_button", comment: ""), systemImage: "trash")
-            }
+            } label: { Label(homeL10n("delete_button"), systemImage: "trash") }
         }
     }
 
@@ -479,68 +386,36 @@ struct JournalView: View {
         guard case .highlight(let highlight) = entry.kind,
               let quote = highlight.locator.text.sanitized().highlight, !quote.isEmpty else { return nil }
         return QuotePostcardPayload(
-            id: entry.id,
-            quote: quote,
-            note: highlight.note,
-            bookTitle: entry.book.title,
-            author: entry.book.authors,
-            chapterTitle: highlight.locator.title,
-            date: entry.date
+            id: entry.id, quote: quote, note: highlight.note, bookTitle: entry.book.title,
+            author: entry.book.authors, chapterTitle: highlight.locator.title, date: entry.date
         )
-    }
-
-    /// "Today", "Yesterday" or the date.
-    private static func day(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = AppAppearancePreferences.locale
-        formatter.dateStyle = .medium
-        formatter.doesRelativeDateFormatting = true
-        return formatter.string(from: date)
     }
 
     // MARK: - Data Loading & Mutation
 
     private func reloadJournal() async {
-        guard let app = AppModule.shared else {
-            isLoading = false
-            return
-        }
         defer { isLoading = false }
-
+        guard let app = AppModule.shared else { return }
         do {
             let booksList = try await app.books.allOnce()
-            let booksById = Dictionary(uniqueKeysWithValues: booksList.compactMap { b -> (Book.Id, Book)? in
-                guard let id = b.id else { return nil }
-                return (id, b)
-            })
-
-            let bookmarkBookIds = try await app.bookmarkRepository.distinctBookIds()
-            let highlightBookIds = try await app.highlightRepository.distinctBookIds()
-            let targetIds = Set(bookmarkBookIds + highlightBookIds)
-
+            let booksById = Dictionary(booksList.compactMap { b in b.id.map { ($0, b) } }, uniquingKeysWith: { first, _ in first })
+            let bookmarkIds = try await app.bookmarkRepository.distinctBookIds()
+            let highlightIds = try await app.highlightRepository.distinctBookIds()
             var collected: [JournalEntry] = []
-
-            for bookId in targetIds {
-                let resolvedBook: Book?
-                if let cached = booksById[bookId] {
-                    resolvedBook = cached
-                } else {
-                    resolvedBook = try await app.books.get(bookId)
-                }
-                guard let book = resolvedBook else { continue }
-
+            for bookId in Set(bookmarkIds).union(highlightIds) {
+                let resolved: Book?
+                if let cached = booksById[bookId] { resolved = cached } else { resolved = try await app.books.get(bookId) }
+                guard let book = resolved else { continue }
                 let bookmarks = try await fetchOnce(app.bookmarkRepository.all(for: bookId))
                 let highlights = try await fetchOnce(app.highlightRepository.all(for: bookId))
-
-                collected.append(contentsOf: bookmarks.map { JournalEntry(book: book, kind: .bookmark($0)) })
-                collected.append(contentsOf: highlights.map { JournalEntry(book: book, kind: .highlight($0)) })
+                collected += bookmarks.map { JournalEntry(book: book, kind: .bookmark($0)) }
+                collected += highlights.map { JournalEntry(book: book, kind: .highlight($0)) }
             }
-
             collected.sort { $0.date > $1.date }
             entries = collected
-            highlightCount = collected.reduce(0) { partial, entry in
-                if case .highlight = entry.kind { return partial + 1 }
-                return partial
+            highlightCount = collected.count {
+                if case .highlight = $0.kind { return true }
+                return false
             }
         } catch {
             entries = []
@@ -552,14 +427,12 @@ struct JournalView: View {
         try await withCheckedThrowingContinuation { cont in
             var cancellable: AnyCancellable?
             cancellable = publisher.sink(
-                receiveCompletion: { completion in
-                    if case .failure(let error) = completion {
-                        cont.resume(throwing: error)
-                    }
+                receiveCompletion: {
+                    if case .failure(let error) = $0 { cont.resume(throwing: error) }
                     cancellable?.cancel()
                 },
-                receiveValue: { value in
-                    cont.resume(returning: value)
+                receiveValue: {
+                    cont.resume(returning: $0)
                     cancellable?.cancel()
                 }
             )
@@ -577,14 +450,10 @@ struct JournalView: View {
                 guard let id = hl.id else { return }
                 try await app.highlightRepository.remove(id)
             }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                entries.removeAll { $0.id == entry.id }
-            }
-            if case .highlight = entry.kind {
-                highlightCount = max(0, highlightCount - 1)
-            }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { entries.removeAll { $0.id == entry.id } }
+            if case .highlight = entry.kind { highlightCount = max(0, highlightCount - 1) }
         } catch {
-            deleteErrorMessage = NSLocalizedString("my_notes_delete_error_message", comment: "")
+            deleteErrorMessage = homeL10n("my_notes_delete_error_message")
         }
     }
 
@@ -601,15 +470,12 @@ struct JournalView: View {
     }
 }
 
-/// This month on the paper that hangs on the wall. The more someone read, the bigger the spot of ink.
 private struct JournalCalendar: View {
-    /// From the first of the month until today.
     let days: [ReadingActivityDay]
     let goalMinutes: Int
 
     var body: some View {
-        let calendar = Calendar.current
-        let locale = AppAppearancePreferences.locale
+        let calendar = Calendar.current, locale = AppAppearancePreferences.locale
         let today = days.last?.date ?? Date()
         let length = calendar.range(of: .day, in: .month, for: today)?.count ?? 30
         let skipped = (calendar.component(.weekday, from: days.first?.date ?? today) - calendar.firstWeekday + 7) % 7
@@ -620,34 +486,30 @@ private struct JournalCalendar: View {
             let number = max(8, proxy.size.width / 30)
             VStack(spacing: number * 0.5) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(today.formatted(.dateTime.month(.wide).locale(locale)).capitalized(with: locale))
-                        .font(.serifTitle(size: number * 1.9))
+                    Text(today.formatted(.dateTime.month(.wide).locale(locale)).capitalized(with: locale)).font(.serifTitle(size: number * 1.9))
                     Spacer()
-                    Text(verbatim: "\(calendar.component(.year, from: today))")
-                        .font(.system(size: number * 1.35, design: .serif))
-                        .opacity(0.8)
+                    Text(verbatim: "\(calendar.component(.year, from: today))").font(.system(size: number * 1.35, design: .serif)).opacity(0.8)
                 }
-                .lineLimit(1)
-                .foregroundStyle(ink)
-                .padding(.horizontal, 2)
+                .lineLimit(1).foregroundStyle(ink).padding(.horizontal, 2)
 
                 Canvas { context, size in
                     let cell = CGSize(width: size.width / 7, height: size.height / CGFloat(rows))
                     var lines = Path()
-                    for column in 0...7 {
-                        lines.move(to: CGPoint(x: CGFloat(column) * cell.width, y: 0))
-                        lines.addLine(to: CGPoint(x: CGFloat(column) * cell.width, y: size.height))
+                    for col in 0...7 {
+                        let x = CGFloat(col) * cell.width
+                        lines.move(to: CGPoint(x: x, y: 0))
+                        lines.addLine(to: CGPoint(x: x, y: size.height))
                     }
                     for row in 0...rows {
-                        lines.move(to: CGPoint(x: 0, y: CGFloat(row) * cell.height))
-                        lines.addLine(to: CGPoint(x: size.width, y: CGFloat(row) * cell.height))
+                        let y = CGFloat(row) * cell.height
+                        lines.move(to: CGPoint(x: 0, y: y))
+                        lines.addLine(to: CGPoint(x: size.width, y: y))
                     }
                     context.stroke(lines, with: .color(ink.opacity(0.34)), lineWidth: 0.6)
 
                     for day in 1...length {
                         let place = skipped + day - 1
-                        let box = CGRect(x: CGFloat(place % 7) * cell.width, y: CGFloat(place / 7) * cell.height,
-                                         width: cell.width, height: cell.height)
+                        let box = CGRect(x: CGFloat(place % 7) * cell.width, y: CGFloat(place / 7) * cell.height, width: cell.width, height: cell.height)
                         if day <= days.count, days[day - 1].seconds > 0 {
                             let share = min(1, Double(days[day - 1].seconds) / Double(max(1, goalMinutes) * 60))
                             let side = min(cell.width, cell.height) * (0.46 + 0.26 * share)
@@ -655,13 +517,18 @@ private struct JournalCalendar: View {
                             var wet = context
                             wet.opacity = 0.42 + 0.58 * share
                             wet.fill(Path(ellipseIn: spot), with: .radialGradient(
-                                Gradient(stops: [.init(color: Color(red: 0.37, green: 0.54, blue: 0.91), location: 0),
-                                                 .init(color: Color(red: 0.20, green: 0.40, blue: 0.85), location: 0.58),
-                                                 .init(color: Color(red: 0.16, green: 0.34, blue: 0.79), location: 1)]),
-                                center: CGPoint(x: spot.minX + side * 0.44, y: spot.minY + side * 0.4), startRadius: 0, endRadius: side * 0.6))
+                                Gradient(stops: [
+                                    .init(color: Color(red: 0.37, green: 0.54, blue: 0.91), location: 0),
+                                    .init(color: Color(red: 0.20, green: 0.40, blue: 0.85), location: 0.58),
+                                    .init(color: Color(red: 0.16, green: 0.34, blue: 0.79), location: 1),
+                                ]),
+                                center: CGPoint(x: spot.minX + side * 0.44, y: spot.minY + side * 0.4), startRadius: 0, endRadius: side * 0.6
+                            ))
                         }
-                        context.draw(Text(verbatim: "\(day)").font(.system(size: number, weight: .medium, design: .serif))
-                            .foregroundStyle(ink.opacity(0.66)), at: CGPoint(x: box.minX + 3, y: box.minY + 1), anchor: .topLeading)
+                        context.draw(
+                            Text(verbatim: "\(day)").font(.system(size: number, weight: .medium, design: .serif)).foregroundStyle(ink.opacity(0.66)),
+                            at: CGPoint(x: box.minX + 3, y: box.minY + 1), anchor: .topLeading
+                        )
                         if day == days.count {
                             context.stroke(Path(box), with: .color(Color(red: 0.11, green: 0.28, blue: 0.74)), lineWidth: 1.6)
                         }
@@ -672,7 +539,6 @@ private struct JournalCalendar: View {
     }
 }
 
-/// The sentence of the book, with the words someone marked on a stroke of their color.
 private struct MarkedSentence: View {
     let text: Locator.Text
     let color: Color
@@ -687,13 +553,11 @@ private struct MarkedSentence: View {
         }
     }
 
-    @available(iOS 18, *)
-    private struct Marked: TextAttribute {}
+    @available(iOS 18, *) private struct Marked: TextAttribute {}
 
     @available(iOS 18, *)
     private struct MarkerRenderer: TextRenderer {
         let color: Color
-
         func draw(layout: Text.Layout, in context: inout GraphicsContext) {
             for line in layout {
                 for run in line where run[Marked.self] != nil {
@@ -711,13 +575,11 @@ private extension String {
     private static let sentenceEnds: Set<Character> = ["。", "！", "？", ".", "!", "?", "…", "\n"]
     private static let closingQuotes: Set<Character> = ["”", "’", "」", "』", "\"", "'", "）", ")"]
 
-    /// What stands between the last full stop and the end. Empty if there is no full stop, because the text was cut somewhere.
     var lastSentencePart: String {
         guard let end = lastIndex(where: Self.sentenceEnds.contains) else { return "" }
         return String(self[index(after: end)...].drop { Self.closingQuotes.contains($0) || $0.isWhitespace })
     }
 
-    /// Everything up to the first full stop.
     var firstSentencePart: String {
         guard let end = firstIndex(where: Self.sentenceEnds.contains) else { return "" }
         let rest = self[index(after: end)...].prefix { Self.closingQuotes.contains($0) }
@@ -725,13 +587,8 @@ private extension String {
     }
 }
 
-// MARK: - Journal Entry Model
-
 private struct JournalEntry: Identifiable {
-    enum Kind {
-        case bookmark(Bookmark)
-        case highlight(Highlight)
-    }
+    enum Kind { case bookmark(Bookmark), highlight(Highlight) }
 
     let id: String
     let book: Book
@@ -744,13 +601,13 @@ private struct JournalEntry: Identifiable {
         self.kind = kind
         switch kind {
         case .bookmark(let bm):
-            self.id = "bm-\(bm.id?.rawValue ?? 0)"
-            self.date = bm.created
-            self.locator = bm.locator
+            id = "bm-\(bm.id?.rawValue ?? 0)"
+            date = bm.created
+            locator = bm.locator
         case .highlight(let hl):
-            self.id = "hl-\(hl.id?.rawValue ?? 0)"
-            self.date = hl.created
-            self.locator = hl.locator
+            id = "hl-\(hl.id?.rawValue ?? 0)"
+            date = hl.created
+            locator = hl.locator
         }
     }
 }

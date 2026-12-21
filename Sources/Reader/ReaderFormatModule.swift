@@ -6,17 +6,14 @@
 
 import Combine
 import Foundation
+import ReadiumNavigator
 import ReadiumShared
 import UIKit
 
-/// A ReaderFormatModule is a sub-module of ReaderModule that handles publication of a given format (eg. EPUB, CBZ).
+/// Sub-module of ReaderModule that handles publications of a given format.
 protocol ReaderFormatModule {
     var delegate: ReaderFormatModuleDelegate? { get }
-
-    /// Returns whether the given publication is supported by this module.
     func supports(_ publication: Publication) -> Bool
-
-    /// Creates the view controller to present the publication.
     func makeReaderViewController(
         for publication: Publication,
         locator: Locator?,
@@ -28,18 +25,24 @@ protocol ReaderFormatModule {
     ) async throws -> UIViewController
 }
 
+extension ReaderFormatModule {
+    func makeCompositePreferencesStore<P: ConfigurablePreferences>(
+        books: BookRepository,
+        publicationFilter: @escaping (P) -> P,
+        sharedFilter: @escaping (P) -> P
+    ) -> AnyUserPreferencesStore<P> {
+        CompositeUserPreferencesStore(
+            publicationStore: DatabaseUserPreferencesStore(books: books),
+            sharedStore: UserDefaultsUserPreferencesStore(),
+            publicationFilter: publicationFilter,
+            sharedFilter: sharedFilter
+        ).eraseToAnyPreferencesStore()
+    }
+}
+
 protocol ReaderFormatModuleDelegate: AnyObject {
-    /// Shows the reader's outline from the given links.
-    func presentOutline(
-        of publication: Publication,
-        bookId: Book.Id,
-        currentLocator: Locator?,
-        from viewController: UIViewController
-    ) -> AnyPublisher<Locator, Never>
-
-    /// Shows the DRM management screen for the given DRM.
+    func presentOutline(of publication: Publication, bookId: Book.Id, currentLocator: Locator?, from viewController: UIViewController) -> AnyPublisher<Locator, Never>
     func presentDRM(for publication: Publication, from viewController: UIViewController)
-
     func presentAlert(_ title: String, message: String, from viewController: UIViewController)
     func presentError<T: UserErrorConvertible>(_ error: T, from viewController: UIViewController)
 }

@@ -13,31 +13,27 @@ import UIKit
 
 // MARK: - Reader Theme Appearance Bridge
 
-/// Maps the reader's active EPUB preferences to matching native chrome colors
-/// so safe areas, status bar, footer, and footnote popups harmonize seamlessly with the page.
+/// Maps the reader's active EPUB preferences to matching native chrome colors.
 struct ReaderThemeAppearance: Equatable {
     let backgroundColor: UIColor
     let primaryTextColor: UIColor
     let secondaryTextColor: UIColor
     let isDarkSurface: Bool
 
-    static func resolve(
-        preferences: EPUBPreferences?,
-        systemStyle: UIUserInterfaceStyle
-    ) -> ReaderThemeAppearance {
+    static func resolve(preferences: EPUBPreferences?, systemStyle: UIUserInterfaceStyle) -> ReaderThemeAppearance {
         if let customBg = preferences?.backgroundColor?.color {
             let uiBg = UIColor(customBg)
             let isDark = uiBg.isPerceptuallyDark
-            let customFg = preferences?.textColor.map { UIColor($0.color) }
+            let fg = preferences?.textColor.map { UIColor($0.color) } ?? (isDark ? AppColors.readerDarkText : .label)
             return ReaderThemeAppearance(
                 backgroundColor: uiBg,
-                primaryTextColor: customFg ?? (isDark ? AppColors.readerDarkText : .label),
-                secondaryTextColor: (customFg ?? (isDark ? AppColors.readerDarkText : .label)).withAlphaComponent(0.55),
+                primaryTextColor: fg,
+                secondaryTextColor: fg.withAlphaComponent(0.55),
                 isDarkSurface: isDark
             )
         }
 
-        switch preferences?.theme {
+        switch preferences?.theme ?? (systemStyle == .dark ? .dark : .light) {
         case .dark:
             return ReaderThemeAppearance(
                 backgroundColor: AppColors.readerDarkBackground,
@@ -59,28 +55,11 @@ struct ReaderThemeAppearance: Equatable {
                 secondaryTextColor: UIColor(red: 96 / 255, green: 104 / 255, blue: 115 / 255, alpha: 0.78),
                 isDarkSurface: false
             )
-        case nil:
-            if systemStyle == .dark {
-                return ReaderThemeAppearance(
-                    backgroundColor: AppColors.readerDarkBackground,
-                    primaryTextColor: AppColors.readerDarkText,
-                    secondaryTextColor: AppColors.readerDarkText.withAlphaComponent(0.56),
-                    isDarkSurface: true
-                )
-            }
-            return ReaderThemeAppearance(
-                backgroundColor: .white,
-                primaryTextColor: UIColor(red: 28 / 255, green: 30 / 255, blue: 33 / 255, alpha: 1),
-                secondaryTextColor: UIColor(red: 96 / 255, green: 104 / 255, blue: 115 / 255, alpha: 0.78),
-                isDarkSurface: false
-            )
         }
     }
 
-    /// The page a book opens on
     @MainActor
     static func nextPage(systemStyle: UIUserInterfaceStyle) async -> ReaderThemeAppearance {
-        // Colours are the same for every book.
         let stored = try? await UserDefaultsUserPreferencesStore<EPUBPreferences>().preferences(for: Book.Id(rawValue: 0))
         return resolve(preferences: (stored ?? .empty).withPaper(for: systemStyle), systemStyle: systemStyle)
     }
@@ -93,14 +72,12 @@ private extension UIColor {
     var isPerceptuallyDark: Bool {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard getRed(&r, green: &g, blue: &b, alpha: &a) else { return false }
-        let luminance = 0.299 * r + 0.587 * g + 0.114 * b
-        return luminance < 0.5
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 0.5
     }
 
     var hexRGBString: String {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        let resolved = resolvedColor(with: UITraitCollection.current)
-        resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
+        resolvedColor(with: UITraitCollection.current).getRed(&r, green: &g, blue: &b, alpha: &a)
         return String(format: "#%02X%02X%02X", Int(round(r * 255)), Int(round(g * 255)), Int(round(b * 255)))
     }
 }
@@ -131,25 +108,13 @@ final class UserPreferencesViewModel<
         self.configurable = configurable.eraseToAnyConfigurable()
         self.store = store.eraseToAnyPreferencesStore()
 
-        let preferences = store.preferencesPublisher(for: bookId)
-            .receive(on: DispatchQueue.main)
-
-        preferences
-            .compactMap { configurable.editor(of: $0) }
-            .assign(to: &$editor)
-
-        preferences
-            // First one is dropped to avoid refreshing the navigator when
-            // opening the user preferences screen.
-            .dropFirst()
-            .sink { configurable.submitPreferences(shown($0)) }
-            .store(in: &subscriptions)
+        let stream = store.preferencesPublisher(for: bookId).receive(on: DispatchQueue.main)
+        stream.compactMap { configurable.editor(of: $0) }.assign(to: &$editor)
+        stream.dropFirst().sink { configurable.submitPreferences(shown($0)) }.store(in: &subscriptions)
     }
 
     func commit() {
-        Task {
-            try? await store.savePreferences(editor.preferences, of: bookId)
-        }
+        Task { try? await store.savePreferences(editor.preferences, of: bookId) }
     }
 }
 
@@ -167,33 +132,29 @@ struct UserPreferences<
     @State private var screenBrightness: Double = Self.currentScreenBrightness()
     @State private var showAdvancedTypography = false
     @ObservedObject private var bookFonts = BookFonts.shared
-    /// Chosen, but still on its way
     @State private var awaitedFont: FontFamily?
     @State private var fontDownloadFailed = false
 
     private let languages: [Language?] = [nil] + Language.all
         .map { $0.removingRegion() }
         .removingDuplicates()
-        .sorted { l1, l2 in l1.localizedDescription() <= l2.localizedDescription() }
+        .sorted { $0.localizedDescription() <= $1.localizedDescription() }
 
-    var body: some View {
-        userPreferences(editor: model.editor, commit: model.commit)
-    }
+    var body: some View { userPreferences(editor: model.editor, commit: model.commit) }
 
     @MainActor
     private static func currentScreenBrightness() -> Double {
         #if targetEnvironment(macCatalyst)
-        return 1.0
+        1.0
         #else
-        return Double(DuoLayoutPolicy.activeDisplayScreen()?.brightness ?? 0.5)
+        Double(DuoLayoutPolicy.activeDisplayScreen()?.brightness ?? 0.5)
         #endif
     }
 
     @MainActor
     private static func applyScreenBrightness(_ value: Double) {
         #if !targetEnvironment(macCatalyst)
-        let clamped = CGFloat(min(max(value, 0.02), 1.0))
-        DuoLayoutPolicy.activeDisplayScreen()?.brightness = clamped
+        DuoLayoutPolicy.activeDisplayScreen()?.brightness = CGFloat(min(max(value, 0.02), 1.0))
         #endif
     }
 
@@ -217,7 +178,6 @@ struct UserPreferences<
                                 spread: editor.spread
                             )
                         }
-
                     case let editor as PDFPreferencesEditor:
                         fixedLayoutPanel(
                             commit: commit,
@@ -227,17 +187,10 @@ struct UserPreferences<
                             readingProgression: editor.readingProgression,
                             scroll: editor.scroll,
                             scrollAxis: editor.scrollAxis,
-                            spread: editor.spread,
-                            visibleScrollbar: editor.visibleScrollbar
+                            spread: editor.spread
                         )
-
                     case let editor as AudioPreferencesEditor:
-                        audioPanel(
-                            commit: commit,
-                            volume: editor.volume,
-                            speed: editor.speed
-                        )
-
+                        audioPanel(commit: commit, volume: editor.volume, speed: editor.speed)
                     default:
                         Text(NSLocalizedString("prefs_no_user_preferences", comment: ""))
                             .foregroundStyle(AppColors.secondaryText)
@@ -261,80 +214,39 @@ struct UserPreferences<
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(AppColors.secondaryText)
                 }
-
                 ToolbarItem(placement: .topBarTrailing) {
-                    SheetCloseButton(
-                        accessibilityLabel: NSLocalizedString("prefs_close", comment: ""),
-                        action: onClose
-                    )
+                    SheetCloseButton(accessibilityLabel: NSLocalizedString("prefs_close", comment: ""), action: onClose)
                 }
             }
         }
-        .onAppear {
-            screenBrightness = Self.currentScreenBrightness()
-        }
+        .onAppear { screenBrightness = Self.currentScreenBrightness() }
     }
 
-    // MARK: - Reflowable EPUB Visual Panel (Apple Books + Readest Inspired)
+    // MARK: - Reflowable EPUB Visual Panel
 
     @ViewBuilder
-    private func reflowableVisualPanel(
-        editor: EPUBPreferencesEditor,
-        commit: @escaping () -> Void
-    ) -> some View {
+    private func reflowableVisualPanel(editor: EPUBPreferencesEditor, commit: @escaping () -> Void) -> some View {
         #if !targetEnvironment(macCatalyst)
         brightnessCard
         #endif
-
-        // 1. Themes (visual color swatch cards)
-        themeSwatchesCard(
-            theme: editor.theme,
-            backgroundColor: editor.backgroundColor,
-            textColor: editor.textColor,
-            commit: commit
-        )
-
-        // 2. Font size large A- / A+ control + Typeface visual strip
-        typographyQuickCard(
-            fontSize: editor.fontSize,
-            fontFamily: editor.fontFamily,
-            commit: commit
-        )
-
+        themeSwatchesCard(theme: editor.theme, backgroundColor: editor.backgroundColor, textColor: editor.textColor, commit: commit)
+        typographyQuickCard(fontSize: editor.fontSize, fontFamily: editor.fontFamily, commit: commit)
         PageTurnAnimationPickerCard(colorScheme: colorScheme, scroll: editor.scroll, commit: commit)
-
-        // 3. Line spacing, margins and columns
-        layoutQuickCard(
-            lineHeight: editor.lineHeight,
-            pageMargins: editor.pageMargins,
-            columnCount: editor.columnCount,
-            publisherStyles: editor.publisherStyles,
-            commit: commit
-        )
-
-        // 4. Collapsible Advanced Typography (preserves Readest-level power without clutter)
+        layoutQuickCard(lineHeight: editor.lineHeight, pageMargins: editor.pageMargins, columnCount: editor.columnCount, publisherStyles: editor.publisherStyles, commit: commit)
         advancedTypographyCard(editor: editor, commit: commit)
     }
 
     private var brightnessCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: "sun.min.fill")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(AppColors.secondaryText)
-
+            Image(systemName: "sun.min.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(AppColors.secondaryText)
             Slider(value: $screenBrightness, in: 0.05...1.0)
                 .tint(AppColors.accentBlue)
-                .onChange(of: screenBrightness) { _, newValue in
-                    Self.applyScreenBrightness(newValue)
-                }
-
-            Image(systemName: "sun.max.fill")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(AppColors.secondaryText)
+                .onChange(of: screenBrightness) { _, newValue in Self.applyScreenBrightness(newValue) }
+            Image(systemName: "sun.max.fill").font(.system(size: 16, weight: .medium)).foregroundStyle(AppColors.secondaryText)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .panelCard(colorScheme: colorScheme)
+        .readerPanelCard(colorScheme: colorScheme)
         .accessibilityLabel(NSLocalizedString("reader_prefs_brightness", comment: ""))
     }
 
@@ -344,29 +256,17 @@ struct UserPreferences<
         textColor: AnyPreference<ReadiumNavigator.Color>,
         commit: @escaping () -> Void
     ) -> some View {
-        let previewPrefs = EPUBPreferences(
-            backgroundColor: backgroundColor.value,
-            textColor: textColor.value,
-            theme: theme.value
-        )
-        let activePreset = ReaderPaperPreset.matching(
-            preferences: previewPrefs,
-            systemStyle: colorScheme == .dark ? .dark : .light
-        )
+        let previewPrefs = EPUBPreferences(backgroundColor: backgroundColor.value, textColor: textColor.value, theme: theme.value)
+        let activePreset = ReaderPaperPreset.matching(preferences: previewPrefs, systemStyle: colorScheme == .dark ? .dark : .light)
 
         return VStack(alignment: .leading, spacing: 10) {
             panelSectionHeader(NSLocalizedString("reader_prefs_theme_section", comment: ""))
-
             HStack(spacing: 8) {
                 ForEach(ReaderPaperPreset.allCases) { preset in
                     let isSelected = activePreset == preset
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        preset.apply(
-                            theme: theme,
-                            backgroundColor: backgroundColor,
-                            textColor: textColor
-                        )
+                        preset.apply(theme: theme, backgroundColor: backgroundColor, textColor: textColor)
                         commit()
                     } label: {
                         VStack(spacing: 6) {
@@ -378,12 +278,8 @@ struct UserPreferences<
                                 .background(preset.swiftUIBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(
-                                            isSelected ? AppColors.accentBlue : SwiftUI.Color.primary.opacity(0.12),
-                                            lineWidth: isSelected ? 2.2 : 0.75
-                                        )
+                                        .stroke(isSelected ? AppColors.accentBlue : SwiftUI.Color.primary.opacity(0.12), lineWidth: isSelected ? 2.2 : 0.75)
                                 )
-
                             Text(preset.localizedTitle)
                                 .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
                                 .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.secondaryText)
@@ -396,7 +292,7 @@ struct UserPreferences<
             }
         }
         .padding(14)
-        .panelCard(colorScheme: colorScheme)
+        .readerPanelCard(colorScheme: colorScheme)
     }
 
     private func typographyQuickCard(
@@ -405,38 +301,14 @@ struct UserPreferences<
         commit: @escaping () -> Void
     ) -> some View {
         let isChineseLocale = AppAppearancePreferences.locale.identifier.hasPrefix("zh")
-        let supportedFonts: [FontFamily?] = isChineseLocale
-            ? [
-                nil,
-                .songti,
-                .pingFang,
-                .kaiti,
-                .yuanti,
-                .literata,
-                .georgia,
-                .palatino,
-                .baskerville,
-                .iaWriterDuospace,
-                .openDyslexic,
-            ]
-            : [
-                nil,
-                .literata,
-                .georgia,
-                .palatino,
-                .baskerville,
-                .pingFang,
-                .songti,
-                .kaiti,
-                .yuanti,
-                .iaWriterDuospace,
-                .openDyslexic,
-            ]
+        let latin: [FontFamily?] = [.literata, .georgia, .palatino, .baskerville]
+        let supportedFonts: [FontFamily?] = [nil]
+            + (isChineseLocale ? [.songti, .pingFang, .kaiti, .yuanti] + latin : latin + [.pingFang, .songti, .kaiti, .yuanti])
+            + [.iaWriterDuospace, .openDyslexic]
         let currentFont = fontFamily.value ?? fontFamily.effectiveValue
         let specimen = isChineseLocale ? "永Aa" : "Aa"
 
         return VStack(alignment: .leading, spacing: 14) {
-            // Font size large A- / A+ control
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     panelSectionHeader(NSLocalizedString("reader_prefs_font_size", comment: ""))
@@ -448,49 +320,17 @@ struct UserPreferences<
                 }
 
                 HStack(spacing: 0) {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        fontSize.decrement()
-                        commit()
-                    } label: {
-                        Text("A")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(NSLocalizedString("prefs_font_size", comment: "") + " -")
-
-                    Rectangle()
-                        .fill(SwiftUI.Color.primary.opacity(0.09))
-                        .frame(width: 1, height: 22)
-
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        fontSize.increment()
-                        commit()
-                    } label: {
-                        Text("A")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(NSLocalizedString("prefs_font_size", comment: "") + " +")
+                    fontSizeStepButton(pointSize: 15, suffix: " -") { fontSize.decrement(); commit() }
+                    Rectangle().fill(SwiftUI.Color.primary.opacity(0.09)).frame(width: 1, height: 22)
+                    fontSizeStepButton(pointSize: 22, suffix: " +") { fontSize.increment(); commit() }
                 }
                 .background(SwiftUI.Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             Divider()
 
-            // Typeface visual cards
             VStack(alignment: .leading, spacing: 8) {
                 panelSectionHeader(NSLocalizedString("reader_prefs_typeface", comment: ""))
-
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(supportedFonts.enumerated()), id: \.offset) { _, family in
@@ -532,16 +372,7 @@ struct UserPreferences<
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 9)
                                 .frame(minWidth: 74)
-                                .background(
-                                    isSelected
-                                        ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.1)
-                                        : SwiftUI.Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.04),
-                                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                        .stroke(isSelected ? AppColors.accentBlue : .clear, lineWidth: 1.5)
-                                )
+                                .selectableChipStyle(isSelected: isSelected, colorScheme: colorScheme, cornerRadius: 11, strokeWidth: 1.5)
                             }
                             .buttonStyle(.plain)
                         }
@@ -557,11 +388,26 @@ struct UserPreferences<
             }
         }
         .padding(14)
-        .panelCard(colorScheme: colorScheme)
+        .readerPanelCard(colorScheme: colorScheme)
         .alert(NSLocalizedString("reader_font_download_failed", comment: ""), isPresented: $fontDownloadFailed) {}
     }
 
-    /// The text changes as soon as the font has arrived, unless another one was chosen in the meantime.
+    private func fontSizeStepButton(pointSize: CGFloat, suffix: String, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Text("A")
+                .font(.system(size: pointSize, weight: .semibold))
+                .foregroundStyle(AppColors.primaryText)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(NSLocalizedString("prefs_font_size", comment: "") + suffix)
+    }
+
     private func fetchFont(_ family: FontFamily) {
         Task {
             do {
@@ -587,69 +433,33 @@ struct UserPreferences<
         let currentLineHeight = lineHeight.value ?? lineHeight.effectiveValue
         let currentMargins = pageMargins.value ?? pageMargins.effectiveValue
         let currentColumns = columnCount.value ?? columnCount.effectiveValue
-
-        let linePresets: [(label: String, value: Double, icon: String)] = [
-            (NSLocalizedString("reader_prefs_compact", comment: ""), 1.2, "text.alignleft"),
-            (NSLocalizedString("reader_prefs_comfortable", comment: ""), 1.5, "text.justify"),
-            (NSLocalizedString("reader_prefs_relaxed", comment: ""), 1.85, "line.3.horizontal"),
-        ]
-
-        let marginPresets: [(label: String, value: Double)] = [
-            (NSLocalizedString("reader_prefs_compact", comment: ""), 0.75),
-            (NSLocalizedString("reader_prefs_comfortable", comment: ""), 1.15),
-            (NSLocalizedString("reader_prefs_relaxed", comment: ""), 1.6),
+        let labels = [
+            NSLocalizedString("reader_prefs_compact", comment: ""),
+            NSLocalizedString("reader_prefs_comfortable", comment: ""),
+            NSLocalizedString("reader_prefs_relaxed", comment: ""),
         ]
 
         return VStack(alignment: .leading, spacing: 14) {
-            // Line spacing presets
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    panelSectionHeader(NSLocalizedString("reader_prefs_line_spacing", comment: ""))
-                    Spacer()
-                    Text(lineHeight.format(value: currentLineHeight))
-                        .font(.system(size: 12, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(AppColors.secondaryText)
+            presetRow(
+                titleKey: "reader_prefs_line_spacing",
+                formattedValue: lineHeight.format(value: currentLineHeight),
+                presets: Array(zip(labels, [1.2, 1.5, 1.85])),
+                isSelected: { !(publisherStyles.value ?? publisherStyles.effectiveValue) && abs(currentLineHeight - $0) < 0.16 },
+                onSelect: { value in
+                    if publisherStyles.effectiveValue { publisherStyles.set(false) }
+                    lineHeight.set(value)
+                    commit()
                 }
+            )
 
-                HStack(spacing: 8) {
-                    ForEach(Array(linePresets.enumerated()), id: \.offset) { _, preset in
-                        let isSelected = !(publisherStyles.value ?? publisherStyles.effectiveValue)
-                            && abs(currentLineHeight - preset.value) < 0.16
-                        presetChip(title: preset.label, isSelected: isSelected) {
-                            if publisherStyles.effectiveValue {
-                                publisherStyles.set(false)
-                            }
-                            lineHeight.set(preset.value)
-                            commit()
-                        }
-                    }
-                }
-            }
+            presetRow(
+                titleKey: "reader_prefs_margins",
+                formattedValue: pageMargins.format(value: currentMargins),
+                presets: Array(zip(labels, [0.75, 1.15, 1.6])),
+                isSelected: { abs(currentMargins - $0) < 0.2 },
+                onSelect: { pageMargins.set($0); commit() }
+            )
 
-            // Page margin presets
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    panelSectionHeader(NSLocalizedString("reader_prefs_margins", comment: ""))
-                    Spacer()
-                    Text(pageMargins.format(value: currentMargins))
-                        .font(.system(size: 12, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(AppColors.secondaryText)
-                }
-
-                HStack(spacing: 8) {
-                    ForEach(Array(marginPresets.enumerated()), id: \.offset) { _, preset in
-                        let isSelected = abs(currentMargins - preset.value) < 0.2
-                        presetChip(title: preset.label, isSelected: isSelected) {
-                            pageMargins.set(preset.value)
-                            commit()
-                        }
-                    }
-                }
-            }
-
-            // Column count (especially helpful on iPad / landscape)
             if columnCount.isEffective {
                 Divider()
                 HStack {
@@ -659,11 +469,7 @@ struct UserPreferences<
                     Spacer()
                     Picker("", selection: Binding(
                         get: { currentColumns },
-                        set: {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            columnCount.set($0)
-                            commit()
-                        }
+                        set: { UIImpactFeedbackGenerator(style: .light).impactOccurred(); columnCount.set($0); commit() }
                     )) {
                         Text(NSLocalizedString("prefs_auto", comment: "")).tag(ColumnCount.auto)
                         Text("1").tag(ColumnCount.one)
@@ -675,41 +481,51 @@ struct UserPreferences<
             }
         }
         .padding(14)
-        .panelCard(colorScheme: colorScheme)
+        .readerPanelCard(colorScheme: colorScheme)
     }
 
-    private func advancedTypographyCard(
-        editor: EPUBPreferencesEditor,
-        commit: @escaping () -> Void
+    private func presetRow(
+        titleKey: String,
+        formattedValue: String,
+        presets: [(String, Double)],
+        isSelected: @escaping (Double) -> Bool,
+        onSelect: @escaping (Double) -> Void
     ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                panelSectionHeader(NSLocalizedString(titleKey, comment: ""))
+                Spacer()
+                Text(formattedValue)
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(AppColors.secondaryText)
+            }
+            HStack(spacing: 8) {
+                ForEach(Array(presets.enumerated()), id: \.offset) { _, preset in
+                    presetChip(title: preset.0, isSelected: isSelected(preset.1)) { onSelect(preset.1) }
+                }
+            }
+        }
+    }
+
+    private func advancedTypographyCard(editor: EPUBPreferencesEditor, commit: @escaping () -> Void) -> some View {
         DisclosureGroup(isExpanded: $showAdvancedTypography) {
             VStack(spacing: 12) {
                 Divider().padding(.top, 4)
-
-                cleanToggleRow(
-                    title: NSLocalizedString("prefs_publisher_styles", comment: ""),
-                    preference: editor.publisherStyles,
-                    commit: commit
-                )
+                cleanToggleRow(title: NSLocalizedString("prefs_publisher_styles", comment: ""), preference: editor.publisherStyles, commit: commit)
 
                 if !editor.publisherStyles.effectiveValue {
-                    cleanPickerRow(
-                        title: NSLocalizedString("prefs_text_alignment", comment: ""),
-                        preference: editor.textAlign,
-                        commit: commit,
-                        formatValue: { v in
-                            switch v {
-                            case nil: return NSLocalizedString("prefs_default", comment: "")
-                            case .center: return NSLocalizedString("prefs_center", comment: "")
-                            case .left: return NSLocalizedString("prefs_left", comment: "")
-                            case .right: return NSLocalizedString("prefs_right", comment: "")
-                            case .justify: return NSLocalizedString("prefs_justify", comment: "")
-                            case .start: return NSLocalizedString("prefs_start", comment: "")
-                            case .end: return NSLocalizedString("prefs_end", comment: "")
-                            }
+                    cleanPickerRow(title: NSLocalizedString("prefs_text_alignment", comment: ""), preference: editor.textAlign, commit: commit) { v in
+                        switch v {
+                        case nil: NSLocalizedString("prefs_default", comment: "")
+                        case .center: NSLocalizedString("prefs_center", comment: "")
+                        case .left: NSLocalizedString("prefs_left", comment: "")
+                        case .right: NSLocalizedString("prefs_right", comment: "")
+                        case .justify: NSLocalizedString("prefs_justify", comment: "")
+                        case .start: NSLocalizedString("prefs_start", comment: "")
+                        case .end: NSLocalizedString("prefs_end", comment: "")
                         }
-                    )
-
+                    }
                     cleanStepperRow(title: NSLocalizedString("prefs_line_height", comment: ""), preference: editor.lineHeight, commit: commit)
                     cleanStepperRow(title: NSLocalizedString("prefs_paragraph_spacing", comment: ""), preference: editor.paragraphSpacing, commit: commit)
                     cleanStepperRow(title: NSLocalizedString("prefs_paragraph_indent", comment: ""), preference: editor.paragraphIndent, commit: commit)
@@ -724,54 +540,33 @@ struct UserPreferences<
                 cleanStepperRow(title: NSLocalizedString("prefs_font_weight", comment: ""), preference: editor.fontWeight, commit: commit)
                 cleanToggleRow(title: NSLocalizedString("prefs_text_normalization", comment: ""), preference: editor.textNormalization, commit: commit)
                 cleanToggleRow(title: NSLocalizedString("prefs_vertical_text", comment: ""), preference: editor.verticalText, commit: commit)
-
-                cleanPickerRow(
-                    title: NSLocalizedString("prefs_reading_progression", comment: ""),
-                    preference: editor.readingProgression,
-                    commit: commit,
-                    formatValue: { v in
-                        switch v {
-                        case .ltr: return NSLocalizedString("prefs_ltr", comment: "")
-                        case .rtl: return NSLocalizedString("prefs_rtl", comment: "")
-                        }
+                cleanPickerRow(title: NSLocalizedString("prefs_reading_progression", comment: ""), preference: editor.readingProgression, commit: commit) {
+                    $0 == .ltr ? NSLocalizedString("prefs_ltr", comment: "") : NSLocalizedString("prefs_rtl", comment: "")
+                }
+                cleanPickerRow(title: NSLocalizedString("prefs_image_filter", comment: ""), preference: editor.imageFilter, commit: commit) { v in
+                    switch v {
+                    case nil: NSLocalizedString("prefs_none", comment: "")
+                    case .darken: NSLocalizedString("prefs_darken_colors", comment: "")
+                    case .invert: NSLocalizedString("prefs_invert_colors", comment: "")
                     }
-                )
-
-                cleanPickerRow(
-                    title: NSLocalizedString("prefs_image_filter", comment: ""),
-                    preference: editor.imageFilter,
-                    commit: commit,
-                    formatValue: { v in
-                        switch v {
-                        case nil: return NSLocalizedString("prefs_none", comment: "")
-                        case .darken: return NSLocalizedString("prefs_darken_colors", comment: "")
-                        case .invert: return NSLocalizedString("prefs_invert_colors", comment: "")
-                        }
-                    }
-                )
-
+                }
                 cleanColorRow(title: NSLocalizedString("prefs_text_color", comment: ""), preference: editor.textColor, commit: commit)
                 cleanColorRow(title: NSLocalizedString("prefs_background_color", comment: ""), preference: editor.backgroundColor, commit: commit)
-
                 cleanLanguageRow(title: NSLocalizedString("prefs_language", comment: ""), preference: editor.language, commit: commit)
             }
             .padding(.top, 4)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(AppColors.accentBlue)
-                Text(NSLocalizedString("reader_prefs_advanced", comment: ""))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(AppColors.primaryText)
+                Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .semibold)).foregroundStyle(AppColors.accentBlue)
+                Text(NSLocalizedString("reader_prefs_advanced", comment: "")).font(.system(size: 14, weight: .semibold)).foregroundStyle(AppColors.primaryText)
             }
         }
         .tint(AppColors.secondaryText)
         .padding(14)
-        .panelCard(colorScheme: colorScheme)
+        .readerPanelCard(colorScheme: colorScheme)
     }
 
-    // MARK: - Fixed Layout / PDF Panel
+    // MARK: - Fixed Layout / PDF & Audiobook Panels
 
     @ViewBuilder
     private func fixedLayoutPanel(
@@ -785,94 +580,70 @@ struct UserPreferences<
         readingProgression: AnyEnumPreference<ReadiumNavigator.ReadingProgression>? = nil,
         scroll: AnyPreference<Bool>? = nil,
         scrollAxis: AnyEnumPreference<ReadiumNavigator.Axis>? = nil,
-        spread: AnyEnumPreference<ReadiumNavigator.Spread>? = nil,
-        visibleScrollbar: AnyPreference<Bool>? = nil
+        spread: AnyEnumPreference<ReadiumNavigator.Spread>? = nil
     ) -> some View {
         #if !targetEnvironment(macCatalyst)
         brightnessCard
         #endif
-
         PageTurnAnimationPickerCard(colorScheme: colorScheme, scroll: scroll, commit: commit)
 
         if scroll != nil || fit != nil || spread != nil {
             VStack(alignment: .leading, spacing: 14) {
                 if let scrollAxis, (scroll?.effectiveValue ?? true) {
-                    cleanPickerRow(
-                        title: NSLocalizedString("prefs_scroll_axis", comment: ""),
-                        preference: scrollAxis,
-                        commit: commit,
-                        formatValue: { $0 == .horizontal ? NSLocalizedString("prefs_horizontal", comment: "") : NSLocalizedString("prefs_vertical", comment: "") }
-                    )
+                    cleanPickerRow(title: NSLocalizedString("prefs_scroll_axis", comment: ""), preference: scrollAxis, commit: commit) {
+                        $0 == .horizontal ? NSLocalizedString("prefs_horizontal", comment: "") : NSLocalizedString("prefs_vertical", comment: "")
+                    }
                 }
-
                 if let fit {
-                    cleanPickerRow(
-                        title: NSLocalizedString("prefs_fit", comment: ""),
-                        preference: fit,
-                        commit: commit,
-                        formatValue: { v in
-                            switch v {
-                            case .auto: return NSLocalizedString("prefs_auto", comment: "")
-                            case .page: return NSLocalizedString("prefs_page", comment: "")
-                            case .width: return NSLocalizedString("prefs_width", comment: "")
-                            }
+                    cleanPickerRow(title: NSLocalizedString("prefs_fit", comment: ""), preference: fit, commit: commit) { v in
+                        switch v {
+                        case .auto: NSLocalizedString("prefs_auto", comment: "")
+                        case .page: NSLocalizedString("prefs_page", comment: "")
+                        case .width: NSLocalizedString("prefs_width", comment: "")
                         }
-                    )
+                    }
                 }
-
                 if let spread {
-                    cleanPickerRow(
-                        title: NSLocalizedString("prefs_spread", comment: ""),
-                        preference: spread,
-                        commit: commit,
-                        formatValue: { v in
-                            switch v {
-                            case .auto: return NSLocalizedString("prefs_auto", comment: "")
-                            case .never: return NSLocalizedString("prefs_never", comment: "")
-                            case .always: return NSLocalizedString("prefs_always", comment: "")
-                            }
+                    cleanPickerRow(title: NSLocalizedString("prefs_spread", comment: ""), preference: spread, commit: commit) { v in
+                        switch v {
+                        case .auto: NSLocalizedString("prefs_auto", comment: "")
+                        case .never: NSLocalizedString("prefs_never", comment: "")
+                        case .always: NSLocalizedString("prefs_always", comment: "")
                         }
-                    )
+                    }
                 }
-
                 if let offsetFirstPage {
                     cleanToggleRow(title: NSLocalizedString("prefs_offset_first_page", comment: ""), preference: offsetFirstPage, commit: commit)
                 }
-
                 if let nullableOffsetFirstPage {
-                    HStack {
-                        Text(NSLocalizedString("prefs_offset_first_page", comment: ""))
-                            .font(.system(size: 14, weight: .medium))
-                        Spacer()
-                        Picker("", selection: Binding(
-                            get: { nullableOffsetFirstPage.value ?? nullableOffsetFirstPage.effectiveValue },
-                            set: { nullableOffsetFirstPage.set($0); commit() }
-                        )) {
-                            Text(NSLocalizedString("prefs_auto", comment: "")).tag(nil as Bool?)
-                            Text(NSLocalizedString("prefs_yes", comment: "")).tag(true as Bool?)
-                            Text(NSLocalizedString("prefs_no", comment: "")).tag(false as Bool?)
+                    menuPickerRow(
+                        title: NSLocalizedString("prefs_offset_first_page", comment: ""),
+                        isEffective: true,
+                        selection: nullableOffsetFirstPage.binding(onSet: commit),
+                        items: [nil, true, false] as [Bool?],
+                        label: {
+                            switch $0 {
+                            case nil: NSLocalizedString("prefs_auto", comment: "")
+                            case true: NSLocalizedString("prefs_yes", comment: "")
+                            case false: NSLocalizedString("prefs_no", comment: "")
+                            }
                         }
-                        .pickerStyle(.menu)
-                    }
+                    )
                 }
-
                 if let pageSpacing {
                     cleanStepperRow(title: NSLocalizedString("prefs_page_spacing", comment: ""), preference: pageSpacing, commit: commit)
                 }
             }
             .padding(14)
-            .panelCard(colorScheme: colorScheme)
+            .readerPanelCard(colorScheme: colorScheme)
         }
 
         if readingProgression != nil || backgroundColor != nil || language != nil {
             VStack(alignment: .leading, spacing: 12) {
                 if let readingProgression {
-                    cleanPickerRow(
-                        title: NSLocalizedString("prefs_reading_progression", comment: ""),
-                        preference: readingProgression,
-                        commit: commit,
-                        formatValue: { $0 == .ltr ? NSLocalizedString("prefs_ltr", comment: "") : NSLocalizedString("prefs_rtl", comment: "") }
-                    )
+                    cleanPickerRow(title: NSLocalizedString("prefs_reading_progression", comment: ""), preference: readingProgression, commit: commit) {
+                        $0 == .ltr ? NSLocalizedString("prefs_ltr", comment: "") : NSLocalizedString("prefs_rtl", comment: "")
+                    }
                 }
                 if let backgroundColor {
                     cleanColorRow(title: NSLocalizedString("prefs_background_color", comment: ""), preference: backgroundColor, commit: commit)
@@ -882,35 +653,23 @@ struct UserPreferences<
                 }
             }
             .padding(14)
-            .panelCard(colorScheme: colorScheme)
+            .readerPanelCard(colorScheme: colorScheme)
         }
     }
 
-    // MARK: - Audiobook Panel
-
-    private func audioPanel(
-        commit: @escaping () -> Void,
-        volume: AnyRangePreference<Double>? = nil,
-        speed: AnyRangePreference<Double>? = nil
-    ) -> some View {
+    private func audioPanel(commit: @escaping () -> Void, volume: AnyRangePreference<Double>? = nil, speed: AnyRangePreference<Double>? = nil) -> some View {
         VStack(spacing: 12) {
-            if let volume {
-                cleanStepperRow(title: NSLocalizedString("prefs_volume", comment: ""), preference: volume, commit: commit)
-            }
-            if let speed {
-                cleanStepperRow(title: NSLocalizedString("prefs_speed", comment: ""), preference: speed, commit: commit)
-            }
+            if let volume { cleanStepperRow(title: NSLocalizedString("prefs_volume", comment: ""), preference: volume, commit: commit) }
+            if let speed { cleanStepperRow(title: NSLocalizedString("prefs_speed", comment: ""), preference: speed, commit: commit) }
         }
         .padding(14)
-        .panelCard(colorScheme: colorScheme)
+        .readerPanelCard(colorScheme: colorScheme)
     }
 
-    // MARK: - Clean Row Building Blocks (No Developer Backspace Buttons)
+    // MARK: - Row Building Blocks
 
     private func panelSectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(AppColors.secondaryText)
+        Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppColors.secondaryText)
     }
 
     private func presetChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -923,29 +682,37 @@ struct UserPreferences<
                 .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.primaryText)
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
-                .background(
-                    isSelected
-                        ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.1)
-                        : SwiftUI.Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.04),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(isSelected ? AppColors.accentBlue : .clear, lineWidth: 1.3)
-                )
+                .selectableChipStyle(isSelected: isSelected, colorScheme: colorScheme, cornerRadius: 9, strokeWidth: 1.3)
         }
         .buttonStyle(.plain)
     }
 
-    private func cleanToggleRow(
-        title: String,
-        preference: AnyPreference<Bool>,
-        commit: @escaping () -> Void
-    ) -> some View {
+    private func cleanToggleRow(title: String, preference: AnyPreference<Bool>, commit: @escaping () -> Void) -> some View {
         Toggle(title, isOn: preference.binding(onSet: commit))
             .font(.system(size: 14, weight: .medium))
             .tint(AppColors.actionFill)
             .opacity(preference.isEffective ? 1 : 0.5)
+    }
+
+    private func menuPickerRow<V: Hashable>(
+        title: String,
+        isEffective: Bool,
+        selection: Binding<V>,
+        items: [V],
+        label: @escaping (V) -> String
+    ) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(isEffective ? AppColors.primaryText : AppColors.tertiaryText)
+            Spacer()
+            Picker("", selection: selection) {
+                ForEach(items, id: \.self) { Text(label($0)).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .tint(AppColors.accentBlue)
+        }
+        .opacity(isEffective ? 1 : 0.5)
     }
 
     private func cleanPickerRow<V: Hashable>(
@@ -954,27 +721,10 @@ struct UserPreferences<
         commit: @escaping () -> Void,
         formatValue: @escaping (V) -> String
     ) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(preference.isEffective ? AppColors.primaryText : AppColors.tertiaryText)
-            Spacer()
-            Picker("", selection: preference.binding(onSet: commit)) {
-                ForEach(preference.supportedValues, id: \.self) { value in
-                    Text(formatValue(value)).tag(value)
-                }
-            }
-            .pickerStyle(.menu)
-            .tint(AppColors.accentBlue)
-        }
-        .opacity(preference.isEffective ? 1 : 0.5)
+        menuPickerRow(title: title, isEffective: preference.isEffective, selection: preference.binding(onSet: commit), items: preference.supportedValues, label: formatValue)
     }
 
-    private func cleanStepperRow<V: Comparable>(
-        title: String,
-        preference: AnyRangePreference<V>,
-        commit: @escaping () -> Void
-    ) -> some View {
+    private func cleanStepperRow<V: Comparable>(title: String, preference: AnyRangePreference<V>, commit: @escaping () -> Void) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
@@ -986,35 +736,18 @@ struct UserPreferences<
                     .foregroundStyle(AppColors.secondaryText)
             }
             Spacer()
-            Stepper(
-                "",
-                onIncrement: {
-                    preference.increment()
-                    commit()
-                },
-                onDecrement: {
-                    preference.decrement()
-                    commit()
-                }
-            )
-            .labelsHidden()
+            Stepper("", onIncrement: { preference.increment(); commit() }, onDecrement: { preference.decrement(); commit() })
+                .labelsHidden()
         }
         .opacity(preference.isEffective ? 1 : 0.5)
     }
 
-    private func cleanColorRow(
-        title: String,
-        preference: AnyPreference<ReadiumNavigator.Color>,
-        commit: @escaping () -> Void
-    ) -> some View {
+    private func cleanColorRow(title: String, preference: AnyPreference<ReadiumNavigator.Color>, commit: @escaping () -> Void) -> some View {
         ColorPicker(
             title,
             selection: Binding(
                 get: { (preference.value ?? preference.effectiveValue).color },
-                set: {
-                    preference.set(ReadiumNavigator.Color(color: $0))
-                    commit()
-                }
+                set: { preference.set(ReadiumNavigator.Color(color: $0)); commit() }
             ),
             supportsOpacity: false
         )
@@ -1022,81 +755,39 @@ struct UserPreferences<
         .opacity(preference.isEffective ? 1 : 0.5)
     }
 
-    private func cleanLanguageRow(
-        title: String,
-        preference: AnyPreference<Language?>,
-        commit: @escaping () -> Void
-    ) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(preference.isEffective ? AppColors.primaryText : AppColors.tertiaryText)
-            Spacer()
-            Picker("", selection: Binding(
-                get: { preference.value ?? preference.effectiveValue },
-                set: { preference.set($0); commit() }
-            )) {
-                ForEach(languages, id: \.self) { language in
-                    Text(language?.localizedDescription() ?? NSLocalizedString("prefs_original", comment: ""))
-                        .tag(language)
-                }
-            }
-            .pickerStyle(.menu)
-            .tint(AppColors.accentBlue)
+    private func cleanLanguageRow(title: String, preference: AnyPreference<Language?>, commit: @escaping () -> Void) -> some View {
+        menuPickerRow(title: title, isEffective: preference.isEffective, selection: preference.binding(onSet: commit), items: languages) {
+            $0?.localizedDescription() ?? NSLocalizedString("prefs_original", comment: "")
         }
-        .opacity(preference.isEffective ? 1 : 0.5)
     }
 
     private func previewFont(for family: FontFamily?) -> Font {
         switch family {
-        case .songti:
-            return bookFonts.specimen(.songti, size: 17) ?? .custom("Songti SC", size: 17)
-        case .pingFang:
-            return .custom("PingFang SC", size: 16)
-        case .kaiti:
-            return bookFonts.specimen(.kaiti, size: 17) ?? .custom("Kaiti SC", size: 17)
-        case .yuanti:
-            return bookFonts.specimen(.yuanti, size: 16) ?? .custom("Yuanti SC", size: 16)
-        case .georgia:
-            return .custom("Georgia", size: 17)
-        case .palatino:
-            return .custom("Palatino", size: 17)
-        case .baskerville:
-            return .custom("Baskerville", size: 17)
-        case .literata:
-            return .system(size: 17, weight: .semibold, design: .serif)
-        case .sansSerif:
-            return .system(size: 17, weight: .semibold, design: .default)
-        case .iaWriterDuospace:
-            return .system(size: 17, weight: .semibold, design: .monospaced)
-        case .accessibleDfA, .openDyslexic:
-            return .system(size: 17, weight: .semibold, design: .rounded)
-        default:
-            return .system(size: 17, weight: .semibold, design: .serif)
+        case .songti: bookFonts.specimen(.songti, size: 17) ?? .custom("Songti SC", size: 17)
+        case .pingFang: .custom("PingFang SC", size: 16)
+        case .kaiti: bookFonts.specimen(.kaiti, size: 17) ?? .custom("Kaiti SC", size: 17)
+        case .yuanti: bookFonts.specimen(.yuanti, size: 16) ?? .custom("Yuanti SC", size: 16)
+        case .georgia: .custom("Georgia", size: 17)
+        case .palatino: .custom("Palatino", size: 17)
+        case .baskerville: .custom("Baskerville", size: 17)
+        case .sansSerif: .system(size: 17, weight: .semibold, design: .default)
+        case .iaWriterDuospace: .system(size: 17, weight: .semibold, design: .monospaced)
+        case .accessibleDfA, .openDyslexic: .system(size: 17, weight: .semibold, design: .rounded)
+        default: .system(size: 17, weight: .semibold, design: .serif)
         }
     }
 
     private func fontDisplayName(for family: FontFamily?) -> String {
-        guard let family else {
-            return NSLocalizedString("prefs_original", comment: "")
-        }
-        switch family {
-        case .songti:
-            return NSLocalizedString("prefs_font_songti", comment: "")
-        case .pingFang:
-            return NSLocalizedString("prefs_font_pingfang", comment: "")
-        case .kaiti:
-            return NSLocalizedString("prefs_font_kaiti", comment: "")
-        case .yuanti:
-            return NSLocalizedString("prefs_font_yuanti", comment: "")
-        case .sansSerif:
-            return NSLocalizedString("prefs_sans_serif", comment: "")
-        case .iaWriterDuospace:
-            return "iA Writer"
-        case .accessibleDfA:
-            return "Accessible"
-        default:
-            return family.rawValue
+        guard let family else { return NSLocalizedString("prefs_original", comment: "") }
+        return switch family {
+        case .songti: NSLocalizedString("prefs_font_songti", comment: "")
+        case .pingFang: NSLocalizedString("prefs_font_pingfang", comment: "")
+        case .kaiti: NSLocalizedString("prefs_font_kaiti", comment: "")
+        case .yuanti: NSLocalizedString("prefs_font_yuanti", comment: "")
+        case .sansSerif: NSLocalizedString("prefs_sans_serif", comment: "")
+        case .iaWriterDuospace: "iA Writer"
+        case .accessibleDfA: "Accessible"
+        default: family.rawValue
         }
     }
 }
@@ -1108,8 +799,7 @@ private struct PageTurnAnimationPickerCard: View {
     @AppStorage(PageTurnAnimationStyle.userDefaultsKey) private var selectedRaw = PageTurnAnimationStyle.defaultStyle.rawValue
 
     private var selected: PageTurnAnimationStyle {
-        if scroll?.effectiveValue == true { return .scroll }
-        return PageTurnAnimationStyle.savedPaginationStyle(selectedRaw)
+        scroll?.effectiveValue == true ? .scroll : PageTurnAnimationStyle.savedPaginationStyle(selectedRaw)
     }
 
     var body: some View {
@@ -1130,8 +820,7 @@ private struct PageTurnAnimationPickerCard: View {
                         }
                     } label: {
                         VStack(spacing: 5) {
-                            Image(systemName: style.systemImage)
-                                .font(.system(size: 15, weight: .semibold))
+                            Image(systemName: style.systemImage).font(.system(size: 15, weight: .semibold))
                             Text(style.localizedTitle)
                                 .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
                                 .lineLimit(1)
@@ -1140,16 +829,7 @@ private struct PageTurnAnimationPickerCard: View {
                         .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.primaryText)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(
-                            isSelected
-                                ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.1)
-                                : SwiftUI.Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.04),
-                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .stroke(isSelected ? AppColors.accentBlue : .clear, lineWidth: 1.5)
-                        )
+                        .selectableChipStyle(isSelected: isSelected, colorScheme: colorScheme, cornerRadius: 11, strokeWidth: 1.5)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -1158,27 +838,36 @@ private struct PageTurnAnimationPickerCard: View {
             }
         }
         .padding(14)
-        .panelCard(colorScheme: colorScheme)
+        .readerPanelCard(colorScheme: colorScheme)
     }
 }
 
-private extension View {
-    func panelCard(colorScheme: ColorScheme) -> some View {
-        self
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+extension View {
+    func readerPanelCard(colorScheme: ColorScheme, cornerRadius: CGFloat = 16, lightBorderOpacity: Double = 0.04) -> some View {
+        background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(colorScheme == .dark ? SwiftUI.Color.white.opacity(0.06) : SwiftUI.Color.black.opacity(0.04), lineWidth: 1)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(colorScheme == .dark ? SwiftUI.Color.white.opacity(0.06) : SwiftUI.Color.black.opacity(lightBorderOpacity), lineWidth: 1)
             )
+    }
+
+    fileprivate func selectableChipStyle(isSelected: Bool, colorScheme: ColorScheme, cornerRadius: CGFloat, strokeWidth: CGFloat) -> some View {
+        background(
+            isSelected
+                ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.1)
+                : SwiftUI.Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.04),
+            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(isSelected ? AppColors.accentBlue : .clear, lineWidth: strokeWidth)
+        )
     }
 }
 
 extension Preference {
     /// Creates a SwiftUI binding to modify the preference's value.
     func binding(onSet: @escaping () -> Void = {}) -> Binding<Value> {
-        Binding(
-            get: { value ?? effectiveValue },
-            set: { set($0); onSet() }
-        )
+        Binding(get: { value ?? effectiveValue }, set: { set($0); onSet() })
     }
 }

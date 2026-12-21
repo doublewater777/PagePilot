@@ -11,13 +11,11 @@ import MetalKit
 import ReadiumNavigator
 import struct ReadiumShared.Locator
 import UIKit
+import WebKit
 
 /// User-selectable page-turn animation style for paginated reading.
 enum PageTurnAnimationStyle: String, CaseIterable, Identifiable {
-    case curl
-    case slide
-    case fade
-    case scroll
+    case curl, slide, fade, scroll
 
     static let defaultStyle: Self = .slide
     static let userDefaultsKey = "reader_page_turn_animation_style"
@@ -25,7 +23,6 @@ enum PageTurnAnimationStyle: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static func savedPaginationStyle(_ raw: String?) -> Self {
-        // The former instant turn maps to the shortest paginated transition.
         if raw == "none" { return .fade }
         guard let raw, let style = Self(rawValue: raw), style != .scroll else { return defaultStyle }
         return style
@@ -37,62 +34,39 @@ enum PageTurnAnimationStyle: String, CaseIterable, Identifiable {
 
     var localizedTitle: String {
         switch self {
-        case .curl:
-            return NSLocalizedString("reader_page_turn_curl", comment: "")
-        case .slide:
-            return NSLocalizedString("reader_page_turn_slide", comment: "")
-        case .fade:
-            return NSLocalizedString("reader_page_turn_fade", comment: "")
-        case .scroll:
-            return NSLocalizedString("reader_prefs_scrolling", comment: "")
+        case .curl: NSLocalizedString("reader_page_turn_curl", comment: "")
+        case .slide: NSLocalizedString("reader_page_turn_slide", comment: "")
+        case .fade: NSLocalizedString("reader_page_turn_fade", comment: "")
+        case .scroll: NSLocalizedString("reader_prefs_scrolling", comment: "")
         }
     }
 
     var systemImage: String {
         switch self {
-        case .curl:
-            return "book.pages"
-        case .slide:
-            return "rectangle.portrait.and.arrow.right"
-        case .fade:
-            return "sparkles"
-        case .scroll:
-            return "arrow.up.and.down.text.horizontal"
+        case .curl: "book.pages"
+        case .slide: "rectangle.portrait.and.arrow.right"
+        case .fade: "sparkles"
+        case .scroll: "arrow.up.and.down.text.horizontal"
         }
     }
 
     /// Respects Reduce Motion by gracefully degrading curl/slide to a calm fade.
-    static func effectiveStyle(
-        requested: PageTurnAnimationStyle,
-        reduceMotion: Bool
-    ) -> PageTurnAnimationStyle {
+    static func effectiveStyle(requested: PageTurnAnimationStyle, reduceMotion: Bool) -> PageTurnAnimationStyle {
         guard reduceMotion else { return requested }
-        switch requested {
-        case .curl, .slide:
-            return .fade
-        case .fade, .scroll:
-            return requested
-        }
+        return (requested == .curl || requested == .slide) ? .fade : requested
     }
 }
 
 enum PageTurnDirection: Equatable {
-    case forward
-    case backward
-    case left
-    case right
+    case forward, backward, left, right
 
     /// Visual forward/backward polarity used for paper-curl & slide direction.
     func isVisuallyForward(readingProgression: ReadingProgression) -> Bool {
         switch self {
-        case .forward:
-            return true
-        case .backward:
-            return false
-        case .right:
-            return readingProgression != .rtl
-        case .left:
-            return readingProgression == .rtl
+        case .forward: true
+        case .backward: false
+        case .right: readingProgression != .rtl
+        case .left: readingProgression == .rtl
         }
     }
 }
@@ -126,7 +100,6 @@ enum PageTurnAnimator {
             requested: style,
             reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
         )
-
         let id = ObjectIdentifier(navigator)
         guard turningNavigators.insert(id).inserted else {
             notifyCommit(false)
@@ -134,22 +107,16 @@ enum PageTurnAnimator {
         }
         defer { turningNavigators.remove(id) }
 
-        if navigator.presentation.scroll || effective == .scroll {
-            let ok = await performGo(navigator: navigator, direction: direction, animated: false)
-            notifyCommit(ok)
-            return ok
-        }
-
-        guard let host = navigator.view, host.window != nil, let parent = host.superview,
+        guard !navigator.presentation.scroll, effective != .scroll,
+              let host = navigator.view, host.window != nil, let parent = host.superview,
               host.bounds.width > 1, host.bounds.height > 1 else {
             let ok = await performGo(navigator: navigator, direction: direction, animated: false)
             notifyCommit(ok)
             return ok
         }
 
-        // Keep the captured page outside Readium so the destination capture never includes it.
         let frame = host.convert(host.bounds, to: parent)
-        let old = capture(host)
+        let old = renderHostSnapshot(of: host, afterScreenUpdates: true)
         let cover = UIImageView(image: old)
         cover.frame = frame
         parent.insertSubview(cover, aboveSubview: host)
@@ -158,77 +125,70 @@ enum PageTurnAnimator {
         let origin: Locator?
         if drag != nil {
             origin = await navigator.firstVisibleElementLocator() ?? navigator.currentLocation
-            guard origin != nil else {
-                notifyCommit(false)
-                return false
-            }
+            guard origin != nil else { notifyCommit(false); return false }
         } else {
             origin = nil
         }
+
         guard await performGo(navigator: navigator, direction: direction, animated: false) else {
             notifyCommit(false)
             return false
         }
         host.layoutIfNeeded()
-        if drag == nil {
-            // Readium has already committed the new page (~4ms). Reply to remote callers now
-            // while the visual slide/fade/curl settles smoothly on screen.
-            notifyCommit(true)
-        }
+        if drag == nil { notifyCommit(true) }
+
+        let progression = navigator.presentation.readingProgression
+        let forward = direction.isVisuallyForward(readingProgression: progression)
+
         if effective == .slide {
-            let forward = direction.isVisuallyForward(readingProgression: navigator.presentation.readingProgression)
             let dx = forward ? -frame.width : frame.width
+            let nextImage = await captureDestination(of: host, previousPage: old.cgImage)
             let clip = UIView(frame: frame)
             clip.clipsToBounds = true
             parent.insertSubview(clip, aboveSubview: host)
             defer { clip.removeFromSuperview() }
-            let nextSnapshot = UIImageView(image: capture(host))
+            let nextSnapshot = UIImageView(image: nextImage)
             nextSnapshot.frame = clip.bounds.offsetBy(dx: -dx, dy: 0)
             cover.frame = clip.bounds
             clip.addSubview(nextSnapshot)
             clip.addSubview(cover)
-            await withCheckedContinuation { continuation in
-                UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut]) {
-                    cover.frame = clip.bounds.offsetBy(dx: dx, dy: 0)
-                    nextSnapshot.frame = clip.bounds
-                } completion: { _ in
-                    continuation.resume()
-                }
-            }
-            notifyCommit(true)
-            return true
-        }
-        if effective == .fade {
-            await withCheckedContinuation { continuation in
-                UIView.animate(withDuration: 0.14, animations: { cover.alpha = 0 }) { _ in continuation.resume() }
+            await animate(duration: 0.18, options: [.curveEaseOut]) {
+                cover.frame = clip.bounds.offsetBy(dx: dx, dy: 0)
+                nextSnapshot.frame = clip.bounds
             }
             notifyCommit(true)
             return true
         }
 
-        let progression = navigator.presentation.readingProgression
-        let forward = direction.isVisuallyForward(readingProgression: progression)
-        let next = capture(host)
+        if effective == .fade {
+            if let webView = activeWebView(in: host) { await flushWebViewPresentation(webView) }
+            await animate(duration: 0.14) { cover.alpha = 0 }
+            notifyCommit(true)
+            return true
+        }
+
+        let next = await captureDestination(of: host, previousPage: old.cgImage)
         guard let oldPage = old.cgImage, let newPage = next.cgImage else {
             notifyCommit(true)
             return true
         }
         let resolvedPaper = sampledPaperColor(from: oldPage, fallback: paperColor(in: host))
-        let paper = PaperCurlSurface(frame: cover.bounds, old: oldPage, new: newPage, forward: forward,
-                                    rtl: progression == .rtl, paperColor: resolvedPaper)
+        let paper = PaperCurlSurface(
+            frame: cover.bounds, old: oldPage, new: newPage,
+            forward: forward, rtl: progression == .rtl, paperColor: resolvedPaper
+        )
         cover.addSubview(paper)
-        let commit: Bool
-        if let drag {
-            commit = await drag.track { fraction in
-                paper.setFold(fraction, tilt: drag.tilt)
-            }
+        paper.setFold(drag?.fraction ?? 0, tilt: drag?.tilt ?? 0.16)
+        paper.draw()
+
+        let commit = if let drag {
+            await drag.track { paper.setFold($0, tilt: drag.tilt) }
         } else {
-            commit = true
+            true
         }
         await paper.settle(to: commit ? 1 : 0)
         if !commit, let origin {
-            let restored = await navigator.go(to: origin, options: .init(animated: false))
-            let finalOutcome = !restored
+            let finalOutcome = !(await navigator.go(to: origin, options: .init(animated: false)))
             notifyCommit(finalOutcome)
             return finalOutcome
         }
@@ -236,69 +196,154 @@ enum PageTurnAnimator {
         return true
     }
 
-    private static func capture(_ view: UIView) -> UIImage {
+    private static func animate(duration: TimeInterval, options: UIView.AnimationOptions = [], _ animations: @escaping () -> Void) async {
+        await withCheckedContinuation { continuation in
+            UIView.animate(withDuration: duration, delay: 0, options: options, animations: animations) { _ in
+                continuation.resume()
+            }
+        }
+    }
+
+    private static func renderHostSnapshot(
+        of view: UIView,
+        afterScreenUpdates: Bool,
+        overlay: (() -> Void)? = nil
+    ) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = min(view.traitCollection.displayScale, 2)
         format.opaque = true
         return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
             paperColor(in: view).setFill()
             context.fill(view.bounds)
-            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: afterScreenUpdates)
+            overlay?()
         }
     }
 
-    /// Samples the actual rendered page corner margins so custom CSS/WebView themes (like Midnight Mode)
-    /// always get the true dark paper color instead of an underlying light UIView backgroundColor.
-    static func sampledPaperColor(from image: CGImage, fallback: UIColor) -> UIColor {
-        let width = image.width
-        let height = image.height
-        guard width >= 12, height >= 12 else { return fallback }
+    /// Synchronizes out-of-process EPUB `WKWebView` presentation (`2x rAF` + `takeSnapshot`) before
+    /// starting a curl/slide so destination content reveals immediately as the page turns.
+    static func captureDestination(of host: UIView, previousPage: CGImage?) async -> UIImage {
+        guard let webView = activeWebView(in: host) else { return renderHostSnapshot(of: host, afterScreenUpdates: true) }
 
-        let insetX = min(12, max(2, width / 20))
-        let insetY = min(12, max(2, height / 20))
-        let samplePoints: [(Int, Int)] = [
-            (insetX, insetY),
-            (width - 1 - insetX, insetY),
-            (insetX, height - 1 - insetY),
-            (width - 1 - insetX, height - 1 - insetY),
-        ]
+        var latestImage: UIImage?
+        for attempt in 0..<3 {
+            host.layoutIfNeeded()
+            let currentWebView = activeWebView(in: host) ?? webView
+            await flushWebViewPresentation(currentWebView)
 
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        var pixel = [UInt8](repeating: 0, count: 4)
-        var rSum = 0.0, gSum = 0.0, bSum = 0.0
-        var count = 0.0
+            let candidate = await takeWebViewSnapshot(currentWebView).map { snapshot in
+                renderHostSnapshot(of: host, afterScreenUpdates: false) {
+                    snapshot.draw(in: currentWebView.convert(currentWebView.bounds, to: host))
+                }
+            } ?? renderHostSnapshot(of: host, afterScreenUpdates: true)
+            latestImage = candidate
 
-        pixel.withUnsafeMutableBytes { rawBuffer in
-            guard let baseAddress = rawBuffer.baseAddress,
-                  let ctx = CGContext(
-                      data: baseAddress,
-                      width: 1,
-                      height: 1,
-                      bitsPerComponent: 8,
-                      bytesPerRow: 4,
-                      space: colorSpace,
-                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                  ) else {
+            guard let previousPage, let candidateCG = candidate.cgImage,
+                  imagesAppearVisuallyIdentical(previousPage, candidateCG) else {
+                return candidate
+            }
+            if attempt < 2 { try? await Task.sleep(for: .milliseconds(25)) }
+        }
+        return latestImage ?? renderHostSnapshot(of: host, afterScreenUpdates: true)
+    }
+
+    private static func activeWebView(in root: UIView) -> WKWebView? {
+        let hostArea = root.bounds.width * root.bounds.height
+        guard hostArea > 1 else { return nil }
+        var best: (view: WKWebView, area: CGFloat)?
+
+        func visit(_ view: UIView) {
+            guard !view.isHidden, view.alpha > 0.01 else { return }
+            if let webView = view as? WKWebView {
+                let hit = root.bounds.intersection(webView.convert(webView.bounds, to: root))
+                let area = hit.isNull ? 0 : hit.width * hit.height
+                if area > max(hostArea * 0.25, best?.area ?? 0) { best = (webView, area) }
                 return
             }
+            view.subviews.forEach(visit)
+        }
+        visit(root)
+        return best?.view
+    }
 
-            let pixelBytes = rawBuffer.bindMemory(to: UInt8.self)
-            let targetRect = CGRect(x: 0, y: 0, width: 1, height: 1)
-            for (x, y) in samplePoints {
-                guard let cropped = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else {
-                    continue
-                }
-                ctx.clear(targetRect)
-                ctx.draw(cropped, in: targetRect)
-                if pixelBytes[3] > 200 {
-                    rSum += Double(pixelBytes[0]) / 255.0
-                    gSum += Double(pixelBytes[1]) / 255.0
-                    bSum += Double(pixelBytes[2]) / 255.0
+    private static func flushWebViewPresentation(_ webView: WKWebView) async {
+        for _ in 0..<10 where webView.isLoading { try? await Task.sleep(for: .milliseconds(15)) }
+        let script = """
+        return await new Promise(r => {
+          let done = false; const fin = v => { if (!done) { done = true; r(v); } };
+          setTimeout(() => fin(false), 80);
+          requestAnimationFrame(() => requestAnimationFrame(() => fin(true)));
+        });
+        """
+        _ = try? await webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page)
+    }
+
+    private static func takeWebViewSnapshot(_ webView: WKWebView) async -> UIImage? {
+        guard webView.bounds.width > 1, webView.bounds.height > 1 else { return nil }
+        let config = WKSnapshotConfiguration()
+        config.rect = webView.bounds
+        config.afterScreenUpdates = true
+        config.snapshotWidth = NSNumber(value: Double(webView.bounds.width))
+        return try? await webView.takeSnapshot(configuration: config)
+    }
+
+    /// Fast 32x48 grayscale grid comparison (<0.2ms) to detect stale WebKit destination frames.
+    static func imagesAppearVisuallyIdentical(_ lhs: CGImage, _ rhs: CGImage) -> Bool {
+        guard lhs.width == rhs.width, lhs.height == rhs.height, lhs.width >= 32, lhs.height >= 48 else { return false }
+        let (cols, rows, space) = (32, 48, CGColorSpaceCreateDeviceGray())
+
+        func sample(_ image: CGImage) -> [UInt8]? {
+            let crop = CGRect(x: Double(image.width) * 0.06, y: Double(image.height) * 0.08,
+                              width: Double(image.width) * 0.88, height: Double(image.height) * 0.84)
+            guard let cropped = image.cropping(to: crop) else { return nil }
+            var buf = [UInt8](repeating: 0, count: cols * rows)
+            let ok = buf.withUnsafeMutableBytes { raw -> Bool in
+                guard let base = raw.baseAddress,
+                      let ctx = CGContext(data: base, width: cols, height: rows, bitsPerComponent: 8,
+                                          bytesPerRow: cols, space: space, bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+                ctx.interpolationQuality = .none
+                ctx.draw(cropped, in: CGRect(x: 0, y: 0, width: cols, height: rows))
+                return true
+            }
+            return ok ? buf : nil
+        }
+
+        guard let a = sample(lhs), let b = sample(rhs) else { return false }
+        var diff = 0
+        for i in a.indices where abs(Int(a[i]) - Int(b[i])) > 10 {
+            diff += 1
+            if diff >= 8 { return false }
+        }
+        return true
+    }
+
+    /// Samples the rendered page corner margins so custom CSS/WebView themes always get the true paper color.
+    static func sampledPaperColor(from image: CGImage, fallback: UIColor) -> UIColor {
+        let (width, height) = (image.width, image.height)
+        guard width >= 12, height >= 12 else { return fallback }
+        let (insetX, insetY) = (min(12, max(2, width / 20)), min(12, max(2, height / 20)))
+        let points = [(insetX, insetY), (width - 1 - insetX, insetY), (insetX, height - 1 - insetY), (width - 1 - insetX, height - 1 - insetY)]
+
+        var pixel = [UInt8](repeating: 0, count: 4)
+        var (rSum, gSum, bSum, count) = (0.0, 0.0, 0.0, 0.0)
+        pixel.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress,
+                  let ctx = CGContext(data: base, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            let bytes = raw.bindMemory(to: UInt8.self)
+            let unitRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            for (x, y) in points {
+                guard let cropped = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else { continue }
+                ctx.clear(unitRect)
+                ctx.draw(cropped, in: unitRect)
+                if bytes[3] > 200 {
+                    rSum += Double(bytes[0]) / 255.0
+                    gSum += Double(bytes[1]) / 255.0
+                    bSum += Double(bytes[2]) / 255.0
                     count += 1
                 }
             }
         }
-
         guard count > 0 else { return fallback }
         return UIColor(red: rSum / count, green: gSum / count, blue: bSum / count, alpha: 1.0)
     }
@@ -309,8 +354,7 @@ enum PageTurnAnimator {
         return (0.299 * r + 0.587 * g + 0.114 * b) < 0.35
     }
 
-    /// Configures `CIPageCurlTransition` with a matte dark-mode shading texture so Midnight/Dark pages
-    /// curl smoothly without `CIPageCurlWithShadowTransition`'s hard-coded bright white specular strip.
+    /// Configures `CIPageCurlTransition` with a matte dark-mode shading texture without white specular glare.
     static func configureDarkCurlFilter(
         _ filter: CIFilter & CIPageCurlTransition,
         front: CIImage,
@@ -320,8 +364,6 @@ enum PageTurnAnimator {
         filter.inputImage = front
         filter.targetImage = beneath
         filter.extent = front.extent
-
-        // Deep matte dark backside matching the real dark paper color.
         let darkWash = CIImage(color: CIColor(color: paperColor.withAlphaComponent(0.95)))
         let blended = darkWash.composited(over: front).cropped(to: front.extent)
         let controls = CIFilter.colorControls()
@@ -329,8 +371,6 @@ enum PageTurnAnimator {
         controls.brightness = -0.05
         controls.contrast = 0.85
         filter.backsideImage = (controls.outputImage ?? blended).cropped(to: front.extent)
-
-        // Subtle dark-mode matte shading image (soft low-glare sheen instead of daytime white highlight).
         filter.shadingImage = makeDarkModeCurlShadingImage()
     }
 
@@ -348,14 +388,8 @@ enum PageTurnAnimator {
                 UIColor(white: 0.14, alpha: 0.22).cgColor,
                 UIColor(white: 0.03, alpha: 0.65).cgColor,
             ] as CFArray
-            let locations: [CGFloat] = [0.0, 0.45, 1.0]
-            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: locations) {
-                ctx.cgContext.drawLinearGradient(
-                    gradient,
-                    start: CGPoint(x: 0, y: 0),
-                    end: CGPoint(x: size.width, y: size.height),
-                    options: []
-                )
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 0.45, 1.0]) {
+                ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
             }
         }
         let ci = uiImage.cgImage.map { CIImage(cgImage: $0) }
@@ -374,27 +408,18 @@ enum PageTurnAnimator {
         return UIColor.systemBackground.resolvedColor(with: view.traitCollection)
     }
 
-    private static func performGo(
-        navigator: VisualNavigator,
-        direction: PageTurnDirection,
-        animated: Bool
-    ) async -> Bool {
+    private static func performGo(navigator: VisualNavigator, direction: PageTurnDirection, animated: Bool) async -> Bool {
         let options = NavigatorGoOptions(animated: animated)
-        switch direction {
-        case .forward:
-            return await navigator.goForward(options: options)
-        case .backward:
-            return await navigator.goBackward(options: options)
-        case .left:
-            return await navigator.goLeft(options: options)
-        case .right:
-            return await navigator.goRight(options: options)
+        return switch direction {
+        case .forward: await navigator.goForward(options: options)
+        case .backward: await navigator.goBackward(options: options)
+        case .left: await navigator.goLeft(options: options)
+        case .right: await navigator.goRight(options: options)
         }
     }
 }
 
 /// Composites the turning sheet and its cast shadow over a stationary page.
-/// Going backwards unwinds the previous sheet around the same binding.
 @MainActor
 private final class PaperCurlSurface: MTKView {
     private static let gpu = MTLCreateSystemDefaultDevice()
@@ -423,25 +448,19 @@ private final class PaperCurlSurface: MTKView {
         self.isDarkPaper = darkPaper
         if darkPaper {
             let filter = CIFilter.pageCurlTransition()
-            PageTurnAnimator.configureDarkCurlFilter(
-                filter,
-                front: front,
-                beneath: beneath,
-                paperColor: paperColor
-            )
-            self.darkFilter = filter
-            self.lightFilter = nil
+            PageTurnAnimator.configureDarkCurlFilter(filter, front: front, beneath: beneath, paperColor: paperColor)
+            darkFilter = filter
+            lightFilter = nil
         } else {
             let filter = CIFilter.pageCurlWithShadowTransition()
             filter.inputImage = front
             filter.targetImage = beneath
             filter.extent = front.extent
             filter.shadowExtent = front.extent
-            let wash = CIImage(color: CIColor(color: paperColor.withAlphaComponent(0.87)))
-            filter.backsideImage = wash.composited(over: front).cropped(to: front.extent)
+            filter.backsideImage = CIImage(color: CIColor(color: paperColor.withAlphaComponent(0.87))).composited(over: front).cropped(to: front.extent)
             filter.shadowAmount = 0.48
-            self.lightFilter = filter
-            self.darkFilter = nil
+            lightFilter = filter
+            darkFilter = nil
         }
         super.init(frame: frame, device: Self.gpu)
         framebufferOnly = false
@@ -464,20 +483,17 @@ private final class PaperCurlSurface: MTKView {
     }
 
     func settle(to end: Double) async {
-        let duration = max(0.12, 0.44 * abs(end - fraction))
-        settling = (fraction, end, CACurrentMediaTime(), duration)
+        settling = (fraction, end, CACurrentMediaTime(), max(0.12, 0.44 * abs(end - fraction)))
         await withCheckedContinuation { continuation in
             completion = continuation
-            let link = CADisplayLink(target: self, selector: #selector(step(_:)))
-            link.add(to: .main, forMode: .common)
+            CADisplayLink(target: self, selector: #selector(step(_:))).add(to: .main, forMode: .common)
         }
     }
 
     @objc private func step(_ link: CADisplayLink) {
         guard let segment = settling else { link.invalidate(); return }
         let t = min(1, max(0, (link.targetTimestamp - segment.time) / segment.duration))
-        let eased = t * t * (3 - 2 * t)
-        fraction = segment.start + (segment.end - segment.start) * eased
+        fraction = segment.start + (segment.end - segment.start) * (t * t * (3 - 2 * t))
         draw()
         if t >= 1 {
             link.invalidate()
@@ -566,9 +582,7 @@ final class PageTurnPan: NSObject, UIGestureRecognizerDelegate {
         view.addGestureRecognizer(pan)
     }
 
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        canTurn()
-    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { canTurn() }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
@@ -577,8 +591,7 @@ final class PageTurnPan: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        if other is UIScreenEdgePanGestureRecognizer { return false }
-        return other is UIPanGestureRecognizer || other is UISwipeGestureRecognizer
+        !(other is UIScreenEdgePanGestureRecognizer) && (other is UIPanGestureRecognizer || other is UISwipeGestureRecognizer)
     }
 
     @objc private func dragged(_ pan: UIPanGestureRecognizer) {
@@ -603,8 +616,7 @@ final class PageTurnPan: NSObject, UIGestureRecognizerDelegate {
             let sign: CGFloat = direction == .right ? -1 : 1
             let advance = sign * distance
             let velocity = sign * pan.velocity(in: view).x
-            let commit = velocity > -300 && (advance > min(80, view.bounds.width * 0.2)
-                || (advance > 12 && velocity > 450))
+            let commit = velocity > -300 && (advance > min(80, view.bounds.width * 0.2) || (advance > 12 && velocity > 450))
             if let curl {
                 curl.finish(commit: commit)
                 self.curl = nil
@@ -620,11 +632,9 @@ final class PageTurnPan: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
-/// On iPhone Duo a column beside the page holds the clock and the camera. A finger there turns the page
-/// like one on the page itself.
+/// On iPhone Duo a column beside the page holds the clock and camera; taps there turn the page too.
 final class PageTouchView: UIView, UIGestureRecognizerDelegate {
     weak var page: UIView?
-    /// Gets the place of the tap in the coordinates of the page.
     var onTapBesidePage: ((CGFloat) -> Void)?
 
     override init(frame: CGRect) {
@@ -635,14 +645,11 @@ final class PageTouchView: UIView, UIGestureRecognizerDelegate {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         guard hit === self, let page else { return hit }
-        // The scroll view of the page, not its words: a link must not answer to a finger beside it.
         let inPage = CGPoint(x: min(max(point.x - page.frame.minX, 1), page.bounds.width - 1), y: point.y - page.frame.minY)
         var view = page.hitTest(inPage, with: event)
         while let current = view, !(current is UIScrollView) { view = current.superview }

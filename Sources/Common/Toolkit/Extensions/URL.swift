@@ -6,35 +6,25 @@
 
 import Foundation
 
+func uniquePathComponent(_ pathComponent: String?, isAvailable: (String) -> Bool) -> String {
+    let base = pathComponent ?? UUID().uuidString
+    let rawExt = (base as NSString).pathExtension
+    let ext = rawExt.isEmpty ? "" : ".\(rawExt)"
+    let stem = (base as NSString).deletingPathExtension
+    var candidate = base
+    var i = 0
+    while !isAvailable(candidate) {
+        i += 1
+        candidate = "\(stem) \(i)\(ext)"
+    }
+    return candidate
+}
+
 public extension URL {
-    /// Returns the first available URL by appending the given `pathComponent`.
-    ///
-    /// If `pathComponent` is already taken, then it appends a number to it.
     func appendingUniquePathComponent(_ pathComponent: String? = nil) -> URL {
-        /// Returns the first path component matching the given `validation` closure.
-        /// Numbers are appended to the path component until a valid candidate is found.
-        func uniquify(_ pathComponent: String?, validation: (String) -> Bool) -> String {
-            let pathComponent = pathComponent ?? UUID().uuidString
-            var ext = (pathComponent as NSString).pathExtension
-            if !ext.isEmpty {
-                ext = ".\(ext)"
-            }
-            let pathComponentWithoutExtension = (pathComponent as NSString).deletingPathExtension
-
-            var candidate = pathComponent
-            var i = 0
-            while !validation(candidate) {
-                i += 1
-                candidate = "\(pathComponentWithoutExtension) \(i)\(ext)"
-            }
-            return candidate
+        let unique = uniquePathComponent(pathComponent) { candidate in
+            !((try? appendingPathComponent(candidate).checkResourceIsReachable()) ?? false)
         }
-
-        let pathComponent = uniquify(pathComponent) { candidate in
-            let destination = appendingPathComponent(candidate)
-            return !((try? destination.checkResourceIsReachable()) ?? false)
-        }
-
-        return appendingPathComponent(pathComponent)
+        return appendingPathComponent(unique)
     }
 }

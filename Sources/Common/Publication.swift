@@ -9,7 +9,6 @@ import Foundation
 import ReadiumShared
 
 extension Publication {
-    /// Finds all the downloadable links for this publication.
     var downloadLinks: [Link] {
         links.filter {
             ($0.mediaType.map { DocumentTypes.main.supportsMediaType($0.string) } == true)

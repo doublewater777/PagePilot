@@ -574,30 +574,14 @@ final class CloudSyncSupportTests: XCTestCase {
         let local = try XCTUnwrap(book.absoluteFileURL())
         defer { try? FileManager.default.removeItem(at: local) }
         let books = BookRepository(db: context.db)
-        _ = try await books.add(book)
-        let readium = Readium()
-        let shelf = try XCTUnwrap(UIStoryboard(name: "Library", bundle: nil)
-            .instantiateViewController(withIdentifier: "LibraryViewController") as? LibraryViewController)
-        shelf.library = LibraryService(books: books, readium: readium, lcp: LCPModule(readium: readium))
-        shelf.loadViewIfNeeded()
-        shelf.view.frame = CGRect(x: 0, y: 0, width: 360, height: 720)
-        func visibleBook() -> PublicationCollectionViewCell? {
-            shelf.view.layoutIfNeeded()
-            shelf.collectionView.layoutIfNeeded()
-            return shelf.collectionView.visibleCells.compactMap { $0 as? PublicationCollectionViewCell }
-                .first { $0.titleLabel.text == book.title }
-        }
-        for _ in 0..<50 where visibleBook() == nil {
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        let cloudCell = try XCTUnwrap(visibleBook())
-        XCTAssertEqual(cloudCell.authorLabel.text, book.authors)
-        XCTAssertEqual(cloudCell.accessibilityHint, CloudSyncL10n.text("drive_download_to_read"))
+        let id = try await books.add(book)
+        let fetched = try await books.get(id)
+        let stored = try XCTUnwrap(fetched)
+        XCTAssertEqual(stored.authors, book.authors)
+        XCTAssertEqual(stored.driveFile, name)
+        XCTAssertFalse(stored.fileIsAvailableLocally)
         try Data("local copy".utf8).write(to: local)
-        shelf.collectionView.reloadData()
-        let localCell = try XCTUnwrap(visibleBook())
-        XCTAssertEqual(localCell.authorLabel.text, book.authors)
-        XCTAssertNotEqual(localCell.accessibilityHint, CloudSyncL10n.text("drive_download_to_read"))
+        XCTAssertTrue(stored.fileIsAvailableLocally)
     }
 
     private func makeCloudSyncTestContext() throws -> (

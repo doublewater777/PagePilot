@@ -11,15 +11,12 @@ enum PagePilotReaderHost {
         #endif
     }
 
-    static var isSupported: Bool {
-        isMac || UIDevice.current.userInterfaceIdiom == .pad
-    }
+    static var isSupported: Bool { isMac || UIDevice.current.userInterfaceIdiom == .pad }
 }
 
 // MARK: - Identity
 
 enum PagePilotRelayIdentity {
-    // Keep the service prefix so existing iPhone clients can discover Mac readers.
     static let serviceNamePrefix = "PagePilot-iPad-"
     private static let identifierKey = "pagepilot_relay_identifier"
 
@@ -28,12 +25,9 @@ enum PagePilotRelayIdentity {
             defaults.set(deviceIdentifier, forKey: identifierKey)
             return deviceIdentifier
         }
-
-        if let existing = defaults.string(forKey: identifierKey),
-           UUID(uuidString: existing) != nil {
+        if let existing = defaults.string(forKey: identifierKey), UUID(uuidString: existing) != nil {
             return existing.lowercased()
         }
-
         let identifier = UUID().uuidString.lowercased()
         defaults.set(identifier, forKey: identifierKey)
         return identifier
@@ -46,8 +40,7 @@ enum PagePilotRelayIdentity {
     static func identifier(fromServiceName serviceName: String) -> String? {
         guard serviceName.hasPrefix(serviceNamePrefix) else { return nil }
         let raw = String(serviceName.dropFirst(serviceNamePrefix.count)).lowercased()
-        guard UUID(uuidString: raw) != nil else { return nil }
-        return raw
+        return UUID(uuidString: raw) != nil ? raw : nil
     }
 }
 
@@ -63,13 +56,11 @@ struct PagePilotNearbyTarget: Codable, Equatable, Identifiable {
     var systemImage: String { isMac ? "desktopcomputer" : "ipad" }
 
     static func from(serviceName: String, name: String?, bookTitle: String?, platform: String? = nil) -> Self? {
-        guard let identifier = PagePilotRelayIdentity.identifier(fromServiceName: serviceName) else {
-            return nil
-        }
-        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let identifier = PagePilotRelayIdentity.identifier(fromServiceName: serviceName) else { return nil }
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return Self(
             id: identifier,
-            name: name.isEmpty ? (platform == "mac" ? "Mac" : "iPad") : name,
+            name: trimmed.isEmpty ? (platform == "mac" ? "Mac" : "iPad") : trimmed,
             bookTitle: bookTitle ?? "",
             platform: platform
         )
@@ -89,80 +80,46 @@ enum PagePilotNearbySelectionStore {
     }
 
     static func remember(_ target: PagePilotNearbyTarget, defaults: UserDefaults = .standard) {
-        guard UUID(uuidString: target.id) != nil,
-              let data = try? JSONEncoder().encode(target) else { return }
+        guard UUID(uuidString: target.id) != nil, let data = try? JSONEncoder().encode(target) else { return }
         defaults.set(data, forKey: key)
     }
 
-    /// Before manual selection, the iPhone learned the iPad identity from LAN
-    /// traffic. Carry that identity forward once so upgraded users keep working.
     private static func migrateLegacyAssociation(defaults: UserDefaults) {
         guard let legacy = defaults.string(forKey: legacyAssociatedTargetKey) else { return }
         defaults.removeObject(forKey: legacyAssociatedTargetKey)
-        guard defaults.data(forKey: key) == nil,
-              UUID(uuidString: legacy) != nil else { return }
+        guard defaults.data(forKey: key) == nil, UUID(uuidString: legacy) != nil else { return }
         remember(PagePilotNearbyTarget(id: legacy.lowercased(), name: "iPad", bookTitle: ""), defaults: defaults)
     }
 }
 
 // MARK: - Entitlement
 
-enum PagePilotRelayEntitlementAction: Equatable {
-    case start
-    case stop
-    case noOp
-}
+enum PagePilotRelayEntitlementAction: Equatable { case start, stop, noOp }
 
 enum PagePilotRelayEntitlementLifecyclePolicy {
     static func action(isIPad: Bool, hasProAccess: Bool) -> PagePilotRelayEntitlementAction {
-        guard isIPad else { return .noOp }
-        return .start
+        isIPad ? .start : .noOp
     }
 }
 
 // MARK: - Wire protocol
 
-/// Failures surfaced by the peer link. Host-side rejections travel over the
-/// wire by raw value so the iPhone can tell "wrong iPad" from "no Pro".
 enum PagePilotPeerError: String, Error, Equatable {
-    case notFound
-    case unreachable
-    case timedOut
-    case connectionLost
-    case invalidMessage
-    case wrongTarget
-    case proRequired
+    case notFound, unreachable, timedOut, connectionLost, invalidMessage, wrongTarget, proRequired
 
     var watchErrorCode: String {
         switch self {
-        case .notFound, .wrongTarget:
-            return WatchPageTurnErrorCode.iPadNotFound
-        case .proRequired:
-            return WatchPageTurnErrorCode.proRequired
-        case .unreachable, .timedOut, .connectionLost, .invalidMessage:
-            return WatchPageTurnErrorCode.relayTimeout
+        case .notFound, .wrongTarget: return WatchPageTurnErrorCode.iPadNotFound
+        case .proRequired: return WatchPageTurnErrorCode.proRequired
+        case .unreachable, .timedOut, .connectionLost, .invalidMessage: return WatchPageTurnErrorCode.relayTimeout
         }
     }
 
-    /// A dropped or stale connection is worth one fresh reconnect. A timeout
-    /// already spent the caller's budget, and host rejections are final.
-    var isRetryable: Bool {
-        switch self {
-        case .unreachable, .connectionLost:
-            return true
-        case .notFound, .timedOut, .invalidMessage, .wrongTarget, .proRequired:
-            return false
-        }
-    }
+    var isRetryable: Bool { self == .unreachable || self == .connectionLost }
 }
 
-enum PagePilotPeerRequestKind: String, Equatable {
-    case status
-    case command
-    case ping
-}
+enum PagePilotPeerRequestKind: String, Equatable { case status, command, ping }
 
-/// Who asked for a page turn, so the iPad can show where it came from.
 enum PagePilotPeerRequestSource: String, Equatable {
     case watch
     case iPhone = "iphone"
@@ -173,7 +130,6 @@ struct PagePilotPeerRequest: Equatable {
     let target: String
     let kind: PagePilotPeerRequestKind
     let action: PageCommand?
-    /// Stable across retries so the iPad turns the page at most once.
     let commandID: String?
     let source: PagePilotPeerRequestSource
 
@@ -196,9 +152,7 @@ struct PagePilotPeerRequest: Equatable {
     init?(frameObject object: [String: Any]) {
         guard let id = object["id"] as? String,
               let target = object["target"] as? String,
-              let kind = (object["kind"] as? String).flatMap(PagePilotPeerRequestKind.init(rawValue:)) else {
-            return nil
-        }
+              let kind = (object["kind"] as? String).flatMap(PagePilotPeerRequestKind.init(rawValue:)) else { return nil }
         let action = (object["action"] as? String).flatMap(PageCommand.init(rawValue:))
         if kind == .command, action == nil { return nil }
         self.init(
@@ -220,13 +174,8 @@ struct PagePilotPeerRequest: Equatable {
 }
 
 enum PagePilotPeerResponse {
-    static func success(id: String, payload: [String: Any]) -> [String: Any] {
-        ["id": id, "payload": payload]
-    }
-
-    static func failure(id: String, error: PagePilotPeerError) -> [String: Any] {
-        ["id": id, "error": error.rawValue]
-    }
+    static func success(id: String, payload: [String: Any]) -> [String: Any] { ["id": id, "payload": payload] }
+    static func failure(id: String, error: PagePilotPeerError) -> [String: Any] { ["id": id, "error": error.rawValue] }
 
     static func parse(_ object: [String: Any]) -> (id: String, result: Result<[String: Any], PagePilotPeerError>)? {
         guard let id = object["id"] as? String else { return nil }
@@ -239,22 +188,15 @@ enum PagePilotPeerResponse {
 }
 
 enum PagePilotPeerPush {
-    static func status(_ payload: [String: Any]) -> [String: Any] {
-        ["push": "status", "payload": payload]
-    }
+    static func status(_ payload: [String: Any]) -> [String: Any] { ["push": "status", "payload": payload] }
 
     static func parseStatus(_ object: [String: Any]) -> [String: Any]? {
-        guard object["id"] == nil,
-              object["push"] as? String == "status",
-              let payload = object["payload"] as? [String: Any] else {
-            return nil
-        }
+        guard object["id"] == nil, object["push"] as? String == "status",
+              let payload = object["payload"] as? [String: Any] else { return nil }
         return payload
     }
 }
 
-/// Fast exponential reconnect schedule so transient Wi-Fi / AWDL drops heal in ~100ms
-/// instead of waiting a flat 2 seconds, while backing off politely if the peer is off.
 struct PagePilotReconnectSchedule: Equatable, Sendable {
     static let defaultDelays: [TimeInterval] = [0.10, 0.25, 0.60, 1.20, 2.00]
 
@@ -271,32 +213,22 @@ struct PagePilotReconnectSchedule: Equatable, Sendable {
         return delays[index]
     }
 
-    mutating func reset() {
-        attempt = 0
-    }
+    mutating func reset() { attempt = 0 }
 }
 
 enum PagePilotPeerHostValidation {
-    static func rejection(
-        for request: PagePilotPeerRequest,
-        localIdentifier: String,
-        hasProAccess: Bool
-    ) -> PagePilotPeerError? {
+    static func rejection(for request: PagePilotPeerRequest, localIdentifier: String, hasProAccess: Bool) -> PagePilotPeerError? {
         guard request.target == localIdentifier.lowercased() else { return .wrongTarget }
         guard hasProAccess || request.kind == .status || request.kind == .ping else { return .proRequired }
         return nil
     }
 }
 
-/// Newline-delimited JSON frames. A persistent connection carries many frames,
-/// and one network read may hold several of them or only part of one.
 enum PagePilotPeerFrame {
     static let maximumBytes = 64 * 1024
 
     static func encode(_ object: [String: Any]) throws -> Data {
-        guard JSONSerialization.isValidJSONObject(object) else {
-            throw PagePilotPeerError.invalidMessage
-        }
+        guard JSONSerialization.isValidJSONObject(object) else { throw PagePilotPeerError.invalidMessage }
         var data = try JSONSerialization.data(withJSONObject: object)
         data.append(0x0A)
         return data
@@ -317,14 +249,11 @@ struct PagePilotPeerFrameDecoder {
             }
             frames.append(object)
         }
-        guard buffer.count <= PagePilotPeerFrame.maximumBytes else {
-            throw PagePilotPeerError.invalidMessage
-        }
+        guard buffer.count <= PagePilotPeerFrame.maximumBytes else { throw PagePilotPeerError.invalidMessage }
         return frames
     }
 }
 
-/// Requests waiting for a response on the current connection, keyed by id.
 struct PagePilotPeerPendingRequests<Value> {
     private var values: [String: Value] = [:]
     private var order: [String] = []
@@ -333,9 +262,7 @@ struct PagePilotPeerPendingRequests<Value> {
     var ids: [String] { order }
 
     mutating func add(_ value: Value, for id: String) {
-        if values.updateValue(value, forKey: id) == nil {
-            order.append(id)
-        }
+        if values.updateValue(value, forKey: id) == nil { order.append(id) }
     }
 
     mutating func remove(_ id: String) -> Value? {

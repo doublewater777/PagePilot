@@ -8,24 +8,13 @@ import ReadiumShared
 import SwiftUI
 import UIKit
 
-/// Sheet allowing users to turn any web article URL (WeChat Official Accounts,
-/// Substack, blogs, news) or pasted long-form text into a clean offline EPUB
-/// and start reading immediately.
+/// Sheet allowing users to turn a web article URL or pasted long-form text into an offline EPUB.
 struct WebArticleImportSheet: View {
     enum Mode: String, CaseIterable, Identifiable {
-        case url
-        case pastedText
+        case url, pastedText
 
         var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .url:
-                return NSLocalizedString("web_import_mode_url", comment: "")
-            case .pastedText:
-                return NSLocalizedString("web_import_mode_text", comment: "")
-            }
-        }
+        var title: String { homeL10n(self == .url ? "web_import_mode_url" : "web_import_mode_text") }
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -36,9 +25,9 @@ struct WebArticleImportSheet: View {
     let onImported: (Book) -> Void
 
     @State private var mode: Mode = .url
-    @State private var urlInput: String = ""
-    @State private var pastedTitle: String = ""
-    @State private var pastedBody: String = ""
+    @State private var urlInput: String
+    @State private var pastedTitle = ""
+    @State private var pastedBody = ""
     @State private var isImporting = false
     @State private var progressStage: WebArticleImportProgress?
     @State private var errorMessage: String?
@@ -59,18 +48,11 @@ struct WebArticleImportSheet: View {
         _urlInput = State(initialValue: initialURLString ?? "")
     }
 
-    private var detectedURL: URL? {
-        WebArticleToEPUBConverter.normalizeWebURL(urlInput)
-    }
+    private var detectedURL: URL? { WebArticleToEPUBConverter.normalizeWebURL(urlInput) }
 
     private var canSubmit: Bool {
         guard !isImporting else { return false }
-        switch mode {
-        case .url:
-            return detectedURL != nil
-        case .pastedText:
-            return !pastedBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
+        return mode == .url ? detectedURL != nil : !pastedBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -80,9 +62,7 @@ struct WebArticleImportSheet: View {
                     headerIntro
 
                     Picker("", selection: $mode) {
-                        ForEach(Mode.allCases) { item in
-                            Text(item.title).tag(item)
-                        }
+                        ForEach(Mode.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .disabled(isImporting)
@@ -91,20 +71,9 @@ struct WebArticleImportSheet: View {
                         showPasteFallbackAction = false
                     }
 
-                    if mode == .url {
-                        urlInputSection
-                    } else {
-                        pastedTextSection
-                    }
-
-                    if let errorMessage {
-                        errorBanner(errorMessage)
-                    }
-
-                    if isImporting {
-                        progressCard
-                    }
-
+                    if mode == .url { urlInputSection } else { pastedTextSection }
+                    if let errorMessage { errorBanner(errorMessage) }
+                    if isImporting { progressCard }
                     submitButton
                 }
                 .padding(.horizontal, 20)
@@ -113,14 +82,11 @@ struct WebArticleImportSheet: View {
                 .frame(maxWidth: .infinity)
             }
             .background(AppColors.background.ignoresSafeArea())
-            .navigationTitle(NSLocalizedString("web_import_nav_title", comment: ""))
+            .navigationTitle(homeL10n("web_import_nav_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(NSLocalizedString("cancel_button", comment: "")) {
-                        dismiss()
-                    }
-                    .disabled(isImporting)
+                    Button(homeL10n("cancel_button")) { dismiss() }.disabled(isImporting)
                 }
             }
             .sheet(isPresented: $showBookLimitPaywall) {
@@ -140,119 +106,69 @@ struct WebArticleImportSheet: View {
 
     private var headerIntro: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "globe.badge.chevron.backward")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(AppColors.accentBlue)
-                .frame(width: 40, height: 40)
-                .background(AppColors.accentBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
+            HomeIconBadge(systemName: "globe.badge.chevron.backward", size: 40, fontSize: 20, cornerRadius: 12)
             VStack(alignment: .leading, spacing: 4) {
-                Text(NSLocalizedString("web_import_headline", comment: ""))
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(AppColors.primaryText)
-                Text(NSLocalizedString("web_import_subtitle", comment: ""))
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(AppColors.secondaryText)
+                Text(homeL10n("web_import_headline")).font(.system(size: 16, weight: .semibold)).foregroundStyle(AppColors.primaryText)
+                Text(homeL10n("web_import_subtitle")).font(.system(size: 13.5)).foregroundStyle(AppColors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
+    private func fieldHeader(_ titleKey: String, onPaste: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(homeL10n(titleKey)).font(.subheadline.weight(.semibold)).foregroundStyle(AppColors.primaryText)
+            Spacer()
+            Button(action: onPaste) {
+                Label(homeL10n("web_import_paste_button"), systemImage: "doc.on.clipboard").font(.caption.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(isImporting)
+        }
+    }
+
     private var urlInputSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(NSLocalizedString("web_import_url_label", comment: ""))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.primaryText)
-                Spacer()
-                Button {
-                    pasteURLFromClipboard()
-                } label: {
-                    Label(NSLocalizedString("web_import_paste_button", comment: ""), systemImage: "doc.on.clipboard")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(isImporting)
-            }
+            fieldHeader("web_import_url_label") { pasteFromClipboard(trim: true) { urlInput = $0 } }
 
-            TextField(
-                NSLocalizedString("web_import_url_placeholder", comment: ""),
-                text: $urlInput,
-                axis: .vertical
-            )
-            .lineLimit(2...4)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .keyboardType(.URL)
-            .padding(14)
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
-            )
-            .disabled(isImporting)
+            TextField(homeL10n("web_import_url_placeholder"), text: $urlInput, axis: .vertical)
+                .lineLimit(2...4)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .padding(14)
+                .homeBorderedCard(cornerRadius: 14, borderOpacity: 0.10)
+                .disabled(isImporting)
 
             if let host = detectedURL?.host {
                 HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(AppColors.accentTeal)
-                    Text(String(format: NSLocalizedString("web_import_detected_host_format", comment: ""), host))
-                        .font(.caption)
-                        .foregroundStyle(AppColors.secondaryText)
-                        .lineLimit(1)
+                    Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(AppColors.accentTeal)
+                    Text(homeL10n("web_import_detected_host_format", host))
+                        .font(.caption).foregroundStyle(AppColors.secondaryText).lineLimit(1)
                 }
             } else {
-                Text(NSLocalizedString("web_import_url_hint", comment: ""))
-                    .font(.caption)
-                    .foregroundStyle(AppColors.secondaryText)
+                Text(homeL10n("web_import_url_hint")).font(.caption).foregroundStyle(AppColors.secondaryText)
             }
         }
     }
 
     private var pastedTextSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(NSLocalizedString("web_import_title_optional_label", comment: ""))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppColors.primaryText)
+            Text(homeL10n("web_import_title_optional_label")).font(.subheadline.weight(.semibold)).foregroundStyle(AppColors.primaryText)
 
-            TextField(
-                NSLocalizedString("web_import_title_placeholder", comment: ""),
-                text: $pastedTitle
-            )
-            .padding(12)
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
-            )
-            .disabled(isImporting)
-
-            HStack {
-                Text(NSLocalizedString("web_import_text_body_label", comment: ""))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColors.primaryText)
-                Spacer()
-                Button {
-                    pasteTextFromClipboard()
-                } label: {
-                    Label(NSLocalizedString("web_import_paste_button", comment: ""), systemImage: "doc.on.clipboard")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            TextField(homeL10n("web_import_title_placeholder"), text: $pastedTitle)
+                .padding(12)
+                .homeBorderedCard(cornerRadius: 12, borderOpacity: 0.10)
                 .disabled(isImporting)
-            }
+
+            fieldHeader("web_import_text_body_label") { pasteFromClipboard(trim: false) { pastedBody = $0 } }
 
             ZStack(alignment: .topLeading) {
                 if pastedBody.isEmpty {
-                    Text(NSLocalizedString("web_import_text_placeholder", comment: ""))
-                        .font(.body)
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 14)
-                        .allowsHitTesting(false)
+                    Text(homeL10n("web_import_text_placeholder"))
+                        .font(.body).foregroundStyle(.tertiary)
+                        .padding(14).allowsHitTesting(false)
                 }
                 TextEditor(text: $pastedBody)
                     .scrollContentBackground(.hidden)
@@ -260,33 +176,22 @@ struct WebArticleImportSheet: View {
                     .padding(10)
                     .disabled(isImporting)
             }
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
-            )
+            .homeBorderedCard(cornerRadius: 14, borderOpacity: 0.10)
         }
     }
 
     private func errorBanner(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.primaryText)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(message).font(.subheadline).foregroundStyle(AppColors.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-
             if showPasteFallbackAction && mode == .url {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        mode = .pastedText
-                    }
+                    withAnimation(.easeInOut(duration: 0.2)) { mode = .pastedText }
                 } label: {
-                    Label(NSLocalizedString("web_import_switch_to_paste", comment: ""), systemImage: "doc.text")
-                        .font(.subheadline.weight(.semibold))
+                    Label(homeL10n("web_import_switch_to_paste"), systemImage: "doc.text").font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -300,9 +205,7 @@ struct WebArticleImportSheet: View {
     private var progressCard: some View {
         HStack(spacing: 12) {
             ProgressView()
-            Text(progressLabel)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(AppColors.primaryText)
+            Text(progressLabel).font(.subheadline.weight(.medium)).foregroundStyle(AppColors.primaryText)
             Spacer()
         }
         .padding(14)
@@ -311,24 +214,18 @@ struct WebArticleImportSheet: View {
 
     private var progressLabel: String {
         switch progressStage {
-        case .fetchingPage:
-            return NSLocalizedString("web_import_progress_fetching", comment: "")
-        case .extractingContent:
-            return NSLocalizedString("web_import_progress_extracting", comment: "")
-        case .downloadingImages:
-            return NSLocalizedString("web_import_progress_images", comment: "")
-        case .packagingEPUB, .none:
-            return NSLocalizedString("web_import_progress_packaging", comment: "")
+        case .fetchingPage: return homeL10n("web_import_progress_fetching")
+        case .extractingContent: return homeL10n("web_import_progress_extracting")
+        case .downloadingImages: return homeL10n("web_import_progress_images")
+        case .packagingEPUB, .none: return homeL10n("web_import_progress_packaging")
         }
     }
 
     private var submitButton: some View {
-        Button {
-            startImport()
-        } label: {
+        Button(action: startImport) {
             HStack(spacing: 8) {
                 Image(systemName: "book.closed.fill")
-                Text(NSLocalizedString("web_import_submit_button", comment: ""))
+                Text(homeL10n("web_import_submit_button"))
             }
             .font(.system(size: 15.5, weight: .semibold))
             .foregroundStyle(canSubmit ? AppColors.primaryButtonForeground : .white)
@@ -345,24 +242,18 @@ struct WebArticleImportSheet: View {
 
     // MARK: - Actions
 
-    private func pasteURLFromClipboard() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        guard let raw = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else { return }
-        urlInput = raw
-        errorMessage = nil
-    }
-
-    private func pasteTextFromClipboard() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        guard let raw = UIPasteboard.general.string, !raw.isEmpty else { return }
-        pastedBody = raw
+    private func pasteFromClipboard(trim: Bool, assign: (String) -> Void) {
+        homeImpact()
+        guard let raw = UIPasteboard.general.string else { return }
+        let value = trim ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : raw
+        guard !value.isEmpty else { return }
+        assign(value)
         errorMessage = nil
     }
 
     private func startImport() {
         guard canSubmit else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        homeImpact()
         isImporting = true
         errorMessage = nil
         showPasteFallbackAction = false
@@ -378,22 +269,16 @@ struct WebArticleImportSheet: View {
             "host": targetURL?.host ?? "",
         ])
 
-        Task {
+        Task { @MainActor in
+            defer { isImporting = false }
             do {
                 let conversion: WebArticleConversionResult
                 switch currentMode {
                 case .url:
-                    guard let targetURL else {
-                        throw WebArticleToEPUBConverter.ConversionError.invalidURL
-                    }
-                    conversion = try await WebArticleToEPUBConverter.convert(url: targetURL) { stage in
-                        progressStage = stage
-                    }
+                    guard let targetURL else { throw WebArticleToEPUBConverter.ConversionError.invalidURL }
+                    conversion = try await WebArticleToEPUBConverter.convert(url: targetURL) { progressStage = $0 }
                 case .pastedText:
-                    conversion = try await WebArticleToEPUBConverter.convertPastedText(
-                        title: titleInput,
-                        content: bodyInput
-                    )
+                    conversion = try await WebArticleToEPUBConverter.convertPastedText(title: titleInput, content: bodyInput)
                 }
 
                 defer { try? FileManager.default.removeItem(at: conversion.epubURL) }
@@ -401,36 +286,26 @@ struct WebArticleImportSheet: View {
                     throw WebArticleToEPUBConverter.ConversionError.packagingFailed("Invalid EPUB URL")
                 }
                 let importedBook = try await library.importPublication(from: absolute)
-
-                await MainActor.run {
-                    isImporting = false
-                    PostHogAnalytics.shared.capture("web_article_import_succeeded", properties: [
-                        "mode": currentMode.rawValue,
-                        "host": conversion.sourceHost ?? "",
-                        "word_count": conversion.wordCount,
-                        "image_count": conversion.embeddedImageCount,
-                    ])
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    dismiss()
-                    onImported(importedBook)
-                }
+                PostHogAnalytics.shared.capture("web_article_import_succeeded", properties: [
+                    "mode": currentMode.rawValue,
+                    "host": conversion.sourceHost ?? "",
+                    "word_count": conversion.wordCount,
+                    "image_count": conversion.embeddedImageCount,
+                ])
+                homeNotify(.success)
+                dismiss()
+                onImported(importedBook)
             } catch LibraryError.bookLimitReached {
-                await MainActor.run {
-                    isImporting = false
-                    showBookLimitPaywall = true
-                }
+                showBookLimitPaywall = true
             } catch {
-                await MainActor.run {
-                    isImporting = false
-                    errorMessage = error.localizedDescription
-                    showPasteFallbackAction = (currentMode == .url)
-                    PostHogAnalytics.shared.capture("web_article_import_failed", properties: [
-                        "mode": currentMode.rawValue,
-                        "host": targetURL?.host ?? "",
-                        "error": error.localizedDescription,
-                    ])
-                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                }
+                errorMessage = error.localizedDescription
+                showPasteFallbackAction = currentMode == .url
+                PostHogAnalytics.shared.capture("web_article_import_failed", properties: [
+                    "mode": currentMode.rawValue,
+                    "host": targetURL?.host ?? "",
+                    "error": error.localizedDescription,
+                ])
+                homeNotify(.warning)
             }
         }
     }

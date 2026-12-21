@@ -6,85 +6,52 @@ enum WatchReaderDestination: String, Sendable {
 }
 
 /// Classifies a Watch -> iPhone reply to a `"target": "auto"` request.
-///
-/// Pre-3.0 iPhone builds resolved unknown targets (`"auto"`) via `?? .iPhone`,
-/// meaning the companion already executed the `.iPhone` turn/status and
-/// returned a direct payload without `"unified": true`. Re-sending `.iPhone` in
-/// that case turns two pages for a single Watch tap.
 enum WatchUnifiedReplyResolution: Equatable, Sendable {
     case unified
     case legacyIPhoneHandledOnlyFanOutIPad
     case legacyIgnoredFanOutBoth
 
     static func resolve(_ reply: [String: Any]) -> Self {
-        if reply["unified"] as? Bool == true {
-            return .unified
-        }
-        if (reply["status"] as? String) == "ignored" {
-            return .legacyIgnoredFanOutBoth
-        }
+        if reply["unified"] as? Bool == true { return .unified }
         let status = reply["status"] as? String
-        let target = reply["target"] as? String
-        let hasDirectPayload = status == "ok"
-            || status == "error"
-            || target == WatchReaderDestination.iPhone.rawValue
-            || reply["ok"] != nil
-            || reply["didTurnPage"] != nil
-            || reply["errorCode"] != nil
-            || reply["error"] != nil
+        if status == "ignored" { return .legacyIgnoredFanOutBoth }
+        let hasDirectPayload = status == "ok" || status == "error"
+            || (reply["target"] as? String) == WatchReaderDestination.iPhone.rawValue
+            || reply["ok"] != nil || reply["didTurnPage"] != nil
+            || reply["errorCode"] != nil || reply["error"] != nil
         return hasDirectPayload ? .legacyIPhoneHandledOnlyFanOutIPad : .legacyIgnoredFanOutBoth
     }
 }
 
 /// Pure routing state shared by the Watch target and iOS unit tests.
-///
-/// Reader readiness is owned by live status responses. A lost Watch -> iPhone
-/// transport invalidates both cached Reader-ready states because the iPad relay
-/// also depends on that transport. Per-command delivery failures are tracked
-/// separately in `WatchCommandOutcomeState` and must not mutate this state.
 struct WatchReaderRoutingState: Equatable, Sendable {
     var iPhoneReady: Bool
     var iPadReady: Bool
     var iPhoneError: String
     var iPadError: String
 
-    init(
-        iPhoneReady: Bool = false,
-        iPadReady: Bool = false,
-        iPhoneError: String = "",
-        iPadError: String = ""
-    ) {
+    init(iPhoneReady: Bool = false, iPadReady: Bool = false, iPhoneError: String = "", iPadError: String = "") {
         self.iPhoneReady = iPhoneReady
         self.iPadReady = iPadReady
         self.iPhoneError = iPhoneError
         self.iPadError = iPadError
     }
 
-    /// The Watch polls both routes even if the reader has never selected a second device.
     static func relayHintKey(for code: String?) -> String? {
         switch code {
-        case "IPAD_NOT_SELECTED": return "watch.hint.openBookIPhone"
-        case "IPAD_NOT_FOUND": return "watch.error.ipadNotFound"
-        case "RELAY_TIMEOUT": return "watch.error.ipadTimeout"
-        default: return nil
+        case "IPAD_NOT_SELECTED": "watch.hint.openBookIPhone"
+        case "IPAD_NOT_FOUND": "watch.error.ipadNotFound"
+        case "RELAY_TIMEOUT": "watch.error.ipadTimeout"
+        default: nil
         }
     }
 
-    var activeReaderCount: Int {
-        (iPhoneReady ? 1 : 0) + (iPadReady ? 1 : 0)
-    }
+    var activeReaderCount: Int { (iPhoneReady ? 1 : 0) + (iPadReady ? 1 : 0) }
+    var readerReady: Bool { activeReaderCount > 0 }
 
-    var readerReady: Bool {
-        activeReaderCount > 0
-    }
-
-    /// Optional status-path errors stay hidden while another Reader remains
-    /// reachable. Command-level delivery errors are handled separately so a
-    /// ready status cannot swallow a page-turn failure.
     var visibleError: String {
         guard !readerReady else { return "" }
-        if !iPhoneError.isEmpty { return iPhoneError }
-        return iPadError
+        return !iPhoneError.isEmpty ? iPhoneError : iPadError
     }
 
     mutating func invalidateForTransportFailure(error: String) {
@@ -95,24 +62,12 @@ struct WatchReaderRoutingState: Equatable, Sendable {
     }
 }
 
-/// Mutually exclusive content displayed in the fixed top region of the Watch
-/// remote screen. Keeping all status, error, and reading-progress states inside
-/// one fixed-height slot guarantees that Previous/Next buttons never shift.
 enum WatchRemoteTopSlot: Equatable, Sendable {
-    case actionableError(String)
-    case passiveError(String)
-    case connecting
-    case disconnected
-    case connectedIdle
-    case multiReader
-    case readingDashboard
-    case crownHint
-    case empty
+    case actionableError(String), passiveError(String)
+    case connecting, disconnected, connectedIdle, multiReader, readingDashboard, crownHint, empty
 }
 
-/// Pure vertical geometry for the Watch remote screen. Depends strictly on
-/// container height (never on connection, error, or book state) so the
-/// Previous and Next buttons stay locked at identical coordinates.
+/// Pure vertical geometry for the Watch remote screen.
 struct WatchRemoteLayoutMetrics: Equatable, Sendable {
     let topSlotHeight: Double
     let sectionSpacing: Double
@@ -120,32 +75,22 @@ struct WatchRemoteLayoutMetrics: Equatable, Sendable {
     let previousButtonHeight: Double
     let nextButtonHeight: Double
 
-    var buttonsTotalHeight: Double {
-        previousButtonHeight + buttonSpacing + nextButtonHeight
-    }
-
-    var previousButtonMinY: Double {
-        topSlotHeight + sectionSpacing
-    }
-
-    var nextButtonMinY: Double {
-        previousButtonMinY + previousButtonHeight + buttonSpacing
-    }
+    var buttonsTotalHeight: Double { previousButtonHeight + buttonSpacing + nextButtonHeight }
+    var previousButtonMinY: Double { topSlotHeight + sectionSpacing }
+    var nextButtonMinY: Double { previousButtonMinY + previousButtonHeight + buttonSpacing }
 
     static func resolve(containerHeight: Double) -> WatchRemoteLayoutMetrics {
         let isCompact = containerHeight < 180
-        let sectionSpacing: Double = 6
-        let buttonSpacing: Double = 6
-        let previousButtonHeight: Double = isCompact ? 42 : 46
-        let nextButtonHeight: Double = isCompact ? 50 : 56
-        let buttonsTotal = previousButtonHeight + buttonSpacing + nextButtonHeight
-        let topSlotHeight = max(0, containerHeight - buttonsTotal - sectionSpacing)
+        let sectionSpacing = 6.0, buttonSpacing = 6.0
+        let previous = isCompact ? 42.0 : 46.0
+        let next = isCompact ? 50.0 : 56.0
+        let top = max(0, containerHeight - (previous + buttonSpacing + next) - sectionSpacing)
         return WatchRemoteLayoutMetrics(
-            topSlotHeight: topSlotHeight,
+            topSlotHeight: top,
             sectionSpacing: sectionSpacing,
             buttonSpacing: buttonSpacing,
-            previousButtonHeight: previousButtonHeight,
-            nextButtonHeight: nextButtonHeight
+            previousButtonHeight: previous,
+            nextButtonHeight: next
         )
     }
 
@@ -159,38 +104,17 @@ struct WatchRemoteLayoutMetrics: Equatable, Sendable {
         hasReceivedStatus: Bool = false,
         showCrownHint: Bool = true
     ) -> WatchRemoteTopSlot {
-        if isConnected && !lastError.isEmpty {
-            return .actionableError(lastError)
-        }
-        if !isConnected && !lastError.isEmpty {
-            return .passiveError(lastError)
-        }
-        if isConnecting && !readerReady {
-            return .connecting
-        }
-        if !isConnected {
-            return .disconnected
-        }
-        if hasReceivedStatus && !readerReady {
-            return .connectedIdle
-        }
-        if activeReaderCount > 1 {
-            return .multiReader
-        }
-        if readerReady && !bookTitle.isEmpty {
-            return .readingDashboard
-        }
+        if !lastError.isEmpty { return isConnected ? .actionableError(lastError) : .passiveError(lastError) }
+        if isConnecting && !readerReady { return .connecting }
+        if !isConnected { return .disconnected }
+        if hasReceivedStatus && !readerReady { return .connectedIdle }
+        if activeReaderCount > 1 { return .multiReader }
+        if readerReady && !bookTitle.isEmpty { return .readingDashboard }
         return showCrownHint ? .crownHint : .empty
     }
 }
 
-/// Calibrated Digital Crown page-turn filter shared by the Watch target and
-/// unit tests.
-///
-/// Raises the deliberate-turn threshold (`defaultBaseThreshold = 6.0`),
-/// absorbs post-turn rotational momentum during a brief refractory cooldown,
-/// resets accumulated micro-drift when the crown goes idle, and snaps cleanly
-/// on direction reversals so accidental touches never trigger phantom turns.
+/// Calibrated Digital Crown page-turn filter shared by the Watch target and unit tests.
 struct WatchCrownTurnAccumulator: Equatable, Sendable {
     static let defaultBaseThreshold: Double = 6.0
     static let defaultMaxThreshold: Double = 16.0
@@ -237,11 +161,9 @@ struct WatchCrownTurnAccumulator: Equatable, Sendable {
         let effectiveBase = max(baseThreshold, Self.defaultBaseThreshold)
         let effectiveMax = max(maxThreshold, effectiveBase)
 
-        if let previousEvent = lastEventTime,
-           now.timeIntervalSince(previousEvent) > idleResetInterval {
+        if let previousEvent = lastEventTime, now.timeIntervalSince(previousEvent) > idleResetInterval {
             anchorValue = lastObservedValue
         }
-
         let step = value - lastObservedValue
         let previousDelta = lastObservedValue - anchorValue
         if (step > 0 && previousDelta < 0) || (step < 0 && previousDelta > 0) {
@@ -251,29 +173,89 @@ struct WatchCrownTurnAccumulator: Equatable, Sendable {
         lastObservedValue = value
         lastEventTime = now
 
-        if let previousTurn = lastTurnTime,
-           now.timeIntervalSince(previousTurn) < cooldown {
+        if let previousTurn = lastTurnTime, now.timeIntervalSince(previousTurn) < cooldown {
             anchorValue = value
             return nil
         }
 
-        let speedFactor: Double
-        if let previousTurn = lastTurnTime {
-            speedFactor = min(max(now.timeIntervalSince(previousTurn) / speedWindow, 0.0), 1.0)
-        } else {
-            speedFactor = 1.0
-        }
-
+        let speedFactor = lastTurnTime.map { min(max(now.timeIntervalSince($0) / speedWindow, 0.0), 1.0) } ?? 1.0
         let currentThreshold = effectiveBase + (effectiveMax - effectiveBase) * (1.0 - speedFactor)
         let delta = value - anchorValue
+        guard abs(delta) >= currentThreshold else { return nil }
+        anchorValue = value
+        lastTurnTime = now
+        return delta > 0 ? .next : .prev
+    }
+}
 
-        if abs(delta) >= currentThreshold {
-            let direction: PageCommand = delta > 0 ? .next : .prev
-            anchorValue = value
-            lastTurnTime = now
-            return direction
+enum RemoteTurnControlStyle: String, CaseIterable, Identifiable, Sendable {
+    case blindTap = "blind_tap"
+    case classicButtons = "classic_buttons"
+
+    static let userDefaultsKey = "remote_turn_control_style"
+    static let watchContextKey = "watch_remote_turn_control_style"
+    var id: String { rawValue }
+
+    static func resolveWatchInitialStyle(
+        savedRawStyle: String?,
+        watchPageTurnCount: Int,
+        hasSavedLegacyWatchSetting: Bool
+    ) -> RemoteTurnControlStyle {
+        if let savedRawStyle, let style = RemoteTurnControlStyle(rawValue: savedRawStyle) { return style }
+        return (watchPageTurnCount > 0 || hasSavedLegacyWatchSetting) ? .classicButtons : .blindTap
+    }
+}
+
+/// Spatial-agnostic single-tap vs double-tap classifier shared by Phone Control and Apple Watch.
+@MainActor
+final class WatchBlindTapClassifier {
+    nonisolated static let defaultDoubleTapWindow: TimeInterval = 0.22
+    typealias TimerScheduler = (TimeInterval, @escaping @MainActor () -> Void) -> () -> Void
+
+    private let doubleTapWindow: TimeInterval
+    private let scheduler: TimerScheduler
+    private var onCommand: (@MainActor (PageCommand) -> Void)?
+    private var cancelPendingTimer: (() -> Void)?
+
+    var hasPendingSingleTap: Bool { cancelPendingTimer != nil }
+
+    init(
+        doubleTapWindow: TimeInterval = defaultDoubleTapWindow,
+        scheduler: @escaping TimerScheduler = WatchBlindTapClassifier.defaultScheduler,
+        onCommand: (@MainActor (PageCommand) -> Void)? = nil
+    ) {
+        self.doubleTapWindow = doubleTapWindow
+        self.scheduler = scheduler
+        self.onCommand = onCommand
+    }
+
+    func setHandler(_ handler: @escaping @MainActor (PageCommand) -> Void) { onCommand = handler }
+
+    func registerTap() {
+        if let cancel = cancelPendingTimer {
+            cancel()
+            cancelPendingTimer = nil
+            onCommand?(.prev)
+            return
         }
+        cancelPendingTimer = scheduler(doubleTapWindow) { [weak self] in
+            guard let self, self.cancelPendingTimer != nil else { return }
+            self.cancelPendingTimer = nil
+            self.onCommand?(.next)
+        }
+    }
 
-        return nil
+    func cancelPendingTap() {
+        cancelPendingTimer?()
+        cancelPendingTimer = nil
+    }
+
+    nonisolated static func defaultScheduler(delay: TimeInterval, action: @escaping @MainActor () -> Void) -> () -> Void {
+        let task = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            action()
+        }
+        return { task.cancel() }
     }
 }

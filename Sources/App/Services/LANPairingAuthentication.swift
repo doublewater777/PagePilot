@@ -18,21 +18,23 @@ enum KeychainStoreError: Error, Equatable {
 struct KeychainStore {
     let service: String
 
-    func data(for account: String) throws -> Data? {
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching([
+    private func baseQuery(for account: String) -> [String: Any] {
+        [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ] as CFDictionary, &item)
+        ]
+    }
 
+    func data(for account: String) throws -> Data? {
+        var query = baseQuery(for: account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
         switch status {
         case errSecSuccess:
-            guard let data = item as? Data else {
-                throw KeychainStoreError.invalidData
-            }
+            guard let data = item as? Data else { throw KeychainStoreError.invalidData }
             return data
         case errSecItemNotFound:
             return nil
@@ -42,38 +44,20 @@ struct KeychainStore {
     }
 
     func set(_ data: Data, for account: String) throws {
-        let identity: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-
-        let updateStatus = SecItemUpdate(
-            identity as CFDictionary,
-            [kSecValueData as String: data] as CFDictionary
-        )
-        if updateStatus == errSecSuccess {
-            return
-        }
-        guard updateStatus == errSecItemNotFound else {
-            throw KeychainStoreError.unexpectedStatus(updateStatus)
-        }
+        let identity = baseQuery(for: account)
+        let updateStatus = SecItemUpdate(identity as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if updateStatus == errSecSuccess { return }
+        guard updateStatus == errSecItemNotFound else { throw KeychainStoreError.unexpectedStatus(updateStatus) }
 
         var item = identity
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let addStatus = SecItemAdd(item as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            throw KeychainStoreError.unexpectedStatus(addStatus)
-        }
+        guard addStatus == errSecSuccess else { throw KeychainStoreError.unexpectedStatus(addStatus) }
     }
 
     func remove(_ account: String) throws {
-        let status = SecItemDelete([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ] as CFDictionary)
+        let status = SecItemDelete(baseQuery(for: account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainStoreError.unexpectedStatus(status)
         }
@@ -100,41 +84,28 @@ final class KeychainLANPairingCredentialStore: LANPairingCredentialStoring {
 
     func localDeviceID() throws -> String {
         if let data = try keychain.data(for: deviceIDAccount),
-           let value = String(data: data, encoding: .utf8),
-           !value.isEmpty {
+           let value = String(data: data, encoding: .utf8), !value.isEmpty {
             return value
         }
-
         let value = UUID().uuidString.lowercased()
         try keychain.set(Data(value.utf8), for: deviceIDAccount)
         return value
     }
 
     func secret(for peerDeviceID: String) throws -> Data? {
-        try keychain.data(for: secretAccount(peerDeviceID))
+        try keychain.data(for: "peer.secret.\(peerDeviceID)")
     }
 
     func save(secret: Data, for peerDeviceID: String) throws {
-        try keychain.set(secret, for: secretAccount(peerDeviceID))
+        try keychain.set(secret, for: "peer.secret.\(peerDeviceID)")
     }
 
     func pairedDeviceID(for discoveryID: String) throws -> String? {
-        guard let data = try keychain.data(for: discoveryAccount(discoveryID)) else {
-            return nil
-        }
-        return String(data: data, encoding: .utf8)
+        try keychain.data(for: "peer.discovery.\(discoveryID)").flatMap { String(data: $0, encoding: .utf8) }
     }
 
     func save(peerDeviceID: String, for discoveryID: String) throws {
-        try keychain.set(Data(peerDeviceID.utf8), for: discoveryAccount(discoveryID))
-    }
-
-    private func secretAccount(_ peerDeviceID: String) -> String {
-        "peer.secret.\(peerDeviceID)"
-    }
-
-    private func discoveryAccount(_ discoveryID: String) -> String {
-        "peer.discovery.\(discoveryID)"
+        try keychain.set(Data(peerDeviceID.utf8), for: "peer.discovery.\(discoveryID)")
     }
 }
 
@@ -157,10 +128,7 @@ private struct LANPairingResponse: Codable {
 }
 
 enum LANPairingError: Error, Equatable {
-    case invalidPayload
-    case invalidSecret
-    case alreadyPaired
-    case missingCredential
+    case invalidPayload, invalidSecret, alreadyPaired, missingCredential
     case unexpectedHTTPStatus(Int)
 }
 
@@ -171,76 +139,46 @@ final class LANPairingManager {
     private static let secretByteCount = 32
     private let credentials: LANPairingCredentialStoring
 
-    init(credentials: LANPairingCredentialStoring) {
-        self.credentials = credentials
-    }
+    init(credentials: LANPairingCredentialStoring) { self.credentials = credentials }
 
     func makeOffer() throws -> LANPairingPendingOffer {
         let secret = Self.generateSecret()
-        let offer = LANPairingOffer(
-            version: Self.protocolVersion,
-            deviceID: try credentials.localDeviceID(),
-            sharedSecret: secret.base64EncodedString()
-        )
-        return LANPairingPendingOffer(
-            body: try JSONEncoder().encode(offer),
-            secret: secret
-        )
+        let offer = LANPairingOffer(version: Self.protocolVersion, deviceID: try credentials.localDeviceID(), sharedSecret: secret.base64EncodedString())
+        return LANPairingPendingOffer(body: try JSONEncoder().encode(offer), secret: secret)
     }
 
     func acceptOffer(_ body: Data) throws -> Data {
         guard let offer = try? JSONDecoder().decode(LANPairingOffer.self, from: body),
-              offer.version == Self.protocolVersion,
-              !offer.deviceID.isEmpty,
-              let secret = Data(base64Encoded: offer.sharedSecret),
-              secret.count == Self.secretByteCount else {
+              offer.version == Self.protocolVersion, !offer.deviceID.isEmpty,
+              let secret = Data(base64Encoded: offer.sharedSecret), secret.count == Self.secretByteCount else {
             throw LANPairingError.invalidPayload
         }
-
         let localDeviceID = try credentials.localDeviceID()
         if let existing = try credentials.secret(for: offer.deviceID) {
-            guard existing == secret else {
-                throw LANPairingError.alreadyPaired
-            }
+            guard existing == secret else { throw LANPairingError.alreadyPaired }
         } else {
             try credentials.save(secret: secret, for: offer.deviceID)
         }
-
-        return try JSONEncoder().encode(
-            LANPairingResponse(version: Self.protocolVersion, deviceID: localDeviceID)
-        )
+        return try JSONEncoder().encode(LANPairingResponse(version: Self.protocolVersion, deviceID: localDeviceID))
     }
 
     @discardableResult
-    func completeOffer(
-        _ pending: LANPairingPendingOffer,
-        responseBody: Data,
-        discoveryID: String
-    ) throws -> String {
+    func completeOffer(_ pending: LANPairingPendingOffer, responseBody: Data, discoveryID: String) throws -> String {
         guard let response = try? JSONDecoder().decode(LANPairingResponse.self, from: responseBody),
-              response.version == Self.protocolVersion,
-              !response.deviceID.isEmpty else {
+              response.version == Self.protocolVersion, !response.deviceID.isEmpty else {
             throw LANPairingError.invalidPayload
         }
-
         try credentials.save(secret: pending.secret, for: response.deviceID)
         try credentials.save(peerDeviceID: response.deviceID, for: discoveryID)
         return response.deviceID
     }
 
     @discardableResult
-    func ensurePaired(
-        with endpoint: URL,
-        discoveryID: String,
-        session: URLSession = .shared
-    ) async throws -> String {
+    func ensurePaired(with endpoint: URL, discoveryID: String, session: URLSession = .shared) async throws -> String {
         if let peerDeviceID = try credentials.pairedDeviceID(for: discoveryID) {
-            guard try credentials.secret(for: peerDeviceID) != nil else {
-                throw LANPairingError.missingCredential
-            }
+            guard try credentials.secret(for: peerDeviceID) != nil else { throw LANPairingError.missingCredential }
             return peerDeviceID
         }
-
         let pending = try makeOffer()
         var request = URLRequest(url: endpoint.appendingPathComponent("pair"))
         request.httpMethod = "POST"
@@ -249,22 +187,14 @@ final class LANPairingManager {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let (responseBody, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode) else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw LANPairingError.unexpectedHTTPStatus(code)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw LANPairingError.unexpectedHTTPStatus((response as? HTTPURLResponse)?.statusCode ?? -1)
         }
-
-        return try completeOffer(
-            pending,
-            responseBody: responseBody,
-            discoveryID: discoveryID
-        )
+        return try completeOffer(pending, responseBody: responseBody, discoveryID: discoveryID)
     }
 
     static func generateSecret() -> Data {
-        let key = SymmetricKey(size: .bits256)
-        return key.withUnsafeBytes { Data($0) }
+        SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
     }
 }
 
@@ -282,20 +212,14 @@ enum LANAuthenticationDecision: Equatable {
     case unauthorized(LANAuthenticationFailure)
 
     var statusCode: Int {
-        switch self {
-        case .authorized: return 200
-        case .unauthorized: return 401
-        }
+        if case .authorized = self { return 200 }
+        return 401
     }
 }
 
 enum LANAuthenticationFailure: Error, Equatable {
     case missingHeader(String)
-    case invalidTimestamp
-    case expiredTimestamp
-    case unknownPeer
-    case invalidSignature
-    case replayedNonce
+    case invalidTimestamp, expiredTimestamp, unknownPeer, invalidSignature, replayedNonce
 
     var logCode: String {
         switch self {
@@ -314,14 +238,11 @@ final class LANReplayProtector {
     private let lock = NSLock()
     private var seen: [String: Date] = [:]
 
-    init(retention: TimeInterval = 120) {
-        self.retention = retention
-    }
+    init(retention: TimeInterval = 120) { self.retention = retention }
 
     func consume(peerDeviceID: String, nonce: String, now: Date) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-
         seen = seen.filter { now.timeIntervalSince($0.value) <= retention }
         let key = "\(peerDeviceID)\u{0}\(nonce)"
         guard seen[key] == nil else { return false }
@@ -356,19 +277,10 @@ final class LANRequestAuthenticator {
         guard let secret = try credentials.secret(for: peerDeviceID) else {
             throw LANAuthenticationFailure.unknownPeer
         }
-
         let deviceID = try credentials.localDeviceID()
         let timestamp = String(Int(date.timeIntervalSince1970))
-        let signature = Self.signature(
-            secret: secret,
-            method: method,
-            path: path,
-            deviceID: deviceID,
-            timestamp: timestamp,
-            nonce: nonce,
-            body: body
-        )
-
+        let canonical = Self.canonicalMessage(method: method, path: path, deviceID: deviceID, timestamp: timestamp, nonce: nonce, body: body)
+        let signature = Data(HMAC<SHA256>.authenticationCode(for: canonical, using: SymmetricKey(data: secret))).base64EncodedString()
         return [
             LANAuthenticationHeaders.deviceID: deviceID,
             LANAuthenticationHeaders.timestamp: timestamp,
@@ -384,52 +296,26 @@ final class LANRequestAuthenticator {
         headers: [String: String],
         now: Date = Date()
     ) -> Result<String, LANAuthenticationFailure> {
-        guard let deviceID = Self.header(LANAuthenticationHeaders.deviceID, in: headers),
-              !deviceID.isEmpty else {
+        guard let deviceID = Self.header(LANAuthenticationHeaders.deviceID, in: headers), !deviceID.isEmpty else {
             return .failure(.missingHeader(LANAuthenticationHeaders.deviceID))
         }
         guard let timestamp = Self.header(LANAuthenticationHeaders.timestamp, in: headers) else {
             return .failure(.missingHeader(LANAuthenticationHeaders.timestamp))
         }
-        guard let timestampValue = TimeInterval(timestamp) else {
-            return .failure(.invalidTimestamp)
-        }
-        guard abs(now.timeIntervalSince1970 - timestampValue) <= allowedClockSkew else {
-            return .failure(.expiredTimestamp)
-        }
-        guard let nonce = Self.header(LANAuthenticationHeaders.nonce, in: headers),
-              !nonce.isEmpty, nonce.count <= 128 else {
+        guard let timestampValue = TimeInterval(timestamp) else { return .failure(.invalidTimestamp) }
+        guard abs(now.timeIntervalSince1970 - timestampValue) <= allowedClockSkew else { return .failure(.expiredTimestamp) }
+        guard let nonce = Self.header(LANAuthenticationHeaders.nonce, in: headers), !nonce.isEmpty, nonce.count <= 128 else {
             return .failure(.missingHeader(LANAuthenticationHeaders.nonce))
         }
         guard let providedSignature = Self.header(LANAuthenticationHeaders.signature, in: headers),
               let providedCode = Data(base64Encoded: providedSignature) else {
             return .failure(.missingHeader(LANAuthenticationHeaders.signature))
         }
-
-        let secret: Data
-        do {
-            guard let stored = try credentials.secret(for: deviceID) else {
-                return .failure(.unknownPeer)
-            }
-            secret = stored
-        } catch {
+        guard let secret = (try? credentials.secret(for: deviceID)).flatMap({ $0 }) else {
             return .failure(.unknownPeer)
         }
-
-        let canonical = Self.canonicalMessage(
-            method: method,
-            path: path,
-            deviceID: deviceID,
-            timestamp: timestamp,
-            nonce: nonce,
-            body: body
-        )
-        let valid = HMAC<SHA256>.isValidAuthenticationCode(
-            providedCode,
-            authenticating: canonical,
-            using: SymmetricKey(data: secret)
-        )
-        guard valid else {
+        let canonical = Self.canonicalMessage(method: method, path: path, deviceID: deviceID, timestamp: timestamp, nonce: nonce, body: body)
+        guard HMAC<SHA256>.isValidAuthenticationCode(providedCode, authenticating: canonical, using: SymmetricKey(data: secret)) else {
             return .failure(.invalidSignature)
         }
         guard replayProtector.consume(peerDeviceID: deviceID, nonce: nonce, now: now) else {
@@ -446,13 +332,7 @@ final class LANRequestAuthenticator {
         remoteAddress: String?,
         now: Date = Date()
     ) -> LANAuthenticationDecision {
-        switch authenticate(
-            method: method,
-            path: path,
-            body: body,
-            headers: headers,
-            now: now
-        ) {
+        switch authenticate(method: method, path: path, body: body, headers: headers, now: now) {
         case .success(let peerDeviceID):
             return .authorized(peerDeviceID: peerDeviceID)
         case .failure(let failure):
@@ -461,64 +341,20 @@ final class LANRequestAuthenticator {
         }
     }
 
-    private static func signature(
-        secret: Data,
-        method: String,
-        path: String,
-        deviceID: String,
-        timestamp: String,
-        nonce: String,
-        body: Data?
-    ) -> String {
-        let code = HMAC<SHA256>.authenticationCode(
-            for: canonicalMessage(
-                method: method,
-                path: path,
-                deviceID: deviceID,
-                timestamp: timestamp,
-                nonce: nonce,
-                body: body
-            ),
-            using: SymmetricKey(data: secret)
-        )
-        return Data(code).base64EncodedString()
-    }
-
     private static func canonicalMessage(
-        method: String,
-        path: String,
-        deviceID: String,
-        timestamp: String,
-        nonce: String,
-        body: Data?
+        method: String, path: String, deviceID: String, timestamp: String, nonce: String, body: Data?
     ) -> Data {
         let bodyDigest = Data(SHA256.hash(data: body ?? Data())).base64EncodedString()
-        return Data([
-            method.uppercased(),
-            path,
-            deviceID,
-            timestamp,
-            nonce,
-            bodyDigest,
-        ].joined(separator: "\n").utf8)
+        return Data([method.uppercased(), path, deviceID, timestamp, nonce, bodyDigest].joined(separator: "\n").utf8)
     }
 
     private static func header(_ name: String, in headers: [String: String]) -> String? {
-        headers.first {
-            $0.key.caseInsensitiveCompare(name) == .orderedSame
-        }?.value
+        headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
     }
 }
 
 enum LANSecurityLogger {
-    static func authenticationFailure(
-        _ failure: LANAuthenticationFailure,
-        remoteAddress: String?
-    ) {
-        NSLog(
-            "[Security][LAN] authentication rejected code=%@ remote=%@",
-            failure.logCode,
-            remoteAddress ?? "unknown"
-        )
+    static func authenticationFailure(_ failure: LANAuthenticationFailure, remoteAddress: String?) {
+        NSLog("[Security][LAN] authentication rejected code=%@ remote=%@", failure.logCode, remoteAddress ?? "unknown")
     }
 }

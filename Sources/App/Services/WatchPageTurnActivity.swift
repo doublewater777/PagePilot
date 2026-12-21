@@ -2,16 +2,8 @@ import Foundation
 
 /// What happened to one page-turn command on one device, as shown under Recent Turns.
 enum WatchPageTurnOutcome: Equatable {
-    case turned
-    /// Delivered, but the page stayed (end of book, or a turn was suppressed).
-    case notTurned
-    case readerNotReady
-    case iPadNotFound
-    case unreachable
-    case proRequired
+    case turned, notTurned, readerNotReady, iPadNotFound, unreachable, proRequired
 
-    /// Reads the reply payload every page-turn route already returns.
-    /// `nil` means there is nothing to show: a replayed duplicate command.
     init?(payload: [String: Any]) {
         if payload["ok"] as? Bool == true {
             guard payload["duplicate"] as? Bool != true else { return nil }
@@ -19,31 +11,20 @@ enum WatchPageTurnOutcome: Equatable {
             return
         }
         switch payload["errorCode"] as? String {
-        case WatchPageTurnErrorCode.navigatorNotReady:
-            self = .readerNotReady
-        case WatchPageTurnErrorCode.iPadNotFound:
-            self = .iPadNotFound
-        case WatchPageTurnErrorCode.proRequired:
-            self = .proRequired
-        default:
-            self = .unreachable
+        case WatchPageTurnErrorCode.navigatorNotReady: self = .readerNotReady
+        case WatchPageTurnErrorCode.iPadNotFound: self = .iPadNotFound
+        case WatchPageTurnErrorCode.proRequired: self = .proRequired
+        default: self = .unreachable
         }
     }
 }
 
 /// One tap on the Watch (or one iPhone button press) and what each device did with it.
 struct WatchPageTurnActivity: Identifiable, Equatable {
-    enum Source: Equatable {
-        case watch
-        case iPhone
-    }
+    enum Source: Equatable { case watch, iPhone }
 
-    /// Ordered as shown: iPhone before iPad. `thisDevice` is the iPad's own view.
     enum Destination: Int, Comparable {
-        case iPhone
-        case iPad
-        case thisDevice
-
+        case iPhone, iPad, thisDevice
         static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
     }
 
@@ -78,10 +59,8 @@ struct WatchPageTurnActivity: Identifiable, Equatable {
 
 struct WatchPageTurnActivityLog: Equatable {
     static let capacity = 5
-
     private(set) var entries: [WatchPageTurnActivity] = []
 
-    /// Replies to the same tap (same command id) merge into one row.
     mutating func record(
         commandID: String?,
         direction: PageCommand,
@@ -104,10 +83,6 @@ struct WatchPageTurnActivityLog: Equatable {
         }
     }
 
-    /// Every Watch tap is also sent to the iPad route; without a chosen iPad
-    /// that fan-out has nothing to say — even for free users, whose local iPhone
-    /// page turn should not emit an iPad Pro error. Explicit iPhone-side iPad
-    /// controls (`source == .iPhone`) still record `proRequired` to guide to Pro.
     static func shouldRecord(
         source: WatchPageTurnActivity.Source = .watch,
         destination: WatchPageTurnActivity.Destination,

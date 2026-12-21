@@ -99,6 +99,31 @@
             "paymentMode": "free",
             "subscriptionPeriod": "P7D"
           }
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "4.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "A5B6C7D8",
+          "localizations": [
+            {
+              "description": "Unlimited books, iCloud sync, Watch & iPhone remote.",
+              "displayName": "PagePilot Pro - Yearly",
+              "locale": "en_US"
+            },
+            {
+              "description": "解锁无限书架、iCloud 同步与隔空遥控翻页。",
+              "displayName": "PagePilot Pro - 年度订阅",
+              "locale": "zh_CN"
+            }
+          ],
+          "productID": "com.panyang.PagePilot.pro.yearly.notrial",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Yearly Pro (No Trial)",
+          "subscriptionGroupID": "A4B1A7C2",
+          "type": "RecurringSubscription"
         }
       ]
     }

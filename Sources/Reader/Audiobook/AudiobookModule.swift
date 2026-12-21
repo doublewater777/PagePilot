@@ -12,13 +12,9 @@ import UIKit
 final class AudiobookModule: ReaderFormatModule {
     weak var delegate: ReaderFormatModuleDelegate?
 
-    init(delegate: ReaderFormatModuleDelegate?) {
-        self.delegate = delegate
-    }
+    init(delegate: ReaderFormatModuleDelegate?) { self.delegate = delegate }
 
-    func supports(_ publication: Publication) -> Bool {
-        publication.conforms(to: .audiobook)
-    }
+    func supports(_ publication: Publication) -> Bool { publication.conforms(to: .audiobook) }
 
     @MainActor
     func makeReaderViewController(
@@ -45,11 +41,6 @@ final class AudiobookModule: ReaderFormatModule {
     }
 
     func makePreferencesStore(books: BookRepository) -> AnyUserPreferencesStore<AudioPreferences> {
-        CompositeUserPreferencesStore(
-            publicationStore: DatabaseUserPreferencesStore(books: books),
-            sharedStore: UserDefaultsUserPreferencesStore(),
-            publicationFilter: { $0.filterPublicationPreferences() },
-            sharedFilter: { $0.filterSharedPreferences() }
-        ).eraseToAnyPreferencesStore()
+        makeCompositePreferencesStore(books: books, publicationFilter: { $0.filterPublicationPreferences() }, sharedFilter: { $0.filterSharedPreferences() })
     }
 }

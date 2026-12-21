@@ -22,3 +22,10 @@
 /* Apple Watch connection */
 "watch.error.unlockIPhone" = "请先解锁 iPhone";
 "watch.error.installOnIPhone" = "请在 iPhone 上安装 PagePilot";
+
+/* Blackout blind mode */
+"watch.blindMode.enter" = "纯黑盲按模式";
+"watch.blindMode.hint" = "单击下一页 · 双击上一页";
+"watch.blindMode.exitHint" = "长按表盘退出";
+"watch.blindPad.primary" = "单击下一页";
+"watch.blindPad.secondary" = "双击上一页";

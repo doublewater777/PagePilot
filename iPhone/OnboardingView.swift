@@ -34,9 +34,7 @@ struct OnboardingView: View {
     @State private var workTask: Task<Void, Never>?
     @State private var readerOpenTask: Task<Void, Never>?
 
-    private enum ImportEntryPoint: String {
-        case externalFile = "external_file"
-    }
+    private enum ImportEntryPoint: String { case externalFile = "external_file" }
 
     let importPublication: (URL) async throws -> OnboardingPublicationPresentation
     let loadPublication: (Int64) async -> OnboardingPublicationPresentation?
@@ -75,14 +73,10 @@ struct OnboardingView: View {
                     header(brandColor: AppColors.primaryText, skipOnPaper: true)
                     Group {
                         switch flow.step {
-                        case .chooseControlTarget:
-                            controlTargetScreen
-                        case .iPadHandoff:
-                            iPadHandoffScreen
-                        case .reader:
-                            readerTransitionScreen
-                        default:
-                            EmptyView()
+                        case .chooseControlTarget: controlTargetScreen
+                        case .iPadHandoff: iPadHandoffScreen
+                        case .reader: readerTransitionScreen
+                        default: EmptyView()
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -105,8 +99,7 @@ struct OnboardingView: View {
         }
         .environment(\.locale, AppAppearancePreferences.locale)
         .onReceive(NotificationCenter.default.publisher(for: .onboardingImportURLRequested)) { notification in
-            guard let url = notification.object as? URL else { return }
-            importURL(url, entryPoint: .externalFile)
+            if let url = notification.object as? URL { importURL(url, entryPoint: .externalFile) }
         }
         .onAppear {
             if !didLogOnboardingView {
@@ -120,16 +113,12 @@ struct OnboardingView: View {
                 resumeIfNeeded()
             }
             if ProcessInfo.processInfo.arguments.contains("-AutoDismissOnboarding") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                    finish()
-                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish() }
             }
         }
     }
 
-    private var brandIconSize: CGFloat {
-        min(max(rawBrandIconSize, 24), 38)
-    }
+    private var brandIconSize: CGFloat { min(max(rawBrandIconSize, 24), 38) }
 
     private func header(brandColor: Color, skipOnPaper: Bool) -> some View {
         HStack(spacing: 10) {
@@ -166,8 +155,7 @@ struct OnboardingView: View {
 
     private var onboardingBrandIcon: some View {
         let size = brandIconSize
-        let cornerRadius = size * 0.225
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
         return Image(decorative: "PagePilotAppIcon")
             .resizable()
             .interpolation(.high)
@@ -185,8 +173,7 @@ struct OnboardingView: View {
                     ScrollView(.horizontal) {
                         HStack(spacing: 0) {
                             ForEach(flow.tourPages, id: \.self) { page in
-                                tourPage(page, layout)
-                                    .frame(width: layout.size.width, height: layout.size.height)
+                                tourPage(page, layout).frame(width: layout.size.width, height: layout.size.height)
                             }
                         }
                         .scrollTargetLayout()
@@ -195,11 +182,9 @@ struct OnboardingView: View {
                     .clearTopEdge()
                     .scrollTargetBehavior(.paging)
                     .scrollPosition(id: Binding(get: { currentPage }, set: { currentPage = $0 ?? currentPage }))
-                    // Turning the iPad or resizing its window would otherwise stop between two pages.
                     .onChange(of: layout.size.width) { pager.scrollTo(currentPage, anchor: .leading) }
                 }
 
-                // The same page without its painting and words keeps the button still while the pages slide under it.
                 PaintedPage(layout: layout) {
                     Color.clear
                 } words: {
@@ -232,7 +217,6 @@ struct OnboardingView: View {
                 }
         } words: {
             if layout.isWide {
-                // Beside the painting, taller words would push the button down.
                 tourWordsSpace(layout).overlay(alignment: .bottom) { tourWords(page, layout) }
             } else {
                 tourWords(page, layout)
@@ -242,12 +226,8 @@ struct OnboardingView: View {
         }
     }
 
-    /// The room that the longest page needs.
     private func tourWordsSpace(_ layout: PaintedLayout) -> some View {
-        ZStack {
-            ForEach(flow.tourPages, id: \.self) { tourWords($0, layout) }
-        }
-        .hidden()
+        ZStack { ForEach(flow.tourPages, id: \.self) { tourWords($0, layout) } }.hidden()
     }
 
     private func tourWords(_ page: Int, _ layout: PaintedLayout) -> some View {
@@ -255,20 +235,17 @@ struct OnboardingView: View {
             if page == 1 {
                 let isLarge = dynamicTypeSize.isAccessibilitySize
                 if isLarge { TourControlPicker(platform: flow.platform, control: $control) }
-                // All hints keep their room, so choosing another way never moves the painting.
                 ZStack(alignment: .top) {
                     ForEach(TourControl.options(for: flow.platform).filter { !isLarge || $0 == control }, id: \.self) { option in
                         let isShown = option == control
                         tourText(option.hint(for: flow.platform), proNote: option.proNote(for: flow.platform), layout)
                             .opacity(isShown ? 1 : 0)
-                            // The old hint leaves before the new one arrives.
                             .animation(reduceMotion ? nil : isShown ? .easeOut(duration: 0.2).delay(0.1) : .easeIn(duration: 0.1), value: isShown)
                             .accessibilityHidden(!isShown)
                     }
                 }
             } else {
-                tourText("onboarding_tour_page\(page + 1)_desc",
-                         proNote: page == 0 ? TourControl.watch.proNote(for: flow.platform) : nil, layout)
+                tourText("onboarding_tour_page\(page + 1)_desc", proNote: page == 0 ? TourControl.watch.proNote(for: flow.platform) : nil, layout)
             }
         }
     }
@@ -276,17 +253,13 @@ struct OnboardingView: View {
     private func tourText(_ key: String, proNote: String?, _ layout: PaintedLayout) -> some View {
         VStack(spacing: 10) {
             PaintedText(key, font: layout.textFont)
-            if let proNote, !proPurchase.hasProAccess {
-                PaintedText(proNote, font: .footnote)
-            }
+            if let proNote, !proPurchase.hasProAccess { PaintedText(proNote, font: .footnote) }
         }
     }
 
     private func tourControls(_ layout: PaintedLayout) -> some View {
         VStack(spacing: 18) {
-            if let errorMessage {
-                Text(errorMessage).font(.footnote).foregroundStyle(.red)
-            }
+            if let errorMessage { Text(errorMessage).font(.footnote).foregroundStyle(.red) }
 
             let pages = flow.tourPages
             if pages.count > 1 {
@@ -307,9 +280,7 @@ struct OnboardingView: View {
                     PostHogAnalytics.shared.capture("onboarding_tour_completed", properties: ["platform": analyticsPlatformName])
                     completeTour()
                 } else {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) {
-                        currentPage += 1
-                    }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { currentPage += 1 }
                 }
             }) {
                 ZStack {
@@ -325,102 +296,63 @@ struct OnboardingView: View {
 
     private var showsSkipButton: Bool {
         switch flow.step {
-        case .choosePublication, .watchIntro:
-            return currentPage < flow.tourPages.upperBound - 1
-        case .chooseControlTarget, .iPadHandoff:
-            return true
-        case .reader, .completed:
-            return false
+        case .choosePublication, .watchIntro: return currentPage < flow.tourPages.upperBound - 1
+        case .chooseControlTarget, .iPadHandoff: return true
+        case .reader, .completed: return false
+        }
+    }
+
+    private func screenTitle(_ title: LocalizedStringKey, subtitle: LocalizedStringKey) -> some View {
+        VStack(spacing: 10) {
+            Text(title).font(.title.bold()).multilineTextAlignment(.center)
+            Text(subtitle).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
 
     private var controlTargetScreen: some View {
         scrollingScreen {
             VStack(spacing: 24) {
-            Spacer(minLength: 72)
-
-            selectedPublicationCover
-
-            VStack(spacing: 10) {
-                Text("onboarding_target_title")
-                    .font(.title.bold())
-                    .multilineTextAlignment(.center)
-                Text("onboarding_target_subtitle")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            VStack(spacing: 14) {
-                targetCard(
-                    title: "onboarding_target_this_iphone",
-                    detail: "onboarding_target_iphone_detail",
-                    systemImage: "iphone",
-                    badge: nil
-                ) {
-                    chooseTarget(.iPhone)
+                Spacer(minLength: 72)
+                selectedPublicationCover
+                screenTitle("onboarding_target_title", subtitle: "onboarding_target_subtitle")
+                VStack(spacing: 14) {
+                    targetCard(title: "onboarding_target_this_iphone", detail: "onboarding_target_iphone_detail", systemImage: "iphone", badge: nil) {
+                        chooseTarget(.iPhone)
+                    }
+                    targetCard(title: "onboarding_target_nearby_ipad", detail: "onboarding_target_ipad_detail", systemImage: "ipad", badge: "PRO") {
+                        chooseTarget(.iPad)
+                    }
                 }
-
-                targetCard(
-                    title: "onboarding_target_nearby_ipad",
-                    detail: "onboarding_target_ipad_detail",
-                    systemImage: "ipad",
-                    badge: "PRO"
-                ) {
-                    chooseTarget(.iPad)
+                Spacer()
+                Button("onboarding_skip_watch") {
+                    flow.skipControlTarget()
+                    persistAndOpenReader()
                 }
+                .font(.body.weight(.semibold))
             }
-
-            Spacer()
-
-            Button("onboarding_skip_watch") {
-                flow.skipControlTarget()
-                persistAndOpenReader()
-            }
-            .font(.body.weight(.semibold))
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 36)
         }
     }
 
     private var iPadHandoffScreen: some View {
         scrollingScreen {
             VStack(spacing: 26) {
-            Spacer(minLength: 64)
-
-            Image(systemName: "applewatch.and.arrow.forward")
-                .font(.system(size: 54, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(AppColors.accentBlue)
-                .accessibilityHidden(true)
-
-            VStack(spacing: 10) {
-                Text("onboarding_ipad_handoff_title")
-                    .font(.title.bold())
-                    .multilineTextAlignment(.center)
-                Text("onboarding_ipad_handoff_subtitle")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                Spacer(minLength: 64)
+                Image(systemName: "applewatch.and.arrow.forward")
+                    .font(.system(size: 54, weight: .medium))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(AppColors.accentBlue)
+                    .accessibilityHidden(true)
+                screenTitle("onboarding_ipad_handoff_title", subtitle: "onboarding_ipad_handoff_subtitle")
+                VStack(alignment: .leading, spacing: 18) {
+                    handoffStep(1, "onboarding_ipad_handoff_step1")
+                    handoffStep(2, "onboarding_ipad_handoff_step2")
+                    handoffStep(3, "onboarding_ipad_handoff_step3")
+                }
+                .padding(22)
+                .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                Spacer()
+                primaryButton(action: finish) { Label("onboarding_handoff_done", systemImage: "checkmark") }
             }
-
-            VStack(alignment: .leading, spacing: 18) {
-                handoffStep(1, "onboarding_ipad_handoff_step1")
-                handoffStep(2, "onboarding_ipad_handoff_step2")
-                handoffStep(3, "onboarding_ipad_handoff_step3")
-            }
-            .padding(22)
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-            Spacer()
-
-            primaryButton(action: { finish() }) {
-                Label("onboarding_handoff_done", systemImage: "checkmark")
-            }
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 36)
         }
     }
 
@@ -428,6 +360,8 @@ struct OnboardingView: View {
         GeometryReader { proxy in
             ScrollView {
                 content()
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 36)
                     .frame(minHeight: proxy.size.height)
             }
             .scrollIndicators(.hidden)
@@ -463,7 +397,6 @@ struct OnboardingView: View {
                     .foregroundStyle(AppColors.accentBlue)
                     .frame(width: 48, height: 48)
                     .background(AppColors.accentBlue.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
-
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(title).font(.headline)
@@ -476,23 +409,14 @@ struct OnboardingView: View {
                                 .background(AppColors.accentGradient, in: Capsule())
                         }
                     }
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                 }
-
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.footnote.bold())
-                    .foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
             }
             .padding(18)
             .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-            }
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.primary.opacity(0.06), lineWidth: 1) }
         }
         .buttonStyle(.plain)
     }
@@ -504,8 +428,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.white)
                 .frame(width: 26, height: 26)
                 .background(AppColors.actionFill, in: Circle())
-            Text(textKey)
-                .font(.body)
+            Text(textKey).font(.body)
             Spacer(minLength: 0)
         }
     }
@@ -515,17 +438,11 @@ struct OnboardingView: View {
         if let publication = selectedPublication {
             AsyncImage(url: publication.coverURL) { phase in
                 if case let .success(image) = phase {
-                    image
-                        .resizable()
-                        .scaledToFill()
+                    image.resizable().scaledToFill()
                 } else {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(AppColors.accentGradient)
-                        .overlay {
-                            Image(systemName: "book.closed.fill")
-                                .font(.system(size: 34, weight: .medium))
-                                .foregroundStyle(.white)
-                        }
+                        .overlay { Image(systemName: "book.closed.fill").font(.system(size: 34, weight: .medium)).foregroundStyle(.white) }
                 }
             }
             .frame(width: 88, height: 116)
@@ -541,11 +458,7 @@ struct OnboardingView: View {
         }
     }
 
-    private func importURL(
-        _ url: URL,
-        source: OnboardingFlow.PublicationSource = .user,
-        entryPoint: ImportEntryPoint
-    ) {
+    private func importURL(_ url: URL, source: OnboardingFlow.PublicationSource = .user, entryPoint: ImportEntryPoint) {
         guard !hasFinished, !isOpeningReader else { return }
         workTask?.cancel()
         isWorking = true
@@ -560,12 +473,7 @@ struct OnboardingView: View {
                 didChoosePublication(bookID: publication.bookID, source: source)
             } catch {
                 guard !Task.isCancelled, !hasFinished else { return }
-                Analytics.shared.log(
-                    .onboardingImportFailed(
-                        source: entryPoint.rawValue,
-                        error: String(describing: type(of: error))
-                    )
-                )
+                Analytics.shared.log(.onboardingImportFailed(source: entryPoint.rawValue, error: String(describing: type(of: error))))
                 errorMessage = error.localizedDescription
             }
             isWorking = false
@@ -578,41 +486,27 @@ struct OnboardingView: View {
             flow.didChoosePublication(bookID: bookID, source: source)
         }
         onFlowChange(flow)
-        if flow.step == .reader {
-            persistAndOpenReader()
-        }
+        if flow.step == .reader { persistAndOpenReader() }
     }
 
     private func handleSkip() {
         Analytics.shared.log(.onboardingTourSkipped(page: currentPage))
         Analytics.shared.log(.onboardingDismissed(step: analyticsStepName))
-        if flow.step == .watchIntro || flow.step == .choosePublication {
-            completeTour()
-        } else {
-            finish()
-        }
+        if flow.step == .watchIntro || flow.step == .choosePublication { completeTour() } else { finish() }
     }
 
     private func chooseTarget(_ target: OnboardingFlow.ControlTarget) {
         guard !hasFinished else { return }
-        let effect = flow.didChooseControlTarget(
-            target,
-            hasProAccess: ProPurchaseManager.shared.hasProAccess
-        )
-        if effect == .showIPadPaywall {
+        if flow.didChooseControlTarget(target, hasProAccess: ProPurchaseManager.shared.hasProAccess) == .showIPadPaywall {
             showsIPadPaywall = true
             return
         }
         var settings = WatchPageTurnSettings()
         settings.controlTarget = target == .iPad ? .iPad : .iPhone
         settings.syncToWatch()
-        if target == .iPad {
-            WatchPageTurnService.shared.prepareIPadRelay()
-        }
+        if target == .iPad { WatchPageTurnService.shared.prepareIPadRelay() }
         onFlowChange(flow)
-        if flow.step == .reader {
-            persistAndOpenReader()
-        }
+        if flow.step == .reader { persistAndOpenReader() }
     }
 
     private func finishIPadPurchaseIfNeeded() {
@@ -622,10 +516,7 @@ struct OnboardingView: View {
 
     private func persistAndOpenReader() {
         onFlowChange(flow)
-        guard let selection = flow.publication else {
-            finish()
-            return
-        }
+        guard let selection = flow.publication else { finish(); return }
         guard !isOpeningReader else { return }
         isOpeningReader = true
         if !didLogReaderOpened {
@@ -640,9 +531,7 @@ struct OnboardingView: View {
         readerOpenTask = Task {
             await Task.yield()
             guard !Task.isCancelled, !hasFinished else { return }
-            withAnimation(.easeInOut(duration: 0.28)) {
-                isReaderTransitionActive = true
-            }
+            withAnimation(.easeInOut(duration: 0.28)) { isReaderTransitionActive = true }
             try? await Task.sleep(for: .milliseconds(280))
             guard !Task.isCancelled, !hasFinished else { return }
             hasFinished = true
@@ -652,9 +541,7 @@ struct OnboardingView: View {
 
     private func resumeIfNeeded() {
         guard !hasFinished else { return }
-        if flow.step == .reader,
-           selectedPublication == nil,
-           let bookID = flow.publication?.bookID {
+        if flow.step == .reader, selectedPublication == nil, let bookID = flow.publication?.bookID {
             workTask = Task {
                 selectedPublication = await loadPublication(bookID)
                 guard !Task.isCancelled, !hasFinished else { return }
@@ -663,41 +550,26 @@ struct OnboardingView: View {
             return
         }
         switch flow.step {
-        case .reader:
-            persistAndOpenReader()
-        case .completed:
-            onFinish()
-        default:
-            break
+        case .reader: persistAndOpenReader()
+        case .completed: onFinish()
+        default: break
         }
     }
 
-    private func completeTour() {
+    private func finishFlow(_ mutate: () -> Void) {
         guard !hasFinished else { return }
         hasFinished = true
         workTask?.cancel()
         readerOpenTask?.cancel()
-        flow.didFinishTour()
+        mutate()
         onFlowChange(flow)
         onFinish()
     }
 
-    private func finish() {
-        guard !hasFinished else { return }
-        hasFinished = true
-        workTask?.cancel()
-        readerOpenTask?.cancel()
-        flow.finish()
-        onFlowChange(flow)
-        onFinish()
-    }
+    private func completeTour() { finishFlow { flow.didFinishTour() } }
+    private func finish() { finishFlow { flow.finish() } }
 
-    private var analyticsPlatformName: String {
-        switch flow.platform {
-        case .iPhone: return "iphone"
-        case .iPad: return "ipad"
-        }
-    }
+    private var analyticsPlatformName: String { flow.platform == .iPhone ? "iphone" : "ipad" }
 
     private var analyticsStepName: String {
         switch flow.step {

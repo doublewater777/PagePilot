@@ -10,116 +10,26 @@ import Security
 // MARK: - Models
 
 enum WebDAVPreset: String, CaseIterable, Identifiable {
-    case jianguoyun
-    case alist
-    case synologyNAS
-    case calibre
-    case nextcloud
-    case infinicloud
-    case koofr
-    case pcloud
-    case yandexDisk
-    case custom
+    case jianguoyun, alist, synologyNAS, calibre, nextcloud, infinicloud, koofr, pcloud, yandexDisk, custom
 
     var id: String { rawValue }
+    var displayName: String { "webdav_preset_\(spec.key)".localized }
+    var setupHint: String { "webdav_hint_\(spec.key)".localized }
+    var defaultURLString: String { spec.url }
+    var systemImage: String { spec.icon }
 
-    var displayName: String {
+    private var spec: (key: String, url: String, icon: String) {
         switch self {
-        case .jianguoyun:
-            return NSLocalizedString("webdav_preset_jianguoyun", comment: "")
-        case .alist:
-            return NSLocalizedString("webdav_preset_alist", comment: "")
-        case .synologyNAS:
-            return NSLocalizedString("webdav_preset_nas", comment: "")
-        case .calibre:
-            return NSLocalizedString("webdav_preset_calibre", comment: "")
-        case .nextcloud:
-            return NSLocalizedString("webdav_preset_nextcloud", comment: "")
-        case .infinicloud:
-            return NSLocalizedString("webdav_preset_infinicloud", comment: "")
-        case .koofr:
-            return NSLocalizedString("webdav_preset_koofr", comment: "")
-        case .pcloud:
-            return NSLocalizedString("webdav_preset_pcloud", comment: "")
-        case .yandexDisk:
-            return NSLocalizedString("webdav_preset_yandex", comment: "")
-        case .custom:
-            return NSLocalizedString("webdav_preset_custom", comment: "")
-        }
-    }
-
-    var defaultURLString: String {
-        switch self {
-        case .jianguoyun:
-            return "https://dav.jianguoyun.com/dav/"
-        case .alist:
-            return "http://192.168.1.100:5244/dav/"
-        case .synologyNAS:
-            return "http://192.168.1.100:5005/"
-        case .calibre:
-            return "http://192.168.1.100:8080/dav/"
-        case .nextcloud:
-            return "https://cloud.example.com/remote.php/dav/files/username/"
-        case .infinicloud:
-            return "https://your-server.teracloud.jp/dav/"
-        case .koofr:
-            return "https://app.koofr.net/dav/Koofr/"
-        case .pcloud:
-            return "https://webdav.pcloud.com/"
-        case .yandexDisk:
-            return "https://webdav.yandex.com/"
-        case .custom:
-            return "https://"
-        }
-    }
-
-    var setupHint: String {
-        switch self {
-        case .jianguoyun:
-            return NSLocalizedString("webdav_hint_jianguoyun", comment: "")
-        case .alist:
-            return NSLocalizedString("webdav_hint_alist", comment: "")
-        case .synologyNAS:
-            return NSLocalizedString("webdav_hint_nas", comment: "")
-        case .calibre:
-            return NSLocalizedString("webdav_hint_calibre", comment: "")
-        case .nextcloud:
-            return NSLocalizedString("webdav_hint_nextcloud", comment: "")
-        case .infinicloud:
-            return NSLocalizedString("webdav_hint_infinicloud", comment: "")
-        case .koofr:
-            return NSLocalizedString("webdav_hint_koofr", comment: "")
-        case .pcloud:
-            return NSLocalizedString("webdav_hint_pcloud", comment: "")
-        case .yandexDisk:
-            return NSLocalizedString("webdav_hint_yandex", comment: "")
-        case .custom:
-            return NSLocalizedString("webdav_hint_custom", comment: "")
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .jianguoyun:
-            return "cloud.fill"
-        case .alist:
-            return "square.stack.3d.up.fill"
-        case .synologyNAS:
-            return "externaldrive.connected.to.line.below"
-        case .calibre:
-            return "books.vertical.fill"
-        case .nextcloud:
-            return "server.rack"
-        case .infinicloud:
-            return "icloud.fill"
-        case .koofr:
-            return "link.icloud.fill"
-        case .pcloud:
-            return "cloud.circle.fill"
-        case .yandexDisk:
-            return "externaldrive.fill.badge.icloud"
-        case .custom:
-            return "globe"
+        case .jianguoyun: ("jianguoyun", "https://dav.jianguoyun.com/dav/", "cloud.fill")
+        case .alist: ("alist", "http://192.168.1.100:5244/dav/", "square.stack.3d.up.fill")
+        case .synologyNAS: ("nas", "http://192.168.1.100:5005/", "externaldrive.connected.to.line.below")
+        case .calibre: ("calibre", "http://192.168.1.100:8080/dav/", "books.vertical.fill")
+        case .nextcloud: ("nextcloud", "https://cloud.example.com/remote.php/dav/files/username/", "server.rack")
+        case .infinicloud: ("infinicloud", "https://your-server.teracloud.jp/dav/", "icloud.fill")
+        case .koofr: ("koofr", "https://app.koofr.net/dav/Koofr/", "link.icloud.fill")
+        case .pcloud: ("pcloud", "https://webdav.pcloud.com/", "cloud.circle.fill")
+        case .yandexDisk: ("yandex", "https://webdav.yandex.com/", "externaldrive.fill.badge.icloud")
+        case .custom: ("custom", "https://", "globe")
         }
     }
 }
@@ -131,13 +41,7 @@ struct WebDAVAccount: Codable, Identifiable, Equatable, Hashable {
     var username: String
     var presetID: String?
 
-    init(
-        id: UUID = UUID(),
-        name: String,
-        baseURLString: String,
-        username: String,
-        presetID: String? = nil
-    ) {
+    init(id: UUID = UUID(), name: String, baseURLString: String, username: String, presetID: String? = nil) {
         self.id = id
         self.name = name
         self.baseURLString = baseURLString
@@ -145,13 +49,8 @@ struct WebDAVAccount: Codable, Identifiable, Equatable, Hashable {
         self.presetID = presetID
     }
 
-    var baseURL: URL? {
-        WebDAVClient.normalizeServerURL(baseURLString)
-    }
-
-    var hostLabel: String {
-        baseURL?.host ?? baseURLString
-    }
+    var baseURL: URL? { WebDAVClient.normalizeServerURL(baseURLString) }
+    var hostLabel: String { baseURL?.host ?? baseURLString }
 }
 
 struct WebDAVItem: Identifiable, Equatable, Hashable {
@@ -164,19 +63,12 @@ struct WebDAVItem: Identifiable, Equatable, Hashable {
     let lastModified: String?
     let contentType: String?
 
-    var fileExtension: String {
-        (name as NSString).pathExtension.lowercased()
-    }
-
     static let supportedBookExtensions: Set<String> = [
-        "epub", "pdf", "cbz", "txt", "md", "markdown",
-        "audiobook", "lcpa", "lcpdf", "mp3", "m4b",
+        "epub", "pdf", "cbz", "txt", "md", "markdown", "audiobook", "lcpa", "lcpdf", "mp3", "m4b",
     ]
 
-    var isSupportedBook: Bool {
-        !isDirectory && Self.supportedBookExtensions.contains(fileExtension)
-    }
-
+    var fileExtension: String { (name as NSString).pathExtension.lowercased() }
+    var isSupportedBook: Bool { !isDirectory && Self.supportedBookExtensions.contains(fileExtension) }
     var formattedSize: String? {
         guard let contentLength, contentLength > 0, !isDirectory else { return nil }
         return ByteCountFormatter.string(fromByteCount: contentLength, countStyle: .file)
@@ -186,140 +78,95 @@ struct WebDAVItem: Identifiable, Equatable, Hashable {
 // MARK: - Errors
 
 enum WebDAVError: LocalizedError, Equatable {
-    case invalidServerURL
-    case authenticationFailed
-    case notFound
-    case methodNotAllowed
-    case unexpectedStatusCode(Int)
-    case networkError(String)
-    case invalidXMLResponse
-    case downloadFailed(String)
+    case invalidServerURL, authenticationFailed, notFound, methodNotAllowed
+    case unexpectedStatusCode(Int), networkError(String), invalidXMLResponse, downloadFailed(String)
 
     var errorDescription: String? {
         switch self {
-        case .invalidServerURL:
-            return NSLocalizedString("webdav_error_invalid_url", comment: "")
-        case .authenticationFailed:
-            return NSLocalizedString("webdav_error_auth", comment: "")
-        case .notFound:
-            return NSLocalizedString("webdav_error_not_found", comment: "")
-        case .methodNotAllowed:
-            return NSLocalizedString("webdav_error_method_not_allowed", comment: "")
-        case .unexpectedStatusCode(let code):
-            return String(format: NSLocalizedString("webdav_error_http_status", comment: ""), code)
-        case .networkError(let detail):
-            return String(format: NSLocalizedString("webdav_error_network", comment: ""), detail)
-        case .invalidXMLResponse:
-            return NSLocalizedString("webdav_error_invalid_xml", comment: "")
-        case .downloadFailed(let detail):
-            return String(format: NSLocalizedString("webdav_error_download", comment: ""), detail)
+        case .invalidServerURL: return "webdav_error_invalid_url".localized
+        case .authenticationFailed: return "webdav_error_auth".localized
+        case .notFound: return "webdav_error_not_found".localized
+        case .methodNotAllowed: return "webdav_error_method_not_allowed".localized
+        case .unexpectedStatusCode(let code): return "webdav_error_http_status".localized(code)
+        case .networkError(let detail): return "webdav_error_network".localized(detail)
+        case .invalidXMLResponse: return "webdav_error_invalid_xml".localized
+        case .downloadFailed(let detail): return "webdav_error_download".localized(detail)
         }
     }
 }
 
-// MARK: - Keychain Password Store
+// MARK: - Keychain & Account Store
 
 enum WebDAVKeychainStore {
     private static let service = "com.panyang.PagePilot.webdav"
 
-    static func savePassword(_ password: String, for accountID: UUID) {
-        let accountKey = accountID.uuidString
-        let data = Data(password.utf8)
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: accountKey,
-        ]
-        SecItemDelete(query as CFDictionary)
-
-        guard !password.isEmpty else { return }
-        var addQuery = query
-        addQuery[kSecValueData as String] = data
-        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(addQuery as CFDictionary, nil)
-    }
-
-    static func password(for accountID: UUID) -> String? {
-        let query: [String: Any] = [
+    private static func baseQuery(for accountID: UUID) -> [String: Any] {
+        [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: accountID.uuidString,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+    }
+
+    static func savePassword(_ password: String, for accountID: UUID) {
+        var query = baseQuery(for: accountID)
+        SecItemDelete(query as CFDictionary)
+        guard !password.isEmpty else { return }
+        query[kSecValueData as String] = Data(password.utf8)
+        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    static func password(for accountID: UUID) -> String? {
+        var query = baseQuery(for: accountID)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else {
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else {
             return nil
         }
         return String(data: data, encoding: .utf8)
     }
 
     static func deletePassword(for accountID: UUID) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: accountID.uuidString,
-        ]
-        SecItemDelete(query as CFDictionary)
+        SecItemDelete(baseQuery(for: accountID) as CFDictionary)
     }
 }
-
-// MARK: - Account Store
 
 final class WebDAVAccountStore: ObservableObject {
     static let shared = WebDAVAccountStore()
     static let defaultsKey = "pagepilot_webdav_accounts_v1"
 
     @Published private(set) var accounts: [WebDAVAccount] = []
-
     private let defaults: UserDefaults
     private let usesKeychain: Bool
 
     init(defaults: UserDefaults = .standard, usesKeychain: Bool = true) {
         self.defaults = defaults
         self.usesKeychain = usesKeychain
-        self.accounts = Self.loadAccounts(from: defaults)
+        self.accounts = defaults.data(forKey: Self.defaultsKey)
+            .flatMap { try? JSONDecoder().decode([WebDAVAccount].self, from: $0) } ?? []
     }
 
     func save(_ account: WebDAVAccount, password: String) {
-        if let index = accounts.firstIndex(where: { $0.id == account.id }) {
-            accounts[index] = account
-        } else {
-            accounts.append(account)
-        }
+        if let index = accounts.firstIndex(where: { $0.id == account.id }) { accounts[index] = account }
+        else { accounts.append(account) }
         persistAccounts()
-        if usesKeychain {
-            WebDAVKeychainStore.savePassword(password, for: account.id)
-        }
+        if usesKeychain { WebDAVKeychainStore.savePassword(password, for: account.id) }
     }
 
     func delete(_ account: WebDAVAccount) {
         accounts.removeAll { $0.id == account.id }
         persistAccounts()
-        if usesKeychain {
-            WebDAVKeychainStore.deletePassword(for: account.id)
-        }
+        if usesKeychain { WebDAVKeychainStore.deletePassword(for: account.id) }
     }
 
     func password(for account: WebDAVAccount) -> String {
-        guard usesKeychain else { return "" }
-        return WebDAVKeychainStore.password(for: account.id) ?? ""
+        usesKeychain ? (WebDAVKeychainStore.password(for: account.id) ?? "") : ""
     }
 
     private func persistAccounts() {
-        if let data = try? JSONEncoder().encode(accounts) {
-            defaults.set(data, forKey: Self.defaultsKey)
-        }
-    }
-
-    private static func loadAccounts(from defaults: UserDefaults) -> [WebDAVAccount] {
-        guard let data = defaults.data(forKey: defaultsKey),
-              let decoded = try? JSONDecoder().decode([WebDAVAccount].self, from: data) else {
-            return []
-        }
-        return decoded
+        if let data = try? JSONEncoder().encode(accounts) { defaults.set(data, forKey: Self.defaultsKey) }
     }
 }
 
@@ -327,95 +174,48 @@ final class WebDAVAccountStore: ObservableObject {
 
 enum WebDAVClient {
 
-    private static let propfindBody = """
+    private static let propfindBody = Data("""
     <?xml version="1.0" encoding="utf-8" ?>
     <D:propfind xmlns:D="DAV:">
       <D:prop>
-        <D:displayname/>
-        <D:resourcetype/>
-        <D:getcontentlength/>
-        <D:getcontenttype/>
-        <D:getlastmodified/>
+        <D:displayname/><D:resourcetype/><D:getcontentlength/><D:getcontenttype/><D:getlastmodified/>
       </D:prop>
     </D:propfind>
-    """
+    """.utf8)
 
     static func normalizeServerURL(_ raw: String) -> URL? {
-        var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if !trimmed.contains("://") {
-            trimmed = "https://\(trimmed)"
-        }
+        guard var trimmed = raw.trimmedNonEmpty else { return nil }
+        if !trimmed.contains("://") { trimmed = "https://\(trimmed)" }
         guard var components = URLComponents(string: trimmed),
-              let scheme = components.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              let host = components.host,
-              !host.isEmpty else {
-            return nil
-        }
-        if components.path.isEmpty {
-            components.path = "/"
-        } else if !components.path.hasSuffix("/") {
-            components.path += "/"
-        }
+              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = components.host, !host.isEmpty else { return nil }
+        if components.path.isEmpty { components.path = "/" }
+        else if !components.path.hasSuffix("/") { components.path += "/" }
         return components.url
     }
 
     static func authorizationHeader(username: String, password: String) -> String? {
         let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !user.isEmpty || !password.isEmpty else { return nil }
-        let raw = "\(user):\(password)"
-        guard let data = raw.data(using: .utf8) else { return nil }
-        return "Basic \(data.base64EncodedString())"
+        return "Basic \(Data("\(user):\(password)".utf8).base64EncodedString())"
     }
 
-    /// Tests server connectivity and credentials using `PROPFIND` with `Depth: 0`.
-    static func testConnection(
-        serverURL: URL,
-        username: String,
-        password: String,
-        session: URLSession = .shared
-    ) async throws {
-        var request = makePropfindRequest(
-            url: serverURL,
-            depth: "0",
-            username: username,
-            password: password
-        )
+    static func testConnection(serverURL: URL, username: String, password: String, session: URLSession = .shared) async throws {
+        var request = makePropfindRequest(url: serverURL, depth: "0", username: username, password: password)
         request.timeoutInterval = 15
-
         let (_, response) = try await perform(request, session: session)
-        try validatePropfindStatus(response.statusCode)
+        try validateStatus(response.statusCode, mapMethodNotAllowed: true)
     }
 
-    /// Lists subdirectories and files inside `directoryURL` using `PROPFIND` with `Depth: 1`.
-    static func listDirectory(
-        at directoryURL: URL,
-        username: String,
-        password: String,
-        session: URLSession = .shared
-    ) async throws -> [WebDAVItem] {
+    static func listDirectory(at directoryURL: URL, username: String, password: String, session: URLSession = .shared) async throws -> [WebDAVItem] {
         let normalizedDir = ensureTrailingSlash(directoryURL)
-        let request = makePropfindRequest(
-            url: normalizedDir,
-            depth: "1",
-            username: username,
-            password: password
-        )
+        let request = makePropfindRequest(url: normalizedDir, depth: "1", username: username, password: password)
         let (data, response) = try await perform(request, session: session)
-        try validatePropfindStatus(response.statusCode)
-
-        let resolvedBase = ensureTrailingSlash(response.url ?? normalizedDir)
-        return try parsePropfindXML(data, directoryURL: resolvedBase)
+        try validateStatus(response.statusCode, mapMethodNotAllowed: true)
+        return try parsePropfindXML(data, directoryURL: ensureTrailingSlash(response.url ?? normalizedDir))
     }
 
-    /// Downloads a remote WebDAV file into a temporary directory preserving its original filename.
-    static func downloadFile(
-        _ item: WebDAVItem,
-        username: String,
-        password: String,
-        session: URLSession = .shared
-    ) async throws -> URL {
+    static func downloadFile(_ item: WebDAVItem, username: String, password: String, session: URLSession = .shared) async throws -> URL {
         var request = URLRequest(url: item.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 90)
         request.httpMethod = "GET"
         if let auth = authorizationHeader(username: username, password: password) {
@@ -424,101 +224,62 @@ enum WebDAVClient {
 
         let tempURL: URL
         let response: URLResponse
-        do {
-            (tempURL, response) = try await session.download(for: request)
-        } catch {
-            throw WebDAVError.downloadFailed(error.localizedDescription)
-        }
+        do { (tempURL, response) = try await session.download(for: request) }
+        catch { throw WebDAVError.downloadFailed(error.localizedDescription) }
 
+        let fm = FileManager.default
         guard let http = response as? HTTPURLResponse else {
-            try? FileManager.default.removeItem(at: tempURL)
+            try? fm.removeItem(at: tempURL)
             throw WebDAVError.downloadFailed("Invalid HTTP response")
         }
-        guard (200..<300).contains(http.statusCode) else {
-            try? FileManager.default.removeItem(at: tempURL)
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw WebDAVError.authenticationFailed
-            }
-            if http.statusCode == 404 {
-                throw WebDAVError.notFound
-            }
-            throw WebDAVError.unexpectedStatusCode(http.statusCode)
+        do {
+            try validateStatus(http.statusCode, mapMethodNotAllowed: false)
+        } catch {
+            try? fm.removeItem(at: tempURL)
+            throw error
         }
 
-        let stagingDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PagePilotWebDAV-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: stagingDir, withIntermediateDirectories: true)
-
-        let sanitizedName = item.name.sanitizedPathComponent
-        let finalName = sanitizedName.isEmpty ? "Book.\(item.fileExtension.isEmpty ? "epub" : item.fileExtension)" : sanitizedName
+        let stagingDir = fm.temporaryDirectory.appendingPathComponent("PagePilotWebDAV-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+        let sanitized = item.name.sanitizedPathComponent
+        let finalName = sanitized.isEmpty ? "Book.\(item.fileExtension.isEmpty ? "epub" : item.fileExtension)" : sanitized
         let destination = stagingDir.appendingPathComponent(finalName)
-        try? FileManager.default.removeItem(at: destination)
-        try FileManager.default.moveItem(at: tempURL, to: destination)
+        try? fm.removeItem(at: destination)
+        try fm.moveItem(at: tempURL, to: destination)
         return destination
     }
 
-    // MARK: - Pure RFC 4918 XML Parser (Unit-Testable)
+    // MARK: - RFC 4918 XML Parser
 
     static func parsePropfindXML(_ data: Data, directoryURL: URL) throws -> [WebDAVItem] {
         let delegate = WebDAVPropfindXMLDelegate()
         let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = false
         parser.delegate = delegate
-        guard parser.parse() else {
-            throw WebDAVError.invalidXMLResponse
-        }
+        guard parser.parse() else { throw WebDAVError.invalidXMLResponse }
 
-        let currentNormalizedPath = canonicalPath(directoryURL.path)
-        var items: [WebDAVItem] = []
-
-        for raw in delegate.responses {
-            guard !raw.href.isEmpty,
-                  let resolvedURL = resolveHref(raw.href, relativeTo: directoryURL) else {
-                continue
-            }
-            // Skip the queried directory itself.
-            let itemNormalizedPath = canonicalPath(resolvedURL.path)
-            if itemNormalizedPath == currentNormalizedPath {
-                continue
-            }
-
-            let decodedLastComponent = resolvedURL.lastPathComponent
-                .removingPercentEncoding ?? resolvedURL.lastPathComponent
-            let displayName = raw.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let name = (displayName?.isEmpty == false) ? displayName! : decodedLastComponent
-            guard !name.isEmpty, !name.hasPrefix(".") else { continue }
-
-            let finalURL = raw.isCollection ? ensureTrailingSlash(resolvedURL) : resolvedURL
-            items.append(
-                WebDAVItem(
-                    id: finalURL.absoluteString,
-                    name: name,
-                    href: raw.href,
-                    url: finalURL,
-                    isDirectory: raw.isCollection,
-                    contentLength: raw.contentLength,
-                    lastModified: raw.lastModified,
-                    contentType: raw.contentType
-                )
+        let currentPath = canonicalPath(directoryURL.path)
+        return delegate.responses.compactMap { raw -> WebDAVItem? in
+            guard !raw.href.isEmpty, let resolved = resolveHref(raw.href, relativeTo: directoryURL),
+                  canonicalPath(resolved.path) != currentPath else { return nil }
+            let fallbackName = resolved.lastPathComponent.removingPercentEncoding ?? resolved.lastPathComponent
+            let name = raw.displayName?.trimmedNonEmpty ?? fallbackName
+            guard !name.isEmpty, !name.hasPrefix(".") else { return nil }
+            let finalURL = raw.isCollection ? ensureTrailingSlash(resolved) : resolved
+            return WebDAVItem(
+                id: finalURL.absoluteString, name: name, href: raw.href, url: finalURL,
+                isDirectory: raw.isCollection, contentLength: raw.contentLength,
+                lastModified: raw.lastModified, contentType: raw.contentType
             )
-        }
-
-        return items.sorted { lhs, rhs in
-            if lhs.isDirectory != rhs.isDirectory {
-                return lhs.isDirectory && !rhs.isDirectory
-            }
+        }.sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
     }
 
     // MARK: - Private Helpers
 
-    private static func makePropfindRequest(
-        url: URL,
-        depth: String,
-        username: String,
-        password: String
-    ) -> URLRequest {
+    private static func makePropfindRequest(url: URL, depth: String, username: String, password: String) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.httpMethod = "PROPFIND"
         request.setValue(depth, forHTTPHeaderField: "Depth")
@@ -526,60 +287,42 @@ enum WebDAVClient {
         if let auth = authorizationHeader(username: username, password: password) {
             request.setValue(auth, forHTTPHeaderField: "Authorization")
         }
-        request.httpBody = Data(propfindBody.utf8)
+        request.httpBody = propfindBody
         return request
     }
 
     private static func perform(_ request: URLRequest, session: URLSession) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw WebDAVError.networkError(error.localizedDescription)
-        }
-        guard let http = response as? HTTPURLResponse else {
-            throw WebDAVError.networkError("Invalid HTTP response")
-        }
+        do { (data, response) = try await session.data(for: request) }
+        catch { throw WebDAVError.networkError(error.localizedDescription) }
+        guard let http = response as? HTTPURLResponse else { throw WebDAVError.networkError("Invalid HTTP response") }
         return (data, http)
     }
 
-    private static func validatePropfindStatus(_ statusCode: Int) throws {
+    private static func validateStatus(_ statusCode: Int, mapMethodNotAllowed: Bool) throws {
         switch statusCode {
-        case 200...299:
-            return
-        case 401, 403:
-            throw WebDAVError.authenticationFailed
-        case 404:
-            throw WebDAVError.notFound
-        case 405:
-            throw WebDAVError.methodNotAllowed
-        default:
-            throw WebDAVError.unexpectedStatusCode(statusCode)
+        case 200...299: return
+        case 401, 403: throw WebDAVError.authenticationFailed
+        case 404: throw WebDAVError.notFound
+        case 405 where mapMethodNotAllowed: throw WebDAVError.methodNotAllowed
+        default: throw WebDAVError.unexpectedStatusCode(statusCode)
         }
     }
 
     private static func ensureTrailingSlash(_ url: URL) -> URL {
-        guard !url.absoluteString.hasSuffix("/") else { return url }
-        return url.appendingPathComponent("", isDirectory: true)
+        url.absoluteString.hasSuffix("/") ? url : url.appendingPathComponent("", isDirectory: true)
     }
 
     private static func canonicalPath(_ path: String) -> String {
-        let decoded = path.removingPercentEncoding ?? path
-        let trimmed = decoded.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        return "/" + trimmed
+        "/" + (path.removingPercentEncoding ?? path).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
     private static func resolveHref(_ href: String, relativeTo baseURL: URL) -> URL? {
         let trimmed = href.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let direct = URL(string: trimmed, relativeTo: baseURL)?.absoluteURL {
-            return direct
-        }
-        if let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-           let fallback = URL(string: encoded, relativeTo: baseURL)?.absoluteURL {
-            return fallback
-        }
-        return nil
+        return URL(string: trimmed, relativeTo: baseURL)?.absoluteURL
+            ?? trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+                .flatMap { URL(string: $0, relativeTo: baseURL)?.absoluteURL }
     }
 }
 
@@ -587,45 +330,32 @@ enum WebDAVClient {
 
 private final class WebDAVPropfindXMLDelegate: NSObject, XMLParserDelegate {
     struct RawResponse {
-        var href: String = ""
+        var href = ""
         var displayName: String?
-        var isCollection: Bool = false
+        var isCollection = false
         var contentLength: Int64?
         var lastModified: String?
         var contentType: String?
     }
 
     var responses: [RawResponse] = []
-
     private var currentResponse: RawResponse?
     private var insideResourceType = false
-    private var currentElementLocalName = ""
     private var currentText = ""
 
-    private static func localName(of elementName: String) -> String {
-        if let colon = elementName.lastIndex(of: ":") {
-            return String(elementName[elementName.index(after: colon)...]).lowercased()
-        }
-        return elementName.lowercased()
+    private static func localName(of name: String) -> String {
+        (name.lastIndex(of: ":").map { String(name[name.index(after: $0)...]) } ?? name).lowercased()
     }
 
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
         let local = Self.localName(of: elementName)
-        currentElementLocalName = local
         currentText = ""
-
-        if local == "response" {
-            currentResponse = RawResponse()
-        } else if local == "resourcetype" {
-            insideResourceType = true
-        } else if local == "collection", insideResourceType {
-            currentResponse?.isCollection = true
+        switch local {
+        case "response": currentResponse = RawResponse()
+        case "resourcetype": insideResourceType = true
+        case "collection" where insideResourceType: currentResponse?.isCollection = true
+        default: break
         }
     }
 
@@ -633,48 +363,20 @@ private final class WebDAVPropfindXMLDelegate: NSObject, XMLParserDelegate {
         currentText += string
     }
 
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let local = Self.localName(of: elementName)
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
         let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        switch local {
-        case "href":
-            if currentResponse?.href.isEmpty == true {
-                currentResponse?.href = trimmed
-            }
-        case "displayname":
-            if !trimmed.isEmpty {
-                currentResponse?.displayName = trimmed
-            }
-        case "getcontentlength":
-            if let len = Int64(trimmed) {
-                currentResponse?.contentLength = len
-            }
-        case "getlastmodified":
-            if !trimmed.isEmpty {
-                currentResponse?.lastModified = trimmed
-            }
-        case "getcontenttype":
-            if !trimmed.isEmpty {
-                currentResponse?.contentType = trimmed
-            }
-        case "resourcetype":
-            insideResourceType = false
+        switch Self.localName(of: elementName) {
+        case "href" where currentResponse?.href.isEmpty == true: currentResponse?.href = trimmed
+        case "displayname" where !trimmed.isEmpty: currentResponse?.displayName = trimmed
+        case "getcontentlength": if let len = Int64(trimmed) { currentResponse?.contentLength = len }
+        case "getlastmodified" where !trimmed.isEmpty: currentResponse?.lastModified = trimmed
+        case "getcontenttype" where !trimmed.isEmpty: currentResponse?.contentType = trimmed
+        case "resourcetype": insideResourceType = false
         case "response":
-            if let response = currentResponse {
-                responses.append(response)
-            }
+            if let response = currentResponse { responses.append(response) }
             currentResponse = nil
-        default:
-            break
+        default: break
         }
-
         currentText = ""
-        currentElementLocalName = ""
     }
 }

@@ -1638,3 +1638,81 @@
 "retention_offer_promo_disclosure" = "Ein Jahr für %@, danach %@ pro Jahr. Verlängert sich automatisch, jederzeit kündbar.";
 "settings_debug_preview_rescue" = "Vorschau: Abbruch-Angebot";
 "settings_debug_preview_retention" = "Vorschau: Abo & Rückgewinnung";
+
+/* Paywall A/B & 12-Hour Free Pro Pass */
+"paywall_ab_settings_title" = "Paywall-A/B-Variante";
+"paywall_ab_override_auto" = "Automatisch (50/50)";
+"paywall_ab_override_traditional" = "Gruppe A · 7-Tage-Test-Paywall";
+"paywall_ab_override_half_day" = "Gruppe B · 12-Std.-Pass + ohne Test";
+"settings_debug_expire_half_day" = "12-Std.-Pro-Pass jetzt beenden";
+"settings_debug_reset_half_day" = "12-Std.-Pro-Pass zurücksetzen";
+"half_day_remaining_hour_singular" = "%d Std.";
+"half_day_remaining_hours" = "%d Std.";
+"half_day_remaining_minute_singular" = "%d Min.";
+"half_day_remaining_minutes" = "%d Min.";
+"desk_half_day_pass_active" = "Pro-Pass · %@";
+"desk_half_day_pass_upgrade" = "Pro behalten";
+"half_day_settings_title" = "Gratis-Pro-Pass";
+"half_day_settings_body" = "Noch %@ · Endet automatisch, ohne Kosten";
+"paywall_half_day_active_title" = "Pro-Pass aktiv";
+"paywall_half_day_active_line" = "Noch %@. Endet automatisch ohne Kosten.";
+"paywall_half_day_ended_title" = "Dein Pass ist vorbei";
+"paywall_half_day_ended_line" = "Deine Bücher und Notizen bleiben hier.";
+"paywall_half_day_ended_reading_line" = "Du hast %@ gelesen. Bücher und Notizen bleiben hier.";
+
+/* Email Feedback */
+"settings_feedback_mail_error_title" = "E-Mail kann nicht gesendet werden";
+"settings_feedback_mail_error_message" = "Auf diesem Gerät ist Mail nicht konfiguriert. Sende dein Feedback direkt an: %@";
+"settings_feedback_copy_email" = "E-Mail kopieren";
+"feedback_email_copied" = "Kopiert";
+"feedback_email_button" = "Per E-Mail schreiben";
+"feedback_email_hint" = "Antwort gewünscht oder Screenshots bzw. Dateien anhängen? Schreib uns an %@.";
+
+/* Phone Control Blind Blackout Mode */
+"remote_blind_mode_enter" = "Schwarz-Blindmodus";
+"remote_blind_mode_title" = "Schwarz-Blindmodus";
+"remote_blind_mode_hint" = "Tippen: weiter · Doppeltippen: zurück";
+"remote_blind_mode_exit_hint" = "Zum Beenden gedrückt halten";
+"remote_blind_pad_primary" = "Tippen für nächste Seite";
+"remote_blind_pad_secondary" = "Doppeltippen: zurück · Wischen zum Blättern";
+"remote_style_setting_title" = "Fernbedienungs-Stil";
+"remote_style_setting_subtitle" = "Gilt für iPhone-Fernbedienung und Apple Watch.";
+"remote_style_blind_tap_title" = "Blind-Tippen";
+"remote_style_blind_tap_detail" = "Tippen: vor, Doppeltippen: zurück";
+"remote_style_classic_title" = "Klassische Tasten";
+"remote_style_classic_detail" = "Zwei Tasten für Zurück und Weiter";
+"whats_new_blind_tap_title" = "Mühelos blind umblättern";
+"whats_new_blind_tap_subtitle" = "Keine Tastensuche mehr im Dunkeln – iPhone und Apple Watch unterstützen jetzt Vollbild-Blind-Tippen.";
+"whats_new_point_blind_title" = "Tippen: weiter · Doppeltippen: zurück";
+"whats_new_point_blind_detail" = "Überall auf iPhone oder Apple Watch tippen, optional mit rein schwarzem OLED-Modus.";
+"whats_new_point_curl_title" = "Sofortige Seitenansicht beim Umblättern";
+"whats_new_point_curl_detail" = "Die nächste Seite erscheint sofort beim Anheben der Ecke – genau wie echtes Papier.";
+"whats_new_point_email_title" = "E-Mail-Feedback mit Anhängen";
+"whats_new_point_email_detail" = "Sende Screenshots oder Dateien direkt per E-Mail über die Feedback-Seite.";
+"whats_new_switch_blind_cta" = "Auf Blind-Tippen wechseln";
+"whats_new_keep_classic_cta" = "Klassische Tasten behalten";
+"whats_new_switch_anytime_note" = "Jederzeit in den Umblättern- oder Apple-Watch-Einstellungen änderbar.";
+"settings_debug_preview_whats_new" = "Vorschau: Neuigkeiten (Blind-Tippen)";
+
+/* Apple Intelligence Inline Book Recommendation */
+"public_library_for_you_pill" = "Für dich";
+"public_library_ai_mood_from_history" = "Nach deinem Verlauf";
+"public_library_ai_mood_surprise" = "Überrasch mich";
+"public_library_ai_mood_bedtime_light" = "Leicht am Abend";
+"public_library_ai_mood_scifi" = "Sci-Fi";
+"public_library_ai_mood_philosophy" = "Philosophie";
+"public_library_ai_mood_history" = "Geschichte";
+"public_library_ai_mood_unread_shelf" = "Ungelesen";
+"public_library_ai_picking" = "Ein Buch wird für dich ausgesucht…";
+"public_library_ai_pick_another" = "Anderes Buch";
+"public_library_ai_footnote_catalog" = "Lokal gewählt mit Apple Intelligence · Gemeinfrei";
+"public_library_ai_footnote_shelf" = "Lokal gewählt mit Apple Intelligence · Von deinem Schreibtisch";
+"public_library_ai_empty" = "Gerade kein passendes Buch gefunden. Probier eine andere Stimmung.";
+"public_library_ai_reason_history_format" = "Nach %@ knüpft dieses Buch an denselben ruhigen, nachhaltigen Ton an. Man findet schnell hinein – ein stimmiger nächster Titel für heute Abend.";
+"public_library_ai_reason_history_generic" = "Ruhige, klare Sprache mit feinem Rhythmus ab der ersten Seite. Ein angenehmes Buch zum Ankommen heute Abend.";
+"public_library_ai_reason_bedtime" = "Leicht im Ton und angenehm portioniert, ohne künstliche Hektik. Ideal für ein paar ruhige Seiten vor dem Einschlafen.";
+"public_library_ai_reason_scifi" = "Weite Vorstellungskraft mit scharfem Blick für das Menschliche. Perfekt für einen Abend mit ganz neuem Horizont.";
+"public_library_ai_reason_philosophy" = "Klare, ruhige Gedanken, die langsames Lesen und einzelne Markierungen belohnen. Wunderbar kapitelweise zu genießen.";
+"public_library_ai_reason_history" = "Bringt ferne Epochen mit lebendigen, unaufgeregten Details auf menschliches Maß. Ein geerdetes Buch für ruhige Stunden.";
+"public_library_ai_reason_unread" = "Es wartet schon eine Weile ruhig auf deinem Schreibtisch und passt gut zu heute Abend. Einfach aufschlagen und loslesen.";
+"public_library_ai_reason_surprise" = "Ein frischer Abstecher jenseits der üblichen Klassikerliste – lebendig und leicht zugänglich. Genau die Art Zufallsfund, die bleibt.";

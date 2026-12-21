@@ -12,7 +12,6 @@ enum LibraryError: Error {
     case bookNotFound
     case bookDeletionFailed(Error?)
     case importFailed(Error)
-    /// The names of the files
     case importsFailed([String])
     case publicationIsRestricted(Error)
     case openFailed(Error)
@@ -24,28 +23,17 @@ extension LibraryError: UserErrorConvertible {
     func userError() -> UserError {
         UserError(cause: self) {
             switch self {
-            case .publicationIsNotValid:
-                return "library_error_publicationIsNotValid".localized
-            case .bookNotFound:
-                return "library_error_bookNotFound".localized
-            case .importFailed:
-                return "library_error_importFailed".localized
+            case .publicationIsNotValid: return "library_error_publicationIsNotValid".localized
+            case .bookNotFound: return "library_error_bookNotFound".localized
+            case .importFailed: return "library_error_importFailed".localized
             case let .importsFailed(names):
                 return "library_error_importsFailed".localized(names.formatted(.list(type: .and).locale(AppAppearancePreferences.locale)))
-            case .openFailed:
-                return "library_error_openFailed".localized
-            case .downloadFailed:
-                return "library_error_downloadFailed".localized
-            case .bookLimitReached:
-                return "library_error_bookLimitReached".localized(ProPurchaseManager.freeBookLimit)
-            case .bookDeletionFailed:
-                return "library_error_bookDeletionFailed".localized
+            case .openFailed: return "library_error_openFailed".localized
+            case .downloadFailed: return "library_error_downloadFailed".localized
+            case .bookLimitReached: return "library_error_bookLimitReached".localized(ProPurchaseManager.freeBookLimit)
+            case .bookDeletionFailed: return "library_error_bookDeletionFailed".localized
             case let .publicationIsRestricted(error):
-                if let error = error as? UserErrorConvertible {
-                    return error.userError().message
-                } else {
-                    return "library_error_publicationIsRestricted".localized
-                }
+                return (error as? UserErrorConvertible)?.userError().message ?? "library_error_publicationIsRestricted".localized
             }
         }
     }

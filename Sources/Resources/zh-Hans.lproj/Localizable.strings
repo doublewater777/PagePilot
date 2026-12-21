@@ -1638,3 +1638,81 @@
 "retention_offer_promo_disclosure" = "一年 %@，之后每年 %@，自动续订，随时可取消";
 "settings_debug_preview_rescue" = "预览：弃单低价开通弹窗";
 "settings_debug_preview_retention" = "预览：订阅管理与续约挽留";
+
+/* Paywall A/B & 12-Hour Free Pro Pass */
+"paywall_ab_settings_title" = "付费墙 A/B 分组";
+"paywall_ab_override_auto" = "自动分流（50/50）";
+"paywall_ab_override_traditional" = "A 组 · 传统付费墙（含 7 天试用）";
+"paywall_ab_override_half_day" = "B 组 · 半天体验 + 无试用付费墙";
+"settings_debug_expire_half_day" = "立即结束半天 Pro 体验";
+"settings_debug_reset_half_day" = "重置半天 Pro 体验";
+"half_day_remaining_hour_singular" = "%d 小时";
+"half_day_remaining_hours" = "%d 小时";
+"half_day_remaining_minute_singular" = "%d 分钟";
+"half_day_remaining_minutes" = "%d 分钟";
+"desk_half_day_pass_active" = "Pro 体验中 · 剩 %@";
+"desk_half_day_pass_upgrade" = "留下 Pro";
+"half_day_settings_title" = "Pro 免费体验中";
+"half_day_settings_body" = "剩 %@ · 到期自动结束，不扣费";
+"paywall_half_day_active_title" = "Pro 免费体验中";
+"paywall_half_day_active_line" = "还剩 %@，到期自动结束，不扣费。";
+"paywall_half_day_ended_title" = "体验已结束";
+"paywall_half_day_ended_line" = "书和印记都还在。";
+"paywall_half_day_ended_reading_line" = "这半天读了 %@，书和印记都还在。";
+
+/* Email Feedback */
+"settings_feedback_mail_error_title" = "无法发送邮件";
+"settings_feedback_mail_error_message" = "设备未配置邮件。你可以手动发送反馈到：%@";
+"settings_feedback_copy_email" = "复制邮箱";
+"feedback_email_copied" = "已复制";
+"feedback_email_button" = "发邮件给我们";
+"feedback_email_hint" = "需要回复或想附上截图、文件？可直接发邮件到 %@。";
+
+/* Phone Control Blind Blackout Mode */
+"remote_blind_mode_enter" = "纯黑盲按模式";
+"remote_blind_mode_title" = "纯黑盲按模式";
+"remote_blind_mode_hint" = "单击下一页 · 双击上一页";
+"remote_blind_mode_exit_hint" = "长按屏幕退出";
+"remote_blind_pad_primary" = "单击下一页";
+"remote_blind_pad_secondary" = "双击上一页 · 左右滑也可翻页";
+"remote_style_setting_title" = "遥控翻页方式";
+"remote_style_setting_subtitle" = "同时应用于手机遥控与 Apple Watch。";
+"remote_style_blind_tap_title" = "全屏盲按";
+"remote_style_blind_tap_detail" = "单击任意处下一页，双击上一页";
+"remote_style_classic_title" = "经典双按钮";
+"remote_style_classic_detail" = "保留原来的上下「上一页 / 下一页」按钮";
+"whats_new_blind_tap_title" = "被窝翻页，现在更顺手";
+"whats_new_blind_tap_subtitle" = "不用再摸黑找按钮了——手机遥控与 Apple Watch 现已支持全屏盲按。";
+"whats_new_point_blind_title" = "单击下一页 · 双击上一页";
+"whats_new_point_blind_detail" = "在 iPhone 遥控或 Apple Watch 任意位置轻点即翻页，还可一键切纯黑屏不晃眼。";
+"whats_new_point_curl_title" = "卷纸翻页即翻即显";
+"whats_new_point_curl_detail" = "页角卷起瞬间直接露出下一页内容，手感更贴近真实纸书。";
+"whats_new_point_email_title" = "意见反馈支持发邮件";
+"whats_new_point_email_detail" = "需要附上截图或电子书文件时，可在反馈页一键发邮件给我们。";
+"whats_new_switch_blind_cta" = "切换为新盲按模式";
+"whats_new_keep_classic_cta" = "继续用经典双按钮";
+"whats_new_switch_anytime_note" = "随时可在「翻页」页或 Apple Watch 设置中切回。";
+"settings_debug_preview_whats_new" = "预览：盲按模式更新引导（What's New）";
+
+/* Apple Intelligence Inline Book Recommendation */
+"public_library_for_you_pill" = "为你挑";
+"public_library_ai_mood_from_history" = "按我读过的";
+"public_library_ai_mood_surprise" = "随便挑";
+"public_library_ai_mood_bedtime_light" = "睡前轻松";
+"public_library_ai_mood_scifi" = "科幻";
+"public_library_ai_mood_philosophy" = "哲学";
+"public_library_ai_mood_history" = "历史";
+"public_library_ai_mood_unread_shelf" = "书房未读";
+"public_library_ai_picking" = "正在为你挑一本…";
+"public_library_ai_pick_another" = "换一本";
+"public_library_ai_footnote_catalog" = "Apple 智能端侧挑选 · 公版免费";
+"public_library_ai_footnote_shelf" = "Apple 智能端侧挑选 · 来自你的书房";
+"public_library_ai_empty" = "暂时没挑到合适的书，换个口味试试。";
+"public_library_ai_reason_history_format" = "顺着你最近读过的《%@》，这本书同样有着克制而耐读的节奏。翻开几页就能安静沉进去，适合接着往下看。";
+"public_library_ai_reason_history_generic" = "笔触从容、结构利落，不需要太多铺垫就能读进去。很适合今晚安静翻开第一章。";
+"public_library_ai_reason_bedtime" = "篇幅轻盈、节奏舒缓，不急着抛出沉重冲突。很适合今晚睡前在灯光下轻松翻完一节。";
+"public_library_ai_reason_scifi" = "想象力开阔却不喧闹，从熟悉日常一路延展到未知边界。适合想换一种世界观的夜晚。";
+"public_library_ai_reason_philosophy" = "文字简净而有分量，随手翻开一页就能留下一句值得回味的思考。适合慢读，也适合做几条书摘。";
+"public_library_ai_reason_history" = "把时代人物与日常细节写得鲜活克制，读起来像隔着灯火听旧事。很适合静下心来读一章。";
+"public_library_ai_reason_unread" = "它已经在你的书房里安静等了一阵子，气质和今晚的阅读状态正好合拍。不用再纠结，直接翻开第一页吧。";
+"public_library_ai_reason_surprise" = "跳出日常书单的一次轻巧偶遇，文风鲜明又不费力。或许正是你今晚想不到却很合心意的那一本。";

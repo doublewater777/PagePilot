@@ -14,11 +14,7 @@ final class ThrottledCommandQueue {
     private var dispatchWorkItem: DispatchWorkItem?
     private var isCommandInFlight = false
 
-    init(
-        interval: TimeInterval = 0.2,
-        queue: DispatchQueue = .main,
-        sendHandler: @escaping SendHandler
-    ) {
+    init(interval: TimeInterval = 0.2, queue: DispatchQueue = .main, sendHandler: @escaping SendHandler) {
         self.interval = interval
         self.queue = queue
         self.sendHandler = sendHandler
@@ -31,36 +27,22 @@ final class ThrottledCommandQueue {
     }
 
     private func dispatchNextIfNeeded() {
-        guard queuedCommand != nil else { return }
-        guard !isCommandInFlight else { return }
-
+        guard let command = queuedCommand, !isCommandInFlight else { return }
         let now = Date()
-        let earliest = earliestNextDispatchTime()
-
+        let earliest = max((lastDispatchTime ?? .distantPast).addingTimeInterval(interval), lastCompletionTime ?? .distantPast)
         if now >= earliest {
             dispatchWorkItem?.cancel()
             dispatchWorkItem = nil
-
-            let command = queuedCommand!
             queuedCommand = nil
             send(command)
-        } else {
-            if dispatchWorkItem == nil {
-                let delay = earliest.timeIntervalSince(now)
-                let item = DispatchWorkItem { [weak self] in
-                    self?.dispatchWorkItem = nil
-                    self?.dispatchNextIfNeeded()
-                }
-                dispatchWorkItem = item
-                queue.asyncAfter(deadline: .now() + delay, execute: item)
+        } else if dispatchWorkItem == nil {
+            let item = DispatchWorkItem { [weak self] in
+                self?.dispatchWorkItem = nil
+                self?.dispatchNextIfNeeded()
             }
+            dispatchWorkItem = item
+            queue.asyncAfter(deadline: .now() + earliest.timeIntervalSince(now), execute: item)
         }
-    }
-
-    private func earliestNextDispatchTime() -> Date {
-        let dispatchGate = (lastDispatchTime ?? .distantPast).addingTimeInterval(interval)
-        let completionGate = lastCompletionTime ?? .distantPast
-        return max(dispatchGate, completionGate)
     }
 
     private func send(_ command: PageCommand) {
@@ -68,9 +50,6 @@ final class ThrottledCommandQueue {
         isCommandInFlight = true
         sendHandler(command) { [weak self] in
             guard let self else { return }
-            // If we are already on the target queue, call handleCompletion
-            // synchronously to avoid an extra async hop that can cause test
-            // races and to ensure the queued command is dispatched promptly.
             if DispatchQueue.getSpecific(key: self.queueKey) != nil {
                 self.handleCompletion()
             } else {

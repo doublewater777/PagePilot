@@ -7,42 +7,28 @@
 import SwiftUI
 import UIKit
 
-/// Apple HIG elevated-card settings & live HID tester for Bluetooth page-turn rings,
-/// presentation clickers, and external keyboards.
+/// Elevated-card settings & live HID tester for Bluetooth page-turn rings, clickers, and keyboards.
 struct BluetoothRemoteSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var settings = HardwareKeyTurnSettings.shared
-
     @State private var lastDetectedKey: String?
     @State private var lastDetectedDirection: PageCommand?
     @State private var testPulseID = UUID()
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                toggleCard
-
-                if settings.isEnabled {
-                    presetCard
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                    liveTesterCard
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-
-                tipsCard
+        MeCardScrollPage(titleKey: "turn_device_keys") {
+            toggleCard
+            if settings.isEnabled {
+                presetCard.transition(.opacity.combined(with: .move(edge: .top)))
+                liveTesterCard.transition(.opacity.combined(with: .move(edge: .top)))
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 14)
-            .padding(.bottom, 32)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
-            .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: settings.isEnabled)
+            tipsCard
         }
-        .background(AppColors.background.ignoresSafeArea())
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: settings.isEnabled)
         .background(
             HardwareKeyCaptureRepresentable(isActive: settings.isEnabled) { key, command in
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                meImpact()
                 lastDetectedKey = key.displaySymbol
                 lastDetectedDirection = command
                 testPulseID = UUID()
@@ -50,106 +36,55 @@ struct BluetoothRemoteSettingsView: View {
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
         )
-        .navigationTitle(NSLocalizedString("turn_device_keys", comment: ""))
-        .environment(\.locale, AppAppearancePreferences.locale)
-        .navigationBarTitleDisplayMode(.inline)
     }
-
-    // MARK: - Card 1: Master Enable
 
     private var toggleCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .fill(
-                                settings.isEnabled
-                                    ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.12)
-                                    : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06)
-                            )
-                            .frame(width: 46, height: 46)
-                        Image(systemName: "keyboard.chevron.compact.down")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(settings.isEnabled ? AppColors.accentBlue : AppColors.secondaryText)
-                    }
-
-                    Toggle(isOn: $settings.isEnabled) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(NSLocalizedString("hardware_key_enable_toggle", comment: ""))
-                                .font(.system(size: 15.5, weight: .semibold))
-                                .foregroundStyle(AppColors.primaryText)
-                            Text(NSLocalizedString("hardware_key_enable_subtitle", comment: ""))
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(AppColors.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .tint(AppColors.actionFill)
+        HStack(spacing: 14) {
+            MeIconBadge(
+                icon: "keyboard.chevron.compact.down",
+                tint: settings.isEnabled ? AppColors.accentBlue : Color.primary,
+                foreground: settings.isEnabled ? AppColors.accentBlue : AppColors.secondaryText,
+                size: 46, iconSize: 20, cornerRadius: 13,
+                fillOpacity: settings.isEnabled ? (colorScheme == .dark ? 0.22 : 0.12) : (colorScheme == .dark ? 0.10 : 0.06)
+            )
+            Toggle(isOn: $settings.isEnabled) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(meL10n("hardware_key_enable_toggle")).font(.system(size: 15.5, weight: .semibold)).foregroundStyle(AppColors.primaryText)
+                    Text(meL10n("hardware_key_enable_subtitle"))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(
-                        settings.isEnabled
-                            ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.42 : 0.28)
-                            : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055),
-                        lineWidth: settings.isEnabled ? 1.15 : 0.75
-                    )
-            )
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
+            .tint(AppColors.actionFill)
         }
+        .meElevatedCard(highlight: settings.isEnabled ? AppColors.accentBlue : nil)
     }
-
-    // MARK: - Card 2: Direction Mapping Preset
 
     private var presetCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionCaption(NSLocalizedString("hardware_key_preset_section", comment: ""))
-
+            MeSectionCaption(text: meL10n("hardware_key_preset_section"))
             VStack(alignment: .leading, spacing: 14) {
-                Picker(NSLocalizedString("hardware_key_preset_section", comment: ""), selection: $settings.preset) {
-                    ForEach(HardwareKeyDirectionPreset.allCases) { preset in
-                        Text(NSLocalizedString(preset.localizedTitleKey, comment: ""))
-                            .tag(preset)
-                    }
+                Picker(meL10n("hardware_key_preset_section"), selection: $settings.preset) {
+                    ForEach(HardwareKeyDirectionPreset.allCases) { Text(meL10n($0.localizedTitleKey)).tag($0) }
                 }
                 .pickerStyle(.segmented)
 
-                Text(NSLocalizedString(settings.preset.localizedDetailKey, comment: ""))
+                Text(meL10n(settings.preset.localizedDetailKey))
                     .font(.system(size: 13))
                     .foregroundStyle(AppColors.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Divider()
-                    .opacity(colorScheme == .dark ? 0.35 : 0.6)
+                Divider().opacity(colorScheme == .dark ? 0.35 : 0.6)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    mappingLegendRow(
-                        label: NSLocalizedString("sc_next_page", comment: ""),
-                        keys: nextKeyChips,
-                        tint: AppColors.accentTeal
-                    )
+                    mappingLegendRow(label: meL10n("sc_next_page"), keys: nextKeyChips, tint: AppColors.accentTeal)
                     if settings.preset != .singleButtonNext {
-                        mappingLegendRow(
-                            label: NSLocalizedString("sc_prev_page", comment: ""),
-                            keys: prevKeyChips,
-                            tint: AppColors.accentBlue
-                        )
+                        mappingLegendRow(label: meL10n("sc_prev_page"), keys: prevKeyChips, tint: AppColors.accentBlue)
                     }
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
-            )
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
+            .meElevatedCard()
         }
     }
 
@@ -171,11 +106,7 @@ struct BluetoothRemoteSettingsView: View {
 
     private func mappingLegendRow(label: String, keys: [String], tint: Color) -> some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(label)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 54, alignment: .leading)
-
+            Text(label).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(tint).frame(width: 54, alignment: .leading)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(keys, id: \.self) { token in
@@ -184,122 +115,71 @@ struct BluetoothRemoteSettingsView: View {
                             .foregroundStyle(AppColors.primaryText)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(
-                                Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.055),
-                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            )
+                            .background(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.055),
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     }
                 }
             }
         }
     }
 
-    // MARK: - Card 3: Live HID Key Test
-
     private var liveTesterCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionCaption(NSLocalizedString("hardware_key_tester_section", comment: ""))
-
+        let detected = lastDetectedKey != nil
+        let badgeTint = detected ? AppColors.accentTeal : AppColors.accentBlue
+        return VStack(alignment: .leading, spacing: 8) {
+            MeSectionCaption(text: meL10n("hardware_key_tester_section"))
             HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            (lastDetectedKey != nil ? AppColors.accentTeal : AppColors.accentBlue)
-                                .opacity(colorScheme == .dark ? 0.22 : 0.12)
-                        )
-                        .frame(width: 42, height: 42)
-                    Image(systemName: lastDetectedKey != nil ? "checkmark.circle.fill" : "dot.radiowaves.left.and.right")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(lastDetectedKey != nil ? AppColors.accentTeal : AppColors.accentBlue)
-                }
-
+                Image(systemName: detected ? "checkmark.circle.fill" : "dot.radiowaves.left.and.right")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(badgeTint)
+                    .frame(width: 42, height: 42)
+                    .background(badgeTint.opacity(colorScheme == .dark ? 0.22 : 0.12), in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     if let key = lastDetectedKey, let direction = lastDetectedDirection {
-                        let actionName = NSLocalizedString(
-                            direction == .next ? "sc_next_page" : "sc_prev_page",
-                            comment: ""
-                        )
-                        Text(String(format: NSLocalizedString("hardware_key_tester_detected_format", comment: ""), key, actionName))
+                        let actionName = meL10n(direction == .next ? "sc_next_page" : "sc_prev_page")
+                        Text(meL10n("hardware_key_tester_detected_format", key, actionName))
                             .font(.system(size: 14.5, weight: .bold))
                             .foregroundStyle(AppColors.primaryText)
                             .id(testPulseID)
                     } else {
-                        Text(NSLocalizedString("hardware_key_tester_waiting", comment: ""))
+                        Text(meL10n("hardware_key_tester_waiting"))
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(AppColors.primaryText)
                     }
-                    Text(NSLocalizedString("hardware_key_tester_hint", comment: ""))
+                    Text(meL10n("hardware_key_tester_hint"))
                         .font(.system(size: 12))
                         .foregroundStyle(AppColors.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-
                 Spacer(minLength: 0)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(
-                        lastDetectedKey != nil
-                            ? AppColors.accentTeal.opacity(colorScheme == .dark ? 0.42 : 0.28)
-                            : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055),
-                        lineWidth: lastDetectedKey != nil ? 1.15 : 0.75
-                    )
-            )
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
+            .meElevatedCard(highlight: detected ? AppColors.accentTeal : nil)
         }
     }
 
-    // MARK: - Card 4: Bluetooth Shutter Ring Tip
-
     private var tipsCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionCaption(NSLocalizedString("hardware_key_tips_section", comment: ""))
-
+            MeSectionCaption(text: meL10n("hardware_key_tips_section"))
             VStack(alignment: .leading, spacing: 10) {
-                tipRow(icon: "circle.dashed", text: NSLocalizedString("hardware_key_tip_pairing", comment: ""))
+                tipRow(icon: "circle.dashed", text: meL10n("hardware_key_tip_pairing"))
                 if UIDevice.current.userInterfaceIdiom == .phone {
-                    tipRow(icon: "speaker.wave.2.fill", text: NSLocalizedString("hardware_key_tip_volume_ring", comment: ""))
-                    NavigationLink {
-                        VolumeKeySettingsView()
-                    } label: {
-                        Label(NSLocalizedString("settings_volume_key_turn_page", comment: ""), systemImage: "slider.horizontal.3")
+                    tipRow(icon: "speaker.wave.2.fill", text: meL10n("hardware_key_tip_volume_ring"))
+                    NavigationLink { VolumeKeySettingsView() } label: {
+                        Label(meL10n("settings_volume_key_turn_page"), systemImage: "slider.horizontal.3")
                             .font(.subheadline.weight(.medium))
                             .frame(minHeight: 44)
                     }
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
-            )
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
+            .meElevatedCard()
         }
     }
 
     private func tipRow(icon: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(AppColors.accentBlue)
-                .frame(width: 20, height: 20)
-            Text(text)
-                .font(.system(size: 13))
-                .foregroundStyle(AppColors.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(AppColors.accentBlue).frame(width: 20, height: 20)
+            Text(text).font(.system(size: 13)).foregroundStyle(AppColors.secondaryText).fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func sectionCaption(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(AppColors.secondaryText)
-            .padding(.horizontal, 4)
     }
 }
 
@@ -315,52 +195,33 @@ private struct HardwareKeyCaptureRepresentable: UIViewControllerRepresentable {
         return vc
     }
 
-    func updateUIViewController(_ uiViewController: HardwareKeyCaptureViewController, context: Context) {
-        uiViewController.onDetected = onDetected
-        if isActive {
-            if !uiViewController.isFirstResponder {
-                uiViewController.becomeFirstResponder()
-            }
-        } else if uiViewController.isFirstResponder {
-            uiViewController.resignFirstResponder()
-        }
+    func updateUIViewController(_ vc: HardwareKeyCaptureViewController, context: Context) {
+        vc.onDetected = onDetected
+        if isActive { if !vc.isFirstResponder { vc.becomeFirstResponder() } }
+        else if vc.isFirstResponder { vc.resignFirstResponder() }
     }
 }
 
 private final class HardwareKeyCaptureViewController: UIViewController {
     var onDetected: ((HardwarePageTurnKey, PageCommand) -> Void)?
-
     override var canBecomeFirstResponder: Bool { true }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if !isFirstResponder {
-            becomeFirstResponder()
-        }
+        if !isFirstResponder { becomeFirstResponder() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if isFirstResponder {
-            resignFirstResponder()
-        }
+        if isFirstResponder { resignFirstResponder() }
     }
 
     override var keyCommands: [UIKeyCommand]? {
         let specs: [(String, UIKeyModifierFlags)] = [
-            (UIKeyCommand.inputLeftArrow, []),
-            (UIKeyCommand.inputRightArrow, []),
-            (UIKeyCommand.inputUpArrow, []),
-            (UIKeyCommand.inputDownArrow, []),
-            (UIKeyCommand.inputPageUp, []),
-            (UIKeyCommand.inputPageDown, []),
-            (" ", []),
-            (" ", .shift),
-            ("\r", []),
-            ("j", []),
-            ("k", []),
-            ("n", []),
-            ("p", []),
+            (UIKeyCommand.inputLeftArrow, []), (UIKeyCommand.inputRightArrow, []),
+            (UIKeyCommand.inputUpArrow, []), (UIKeyCommand.inputDownArrow, []),
+            (UIKeyCommand.inputPageUp, []), (UIKeyCommand.inputPageDown, []),
+            (" ", []), (" ", .shift), ("\r", []), ("j", []), ("k", []), ("n", []), ("p", []),
         ]
         return specs.map { input, modifiers in
             let cmd = UIKeyCommand(input: input, modifierFlags: modifiers, action: #selector(handleCapturedKey(_:)))
@@ -372,9 +233,7 @@ private final class HardwareKeyCaptureViewController: UIViewController {
     @objc private func handleCapturedKey(_ command: UIKeyCommand) {
         guard let input = command.input,
               let key = HardwarePageTurnKey(input: input, modifiers: command.modifierFlags),
-              let resolved = HardwareKeyTurnSettings.shared.resolve(key: key) else {
-            return
-        }
+              let resolved = HardwareKeyTurnSettings.shared.resolve(key: key) else { return }
         onDetected?(key, resolved)
     }
 }

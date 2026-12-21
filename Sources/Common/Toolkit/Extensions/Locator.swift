@@ -11,12 +11,7 @@ extension Locator: @retroactive Codable {
     public init(from decoder: Decoder) throws {
         let json = try decoder.singleValueContainer().decode(String.self)
         guard let locator = try Locator(legacyJSONString: json) else {
-            throw DecodingError.dataCorrupted(
-                DecodingError.Context(
-                    codingPath: decoder.codingPath,
-                    debugDescription: "Invalid Locator JSON string."
-                )
-            )
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Invalid Locator JSON string."))
         }
         self = locator
     }

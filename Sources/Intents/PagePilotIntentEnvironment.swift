@@ -13,53 +13,31 @@ import UIKit
 // MARK: - Intent Errors
 
 enum PagePilotIntentError: Error, CustomLocalizedStringResourceConvertible, Equatable {
-    case appUnavailable
-    case noBooksAvailable
-    case bookNotFound
-    case noHighlightsAvailable
-    case bookLimitReached
+    case appUnavailable, noBooksAvailable, bookNotFound, noHighlightsAvailable, bookLimitReached
     case importFailed(String)
     case openFailed(String)
 
     var localizedStringResource: LocalizedStringResource {
-        switch self {
-        case .appUnavailable:
-            return LocalizedStringResource(stringLiteral: NSLocalizedString("intent_error_app_unavailable", comment: ""))
-        case .noBooksAvailable:
-            return LocalizedStringResource(stringLiteral: NSLocalizedString("intent_error_no_books", comment: ""))
-        case .bookNotFound:
-            return LocalizedStringResource(stringLiteral: NSLocalizedString("intent_error_book_not_found", comment: ""))
-        case .noHighlightsAvailable:
-            return LocalizedStringResource(stringLiteral: NSLocalizedString("intent_error_no_highlights", comment: ""))
-        case .bookLimitReached:
-            return LocalizedStringResource(stringLiteral: NSLocalizedString("intent_error_book_limit", comment: ""))
-        case let .importFailed(reason):
-            let formatted = String(
-                format: NSLocalizedString("intent_error_import_failed", comment: ""),
-                reason
-            )
-            return LocalizedStringResource(stringLiteral: formatted)
-        case let .openFailed(reason):
-            let formatted = String(
-                format: NSLocalizedString("intent_error_open_failed", comment: ""),
-                reason
-            )
-            return LocalizedStringResource(stringLiteral: formatted)
+        let message: String = switch self {
+        case .appUnavailable: NSLocalizedString("intent_error_app_unavailable", comment: "")
+        case .noBooksAvailable: NSLocalizedString("intent_error_no_books", comment: "")
+        case .bookNotFound: NSLocalizedString("intent_error_book_not_found", comment: "")
+        case .noHighlightsAvailable: NSLocalizedString("intent_error_no_highlights", comment: "")
+        case .bookLimitReached: NSLocalizedString("intent_error_book_limit", comment: "")
+        case let .importFailed(reason): String(format: NSLocalizedString("intent_error_import_failed", comment: ""), reason)
+        case let .openFailed(reason): String(format: NSLocalizedString("intent_error_open_failed", comment: ""), reason)
         }
+        return LocalizedStringResource(stringLiteral: message)
     }
 }
 
 // MARK: - Foreground Navigation Coordinator
 
-/// Coordinates foreground App Intent navigation (`Continue Reading`, `Open Book`,
-/// `Open Journal`) with cold-launch auto-resume so explicit intent requests always
-/// preempt "Launch Directly to Reader" and accurately await publication open results.
 @MainActor
 final class AppIntentNavigationCoordinator {
     enum Destination: Equatable {
         case openBook(bookId: Book.Id)
         case openJournal
-        /// What the subscription does next, on the desk
         case openProStatus
     }
 
@@ -71,73 +49,43 @@ final class AppIntentNavigationCoordinator {
     private var pendingTimeoutTask: Task<Void, Never>?
     private var autoResumeTask: Task<Void, Never>?
 
-    var hasPendingDestination: Bool {
-        pendingDestination != nil
-    }
+    var hasPendingDestination: Bool { pendingDestination != nil }
 
-    /// Cancels any scheduled cold-launch "Launch Directly to Reader" task and marks
-    /// that an explicit navigation (App Intent or incoming URL) owns this launch.
     func cancelAutoResume() {
         hasClaimedExplicitNavigation = true
         autoResumeTask?.cancel()
         autoResumeTask = nil
     }
 
-    /// Schedules cold-launch auto-resume unless an explicit navigation already claimed launch.
-    /// Re-checks cancellation both after `delaySeconds` and right before opening via `shouldStillOpen`.
     func scheduleAutoResumeIfUnclaimed(
         delaySeconds: Double = 0.18,
         action: @escaping @MainActor (_ shouldStillOpen: @escaping @MainActor () -> Bool) async -> Void
     ) {
-        guard !hasClaimedExplicitNavigation, pendingDestination == nil else {
-            return
-        }
+        guard !hasClaimedExplicitNavigation, pendingDestination == nil else { return }
         autoResumeTask?.cancel()
         autoResumeTask = Task { @MainActor [weak self] in
-            if delaySeconds > 0 {
-                let nanos = UInt64(delaySeconds * 1_000_000_000)
-                try? await Task.sleep(nanoseconds: nanos)
-            }
-            guard let self,
-                  !Task.isCancelled,
-                  !self.hasClaimedExplicitNavigation,
-                  self.pendingDestination == nil
-            else {
-                return
-            }
-            let shouldStillOpen: @MainActor () -> Bool = { [weak self] in
+            if delaySeconds > 0 { try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000)) }
+            let canOpen: @MainActor () -> Bool = { [weak self] in
                 guard let self else { return false }
-                return !Task.isCancelled
-                    && !self.hasClaimedExplicitNavigation
-                    && self.pendingDestination == nil
+                return !Task.isCancelled && !self.hasClaimedExplicitNavigation && self.pendingDestination == nil
             }
-            await action(shouldStillOpen)
+            guard canOpen() else { return }
+            await action(canOpen)
         }
     }
 
-    /// Enqueues or immediately executes a fire-and-forget navigation destination (e.g. Open Journal).
     func request(_ destination: Destination) {
         cancelAutoResume()
         replacePending(with: nil, resumingPreviousWith: .success(()))
-
         if isUIReady {
-            Task { @MainActor in
-                try? await self.execute(destination)
-            }
+            Task { @MainActor in try? await self.execute(destination) }
         } else {
             pendingDestination = destination
         }
     }
 
-    /// Opens a book for an App Intent, validating file availability immediately and awaiting
-    /// reader presentation (including across cold launch when the scene connects shortly after).
-    func requestOpenBook(
-        _ book: Book,
-        coldLaunchTimeoutSeconds: Double = 10
-    ) async throws {
-        guard let bookId = book.id else {
-            throw PagePilotIntentError.bookNotFound
-        }
+    func requestOpenBook(_ book: Book, coldLaunchTimeoutSeconds: Double = 10) async throws {
+        guard let bookId = book.id else { throw PagePilotIntentError.bookNotFound }
         do {
             if book.driveFile == nil && !CloudSyncAccessPolicy.isActive { try book.requireAvailablePublicationFile() }
         } catch {
@@ -146,7 +94,6 @@ final class AppIntentNavigationCoordinator {
 
         cancelAutoResume()
         let destination = Destination.openBook(bookId: bookId)
-
         if isUIReady {
             replacePending(with: nil, resumingPreviousWith: .success(()))
             try await execute(destination)
@@ -156,21 +103,16 @@ final class AppIntentNavigationCoordinator {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             replacePending(with: destination, continuation: continuation)
             pendingTimeoutTask = Task { @MainActor [weak self] in
-                let nanos = UInt64(max(0.1, coldLaunchTimeoutSeconds) * 1_000_000_000)
-                try? await Task.sleep(nanoseconds: nanos)
+                try? await Task.sleep(nanoseconds: UInt64(max(0.1, coldLaunchTimeoutSeconds) * 1_000_000_000))
                 guard let self, !Task.isCancelled else { return }
                 self.replacePending(with: nil, resumingPreviousWith: .failure(PagePilotIntentError.appUnavailable))
             }
         }
     }
 
-    /// Called by `SceneDelegate.scene(_:willConnectTo:options:)` once the root window
-    /// and tab bar controller are wired up.
     @discardableResult
     func consumePendingIfReady() -> Bool {
-        guard isUIReady, let destination = pendingDestination else {
-            return false
-        }
+        guard isUIReady, let destination = pendingDestination else { return false }
         let continuation = pendingContinuation
         pendingDestination = nil
         pendingContinuation = nil
@@ -196,10 +138,7 @@ final class AppIntentNavigationCoordinator {
     }
 
     private var isUIReady: Bool {
-        guard let app = AppModule.shared, let tabBar = app.tabBarController else {
-            return false
-        }
-        return tabBar.viewIfLoaded?.window != nil
+        AppModule.shared?.tabBarController?.viewIfLoaded?.window != nil
     }
 
     private func replacePending(
@@ -212,22 +151,15 @@ final class AppIntentNavigationCoordinator {
         pendingTimeoutTask = nil
         pendingDestination = newDestination
         pendingContinuation = newContinuation
-        if let oldContinuation {
-            oldContinuation.resume(with: result)
-        }
+        oldContinuation?.resume(with: result)
     }
 
     private func execute(_ destination: Destination) async throws {
-        guard let app = AppModule.shared else {
-            throw PagePilotIntentError.appUnavailable
-        }
+        guard let app = AppModule.shared else { throw PagePilotIntentError.appUnavailable }
         await dismissPresentedModalsIfNeeded(from: app.tabBarController)
-
         switch destination {
         case let .openBook(bookId):
-            guard let book = try? await app.books.get(bookId) else {
-                throw PagePilotIntentError.bookNotFound
-            }
+            guard let book = try? await app.books.get(bookId) else { throw PagePilotIntentError.bookNotFound }
             do {
                 try await app.openBookAndAwait(book)
             } catch let error as PagePilotIntentError {
@@ -235,21 +167,15 @@ final class AppIntentNavigationCoordinator {
             } catch {
                 throw PagePilotIntentError.openFailed(UserError(error).message)
             }
-
-        case .openJournal:
-            app.selectTab(.journal)
-
-        case .openProStatus:
-            app.showProStatus()
+        case .openJournal: app.selectTab(.journal)
+        case .openProStatus: app.showProStatus()
         }
     }
 
     private func dismissPresentedModalsIfNeeded(from root: UIViewController?) async {
         guard let root, root.presentedViewController != nil else { return }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            root.dismiss(animated: false) {
-                continuation.resume()
-            }
+            root.dismiss(animated: false) { continuation.resume() }
         }
     }
 }
@@ -265,8 +191,7 @@ protocol PagePilotIntentStore: Sendable {
     func todayReadingSeconds() -> Int
     func currentStreakDays() -> Int
     func dailyGoalMinutes() -> Int
-    @discardableResult
-    func setDailyGoalMinutes(_ minutes: Int) -> Int
+    @discardableResult func setDailyGoalMinutes(_ minutes: Int) -> Int
     func applyPaperPreset(_ preset: ReaderPaperPreset) async throws
     func importBook(from fileURL: URL) async throws -> Book
     func openBook(_ book: Book) async throws
@@ -279,47 +204,24 @@ enum PagePilotIntentEnvironment {
 
 struct LivePagePilotIntentStore: PagePilotIntentStore {
     private func resolveAppModule() throws -> AppModule {
-        guard let app = AppModule.shared else {
-            throw PagePilotIntentError.appUnavailable
-        }
+        guard let app = AppModule.shared else { throw PagePilotIntentError.appUnavailable }
         return app
     }
 
-    func fetchAllBooks() async throws -> [Book] {
-        try await resolveAppModule().books.allOnce()
-    }
+    func fetchAllBooks() async throws -> [Book] { try await resolveAppModule().books.allOnce() }
 
     func fetchBook(entityID: String) async throws -> Book? {
         let books = try resolveAppModule().books
-        if let localId = BookAppEntity.localRowID(from: entityID) {
-            return try await books.get(localId)
-        }
+        if let localId = BookAppEntity.localRowID(from: entityID) { return try await books.get(localId) }
         return try await books.get(syncID: entityID)
     }
 
-    func fetchBook(id: Book.Id) async throws -> Book? {
-        try await resolveAppModule().books.get(id)
-    }
-
-    func lastReadBookIds() -> [Int64] {
-        LastReadBooks.orderedIds
-    }
-
-    func fetchHighlights(bookId: Book.Id?) async throws -> [Highlight] {
-        try await resolveAppModule().highlightRepository.allOnce(for: bookId)
-    }
-
-    func todayReadingSeconds() -> Int {
-        ReadingStatsStore.shared.todayReadingSeconds()
-    }
-
-    func currentStreakDays() -> Int {
-        ReadingStatsStore.shared.snapshot(for: .summary).currentStreakDays
-    }
-
-    func dailyGoalMinutes() -> Int {
-        ReadingPreferences.dailyGoalMinutes
-    }
+    func fetchBook(id: Book.Id) async throws -> Book? { try await resolveAppModule().books.get(id) }
+    func lastReadBookIds() -> [Int64] { LastReadBooks.orderedIds }
+    func fetchHighlights(bookId: Book.Id?) async throws -> [Highlight] { try await resolveAppModule().highlightRepository.allOnce(for: bookId) }
+    func todayReadingSeconds() -> Int { ReadingStatsStore.shared.todayReadingSeconds() }
+    func currentStreakDays() -> Int { ReadingStatsStore.shared.snapshot(for: .summary).currentStreakDays }
+    func dailyGoalMinutes() -> Int { ReadingPreferences.dailyGoalMinutes }
 
     @discardableResult
     func setDailyGoalMinutes(_ minutes: Int) -> Int {
@@ -349,33 +251,22 @@ struct LivePagePilotIntentStore: PagePilotIntentStore {
         }
     }
 
-    func openBook(_ book: Book) async throws {
-        try await AppIntentNavigationCoordinator.shared.requestOpenBook(book)
-    }
-
-    func openJournal() async {
-        await MainActor.run {
-            AppIntentNavigationCoordinator.shared.request(.openJournal)
-        }
-    }
+    func openBook(_ book: Book) async throws { try await AppIntentNavigationCoordinator.shared.requestOpenBook(book) }
+    func openJournal() async { await MainActor.run { AppIntentNavigationCoordinator.shared.request(.openJournal) } }
 }
 
 // MARK: - Formatting & Ordering Helpers
 
 enum BookHighlightsMarkdownFormatter {
     static func format(book: Book, highlights: [Highlight]) -> String {
-        var lines: [String] = []
-        lines.append("# \(book.title)")
+        var lines = ["# \(book.title)"]
         if let authors = book.authors?.trimmingCharacters(in: .whitespacesAndNewlines), !authors.isEmpty {
             lines.append("_\(authors)_")
         }
         lines.append("")
-
         for highlight in highlights {
-            let quote = (highlight.locator.text.highlight ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let quote = (highlight.locator.text.highlight ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !quote.isEmpty else { continue }
-
             if let chapter = highlight.locator.title?.trimmingCharacters(in: .whitespacesAndNewlines), !chapter.isEmpty {
                 lines.append("## \(chapter)")
             }
@@ -386,31 +277,20 @@ enum BookHighlightsMarkdownFormatter {
             }
             lines.append("")
         }
-
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
 enum BookEntityOrdering {
-    /// Places recently read books first (matching MRU order), then remaining books newest-first.
     static func sortForSuggestions(books: [Book], lastReadIds: [Int64]) -> [Book] {
         var rankById: [Int64: Int] = [:]
-        for (index, rawId) in lastReadIds.enumerated() where rankById[rawId] == nil {
-            rankById[rawId] = index
-        }
-
+        for (index, rawId) in lastReadIds.enumerated() where rankById[rawId] == nil { rankById[rawId] = index }
         return books.sorted { lhs, rhs in
-            let leftRank = lhs.id.flatMap { rankById[$0.rawValue] }
-            let rightRank = rhs.id.flatMap { rankById[$0.rawValue] }
-            switch (leftRank, rightRank) {
-            case let (l?, r?):
-                return l < r
-            case (_?, nil):
-                return true
-            case (nil, _?):
-                return false
-            case (nil, nil):
-                return lhs.created > rhs.created
+            switch (lhs.id.flatMap { rankById[$0.rawValue] }, rhs.id.flatMap { rankById[$0.rawValue] }) {
+            case let (l?, r?): l < r
+            case (_?, nil): true
+            case (nil, _?): false
+            case (nil, nil): lhs.created > rhs.created
             }
         }
     }
@@ -418,12 +298,7 @@ enum BookEntityOrdering {
     static func matches(book: Book, query: String) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
-        if book.title.localizedStandardContains(trimmed) {
-            return true
-        }
-        if let authors = book.authors, authors.localizedStandardContains(trimmed) {
-            return true
-        }
-        return false
+        return book.title.localizedStandardContains(trimmed)
+            || (book.authors?.localizedStandardContains(trimmed) ?? false)
     }
 }

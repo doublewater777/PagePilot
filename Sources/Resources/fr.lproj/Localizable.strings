@@ -1638,3 +1638,81 @@
 "retention_offer_promo_disclosure" = "Un an pour %@, puis %@ par an. Renouvellement automatique, annulable à tout moment.";
 "settings_debug_preview_rescue" = "Aperçu : offre abandon panier";
 "settings_debug_preview_retention" = "Aperçu : gestion & rétention";
+
+/* Paywall A/B & 12-Hour Free Pro Pass */
+"paywall_ab_settings_title" = "Variante A/B du paywall";
+"paywall_ab_override_auto" = "Automatique (50/50)";
+"paywall_ab_override_traditional" = "Groupe A · Paywall essai 7 jours";
+"paywall_ab_override_half_day" = "Groupe B · Pass 12 h + paywall sans essai";
+"settings_debug_expire_half_day" = "Terminer le pass Pro 12 h maintenant";
+"settings_debug_reset_half_day" = "Réinitialiser le pass Pro 12 h";
+"half_day_remaining_hour_singular" = "%d h";
+"half_day_remaining_hours" = "%d h";
+"half_day_remaining_minute_singular" = "%d min";
+"half_day_remaining_minutes" = "%d min";
+"desk_half_day_pass_active" = "Pass Pro · %@";
+"desk_half_day_pass_upgrade" = "Garder Pro";
+"half_day_settings_title" = "Pass Pro offert";
+"half_day_settings_body" = "%@ restant · Sans frais, arrêt auto";
+"paywall_half_day_active_title" = "Pass Pro actif";
+"paywall_half_day_active_line" = "%@ restant. S'arrête seul sans frais.";
+"paywall_half_day_ended_title" = "Votre pass est terminé";
+"paywall_half_day_ended_line" = "Vos livres et notes restent ici.";
+"paywall_half_day_ended_reading_line" = "Vous avez lu %@. Vos livres et notes restent ici.";
+
+/* Email Feedback */
+"settings_feedback_mail_error_title" = "Impossible d’envoyer l’e-mail";
+"settings_feedback_mail_error_message" = "La messagerie n’est pas configurée sur cet appareil. Vous pouvez écrire à : %@";
+"settings_feedback_copy_email" = "Copier l’e-mail";
+"feedback_email_copied" = "Copié";
+"feedback_email_button" = "Nous écrire par e-mail";
+"feedback_email_hint" = "Besoin d’une réponse ou de joindre des captures ou fichiers ? Écrivez-nous à %@.";
+
+/* Phone Control Blind Blackout Mode */
+"remote_blind_mode_enter" = "Mode tactile noir";
+"remote_blind_mode_title" = "Mode tactile noir";
+"remote_blind_mode_hint" = "1 tap : suivant · 2 taps : précédent";
+"remote_blind_mode_exit_hint" = "Appui long pour quitter";
+"remote_blind_pad_primary" = "Touchez pour avancer";
+"remote_blind_pad_secondary" = "Double-tap : précédent · Glissez pour tourner";
+"remote_style_setting_title" = "Mode de télécommande";
+"remote_style_setting_subtitle" = "S’applique à la télécommande iPhone et à l’Apple Watch.";
+"remote_style_blind_tap_title" = "Tactile aveugle";
+"remote_style_blind_tap_detail" = "1 tap pour avancer, 2 taps pour reculer";
+"remote_style_classic_title" = "Boutons classiques";
+"remote_style_classic_detail" = "Les deux boutons Précédent et Suivant";
+"whats_new_blind_tap_title" = "Tournez les pages les yeux fermés";
+"whats_new_blind_tap_subtitle" = "Plus besoin de chercher les boutons dans le noir : iPhone et Apple Watch passent au tactile aveugle.";
+"whats_new_point_blind_title" = "1 tap : suivant · 2 taps : précédent";
+"whats_new_point_blind_detail" = "Touchez n’importe où sur iPhone ou Apple Watch, avec écran OLED noir pur en option.";
+"whats_new_point_curl_title" = "Page qui se tourne en direct";
+"whats_new_point_curl_detail" = "La page suivante apparaît dès le début du mouvement, comme sur du papier.";
+"whats_new_point_email_title" = "Retour par e-mail avec pièces jointes";
+"whats_new_point_email_detail" = "Envoyez des captures ou fichiers directement depuis l’écran Commentaires.";
+"whats_new_switch_blind_cta" = "Passer au tactile aveugle";
+"whats_new_keep_classic_cta" = "Garder les boutons classiques";
+"whats_new_switch_anytime_note" = "Modifiable à tout moment dans les réglages Tourner les pages.";
+"settings_debug_preview_whats_new" = "Aperçu : Nouveautés (Tactile aveugle)";
+
+/* Apple Intelligence Inline Book Recommendation */
+"public_library_for_you_pill" = "Pour vous";
+"public_library_ai_mood_from_history" = "D’après vos lectures";
+"public_library_ai_mood_surprise" = "Au hasard";
+"public_library_ai_mood_bedtime_light" = "Doux le soir";
+"public_library_ai_mood_scifi" = "Science-fiction";
+"public_library_ai_mood_philosophy" = "Philosophie";
+"public_library_ai_mood_history" = "Histoire";
+"public_library_ai_mood_unread_shelf" = "Non lus";
+"public_library_ai_picking" = "Choix d’un livre en cours…";
+"public_library_ai_pick_another" = "Autre choix";
+"public_library_ai_footnote_catalog" = "Choisi sur l’appareil par Apple Intelligence · Domaine public";
+"public_library_ai_footnote_shelf" = "Choisi sur l’appareil par Apple Intelligence · De votre bureau";
+"public_library_ai_empty" = "Aucun livre trouvé pour le moment. Essayez une autre envie.";
+"public_library_ai_reason_history_format" = "Dans le prolongement de %@, ce livre offre la même cadence apaisée et durable. On y entre sans effort dès les premières pages.";
+"public_library_ai_reason_history_generic" = "Une prose calme et limpide qui s’ouvre avec naturel dès la première page. Un compagnon idéal pour ce soir.";
+"public_library_ai_reason_bedtime" = "Léger et paisible, avec de vraies respirations entre les passages. Parfait pour quelques pages tranquilles avant de dormir.";
+"public_library_ai_reason_scifi" = "Une imagination ample portée par un regard curieux et humain. Idéal ce soir pour changer d’horizon.";
+"public_library_ai_reason_philosophy" = "Des réflexions claires et mesurées qui invitent à ralentir et à souligner une phrase au passage. Agréable à lire par petites touches.";
+"public_library_ai_reason_history" = "Ramène des époques lointaines à hauteur d’homme grâce à des détails justes et sobres. Une lecture posée pour ce soir.";
+"public_library_ai_reason_unread" = "Il vous attendait tranquillement sur votre bureau et son rythme convient bien à ce soir. Ouvrez simplement la première page.";
+"public_library_ai_reason_surprise" = "Un détour inattendu hors des sentiers battus, vivant et facile d’accès. Le genre de découverte qui marque une soirée.";

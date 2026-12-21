@@ -280,4 +280,54 @@ final class PageTurnAnimationTests: XCTestCase {
         }
         XCTAssertLessThan(maxLuminance, 0.35, "Midnight page curl produced a bright glare strip (maxLuminance=\(maxLuminance))")
     }
+
+    @MainActor
+    func testEPUBDestinationCaptureUpdatesImmediatelyForForwardAndBackwardCurl() async throws {
+        let page1Text = String(repeating: "ALPHA ONE FIRST PAGE CONTENT. ", count: 90)
+        let page2Text = String(repeating: "OMEGA TWO SECOND PAGE CONTENT. ", count: 90)
+        let text = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        try "Chapter 1\n\(page1Text)\nChapter 2\n\(page2Text)".write(to: text, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: text) }
+        let file = try await TXTToEPUBConverter.convert(from: text)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let readium = Readium()
+        let asset = try await readium.assetRetriever.retrieve(url: XCTUnwrap(file.anyURL.absoluteURL)).get()
+        let publication = try await readium.publicationOpener.open(asset: asset, allowUserInteraction: false).get()
+        let navigator = try EPUBNavigatorViewController(
+            publication: publication,
+            initialLocation: nil,
+            config: .init(preferences: .init(scroll: false, spread: .never))
+        )
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = navigator
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        for _ in 0..<400 where navigator.currentLocation == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let host = try XCTUnwrap(navigator.view)
+        let beforeForward = await PageTurnAnimator.captureDestination(of: host, previousPage: nil)
+        let beforeForwardCG = try XCTUnwrap(beforeForward.cgImage)
+
+        let wentForward = await navigator.goForward(options: .init(animated: false))
+        XCTAssertTrue(wentForward)
+        let afterForward = await PageTurnAnimator.captureDestination(of: host, previousPage: beforeForwardCG)
+        let afterForwardCG = try XCTUnwrap(afterForward.cgImage)
+        XCTAssertFalse(
+            PageTurnAnimator.imagesAppearVisuallyIdentical(beforeForwardCG, afterForwardCG),
+            "Forward curl destination capture must already show the next page before animation starts"
+        )
+
+        let wentBackward = await navigator.goBackward(options: .init(animated: false))
+        XCTAssertTrue(wentBackward)
+        let afterBackward = await PageTurnAnimator.captureDestination(of: host, previousPage: afterForwardCG)
+        let afterBackwardCG = try XCTUnwrap(afterBackward.cgImage)
+        XCTAssertFalse(
+            PageTurnAnimator.imagesAppearVisuallyIdentical(afterForwardCG, afterBackwardCG),
+            "Backward curl destination capture must already show the previous page before animation starts"
+        )
+    }
 }

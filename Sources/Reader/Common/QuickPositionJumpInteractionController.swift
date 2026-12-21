@@ -10,18 +10,9 @@ extension VisualReaderViewController: ReaderPositionDisplayContext {}
 
 @MainActor
 final class QuickPositionJumpInteractionController: NSObject {
-    enum Outcome {
-        case cancelled
-        case committed(target: Locator)
-        case failed
-        case interrupted
-    }
+    enum Outcome { case cancelled, committed(target: Locator), failed, interrupted }
 
-    var positions: [Locator] = [] {
-        didSet {
-            refreshPositionLabelIfNeeded()
-        }
-    }
+    var positions: [Locator] = [] { didSet { refreshPositionLabelIfNeeded() } }
     var acceptsGestures: Bool {
         get { overlay.touchTarget.isUserInteractionEnabled }
         set { overlay.touchTarget.isUserInteractionEnabled = newValue }
@@ -82,129 +73,63 @@ final class QuickPositionJumpInteractionController: NSObject {
         tap.require(toFail: longPress)
         overlay.touchTarget.addGestureRecognizer(longPress)
         overlay.touchTarget.addGestureRecognizer(tap)
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(appDidEnterBackground),
-            name: UIApplication.willResignActiveNotification,
-            object: nil
-        )
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.willResignActiveNotification, object: nil)
     }
 
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
+    deinit { NotificationCenter.default.removeObserver(self) }
 
     func cancel() {
         guard session.state != .idle else { return }
-        if session.state == .preparing {
-            preparationWasCancelled = true
-            return
-        }
+        if session.state == .preparing { preparationWasCancelled = true; return }
         guard originalLocator != nil else { return }
-        if session.state == .committing {
-            interruptCommit()
-            return
-        }
+        if session.state == .committing { interruptCommit(); return }
         commitTask?.cancel()
         finish(.cancelled)
     }
 
-    @objc private func appDidEnterBackground() {
-        cancel()
-    }
-
-    @objc private func handleTap() {
-        guard session.state == .idle else { return }
-        onTap()
-    }
+    @objc private func appDidEnterBackground() { cancel() }
+    @objc private func handleTap() { if session.state == .idle { onTap() } }
 
     @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
         switch gesture.state {
-        case .began:
-            begin(at: gesture.location(in: hostView))
-        case .changed:
-            update(with: gesture)
-        case .ended:
-            end()
-        case .cancelled, .failed:
-            cancel()
-        case .possible:
-            break
-        @unknown default:
-            cancel()
+        case .began: begin(at: gesture.location(in: hostView))
+        case .changed: update(with: gesture)
+        case .ended: end()
+        case .possible: break
+        default: cancel()
         }
     }
 
     private func refreshPositionLabelIfNeeded() {
-        guard !positions.isEmpty,
-              let positionLabel,
-              positionLabel.text?.isEmpty != false,
-              let position = currentLocator()?.locations.position
-        else {
-            return
-        }
-
-        if readerPositionDisplayContext?.positionsArePages == true {
-            positionLabel.text = "\(position) / \(positions.count)"
-        } else {
-            positionLabel.text = String(
-                format: NSLocalizedString(
-                    "reader_position_format",
-                    comment: "Reader footer: current reading position out of total positions"
-                ),
-                position,
-                positions.count
-            )
-        }
+        guard !positions.isEmpty, let positionLabel, positionLabel.text?.isEmpty != false,
+              let position = currentLocator()?.locations.position else { return }
+        positionLabel.text = readerPositionDisplayContext?.positionsArePages == true
+            ? "\(position) / \(positions.count)"
+            : String(format: NSLocalizedString("reader_position_format", comment: "Reader footer: current reading position out of total positions"), position, positions.count)
     }
 
     private var readerPositionDisplayContext: ReaderPositionDisplayContext? {
-        var responder: UIResponder? = hostView
-        while let current = responder {
-            if let context = current as? ReaderPositionDisplayContext {
-                return context
-            }
-            responder = current.next
-        }
-        return nil
+        hostView.flatMap { sequence(first: $0 as UIResponder, next: \.next).compactMap { $0 as? ReaderPositionDisplayContext }.first }
     }
 
     private func begin(at point: CGPoint) {
-        guard session.state == .idle,
-              recoveryTask == nil,
-              !positions.isEmpty,
-              session.beginPreparing()
-        else { return }
-
+        guard session.state == .idle, recoveryTask == nil, !positions.isEmpty, session.beginPreparing() else { return }
         latestTouchPoint = point
         preparationWasCancelled = false
         preparationTask = Task { @MainActor [weak self] in
             guard let self else { return }
             await onBegin()
             preparationTask = nil
-            guard !preparationWasCancelled else {
-                finish(.cancelled)
-                return
-            }
+            guard !preparationWasCancelled else { finish(.cancelled); return }
             activatePreview(at: latestTouchPoint)
         }
     }
 
     private func activatePreview(at point: CGPoint) {
-        guard session.state == .preparing,
-              let hostView,
-              let locator = currentLocator()
-        else {
-            finish(.cancelled)
-            return
-        }
-
+        guard session.state == .preparing, let hostView, let locator = currentLocator() else { finish(.cancelled); return }
         let lowerBound = Double(hostView.safeAreaInsets.left + 20)
         let upperBound = Double(hostView.bounds.width - hostView.safeAreaInsets.right - 20)
-        guard lowerBound < upperBound else {
-            finish(.cancelled)
-            return
-        }
+        guard lowerBound < upperBound else { finish(.cancelled); return }
 
         originalLocator = locator
         currentPosition = resolvedPosition(for: locator)
@@ -212,14 +137,8 @@ final class QuickPositionJumpInteractionController: NSObject {
         activationX = max(lowerBound, min(upperBound, Double(point.x)))
         activationY = Double(point.y)
         horizontalRange = lowerBound ... upperBound
-        haptics.begin(
-            position: currentPosition,
-            positionCount: positions.count
-        )
-        guard session.beginPreview() else {
-            finish(.cancelled)
-            return
-        }
+        haptics.begin(position: currentPosition, positionCount: positions.count)
+        guard session.beginPreview() else { finish(.cancelled); return }
         overlay.show(text: bubbleText())
     }
 
@@ -228,29 +147,23 @@ final class QuickPositionJumpInteractionController: NSObject {
             latestTouchPoint = gesture.location(in: hostView)
             return
         }
-        guard session.state == .previewing || session.state == .cancellationArmed,
-              let hostView
-        else { return }
+        guard session.state == .previewing || session.state == .cancellationArmed, let hostView else { return }
 
-        let verticalTranslation = Double(gesture.location(in: hostView).y) - activationY
-        if QuickPositionJumpPolicy.isCancellationArmed(verticalTranslation: verticalTranslation) {
+        let point = gesture.location(in: hostView)
+        if QuickPositionJumpPolicy.isCancellationArmed(verticalTranslation: Double(point.y) - activationY) {
             if session.state != .cancellationArmed {
                 session.setCancellationArmed(true)
                 overlay.update(text: NSLocalizedString("reader_quick_position_cancel", comment: ""))
             }
             return
         }
+        if session.state == .cancellationArmed { session.setCancellationArmed(false) }
 
-        if session.state == .cancellationArmed {
-            session.setCancellationArmed(false)
-        }
-
-        let x = Double(gesture.location(in: hostView).x)
         let newTarget = QuickPositionJumpPolicy.targetPosition(
             currentPosition: currentPosition,
             positionCount: positions.count,
             activationX: activationX,
-            currentX: x,
+            currentX: Double(point.x),
             horizontalRange: horizontalRange
         )
         if newTarget != targetPosition {
@@ -261,19 +174,12 @@ final class QuickPositionJumpInteractionController: NSObject {
     }
 
     private func end() {
-        if session.state == .preparing {
-            preparationWasCancelled = true
-            return
-        }
+        if session.state == .preparing { preparationWasCancelled = true; return }
         guard let originalLocator else { return }
-        if session.state == .cancellationArmed {
-            finish(.cancelled)
-            return
-        }
-        guard session.state == .previewing else { return }
+        if session.state == .cancellationArmed { finish(.cancelled); return }
+        guard session.state == .previewing, let taskGeneration = session.beginCommit() else { return }
 
         let target = positions[targetPosition - 1]
-        guard let taskGeneration = session.beginCommit() else { return }
         commitTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let succeeded = await onCommit(target)
@@ -315,23 +221,14 @@ final class QuickPositionJumpInteractionController: NSObject {
             targetPosition: targetPosition,
             positionCount: positions.count
         )
-        return String(
-            format: NSLocalizedString("reader_quick_position_format", comment: ""),
-            targetPosition,
-            positions.count,
-            percentage
-        )
+        return String(format: NSLocalizedString("reader_quick_position_format", comment: ""), targetPosition, positions.count, percentage)
     }
 
     private func resolvedPosition(for locator: Locator) -> Int {
-        if let position = locator.locations.position,
-           positions.indices.contains(position - 1) {
-            return position
-        }
+        if let position = locator.locations.position, positions.indices.contains(position - 1) { return position }
         guard let progression = locator.locations.totalProgression else { return 1 }
         return positions.enumerated().min {
-            abs(($0.element.locations.totalProgression ?? 0) - progression)
-                < abs(($1.element.locations.totalProgression ?? 0) - progression)
+            abs(($0.element.locations.totalProgression ?? 0) - progression) < abs(($1.element.locations.totalProgression ?? 0) - progression)
         }.map { $0.offset + 1 } ?? 1
     }
 

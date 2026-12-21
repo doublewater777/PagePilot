@@ -9,31 +9,20 @@ import Foundation
 import UIKit
 
 enum ProPurchaseError: Error, LocalizedError {
-    case productNotFound
-    case purchaseFailed
-    case verificationFailed
-    case userCancelled
-    case pending
-    case restoreFailed
-    case noPurchasesToRestore
+    case productNotFound, purchaseFailed, verificationFailed, userCancelled, pending, restoreFailed, noPurchasesToRestore
 
     var errorDescription: String? {
+        let key: String
         switch self {
-        case .productNotFound:
-            return NSLocalizedString("purchase_error_product_not_found", comment: "")
-        case .purchaseFailed:
-            return NSLocalizedString("purchase_error_failed", comment: "")
-        case .verificationFailed:
-            return NSLocalizedString("purchase_error_verification", comment: "")
-        case .userCancelled:
-            return NSLocalizedString("purchase_error_cancelled", comment: "")
-        case .pending:
-            return NSLocalizedString("purchase_error_pending", comment: "")
-        case .restoreFailed:
-            return NSLocalizedString("purchase_error_restore_failed", comment: "")
-        case .noPurchasesToRestore:
-            return NSLocalizedString("purchase_error_no_purchases_to_restore", comment: "")
+        case .productNotFound: key = "purchase_error_product_not_found"
+        case .purchaseFailed: key = "purchase_error_failed"
+        case .verificationFailed: key = "purchase_error_verification"
+        case .userCancelled: key = "purchase_error_cancelled"
+        case .pending: key = "purchase_error_pending"
+        case .restoreFailed: key = "purchase_error_restore_failed"
+        case .noPurchasesToRestore: key = "purchase_error_no_purchases_to_restore"
         }
+        return NSLocalizedString(key, comment: "")
     }
 }
 
@@ -46,12 +35,9 @@ enum ProAccessOverride: String, CaseIterable, Identifiable {
 
     var localizedTitle: String {
         switch self {
-        case .automatic:
-            return NSLocalizedString("pro_override_auto", comment: "")
-        case .forcedPro:
-            return NSLocalizedString("pro_override_forced_pro", comment: "")
-        case .forcedFree:
-            return NSLocalizedString("pro_override_forced_free", comment: "")
+        case .automatic: return NSLocalizedString("pro_override_auto", comment: "")
+        case .forcedPro: return NSLocalizedString("pro_override_forced_pro", comment: "")
+        case .forcedFree: return NSLocalizedString("pro_override_forced_free", comment: "")
         }
     }
 }
@@ -61,43 +47,41 @@ final class ProPurchaseManager: ObservableObject {
 
     static let monthlyProductID = "com.panyang.PagePilot.pro.monthly"
     static let yearlyProductID = "com.panyang.PagePilot.pro.yearly"
+    static let yearlyNoTrialProductID = "com.panyang.PagePilot.pro.yearly.notrial"
+    static let yearlyTier2NoTrialProductID = "com.panyang.PagePilot.pro.yearly.tier2.notrial"
+    static let yearlyTier3NoTrialProductID = "com.panyang.PagePilot.pro.yearly.tier3.notrial"
     static let lifetimeProductID = "com.panyang.PagePilot.pro.lifetime"
+    static let migrationKey = "revenuecat_synced_v1"
 
     private let defaults: UserDefaults
     private let source: ProEntitlementSource
     private let accessDidChange: @MainActor (Bool) -> Void
+    private let nowProvider: () -> Date
+    let experimentStore: PaywallExperimentStore
     private let proKey = "entitlements_isPro"
     private let overrideKey = "pagepilot_pro_access_override"
     private let developerModeKey = "pagepilot_developer_mode_enabled"
-    static let migrationKey = "revenuecat_synced_v1"
 
     private var foregroundObserver: NSObjectProtocol?
     private(set) var products: [ProStoreProduct] = []
+    private(set) var loadedProductsVariant: PaywallExperimentVariant?
     private(set) var offerProducts: [ProPurchasableProduct] = []
     @Published private(set) var subscriptionStatus: ProSubscriptionStatus = .empty
     @MainActor private var entitlementRefreshTask: Task<Bool, Never>?
+    @MainActor private var halfDayExpiryTask: Task<Void, Never>?
+    @MainActor private var hasCompletedEntitlementSync = false
+    @MainActor private var isProcessingPurchase = false
 
     // MARK: - Access & Developer Override
 
-    /// Override mode for development and testing.
     var overrideMode: ProAccessOverride {
-        get {
-            guard let raw = defaults.string(forKey: overrideKey),
-                  let mode = ProAccessOverride(rawValue: raw) else {
-                return .automatic
-            }
-            return mode
-        }
+        get { defaults.string(forKey: overrideKey).flatMap(ProAccessOverride.init(rawValue:)) ?? .automatic }
         set {
             defaults.set(newValue.rawValue, forKey: overrideKey)
             if Thread.isMainThread {
-                MainActor.assumeIsolated {
-                    notifyAccessChange()
-                }
+                MainActor.assumeIsolated { notifyAccessChange() }
             } else {
-                Task { @MainActor [weak self] in
-                    self?.notifyAccessChange()
-                }
+                Task { @MainActor [weak self] in self?.notifyAccessChange() }
             }
         }
     }
@@ -116,20 +100,21 @@ final class ProPurchaseManager: ObservableObject {
         }
     }
 
-    func toggleDeveloperMode() {
-        isDeveloperModeEnabled.toggle()
-    }
+    func toggleDeveloperMode() { isDeveloperModeEnabled.toggle() }
 
     @MainActor
-    func setOverrideMode(_ mode: ProAccessOverride) {
-        overrideMode = mode
-    }
+    func setOverrideMode(_ mode: ProAccessOverride) { overrideMode = mode }
 
     @MainActor
     func resetLocalPurchaseState() {
-        defaults.removeObject(forKey: proKey)
-        defaults.removeObject(forKey: Self.migrationKey)
-        defaults.removeObject(forKey: overrideKey)
+        [proKey, Self.migrationKey, overrideKey].forEach(defaults.removeObject(forKey:))
+        cancelHalfDayExpiryTask()
+        hasCompletedEntitlementSync = false
+        products = []
+        loadedProductsVariant = nil
+        offerProducts = []
+        subscriptionStatus = .empty
+        experimentStore.resetAllLocalState()
         notifyAccessChange()
     }
 
@@ -141,15 +126,174 @@ final class ProPurchaseManager: ObservableObject {
         accessDidChange(currentAccess)
     }
 
-    /// Whether the user has full Pro access.
-    var hasProAccess: Bool {
+    /// Paid or debug-forced Pro access (excludes temporary 12-hour half-day Pro pass).
+    var hasPaidProAccess: Bool {
         switch overrideMode {
-        case .forcedPro:
-            return true
-        case .forcedFree:
-            return false
-        case .automatic:
-            return defaults.bool(forKey: proKey)
+        case .forcedPro: return true
+        case .forcedFree: return false
+        case .automatic: return defaults.bool(forKey: proKey)
+        }
+    }
+
+    var paywallExperimentVariant: PaywallExperimentVariant { experimentStore.currentVariant }
+    var paywallExperimentOverride: PaywallExperimentOverride { experimentStore.overrideMode }
+    var isHalfDayPassActive: Bool { halfDayPassState.isActive }
+
+    var halfDayPassState: HalfDayProPassState {
+        guard overrideMode == .automatic else { return .notApplicable }
+        return experimentStore.passState(
+            hasPaidPro: defaults.bool(forKey: proKey),
+            hasPriorSubscription: subscriptionStatus.hasPriorSubscription,
+            now: nowProvider()
+        )
+    }
+
+    var shouldShowHalfDayDeskBar: Bool {
+        PaywallExperimentPolicy.shouldShowActiveDeskBar(
+            state: halfDayPassState, dismissedAt: experimentStore.deskBarDismissedAt, now: nowProvider()
+        )
+    }
+
+    var shouldPresentHalfDayExpiredPaywall: Bool {
+        PaywallExperimentPolicy.shouldPresentExpiredPaywall(
+            state: halfDayPassState, hasPaidPro: hasPaidProAccess, hasShownExpiredPaywall: experimentStore.hasShownExpiredPaywall
+        )
+    }
+
+    /// Paid Pro OR active 12-hour half-day Pro pass.
+    var hasProAccess: Bool {
+        hasPaidProAccess || (overrideMode == .automatic && halfDayPassState.isActive)
+    }
+
+    // MARK: - Paywall A/B & Half-Day Pass Controls
+
+    @MainActor
+    func dismissHalfDayDeskBar() {
+        experimentStore.markDeskBarDismissed(now: nowProvider())
+        objectWillChange.send()
+    }
+
+    @MainActor
+    func markHalfDayExpiredPaywallShown() {
+        experimentStore.markExpiredPaywallShown()
+        objectWillChange.send()
+    }
+
+    @MainActor
+    func setPaywallExperimentOverride(_ mode: PaywallExperimentOverride) {
+        let previousAccess = hasProAccess
+        experimentStore.overrideMode = mode
+        products = []
+        loadedProductsVariant = nil
+        if mode != .halfDayNoTrial || activateHalfDayPassIfEligible() == nil {
+            scheduleHalfDayPassExpiration(for: halfDayPassState)
+        }
+        finishPassTransition(previousAccess: previousAccess)
+        Task { @MainActor [weak self] in await self?.loadProducts() }
+    }
+
+    @MainActor
+    func expireHalfDayPassNowForTesting() {
+        let previousAccess = hasProAccess
+        cancelHalfDayExpiryTask()
+        experimentStore.expirePassImmediatelyForTesting(now: nowProvider())
+        if experimentStore.consumeExpiredAnalyticsEventIfNeeded(state: halfDayPassState) {
+            Analytics.shared.log(.halfDayPassExpired)
+        }
+        finishPassTransition(previousAccess: previousAccess)
+    }
+
+    @MainActor
+    func resetHalfDayPassForTesting() {
+        let previousAccess = hasProAccess
+        cancelHalfDayExpiryTask()
+        experimentStore.resetPassForTesting()
+        _ = activateHalfDayPassIfEligible()
+        finishPassTransition(previousAccess: previousAccess)
+    }
+
+    @MainActor
+    func checkHalfDayPassExpiration() {
+        let state = halfDayPassState
+        if !handleExpiredPassIfNeeded(state: state) {
+            scheduleHalfDayPassExpiration(for: state)
+        }
+    }
+
+    @MainActor
+    private func handleExpiredPassIfNeeded(state: HalfDayProPassState) -> Bool {
+        guard experimentStore.consumeExpiredAnalyticsEventIfNeeded(state: state) else { return false }
+        cancelHalfDayExpiryTask()
+        Analytics.shared.log(.halfDayPassExpired)
+        syncExperimentAttributes(state: state)
+        notifyAccessChange()
+        return true
+    }
+
+    @MainActor
+    private func reconcilePaywallExperimentAndPass(hadPriorPaidPro: Bool) {
+        if defaults.bool(forKey: proKey) || hadPriorPaidPro || subscriptionStatus.hasPriorSubscription {
+            experimentStore.markIneligibleForHalfDayPass()
+            cancelHalfDayExpiryTask()
+            syncExperimentAttributes()
+            return
+        }
+        let assignment = experimentStore.ensureAssignmentPersisted()
+        if assignment.shouldLogAssignment {
+            Analytics.shared.log(.paywallExperimentAssigned(variant: assignment.variant.rawValue))
+        }
+        let previousAccess = hasProAccess
+        if activateHalfDayPassIfEligible() != nil {
+            finishPassTransition(previousAccess: previousAccess)
+            return
+        }
+        let state = halfDayPassState
+        if handleExpiredPassIfNeeded(state: state) { return }
+        scheduleHalfDayPassExpiration(for: state)
+        syncExperimentAttributes(state: state)
+    }
+
+    @MainActor
+    private func activateHalfDayPassIfEligible() -> HalfDayProPassState? {
+        guard overrideMode == .automatic, !hasPaidProAccess, !subscriptionStatus.hasPriorSubscription,
+              let newlyActive = experimentStore.activatePassIfEligible(
+                  hasPaidPro: false, hasPriorSubscription: false, now: nowProvider()
+              ) else { return nil }
+        scheduleHalfDayPassExpiration(for: newlyActive)
+        Analytics.shared.log(.halfDayPassStarted(
+            durationHours: max(1, Int(round(experimentStore.effectivePassDuration / 3600)))
+        ))
+        return newlyActive
+    }
+
+    @MainActor
+    private func finishPassTransition(previousAccess: Bool) {
+        syncExperimentAttributes()
+        if previousAccess != hasProAccess { notifyAccessChange() } else { objectWillChange.send() }
+    }
+
+    @MainActor
+    private func syncExperimentAttributes(variant: PaywallExperimentVariant? = nil, state: HalfDayProPassState? = nil) {
+        source.syncExperimentAttributes(variant: variant ?? paywallExperimentVariant, passState: state ?? halfDayPassState)
+    }
+
+    @MainActor
+    private func cancelHalfDayExpiryTask() {
+        halfDayExpiryTask?.cancel()
+        halfDayExpiryTask = nil
+    }
+
+    @MainActor
+    private func scheduleHalfDayPassExpiration(for state: HalfDayProPassState) {
+        cancelHalfDayExpiryTask()
+        guard case .active(_, let expiresAt) = state else { return }
+        let remaining = expiresAt.timeIntervalSince(nowProvider())
+        guard remaining > 0 else { checkHalfDayPassExpiration(); return }
+        let delaySeconds = min(remaining + 0.5, 24 * 60 * 60)
+        halfDayExpiryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delaySeconds))
+            guard !Task.isCancelled else { return }
+            self?.checkHalfDayPassExpiration()
         }
     }
 
@@ -159,123 +303,111 @@ final class ProPurchaseManager: ObservableObject {
         source: ProEntitlementSource,
         defaults: UserDefaults = .standard,
         automaticallyStart: Bool = true,
+        experimentStore: PaywallExperimentStore? = nil,
+        nowProvider: @escaping () -> Date = Date.init,
         accessDidChange: @escaping @MainActor (Bool) -> Void = { _ in
-            // Keep discovery available to everyone. Remote commands require Pro.
             WatchPageTurnService.shared.enableIPadRelay()
             WatchPageTurnService.shared.prepareIPadRelay()
         }
     ) {
         self.source = source
         self.defaults = defaults
+        self.nowProvider = nowProvider
+        self.experimentStore = experimentStore ?? PaywallExperimentStore(
+            defaults: defaults, keychainEnabled: automaticallyStart, nowProvider: nowProvider
+        )
         self.accessDidChange = accessDidChange
+
+        if defaults.bool(forKey: proKey) {
+            self.experimentStore.markIneligibleForHalfDayPass()
+        }
+
         guard automaticallyStart else { return }
         source.startObserving { [weak self] hasPro in
             guard let self, self.defaults.bool(forKey: Self.migrationKey) else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if hasPro {
-                    await self.updateProAccess(true)
-                } else {
-                    // An empty delegate update is not proof that a valid Apple
-                    // purchase has expired. Reconfirm through the guarded source.
-                    await self.verifyCurrentEntitlements()
-                }
+                if hasPro { await self.updateProAccess(true) } else { await self.verifyCurrentEntitlements() }
             }
         }
-        setupForegroundObservation()
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.checkHalfDayPassExpiration()
+                await self?.verifyCurrentEntitlements()
+            }
+        }
 
-        // Cached access keeps Pro available while RevenueCat refreshes or offline.
         if hasProAccess {
-            Task { @MainActor in
-                accessDidChange(true)
-            }
+            Task { @MainActor in accessDidChange(true) }
         }
-
-        Task { @MainActor in await loadProducts() }
+        Task { @MainActor in
+            self.scheduleHalfDayPassExpiration(for: self.halfDayPassState)
+            await self.loadProducts()
+        }
     }
 
     deinit {
-        if let observer = foregroundObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
+        if let observer = foregroundObserver { NotificationCenter.default.removeObserver(observer) }
     }
 
-    // MARK: - Products Loading
+    // MARK: - Products & Purchase
 
     @discardableResult
     @MainActor
     func loadProducts() async -> [ProStoreProduct] {
         do {
-            let fetchedProducts = try await source.loadProducts()
-            self.products = fetchedProducts.sorted { p1, p2 in
-                if p1.planKind.displayOrder != p2.planKind.displayOrder {
-                    return p1.planKind.displayOrder < p2.planKind.displayOrder
+            let previousVariant = paywallExperimentVariant
+            let previousDuration = experimentStore.effectivePassDuration
+            var resolvedVariant = previousVariant
+            let fetchedProducts = try await source.loadProducts { [weak self] metadata in
+                guard let self else { return .traditional }
+                self.experimentStore.applyRemoteOfferingMetadata(metadata)
+                let assignment = self.experimentStore.ensureAssignmentPersisted()
+                if assignment.shouldLogAssignment {
+                    Analytics.shared.log(.paywallExperimentAssigned(variant: assignment.variant.rawValue))
                 }
-                return p1.id < p2.id
+                resolvedVariant = assignment.variant
+                return resolvedVariant
             }
-            print("ProPurchaseManager: loaded \(products.count) product(s): \(products.map { $0.id })")
+            products = fetchedProducts.sorted {
+                $0.planKind.displayOrder != $1.planKind.displayOrder
+                    ? $0.planKind.displayOrder < $1.planKind.displayOrder
+                    : $0.id < $1.id
+            }
+            loadedProductsVariant = resolvedVariant
+            if hasCompletedEntitlementSync,
+               resolvedVariant != previousVariant || experimentStore.effectivePassDuration != previousDuration {
+                reconcilePaywallExperimentAndPass(hadPriorPaidPro: false)
+            } else {
+                syncExperimentAttributes(variant: resolvedVariant)
+            }
+            print("ProPurchaseManager: loaded \(products.count) product(s) [variant=\(resolvedVariant.rawValue)]: \(products.map(\.id))")
         } catch {
             print("ProPurchaseManager: Failed to load products: \(error)")
         }
         return products
     }
 
-    /// "$4.99/year", while the store has told us
     @MainActor
     func pricePhrase(of productID: String?) -> String? {
         guard let product = products.first(where: { $0.id == productID }), let period = product.billingPeriod else { return nil }
         return PaywallSubscriptionCopy.subscriptionPricePhrase(displayPrice: product.displayPrice, billingPeriod: period)
     }
 
-    // MARK: - Purchase
-
     func trialEligibility(for products: [ProStoreProduct]) async -> [String: Bool] {
         await source.trialEligibility(for: products)
     }
 
     @MainActor
-    func purchase(
-        _ product: ProStoreProduct,
-        source analyticsSource: String = "paywall_sheet",
-        isTrialEligible: Bool = false
-    ) async throws {
-        guard !isProcessingPurchase else { throw ProPurchaseError.pending }
-        isProcessingPurchase = true
-        defer { isProcessingPurchase = false }
-        Analytics.shared.log(.purchaseStarted(
-            productID: product.id,
-            source: analyticsSource,
-            isTrial: isTrialEligible,
-            offeringID: product.offeringIdentifier
-        ))
-        do {
-            let hasPro = try await source.purchase(product)
-            guard hasPro else { throw ProPurchaseError.verificationFailed }
-            defaults.set(true, forKey: Self.migrationKey)
-            if overrideMode == .forcedFree {
-                defaults.removeObject(forKey: overrideKey)
-            }
-            await updateProAccess(hasPro)
-            Analytics.shared.log(.purchaseSucceeded(
-                productID: product.id,
-                source: analyticsSource,
-                isTrial: isTrialEligible,
-                offeringID: product.offeringIdentifier
-            ))
-        } catch ProPurchaseError.userCancelled {
-            Analytics.shared.log(.purchaseCancelled(
-                productID: product.id,
-                source: analyticsSource,
-                offeringID: product.offeringIdentifier
-            ))
-            throw ProPurchaseError.userCancelled
-        } catch ProPurchaseError.pending {
-            Analytics.shared.log(.purchasePending)
-            throw ProPurchaseError.pending
-        }
+    func purchase(_ product: ProStoreProduct, source analyticsSource: String = "paywall_sheet", isTrialEligible: Bool = false) async throws {
+        try await executePurchase(
+            productID: product.id, offeringID: product.offeringIdentifier,
+            analyticsSource: analyticsSource, isTrial: isTrialEligible,
+            perform: { try await self.source.purchase(product) }
+        )
     }
-
-    @MainActor private var isProcessingPurchase = false
 
     // MARK: - Rescue & Cancel Retention Offers
 
@@ -283,18 +415,14 @@ final class ProPurchaseManager: ObservableObject {
     @MainActor
     func refreshSubscriptionStatus(forceRefresh: Bool = false) async -> ProSubscriptionStatus {
         let fetched = await source.fetchSubscriptionStatus(forceRefresh: forceRefresh)
-        if fetched != subscriptionStatus {
-            subscriptionStatus = fetched
-        }
+        if fetched != subscriptionStatus { subscriptionStatus = fetched }
         return fetched
     }
 
     @discardableResult
     @MainActor
     func loadOfferProducts(forceReload: Bool = false) async -> [ProPurchasableProduct] {
-        if !forceReload, !offerProducts.isEmpty {
-            return offerProducts
-        }
+        if !forceReload, !offerProducts.isEmpty { return offerProducts }
         let fetched = await source.loadOfferProducts()
         offerProducts = fetched
         return fetched
@@ -304,185 +432,128 @@ final class ProPurchaseManager: ObservableObject {
     func resolveAbandonedCheckoutRescue(for abandonedProduct: ProStoreProduct) async -> ProResolvedOffer? {
         let available = await loadOfferProducts()
         guard !available.isEmpty else { return nil }
-
         let abandonedCandidate = ProOfferBuilder.candidate(from: ProPurchasableProduct(proStoreProduct: abandonedProduct))
-        let candidates = available.map(ProOfferBuilder.candidate(from:))
+        let excludeTrials = paywallExperimentVariant.prefersNoTrialPaywall || abandonedProduct.trialPeriod == nil
         guard let decision = ProOfferSelectionPolicy.selectAbandonedCheckoutRescue(
-            abandoned: abandonedCandidate,
-            candidates: candidates
-        ) else {
-            return nil
-        }
-        // The free trial belongs to the subscription group, so the cheaper plan starts with it, too.
-        let isTrialEligible = await trialEligibility(for: [abandonedProduct])[abandonedProduct.id] ?? false
-
-        return ProOfferBuilder.materialize(
-            decision: decision,
-            kind: .abandonedCheckoutRescue,
-            products: available,
-            isTrialEligible: isTrialEligible
-        )
+            abandoned: abandonedCandidate, candidates: available.map(ProOfferBuilder.candidate(from:)), excludeTrialProducts: excludeTrials
+        ) else { return nil }
+        let isTrialEligible = excludeTrials ? false : (await trialEligibility(for: [abandonedProduct])[abandonedProduct.id] ?? false)
+        return ProOfferBuilder.materialize(decision: decision, kind: .abandonedCheckoutRescue, products: available, isTrialEligible: isTrialEligible)
     }
 
     @MainActor
     func resolveCancelRetentionOffer(forceRefresh: Bool = false) async -> ProResolvedOffer? {
         let status = await refreshSubscriptionStatus(forceRefresh: forceRefresh)
         guard status.isAutoRenewingSubscription else { return nil }
-
         let available = await loadOfferProducts(forceReload: forceRefresh)
-        guard !available.isEmpty else { return nil }
-
-        let candidates = available.map(ProOfferBuilder.candidate(from:))
-        guard let decision = ProOfferSelectionPolicy.selectCancelRetention(
-            status: status,
-            candidates: candidates
-        ) else {
-            return nil
-        }
-
-        return ProOfferBuilder.materialize(
-            decision: decision,
-            kind: .cancelRetention,
-            products: available
-        )
+        guard !available.isEmpty,
+              let decision = ProOfferSelectionPolicy.selectCancelRetention(
+                  status: status, candidates: available.map(ProOfferBuilder.candidate(from:))
+              ) else { return nil }
+        return ProOfferBuilder.materialize(decision: decision, kind: .cancelRetention, products: available)
     }
 
     @MainActor
     func resolveWinBackOffer() async -> ProResolvedOffer? {
         let status = await refreshSubscriptionStatus(forceRefresh: false)
         guard status.isLapsedSubscriber else { return nil }
-
         let standard = products.isEmpty ? await loadProducts() : products
         let available = await loadOfferProducts()
-        guard !standard.isEmpty, !available.isEmpty else { return nil }
-
-        let standardCandidates = standard.map { ProOfferBuilder.candidate(from: ProPurchasableProduct(proStoreProduct: $0)) }
-        let allCandidates = available.map(ProOfferBuilder.candidate(from:))
-        guard let decision = ProOfferSelectionPolicy.selectWinBack(
-            status: status,
-            standardProducts: standardCandidates,
-            allCandidates: allCandidates
-        ) else {
-            return nil
-        }
-
-        return ProOfferBuilder.materialize(
-            decision: decision,
-            kind: .winBack,
-            products: available
-        )
+        guard !standard.isEmpty, !available.isEmpty,
+              let decision = ProOfferSelectionPolicy.selectWinBack(
+                  status: status,
+                  standardProducts: standard.map { ProOfferBuilder.candidate(from: ProPurchasableProduct(proStoreProduct: $0)) },
+                  allCandidates: available.map(ProOfferBuilder.candidate(from:))
+              ) else { return nil }
+        return ProOfferBuilder.materialize(decision: decision, kind: .winBack, products: available)
     }
 
     @MainActor
-    func purchaseOffer(
-        _ offer: ProResolvedOffer,
-        source analyticsSource: String
-    ) async throws {
-        guard !isProcessingPurchase else { throw ProPurchaseError.pending }
-        isProcessingPurchase = true
-        defer { isProcessingPurchase = false }
-
-        Analytics.shared.log(.purchaseStarted(
-            productID: offer.targetProductID,
-            source: analyticsSource,
-            isTrial: offer.isTrial,
-            offeringID: offer.offeringIdentifier
-        ))
-        do {
-            let hasPro = try await source.purchaseOffer(offer)
-            guard hasPro else { throw ProPurchaseError.verificationFailed }
-            defaults.set(true, forKey: Self.migrationKey)
-            if overrideMode == .forcedFree {
-                defaults.removeObject(forKey: overrideKey)
-            }
-            await updateProAccess(hasPro)
-            _ = await refreshSubscriptionStatus(forceRefresh: true)
-            Analytics.shared.log(.purchaseSucceeded(
-                productID: offer.targetProductID,
-                source: analyticsSource,
-                isTrial: offer.isTrial,
-                offeringID: offer.offeringIdentifier
-            ))
-            switch offer.kind {
-            case .abandonedCheckoutRescue:
-                Analytics.shared.log(.rescueOfferAccepted(
-                    productID: offer.targetProductID,
-                    savingsPercent: offer.savingsPercent,
-                    source: analyticsSource
-                ))
-            case .cancelRetention, .winBack:
-                Analytics.shared.log(.retentionOfferAccepted(
-                    productID: offer.targetProductID,
-                    kind: offer.kind.rawValue,
-                    savingsPercent: offer.savingsPercent
-                ))
-            }
-        } catch ProPurchaseError.userCancelled {
-            Analytics.shared.log(.purchaseCancelled(
-                productID: offer.targetProductID,
-                source: analyticsSource,
-                offeringID: offer.offeringIdentifier
-            ))
-            throw ProPurchaseError.userCancelled
-        } catch ProPurchaseError.pending {
-            Analytics.shared.log(.purchasePending)
-            throw ProPurchaseError.pending
+    func purchaseOffer(_ offer: ProResolvedOffer, source analyticsSource: String) async throws {
+        try await executePurchase(
+            productID: offer.targetProductID, offeringID: offer.offeringIdentifier,
+            analyticsSource: analyticsSource, isTrial: offer.isTrial,
+            perform: { try await self.source.purchaseOffer(offer) },
+            afterUnlock: { _ = await self.refreshSubscriptionStatus(forceRefresh: true) }
+        )
+        switch offer.kind {
+        case .abandonedCheckoutRescue:
+            Analytics.shared.log(.rescueOfferAccepted(productID: offer.targetProductID, savingsPercent: offer.savingsPercent, source: analyticsSource))
+        case .cancelRetention, .winBack:
+            Analytics.shared.log(.retentionOfferAccepted(productID: offer.targetProductID, kind: offer.kind.rawValue, savingsPercent: offer.savingsPercent))
         }
     }
 
-    // MARK: - Restore
+    // MARK: - Restore & Verification
 
     @discardableResult
     @MainActor
     func restorePurchases() async throws -> Bool {
-        guard !isProcessingPurchase else { throw ProPurchaseError.pending }
-        isProcessingPurchase = true
-        defer { isProcessingPurchase = false }
-        do {
-            let hasPro = try await source.restorePurchases()
-            defaults.set(true, forKey: Self.migrationKey)
-            if hasPro && overrideMode == .forcedFree {
-                defaults.removeObject(forKey: overrideKey)
+        try await withPurchaseLock {
+            do {
+                let hasPro = try await source.restorePurchases()
+                defaults.set(true, forKey: Self.migrationKey)
+                if hasPro && overrideMode == .forcedFree { defaults.removeObject(forKey: overrideKey) }
+                await updateProAccess(hasPro)
+                if hasPro { Analytics.shared.log(.purchaseRestored) }
+                return hasPro
+            } catch {
+                print("Restore failed: \(error)")
+                throw ProPurchaseError.restoreFailed
             }
-            await updateProAccess(hasPro)
-            if hasPro {
-                Analytics.shared.log(.purchaseRestored)
-            }
-            return hasPro
-        } catch {
-            print("Restore failed: \(error)")
-            throw ProPurchaseError.restoreFailed
         }
     }
-
-    // MARK: - Verification
 
     @MainActor
     func verifyCurrentEntitlements() async {
         await syncCurrentEntitlements()
     }
 
-    // MARK: - Foreground Re-verification
+    // MARK: - Private Helpers
 
-    private func setupForegroundObservation() {
-        foregroundObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { [weak self] in
-                await self?.verifyCurrentEntitlements()
+    @MainActor
+    private func withPurchaseLock<T>(_ body: () async throws -> T) async throws -> T {
+        guard !isProcessingPurchase else { throw ProPurchaseError.pending }
+        isProcessingPurchase = true
+        defer { isProcessingPurchase = false }
+        return try await body()
+    }
+
+    @MainActor
+    private func executePurchase(
+        productID: String,
+        offeringID: String,
+        analyticsSource: String,
+        isTrial: Bool,
+        perform: () async throws -> Bool,
+        afterUnlock: () async -> Void = {}
+    ) async throws {
+        try await withPurchaseLock {
+            Analytics.shared.log(.purchaseStarted(productID: productID, source: analyticsSource, isTrial: isTrial, offeringID: offeringID))
+            do {
+                let hasPro = try await perform()
+                guard hasPro else { throw ProPurchaseError.verificationFailed }
+                defaults.set(true, forKey: Self.migrationKey)
+                if overrideMode == .forcedFree { defaults.removeObject(forKey: overrideKey) }
+                await updateProAccess(hasPro)
+                await afterUnlock()
+                Analytics.shared.log(.purchaseSucceeded(productID: productID, source: analyticsSource, isTrial: isTrial, offeringID: offeringID))
+            } catch ProPurchaseError.userCancelled {
+                Analytics.shared.log(.purchaseCancelled(productID: productID, source: analyticsSource, offeringID: offeringID))
+                throw ProPurchaseError.userCancelled
+            } catch ProPurchaseError.pending {
+                Analytics.shared.log(.purchasePending)
+                throw ProPurchaseError.pending
             }
         }
     }
-
-    // MARK: - Helpers
 
     @discardableResult
     @MainActor
     private func syncCurrentEntitlements() async -> Bool {
         if let entitlementRefreshTask { return await entitlementRefreshTask.value }
         let task = Task { @MainActor in
+            let hadCachedPaidPro = defaults.bool(forKey: proKey)
             do {
                 let hasPro: Bool
                 if defaults.bool(forKey: Self.migrationKey) {
@@ -493,11 +564,13 @@ final class ProPurchaseManager: ObservableObject {
                 }
                 await updateProAccess(hasPro)
                 _ = await refreshSubscriptionStatus(forceRefresh: false)
+                hasCompletedEntitlementSync = true
+                reconcilePaywallExperimentAndPass(hadPriorPaidPro: hadCachedPaidPro)
                 return hasProAccess
             } catch {
                 print("Entitlement sync failed (keeping current Pro state \(hasProAccess)): \(error)")
-                // DEBUG override must work even when the backend is unreachable.
                 if debugProEnabled { await updateProAccess(true) }
+                checkHalfDayPassExpiration()
                 return hasProAccess
             }
         }
@@ -518,48 +591,46 @@ final class ProPurchaseManager: ObservableObject {
 
     @MainActor
     private func updateProAccess(_ hasAccess: Bool) async {
+        let previousPaid = hasPaidProAccess
         let previous = hasProAccess
         let actualAccess = hasAccess || debugProEnabled
+        if actualAccess {
+            experimentStore.markIneligibleForHalfDayPass()
+            cancelHalfDayExpiryTask()
+        }
         defaults.set(actualAccess, forKey: proKey)
+        let currentPaid = hasPaidProAccess
         let current = hasProAccess
         objectWillChange.send()
-        if previous != current {
-            NotificationCenter.default.post(name: .proAccessDidChange, object: current)
-            if current { Analytics.shared.log(.proAccessGranted) }
-        }
-
-        // Re-assert relay readiness when RevenueCat confirms Pro.
+        if previous != current { NotificationCenter.default.post(name: .proAccessDidChange, object: current) }
+        if !previousPaid && currentPaid { Analytics.shared.log(.proAccessGranted) }
+        syncExperimentAttributes()
         accessDidChange(current)
     }
 }
 
 extension ProPurchaseManager {
     static let freeBookLimit = 5
-    /// Free tier may keep this many highlights globally; Pro is unlimited.
     static let freeHighlightLimit = 10
-
     static let proProductIDPrefix = "com.panyang.PagePilot.pro."
 
-    static var proProductIDs: Set<String> {
-        [monthlyProductID, yearlyProductID, lifetimeProductID]
-    }
+    static var proProductIDs: Set<String> { [monthlyProductID, yearlyProductID, lifetimeProductID] }
 
-    /// Full approved App Store Connect Pro product catalog (base + pricing tiers) queried by
-    /// rescue and cancel-retention flows to locate strictly lower-priced real plans.
     static let allKnownProProductIDs: [String] = [
         monthlyProductID,
-        "com.panyang.PagePilot.pro.monthly.tier2",
-        "com.panyang.PagePilot.pro.monthly.tier3",
+        "\(proProductIDPrefix)monthly.tier2",
+        "\(proProductIDPrefix)monthly.tier3",
         yearlyProductID,
-        "com.panyang.PagePilot.pro.yearly.tier2",
-        "com.panyang.PagePilot.pro.yearly.tier3",
+        yearlyNoTrialProductID,
+        "\(proProductIDPrefix)yearly.tier2",
+        yearlyTier2NoTrialProductID,
+        "\(proProductIDPrefix)yearly.tier3",
+        yearlyTier3NoTrialProductID,
         lifetimeProductID,
-        "com.panyang.PagePilot.pro.lifetime.tier2",
-        "com.panyang.PagePilot.pro.lifetime.tier3",
+        "\(proProductIDPrefix)lifetime.tier2",
+        "\(proProductIDPrefix)lifetime.tier3",
     ]
 
-    /// Matches canonical Pro products as well as RevenueCat A/B experiment tier IDs
-    /// (e.g. `com.panyang.PagePilot.pro.yearly.tier2`, `.lifetime.tier2`).
     static func isProProductID(_ productID: String) -> Bool {
         proProductIDs.contains(productID) || productID.hasPrefix(proProductIDPrefix)
     }

@@ -13,7 +13,7 @@ import UIKit
 import WatchConnectivity
 
 private extension UIImage {
-    /// Paper that fades out at its lower end. Stretched over the navigation bar, it lets the page end softly.
+    /// Paper that fades out at its lower end so the page ends softly beneath the navigation bar.
     static func paperEdge(_ paper: UIColor) -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 1, height: 120)).image { context in
             let colors = [paper.cgColor, paper.cgColor, paper.withAlphaComponent(0).cgColor] as CFArray
@@ -32,18 +32,13 @@ enum WatchGuidePresentationPolicy {
         hasCompletedWatchTurn: Bool = false
     ) -> Bool {
         guard isPhone, !hasCompletedWatchTurn else { return false }
-
         if onboardingStep == .reader {
             switch availability {
-            case .unsupported, .checking, .connectionFailed, .unpaired:
-                return false
-            case .appNotInstalled, .unreachable, .ready:
-                return true
+            case .unsupported, .checking, .connectionFailed, .unpaired: return false
+            case .appNotInstalled, .unreachable, .ready: return true
             }
         }
-
-        guard availability == .appNotInstalled else { return false }
-        return !installReminderDismissed
+        return availability == .appNotInstalled && !installReminderDismissed
     }
 }
 
@@ -51,21 +46,10 @@ struct WatchInstallReminderStore {
     private let defaults: UserDefaults
     private let key = "watchInstallReminder.dismissed.v1"
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
-
-    var isDismissed: Bool {
-        defaults.bool(forKey: key)
-    }
-
-    func dismiss() {
-        defaults.set(true, forKey: key)
-    }
-
-    func reset() {
-        defaults.removeObject(forKey: key)
-    }
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    var isDismissed: Bool { defaults.bool(forKey: key) }
+    func dismiss() { defaults.set(true, forKey: key) }
+    func reset() { defaults.removeObject(forKey: key) }
 }
 
 /// Base class for the reader view controller of a `VisualNavigator`.
@@ -77,40 +61,16 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
     // MARK: - Keyboard shortcuts (Mac Catalyst)
 
-    /// Appends a text-to-speech toggle on top of the reader-wide shortcuts
-    /// declared in ReaderViewController.
     override var keyCommands: [UIKeyCommand]? {
         var commands = (super.keyCommands ?? []) + [
-            // Esc: close any presented sheet, otherwise toggle the reader chrome.
-            UIKeyCommand(
-                title: NSLocalizedString("sc_reader_dismiss", comment: "Keyboard shortcut: dismiss sheet or toggle chrome"),
-                action: #selector(readerEscape),
-                input: UIKeyCommand.inputEscape
-            ),
-            UIKeyCommand(
-                title: NSLocalizedString("sc_toggle_tts", comment: "Keyboard shortcut: toggle text-to-speech"),
-                action: #selector(toggleTTS),
-                input: "t",
-                modifierFlags: [.command, .shift]
-            ),
+            UIKeyCommand(title: NSLocalizedString("sc_reader_dismiss", comment: ""), action: #selector(readerEscape), input: UIKeyCommand.inputEscape),
+            UIKeyCommand(title: NSLocalizedString("sc_toggle_tts", comment: ""), action: #selector(toggleTTS), input: "t", modifierFlags: [.command, .shift]),
         ]
         if ReadingIntelligenceEngine.shared.isFeatureAvailable && !publication.isProtected {
-            commands.append(
-                UIKeyCommand(
-                    title: NSLocalizedString("ai_recap_title", comment: ""),
-                    action: #selector(presentReadingRecap),
-                    input: "r",
-                    modifierFlags: [.command, .shift]
-                )
-            )
-            commands.append(
-                UIKeyCommand(
-                    title: NSLocalizedString("ai_chapter_summary_title", comment: ""),
-                    action: #selector(presentChapterSummary),
-                    input: "s",
-                    modifierFlags: [.command, .shift]
-                )
-            )
+            commands += [
+                UIKeyCommand(title: NSLocalizedString("ai_recap_title", comment: ""), action: #selector(presentReadingRecap), input: "r", modifierFlags: [.command, .shift]),
+                UIKeyCommand(title: NSLocalizedString("ai_chapter_summary_title", comment: ""), action: #selector(presentChapterSummary), input: "s", modifierFlags: [.command, .shift]),
+            ]
         }
         #if targetEnvironment(macCatalyst)
         for command in commands where command.modifierFlags.contains(.command) || command.input == UIKeyCommand.inputEscape {
@@ -121,20 +81,16 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     @objc private func readerEscape() {
-        // If a modal sheet (outline / preferences / search) is presented, close it.
         if let presented = presentedViewController {
             presented.dismiss(animated: true)
             return
         }
-        // Otherwise toggle the reader navigation chrome (toolbar / navbar).
         toggleNavigationBar()
     }
 
     @objc private func toggleTTS() {
         guard let ttsViewModel else { return }
-        if ttsViewModel.state.isPlaying {
-            ttsViewModel.pauseOrResume()
-        } else if ttsViewModel.state.showControls {
+        if ttsViewModel.state.isPlaying || ttsViewModel.state.showControls {
             ttsViewModel.pauseOrResume()
         } else {
             ttsViewModel.start()
@@ -142,10 +98,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     private lazy var positionLabel = UILabel()
-
-    var positionIndicatorView: UIView {
-        positionLabel
-    }
+    var positionIndicatorView: UIView { positionLabel }
 
     private var ttsViewModel: TTSViewModel?
     private var ttsControlsViewController: UIHostingController<TTSControls>?
@@ -177,7 +130,6 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private var didDismissWatchGuideThisSession = false
     private let watchInstallReminderStore = WatchInstallReminderStore()
 
-    // Hands-Free Bedside Mode, Auto-Turn & Watch live feedback
     private var handsFreeState = HandsFreeReadingState()
     private let autoTurnController = AutoPageTurnController()
     private var autoTurnOverlayHost: UIHostingController<AutoPageTurnFloatingHUD>?
@@ -203,17 +155,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         highlights: HighlightRepository?
     ) {
         self.highlights = highlights
-        self.ttsViewModel = nil
-        self.ttsControlsViewController = nil
-
-        super.init(
-            navigator: navigator,
-            publication: publication,
-            bookId: bookId,
-            books: books,
-            bookmarks: bookmarks
-        )
-
+        super.init(navigator: navigator, publication: publication, bookId: bookId, books: books, bookmarks: bookmarks)
         setupUserInteraction()
         addHighlightDecorationsObserverOnce()
         updateHighlightDecorations()
@@ -229,11 +171,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         }
     }
 
-    /// Setups the user interaction (e.g. taps) with the navigator.
     private func setupUserInteraction() {
-        guard let navigator = navigator as? VisualNavigator else {
-            return
-        }
+        guard let navigator = navigator as? VisualNavigator else { return }
 
         pageTurnPan = PageTurnPan(view: navigator.view, canTurn: { [weak self] in
             guard let self,
@@ -245,9 +184,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                   self.presentedViewController == nil else { return false }
             if let pdf = (navigator as? PDFNavigatorViewController)?.pdfView,
                pdf.scaleFactor > pdf.scaleFactorForSizeToFit * 1.01 { return false }
-            let style = PageTurnAnimationStyle.effectiveStyle(
-                requested: .current, reduceMotion: UIAccessibility.isReduceMotionEnabled
-            )
+            let style = PageTurnAnimationStyle.effectiveStyle(requested: .current, reduceMotion: UIAccessibility.isReduceMotionEnabled)
             return style == .curl || style == .fade
         }, turn: { [weak self] direction, drag in
             Task {
@@ -271,19 +208,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             }
         })
 
-        // This adapter will automatically turn pages when the user taps the
-        // screen edges or press arrow keys.
-        //
-        // Bind it to the navigator before adding your own observers to prevent
-        // triggering your actions when turning pages.
-        // Hardware keyboard & Bluetooth page-turn ring observer (works on iPhone, iPad, and Mac
-        // even when Readium's WKWebView / PDFView is the first responder).
         navigator.addObserver(.key { [weak self] event in
-            guard let self,
-                  self.presentedViewController == nil,
-                  self.quickPositionJumpController?.isActive != true else {
-                return false
-            }
+            guard let self, self.presentedViewController == nil, self.quickPositionJumpController?.isActive != true else { return false }
             if let mapped = self.resolveHardwareKeyEvent(event) {
                 self.performKeyboardPageTurn(mapped)
                 return true
@@ -315,48 +241,33 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             #endif
         })
 
-        // Intercept left/right edge taps before Readium's DirectionalNavigationAdapter
-        // so paginated reading uses the user's chosen page-turn animation (e.g. Paper Curl / Fade).
         navigator.addObserver(.activate { [weak self] event in
             await self?.turnPage(tappedAt: event.location.x) ?? false
         })
 
-        let adapter = DirectionalNavigationAdapter(
-            pointerPolicy: .init(types: [.mouse, .touch])
-        )
+        let adapter = DirectionalNavigationAdapter(pointerPolicy: .init(types: [.mouse, .touch]))
         adapter.bind(to: navigator)
         directionalNavigationAdapter = adapter
 
-        // Clear the current search highlight on tap.
         navigator.addObserver(.activate { [weak self] _ in
-            guard
-                let searchViewModel = self?.searchViewModel,
-                searchViewModel.selectedLocator != nil
-            else {
-                return false
-            }
-
+            guard let searchViewModel = self?.searchViewModel, searchViewModel.selectedLocator != nil else { return false }
             searchViewModel.selectedLocator = nil
             return true
         })
 
-        // Toggle the navigation bar on tap, if nothing else took precedence.
         navigator.addObserver(.activate { [weak self] _ in
             self?.toggleNavigationBar()
             return true
         })
     }
 
-    /// Turns the page when the tap is near one of its sides.
     private func turnPage(tappedAt x: CGFloat) async -> Bool {
         guard !handsFreeState.isEnabled,
               searchViewModel?.selectedLocator == nil,
               quickPositionJumpController?.isActive != true,
               let visualNavigator = navigator as? VisualNavigator,
               !visualNavigator.presentation.scroll,
-              let width = navigator.view?.bounds.width, width > 0 else {
-            return false
-        }
+              let width = navigator.view?.bounds.width, width > 0 else { return false }
         let edge = max(80, width * 0.30)
         guard x < edge || x > width - edge else { return false }
         dismissReaderGuideHintPill(animated: true)
@@ -366,9 +277,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     @available(*, unavailable)
-    required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadView() {
         view = PageTouchView(frame: DuoLayoutPolicy.activeDisplayScreen()?.bounds ?? .zero)
@@ -376,11 +285,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
     override func viewDidLoad() {
         super.viewDidLoad()
-
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-ShowNavigationBar") {
-            navigationBarHidden = false
-        }
+        if ProcessInfo.processInfo.arguments.contains("-ShowNavigationBar") { navigationBarHidden = false }
         #endif
 
         updateNavigationBar(animated: false)
@@ -389,31 +295,27 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             self.applyChromeAppearance()
         }
 
-        addChild(navigator)
-        view.addSubview(navigator.view)
-        navigator.didMove(toParent: self)
-        navigator.view.translatesAutoresizingMaskIntoConstraints = false
-        #if targetEnvironment(macCatalyst)
-        NSLayoutConstraint.activate([
-            navigator.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            navigator.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            navigator.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            navigator.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32),
-        ])
-        #else
-        // Respect horizontal safe areas (e.g. iPhone Duo's 84pt trailing/leading vertical bar
-        // and iPhone landscape notch) while preserving full-bleed top/bottom reading canvas
-        // and paper background behind Liquid Glass bars.
-        let pageLeading = navigator.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor)
-        let pageTrailing = navigator.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
-        pageSideConstraints = (pageLeading, pageTrailing)
-        NSLayoutConstraint.activate([
-            navigator.view.topAnchor.constraint(equalTo: view.topAnchor),
-            pageLeading,
-            pageTrailing,
-            navigator.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-        #endif
+        embedChild(navigator, clearBackground: false) { navView in
+            #if targetEnvironment(macCatalyst)
+            return [
+                navView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+                navView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+                navView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+                navView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32),
+            ]
+            #else
+            let pageLeading = navView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor)
+            let pageTrailing = navView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
+            pageSideConstraints = (pageLeading, pageTrailing)
+            return [
+                navView.topAnchor.constraint(equalTo: view.topAnchor),
+                pageLeading,
+                pageTrailing,
+                navView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ]
+            #endif
+        }
+
         if let touches = view as? PageTouchView {
             touches.page = navigator.view
             touches.onTapBesidePage = { [weak self] x in
@@ -426,20 +328,15 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
         positionLabel.translatesAutoresizingMaskIntoConstraints = false
         positionLabel.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .medium)
-        // Prevents VoiceOver from selecting the position label while reading
-        // the page.
         positionLabel.isAccessibilityElement = false
-
         view.addSubview(positionLabel)
         let positionCenterX = positionLabel.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: view.bounds.midX)
         positionLabelCenterXConstraint = positionCenterX
         NSLayoutConstraint.activate([
             positionCenterX,
-            positionLabel.bottomAnchor.constraint(
-                equalTo: view.safeAreaLayoutGuide.bottomAnchor,
-                constant: -QuickPositionJumpPolicy.positionIndicatorBottomSpacing
-            ),
+            positionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -QuickPositionJumpPolicy.positionIndicatorBottomSpacing),
         ])
+
         #if targetEnvironment(macCatalyst)
         setupPageTurnButtons()
         setupScrollPageTurning()
@@ -448,109 +345,88 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         setupBottomControlBar()
         #endif
 
+        let jumpToLocator: @MainActor (Locator) async -> Bool = { [weak self] locator in
+            guard let navigator = self?.navigator as? VisualNavigator else { return false }
+            return await navigator.go(to: locator, options: NavigatorGoOptions(animated: false))
+        }
         let quickPositionJumpController = QuickPositionJumpInteractionController(
             hostView: view,
             positionLabel: positionLabel,
             currentLocator: { [weak self] in self?.navigator.currentLocation },
             onTap: { [weak self] in self?.toggleNavigationBar() },
             onBegin: { [weak self] in await self?.beginQuickPositionJump() },
-            onCommit: { [weak self] locator in
-                guard let navigator = self?.navigator as? VisualNavigator else { return false }
-                return await navigator.go(to: locator, options: NavigatorGoOptions(animated: false))
-            },
-            onRestore: { [weak self] locator in
-                guard let navigator = self?.navigator as? VisualNavigator else { return false }
-                return await navigator.go(to: locator, options: NavigatorGoOptions(animated: false))
-            },
-            onFinish: { [weak self] outcome in self?.finishQuickPositionJump(outcome) },
-            onDeferredCleanup: { [weak self] restored in
-                self?.finishInterruptedQuickPositionJump(restored: restored)
-            }
+            onCommit: jumpToLocator,
+            onRestore: jumpToLocator,
+            onFinish: { [weak self] in self?.finishQuickPositionJump($0) },
+            onDeferredCleanup: { [weak self] in self?.finishInterruptedQuickPositionJump(restored: $0) }
         )
         quickPositionJumpController.positions = positions
         self.quickPositionJumpController = quickPositionJumpController
 
         applyChromeAppearance()
         updateBottomControlBarVisibility(animated: false)
-
-        Task { [weak self] in
-            guard let self = self else { return }
-
-            let ttsVM = TTSViewModel(navigator: self.navigator, publication: self.publication)
-
-            await MainActor.run {
-                self.ttsViewModel = ttsVM
-                self.bottomBarModel.supportsTTS = (ttsVM != nil)
-                if let ttsViewModel = self.ttsViewModel {
-                    let controls = UIHostingController(rootView: TTSControls(viewModel: ttsViewModel))
-                    self.ttsControlsViewController = controls
-
-                    controls.view.backgroundColor = .clear
-                    controls.view.isHidden = true
-
-                    self.addChild(controls)
-                    controls.view.translatesAutoresizingMaskIntoConstraints = false
-                    self.view.addSubview(controls.view)
-                    let ttsCenterX = controls.view.centerXAnchor.constraint(equalTo: self.view.leadingAnchor, constant: self.view.bounds.midX)
-                    let ttsMaxWidth = controls.view.widthAnchor.constraint(lessThanOrEqualToConstant: 460)
-                    self.ttsControlsCenterXConstraint = ttsCenterX
-                    self.ttsControlsMaxWidthConstraint = ttsMaxWidth
-                    NSLayoutConstraint.activate([
-                        ttsCenterX,
-                        ttsMaxWidth,
-                        controls.view.leadingAnchor.constraint(greaterThanOrEqualTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-                        controls.view.trailingAnchor.constraint(lessThanOrEqualTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-                        controls.view.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
-                    ])
-                    controls.didMove(toParent: self)
-                    self.updateFloatingControlPlacements(force: true)
-
-                    var wasTTSPlaying = false
-                    ttsViewModel.$state
-                        .receive(on: DispatchQueue.main)
-                        .sink { [weak self] state in
-                            controls.view.isHidden = !state.showControls
-                            self?.bottomBarModel.isTTSPlaying = state.isPlaying
-                            self?.updateBottomControlBarVisibility(animated: true)
-                            let didStopTTS = wasTTSPlaying && !state.isPlaying
-                            wasTTSPlaying = state.isPlaying
-                            if let self, didStopTTS {
-                                VolumeKeyService.shared.refresh(for: self)
-                            }
-                        }
-                        .store(in: &self.subscriptions)
-
-                    // Refresh navigation bar to display TTS button on Mac Catalyst
-                    self.navigationItem.rightBarButtonItems = self.makeNavigationBarButtons()
-                }
-            }
-        }
+        setupTTSAsync()
 
         WatchPageTurnService.shared.activate()
         showOnboardingWatchGuideIfNeeded()
         showOnboardingIPadHintIfNeeded()
         observeHandsFreeApplicationState()
 
-        // Refine position from external trigger (e.g. MyNotes) once the navigator is ready.
         if let visualNavigator = navigator as? VisualNavigator,
            let target = AppModule.shared?.pendingNavigationTarget,
            target.bookId == bookId {
-            let locator = target.locator
             AppModule.shared?.pendingNavigationTarget = nil
-            Task {
-                await navigateToLocator(locator, on: visualNavigator)
+            Task { await navigateToLocator(target.locator, on: visualNavigator) }
+        }
+    }
+
+    private func setupTTSAsync() {
+        Task { [weak self] in
+            guard let self else { return }
+            let ttsVM = TTSViewModel(navigator: self.navigator, publication: self.publication)
+            await MainActor.run {
+                self.ttsViewModel = ttsVM
+                self.bottomBarModel.supportsTTS = (ttsVM != nil)
+                guard let ttsViewModel = self.ttsViewModel else { return }
+                let controls = UIHostingController(rootView: TTSControls(viewModel: ttsViewModel))
+                self.ttsControlsViewController = controls
+                controls.view.isHidden = true
+                self.embedChild(controls) { v in
+                    let centerX = v.centerXAnchor.constraint(equalTo: self.view.leadingAnchor, constant: self.view.bounds.midX)
+                    let maxWidth = v.widthAnchor.constraint(lessThanOrEqualToConstant: 460)
+                    self.ttsControlsCenterXConstraint = centerX
+                    self.ttsControlsMaxWidthConstraint = maxWidth
+                    return [
+                        centerX, maxWidth,
+                        v.leadingAnchor.constraint(greaterThanOrEqualTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+                        v.trailingAnchor.constraint(lessThanOrEqualTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+                        v.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -14),
+                    ]
+                }
+                self.updateFloatingControlPlacements(force: true)
+
+                var wasTTSPlaying = false
+                ttsViewModel.$state
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] state in
+                        controls.view.isHidden = !state.showControls
+                        self?.bottomBarModel.isTTSPlaying = state.isPlaying
+                        self?.updateBottomControlBarVisibility(animated: true)
+                        let didStopTTS = wasTTSPlaying && !state.isPlaying
+                        wasTTSPlaying = state.isPlaying
+                        if let self, didStopTTS { VolumeKeyService.shared.refresh(for: self) }
+                    }
+                    .store(in: &self.subscriptions)
+                self.navigationItem.rightBarButtonItems = self.makeNavigationBarButtons()
             }
         }
     }
 
     private func showOnboardingWatchGuideIfNeeded() {
         reconcileOnboardingWatchGuide()
-
         WatchPageTurnService.shared.objectWillChange
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.reconcileOnboardingWatchGuide()
-            }
+            .sink { [weak self] _ in self?.reconcileOnboardingWatchGuide() }
             .store(in: &subscriptions)
     }
 
@@ -571,12 +447,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             hasCompletedWatchTurn: flow.isWatchSetupComplete || WatchPageTurnService.shared.hasVerifiedWatchTurn
         )
 
-        if shouldShow,
-           !didDismissWatchGuideThisSession,
-           onboardingWatchGuideViewController == nil {
+        if shouldShow, !didDismissWatchGuideThisSession, onboardingWatchGuideViewController == nil {
             presentOnboardingWatchGuide()
-        } else if !shouldShow,
-                  onboardingWatchGuideViewController != nil {
+        } else if !shouldShow, onboardingWatchGuideViewController != nil {
             removeOnboardingWatchGuide()
         }
     }
@@ -590,46 +463,27 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         let guide = OnboardingWatchGuideView(
             service: WatchPageTurnService.shared,
             dismissTitle: dismissTitle,
-            onDismiss: { [weak self] in
-                self?.dismissOnboardingWatchGuide()
-            },
-            onCollapse: {
-                if isActivationGuide {
-                    Analytics.shared.log(.onboardingWatchGuideCollapsed)
-                }
-            },
-            onOpenPhoneRemote: { [weak self] in
-                self?.switchOnboardingWatchGuideToPhoneRemote()
-            }
+            onDismiss: { [weak self] in self?.dismissOnboardingWatchGuide() },
+            onCollapse: { if isActivationGuide { Analytics.shared.log(.onboardingWatchGuideCollapsed) } },
+            onOpenPhoneRemote: { [weak self] in self?.switchOnboardingWatchGuideToPhoneRemote() }
         )
         let hostingController = UIHostingController(rootView: guide)
-        hostingController.view.backgroundColor = .clear
-        addChild(hostingController)
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(hostingController.view)
-        NSLayoutConstraint.activate([
-            hostingController.view.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            hostingController.view.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            hostingController.view.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
-            hostingController.view.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -68),
-        ])
-        hostingController.didMove(toParent: self)
+        embedChild(hostingController) { v in [
+            v.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            v.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            v.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+            v.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
+            v.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -68),
+        ] }
         onboardingWatchGuideViewController = hostingController
         if isActivationGuide {
-            Analytics.shared.log(
-                .onboardingWatchGuideShown(
-                    availability: watchAvailabilityAnalyticsName
-                )
-            )
+            Analytics.shared.log(.onboardingWatchGuideShown(availability: watchAvailabilityAnalyticsName))
         }
 
         onboardingWatchSuccessCancellable = NotificationCenter.default.publisher(for: .watchPageTurnDidSucceed)
             .prefix(1)
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.completeOnboardingWatchGuide()
-            }
+            .sink { [weak self] _ in self?.completeOnboardingWatchGuide() }
     }
 
     private func showOnboardingIPadHintIfNeeded() {
@@ -654,19 +508,14 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             self?.showFirstTimeReaderPageTurnHintIfNeeded()
         })
         let hostingController = UIHostingController(rootView: hint)
-        hostingController.view.backgroundColor = .clear
-        addChild(hostingController)
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(hostingController.view)
-        NSLayoutConstraint.activate([
-            hostingController.view.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            hostingController.view.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
-            hostingController.view.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
-            hostingController.view.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
-            hostingController.view.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 24),
-            hostingController.view.bottomAnchor.constraint(equalTo: positionLabel.topAnchor, constant: -16),
-        ])
-        hostingController.didMove(toParent: self)
+        embedChild(hostingController) { v in [
+            v.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            v.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
+            v.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            v.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
+            v.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 24),
+            v.bottomAnchor.constraint(equalTo: positionLabel.topAnchor, constant: -16),
+        ] }
         onboardingIPadHintViewController = hostingController
     }
 
@@ -680,11 +529,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         Analytics.shared.log(.onboardingWatchActivationCompleted)
 
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        toast(
-            NSLocalizedString("onboarding_watch_success", comment: ""),
-            on: view,
-            duration: 1.2
-        )
+        toast(NSLocalizedString("onboarding_watch_success", comment: ""), on: view, duration: 1.2)
 
         guard let guideView = onboardingWatchGuideViewController?.view else { return }
         if UIAccessibility.isReduceMotionEnabled {
@@ -697,9 +542,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         UIView.animate(withDuration: 0.25, animations: {
             guideView.transform = CGAffineTransform(scaleX: 1.03, y: 1.03)
         }) { [weak self] _ in
-            UIView.animate(withDuration: 0.3, animations: {
-                guideView.alpha = 0
-            }) { _ in
+            UIView.animate(withDuration: 0.3, animations: { guideView.alpha = 0 }) { _ in
                 self?.removeOnboardingWatchGuide()
             }
         }
@@ -712,16 +555,10 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         if isActivationGuide {
             flow.finish()
             progressStore.save(flow)
+            Analytics.shared.log(.onboardingWatchGuideDismissed(availability: watchAvailabilityAnalyticsName))
         }
 
         let availability = WatchPageTurnService.shared.watchAvailability
-        if isActivationGuide {
-            Analytics.shared.log(
-                .onboardingWatchGuideDismissed(
-                    availability: watchAvailabilityAnalyticsName
-                )
-            )
-        }
         if availability == .appNotInstalled {
             watchInstallReminderStore.dismiss()
         }
@@ -738,12 +575,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             flow.finish()
             progressStore.save(flow)
         }
-        Analytics.shared.log(
-            .onboardingWatchGuideFallbackSelected(
-                availability: watchAvailabilityAnalyticsName,
-                fallback: "phone_remote"
-            )
-        )
+        Analytics.shared.log(.onboardingWatchGuideFallbackSelected(availability: watchAvailabilityAnalyticsName, fallback: "phone_remote"))
         didDismissWatchGuideThisSession = true
         removeOnboardingWatchGuide()
 
@@ -755,34 +587,27 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private func removeOnboardingWatchGuide() {
         onboardingWatchSuccessCancellable?.cancel()
         onboardingWatchSuccessCancellable = nil
-        guard let hostingController = onboardingWatchGuideViewController else { return }
-        hostingController.willMove(toParent: nil)
-        hostingController.view.removeFromSuperview()
-        hostingController.removeFromParent()
+        removeChild(onboardingWatchGuideViewController)
         onboardingWatchGuideViewController = nil
     }
 
     private var watchAvailabilityAnalyticsName: String {
         switch WatchPageTurnService.shared.watchAvailability {
-        case .unsupported: return "unsupported"
-        case .checking: return "checking"
-        case .connectionFailed: return "connection_failed"
-        case .unpaired: return "unpaired"
-        case .appNotInstalled: return "app_not_installed"
-        case .unreachable: return "unreachable"
-        case .ready: return "ready"
+        case .unsupported: "unsupported"
+        case .checking: "checking"
+        case .connectionFailed: "connection_failed"
+        case .unpaired: "unpaired"
+        case .appNotInstalled: "app_not_installed"
+        case .unreachable: "unreachable"
+        case .ready: "ready"
         }
     }
 
     private func removeOnboardingIPadHint() {
-        guard let hostingController = onboardingIPadHintViewController else { return }
-        hostingController.willMove(toParent: nil)
-        hostingController.view.removeFromSuperview()
-        hostingController.removeFromParent()
+        removeChild(onboardingIPadHintViewController)
         onboardingIPadHintViewController = nil
     }
 
-    /// Retries navigation until the navigator accepts the locator or times out.
     override func navigateToReadingLocation(_ locator: Locator) {
         guard let visualNavigator = navigator as? VisualNavigator else { return }
         Task { await navigateToLocator(locator, on: visualNavigator) }
@@ -790,92 +615,55 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
     private func navigateToLocator(_ locator: Locator, on navigator: VisualNavigator) async {
         for _ in 0 ..< 30 {
-            if await navigator.go(to: locator, options: NavigatorGoOptions(animated: false)) {
-                return
-            }
+            if await navigator.go(to: locator, options: NavigatorGoOptions(animated: false)) { return }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
 
     private func beginQuickPositionJump() async {
         directionalNavigationAdapter?.pointerPolicy.types = []
-        directionalNavigationAdapter?.keyboardPolicy = .init(
-            handleArrowKeys: false,
-            handleSpaceKey: false
-        )
+        directionalNavigationAdapter?.keyboardPolicy = .init(handleArrowKeys: false, handleSpaceKey: false)
         quickPositionJumpSuppressionToken = WatchPageTurnService.shared.beginPageTurnSuppression()
         beginSuppressingReadingProgressPersistence()
         await ttsViewModel?.suspendNavigation()
         wasTTSPlayingBeforeQuickPositionJump = ttsViewModel?.state.isPlaying == true
-        if wasTTSPlayingBeforeQuickPositionJump {
-            ttsViewModel?.pause()
-        }
+        if wasTTSPlayingBeforeQuickPositionJump { ttsViewModel?.pause() }
     }
 
     private func finishQuickPositionJump(_ outcome: QuickPositionJumpInteractionController.Outcome) {
-        if case .interrupted = outcome {
-            return
-        }
-
-        directionalNavigationAdapter?.pointerPolicy.types = [.mouse, .touch]
-        directionalNavigationAdapter?.keyboardPolicy = .init()
-        if let token = quickPositionJumpSuppressionToken {
-            WatchPageTurnService.shared.endPageTurnSuppression(token)
-            quickPositionJumpSuppressionToken = nil
-        }
-
-        let shouldResumeTTS = wasTTSPlayingBeforeQuickPositionJump
-        wasTTSPlayingBeforeQuickPositionJump = false
         switch outcome {
-        case let .committed(target):
-            endSuppressingReadingProgressPersistence(commit: true)
-            publishWatchProgress(navigator.currentLocation ?? target)
-            ttsViewModel?.resumeNavigation()
-            if shouldResumeTTS {
-                ttsViewModel?.restart(from: target)
-            }
-        case .cancelled:
-            endSuppressingReadingProgressPersistence(commit: false)
-            ttsViewModel?.resumeNavigation()
-            if shouldResumeTTS {
-                ttsViewModel?.pauseOrResume()
-            }
-        case .failed:
-            endSuppressingReadingProgressPersistence(commit: false)
-            ttsViewModel?.resumeNavigation()
-            if shouldResumeTTS {
-                ttsViewModel?.pauseOrResume()
-            }
-            toast(
-                NSLocalizedString("reader_quick_position_failure", comment: ""),
-                on: view,
-                duration: 2
-            )
         case .interrupted:
-            break
+            return
+        case let .committed(target):
+            restoreAfterQuickPositionJump(commit: true, restartAt: target, showFailureToast: false)
+        case .cancelled:
+            restoreAfterQuickPositionJump(commit: false, restartAt: nil, showFailureToast: false)
+        case .failed:
+            restoreAfterQuickPositionJump(commit: false, restartAt: nil, showFailureToast: true)
         }
     }
 
     private func finishInterruptedQuickPositionJump(restored: Bool) {
+        restoreAfterQuickPositionJump(commit: false, restartAt: nil, showFailureToast: !restored && viewIfLoaded?.window != nil)
+    }
+
+    private func restoreAfterQuickPositionJump(commit: Bool, restartAt target: Locator?, showFailureToast: Bool) {
         directionalNavigationAdapter?.pointerPolicy.types = [.mouse, .touch]
         directionalNavigationAdapter?.keyboardPolicy = .init()
         if let token = quickPositionJumpSuppressionToken {
             WatchPageTurnService.shared.endPageTurnSuppression(token)
             quickPositionJumpSuppressionToken = nil
         }
-        endSuppressingReadingProgressPersistence(commit: false)
+        endSuppressingReadingProgressPersistence(commit: commit)
+        if let target { publishWatchProgress(navigator.currentLocation ?? target) }
         ttsViewModel?.resumeNavigation()
         let shouldResumeTTS = wasTTSPlayingBeforeQuickPositionJump
         wasTTSPlayingBeforeQuickPositionJump = false
         if shouldResumeTTS {
-            ttsViewModel?.pauseOrResume()
+            if let target { ttsViewModel?.restart(from: target) } else { ttsViewModel?.pauseOrResume() }
         }
-        if !restored, viewIfLoaded?.window != nil {
-            toast(
-                NSLocalizedString("reader_quick_position_failure", comment: ""),
-                on: view,
-                duration: 2
-            )
+        if showFailureToast {
+            toast(NSLocalizedString("reader_quick_position_failure", comment: ""), on: view, duration: 2)
         }
     }
 
@@ -883,7 +671,6 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-
         if isReadingWindowActiveForAppearance, let visualNavigator = navigator as? VisualNavigator {
             WatchPageTurnService.shared.registerNavigator(visualNavigator, publication: publication)
         }
@@ -898,12 +685,10 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                       let navigator = self.navigator as? VisualNavigator else { return }
                 let forward = direction == .forward
                 let turned = await PageTurnAnimator.turn(navigator: navigator, direction: forward ? .forward : .backward)
-                if turned {
-                    self.recordNonWatchTurnMethod("volume_key")
-                }
+                if turned { self.recordNonWatchTurnMethod("volume_key") }
                 PostHogAnalytics.shared.capture("volume_key_page_turn", properties: [
                     "direction": (forward ? PageCommand.next : PageCommand.prev).rawValue,
-                    "turned": turned
+                    "turned": turned,
                 ])
             }
         }
@@ -948,9 +733,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
     deinit {
         if isKeepingScreenAwake {
-            DispatchQueue.main.async {
-                UIApplication.shared.isIdleTimerDisabled = false
-            }
+            DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false }
         }
     }
 
@@ -958,52 +741,40 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     override func performKeyboardPageTurn(_ command: PageCommand) {
         guard !isTextInputFirstResponder, presentedViewController == nil,
               quickPositionJumpController?.isActive != true,
-              let visualNavigator = navigator as? VisualNavigator else {
-            return
-        }
-        // Debounce dual UIKeyCommand + Readium KeyEvent delivery (prevents double page turns on HID rings/keyboards).
+              let visualNavigator = navigator as? VisualNavigator else { return }
         let now = CACurrentMediaTime()
         guard now - lastHardwareKeyTurnTimestamp >= 0.12 else { return }
         lastHardwareKeyTurnTimestamp = now
 
         autoTurnController.recordManualPageTurn()
         Task { @MainActor in
-            let turned = await PageTurnAnimator.turn(
-                navigator: visualNavigator,
-                direction: command == .next ? .forward : .backward
-            )
-            if turned {
-                self.recordNonWatchTurnMethod("hardware_key")
-            }
+            let turned = await PageTurnAnimator.turn(navigator: visualNavigator, direction: command == .next ? .forward : .backward)
+            if turned { self.recordNonWatchTurnMethod("hardware_key") }
             PostHogAnalytics.shared.capture("hardware_key_page_turn", properties: [
                 "direction": command.rawValue,
                 "preset": HardwareKeyTurnSettings.shared.preset.rawValue,
-                "turned": turned
+                "turned": turned,
             ])
         }
     }
 
     private func resolveHardwareKeyEvent(_ event: KeyEvent) -> PageCommand? {
-        guard event.phase == .down, !isTextInputFirstResponder else { return nil }
-        guard event.modifiers.isDisjoint(with: [.command, .control, .option]) else { return nil }
-        let normalizedKey: HardwarePageTurnKey?
-        switch event.key {
-        case .arrowLeft: normalizedKey = .leftArrow
-        case .arrowRight: normalizedKey = .rightArrow
-        case .arrowUp: normalizedKey = .upArrow
-        case .arrowDown: normalizedKey = .downArrow
-        case .pageUp: normalizedKey = .pageUp
-        case .pageDown: normalizedKey = .pageDown
-        case .space: normalizedKey = event.modifiers.contains(.shift) ? .shiftSpace : .space
-        case .enter: normalizedKey = .returnKey
+        guard event.phase == .down, !isTextInputFirstResponder,
+              event.modifiers.isDisjoint(with: [.command, .control, .option]) else { return nil }
+        let normalizedKey: HardwarePageTurnKey? = switch event.key {
+        case .arrowLeft: .leftArrow
+        case .arrowRight: .rightArrow
+        case .arrowUp: .upArrow
+        case .arrowDown: .downArrow
+        case .pageUp: .pageUp
+        case .pageDown: .pageDown
+        case .space: event.modifiers.contains(.shift) ? .shiftSpace : .space
+        case .enter: .returnKey
         case let .character(ch) where event.modifiers.isEmpty:
-            let lower = ch.lowercased()
-            normalizedKey = ["j", "k", "n", "p"].contains(lower) ? .character(lower) : nil
-        default:
-            normalizedKey = nil
+            ["j", "k", "n", "p"].contains(ch.lowercased()) ? .character(ch.lowercased()) : nil
+        default: nil
         }
-        guard let normalizedKey else { return nil }
-        return HardwareKeyTurnSettings.shared.resolve(key: normalizedKey)
+        return normalizedKey.flatMap { HardwareKeyTurnSettings.shared.resolve(key: $0) }
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
@@ -1019,31 +790,21 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             canTurn: { [weak self] in
                 guard let self, let visualNavigator = self.navigator as? VisualNavigator else { return false }
                 if let pdfView = (self.navigator as? PDFNavigatorViewController)?.pdfView,
-                   pdfView.scaleFactor > pdfView.minScaleFactor * 1.01 {
-                    return false
-                }
+                   pdfView.scaleFactor > pdfView.minScaleFactor * 1.01 { return false }
                 return !visualNavigator.presentation.scroll
                     && self.presentedViewController == nil
                     && self.quickPositionJumpController?.isActive != true
             },
             onTurn: { [weak self] translation in
-                guard let self, !self.isTurningPageWithScroll,
-                      let visualNavigator = self.navigator as? VisualNavigator
-                else { return }
+                guard let self, !self.isTurningPageWithScroll, let visualNavigator = self.navigator as? VisualNavigator else { return }
                 self.isTurningPageWithScroll = true
                 Task {
                     defer { self.isTurningPageWithScroll = false }
                     let options = NavigatorGoOptions(animated: true)
                     if abs(translation.x) > abs(translation.y) {
-                        if translation.x < 0 {
-                            _ = await visualNavigator.goRight(options: options)
-                        } else {
-                            _ = await visualNavigator.goLeft(options: options)
-                        }
-                    } else if translation.y < 0 {
-                        _ = await self.navigator.goForward(options: options)
+                        _ = translation.x < 0 ? await visualNavigator.goRight(options: options) : await visualNavigator.goLeft(options: options)
                     } else {
-                        _ = await self.navigator.goBackward(options: options)
+                        _ = translation.y < 0 ? await self.navigator.goForward(options: options) : await self.navigator.goBackward(options: options)
                     }
                 }
             }
@@ -1058,16 +819,10 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             button.accessibilityLabel = title
             button.addInteraction(UIToolTipInteraction(defaultToolTip: title))
             button.addAction(UIAction { [weak self] _ in
-                guard let self,
-                      self.presentedViewController == nil,
-                      self.quickPositionJumpController?.isActive != true
-                else { return }
+                guard let self, self.presentedViewController == nil, self.quickPositionJumpController?.isActive != true else { return }
                 Task {
-                    if forward {
-                        _ = await self.navigator.goForward(options: NavigatorGoOptions(animated: true))
-                    } else {
-                        _ = await self.navigator.goBackward(options: NavigatorGoOptions(animated: true))
-                    }
+                    let options = NavigatorGoOptions(animated: true)
+                    _ = forward ? await self.navigator.goForward(options: options) : await self.navigator.goBackward(options: options)
                 }
             }, for: .primaryActionTriggered)
             button.translatesAutoresizingMaskIntoConstraints = false
@@ -1087,28 +842,22 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     // MARK: - Navigation bar & Bottom Floating Control Bar
 
     override var usesBottomControlBar: Bool { !PagePilotReaderHost.isMac }
-
     var supportsQuickThemeCycle: Bool { false }
-
     func cycleQuickReaderTheme() {}
-
     func applyPaperPreset(_ preset: ReaderPaperPreset) {}
 
     func updateActivePaperPreset(_ preset: ReaderPaperPreset?) {
         bottomBarModel.activePaperPreset = preset
-        if PagePilotReaderHost.isMac {
-            navigationItem.rightBarButtonItems = makeNavigationBarButtons()
-        }
+        if PagePilotReaderHost.isMac { navigationItem.rightBarButtonItems = makeNavigationBarButtons() }
     }
 
-    // MARK: - Hands-Free Bedside Mode
+    // MARK: - Hands-Free Bedside Mode & Auto-Turn
 
     private func observeHandsFreeApplicationState() {
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                guard let self else { return }
-                self.autoTurnController.setPaused(true)
+                self?.autoTurnController.setPaused(true)
                 UIApplication.shared.isIdleTimerDisabled = false
             }
             .store(in: &subscriptions)
@@ -1133,18 +882,11 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private func setupAutoPageTurn() {
         autoTurnController.onRequestNextPage = { [weak self] in
             guard let self else { return .reachedEnd }
-            guard self.presentedViewController == nil,
-                  self.navigationBarHidden,
-                  self.quickPositionJumpController?.isActive != true else {
-                return .temporarilyBlocked
-            }
-            guard let visualNavigator = self.navigator as? VisualNavigator else {
-                return .reachedEnd
-            }
+            guard self.presentedViewController == nil, self.navigationBarHidden,
+                  self.quickPositionJumpController?.isActive != true else { return .temporarilyBlocked }
+            guard let visualNavigator = self.navigator as? VisualNavigator else { return .reachedEnd }
             let turned = await PageTurnAnimator.turn(navigator: visualNavigator, direction: .forward)
-            if turned {
-                self.recordNonWatchTurnMethod("auto_turn")
-            }
+            if turned { self.recordNonWatchTurnMethod("auto_turn") }
             return turned ? .turned : .reachedEnd
         }
         autoTurnController.onActiveStateChanged = { [weak self] _ in
@@ -1154,11 +896,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             self.updateAutoTurnOverlayVisibility()
         }
         autoTurnController.onSleepTimerExpired = { [weak self] in
-            guard let self else { return }
-            self.showTopMicroPill(
-                icon: "moon.zzz.fill",
-                text: NSLocalizedString("auto_turn_sleep_finished_toast", comment: "")
-            )
+            self?.showTopMicroPill(icon: "moon.zzz.fill", text: NSLocalizedString("auto_turn_sleep_finished_toast", comment: ""))
         }
     }
 
@@ -1175,108 +913,67 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
     private func installAutoTurnOverlayIfNeeded() {
         guard autoTurnOverlayHost == nil else { return }
-        let hud = AutoPageTurnFloatingHUD(
-            controller: autoTurnController,
-            bottomBarModel: bottomBarModel,
-            onClose: { [weak self] in
-                self?.autoTurnController.stop()
-            }
-        )
+        let hud = AutoPageTurnFloatingHUD(controller: autoTurnController, bottomBarModel: bottomBarModel) { [weak self] in
+            self?.autoTurnController.stop()
+        }
         let host = UIHostingController(rootView: hud)
         host.sizingOptions = .intrinsicContentSize
-        host.view.backgroundColor = .clear
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        addChild(host)
-        view.addSubview(host.view)
         let bottomOffset: CGFloat = view.safeAreaInsets.bottom > 0 ? 8 : -2
-        NSLayoutConstraint.activate([
-            host.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            host.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomOffset),
-        ])
-        host.didMove(toParent: self)
+        embedChild(host) { v in [
+            v.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            v.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            v.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: bottomOffset),
+        ] }
         autoTurnOverlayHost = host
     }
 
     private func updateAutoTurnOverlayVisibility() {
         let shouldSuspend = !navigationBarHidden || presentedViewController != nil
         autoTurnController.setSystemSuspended(shouldSuspend)
-
         guard let host = autoTurnOverlayHost else { return }
         let showHUD = autoTurnController.isActive && !shouldSuspend
         host.view.isHidden = !showHUD
         handsFreeFilamentTrack?.isHidden = !handsFreeState.isEnabled || autoTurnController.isActive
-        if showHUD {
-            view.bringSubviewToFront(host.view)
-        }
+        if showHUD { view.bringSubviewToFront(host.view) }
     }
 
-    func toggleHandsFreeMode() {
-        setHandsFreeMode(!handsFreeState.isEnabled, announce: true)
-    }
+    func toggleHandsFreeMode() { setHandsFreeMode(!handsFreeState.isEnabled, announce: true) }
 
     private func setHandsFreeMode(_ enabled: Bool, announce: Bool) {
         guard handsFreeState.isEnabled != enabled else { return }
-        if enabled {
-            handsFreeState.enable()
-        } else {
-            handsFreeState.disable()
-        }
-
+        if enabled { handsFreeState.enable() } else { handsFreeState.disable() }
         bottomBarModel.isHandsFreeMode = handsFreeState.isEnabled
         syncIdleTimerDisabled()
 
-        if handsFreeState.isEnabled {
+        if enabled {
             navigationBarHidden = true
             installHandsFreeOverlayIfNeeded()
-            handsFreeShieldView?.isHidden = false
-            handsFreeUnlockButton?.isHidden = false
-            handsFreeFilamentTrack?.isHidden = autoTurnController.isActive
             updateHandsFreeFilamentProgress()
-            positionLabel.isHidden = true
-            if announce {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                showTopMicroPill(
-                    icon: "moon.stars.fill",
-                    text: NSLocalizedString("reader_handsfree_enabled_toast", comment: "")
-                )
-            }
-        } else {
-            handsFreeShieldView?.isHidden = true
-            handsFreeUnlockButton?.isHidden = true
-            handsFreeFilamentTrack?.isHidden = true
-            positionLabel.isHidden = false
-            if announce {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showTopMicroPill(
-                    icon: "lock.open.fill",
-                    text: NSLocalizedString("reader_handsfree_disabled_toast", comment: "")
-                )
-            }
+        }
+        handsFreeShieldView?.isHidden = !enabled
+        handsFreeUnlockButton?.isHidden = !enabled
+        handsFreeFilamentTrack?.isHidden = !enabled || autoTurnController.isActive
+        positionLabel.isHidden = enabled
+        if announce {
+            UIImpactFeedbackGenerator(style: enabled ? .medium : .light).impactOccurred()
+            showTopMicroPill(
+                icon: enabled ? "moon.stars.fill" : "lock.open.fill",
+                text: NSLocalizedString(enabled ? "reader_handsfree_enabled_toast" : "reader_handsfree_disabled_toast", comment: "")
+            )
         }
     }
 
     private func installHandsFreeOverlayIfNeeded() {
         guard handsFreeShieldView == nil else { return }
 
-        // Transparent anti-accidental-touch shield absorbing stray pillow/palm touches
         let shield = UIView()
-        shield.translatesAutoresizingMaskIntoConstraints = false
         shield.backgroundColor = .clear
-        let shieldTap = UITapGestureRecognizer(target: self, action: #selector(handleHandsFreeShieldTap))
-        shield.addGestureRecognizer(shieldTap)
-        let shieldPan = UIPanGestureRecognizer(target: self, action: #selector(handleHandsFreeShieldPan))
-        shield.addGestureRecognizer(shieldPan)
+        shield.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleHandsFreeShieldTap)))
+        shield.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handleHandsFreeShieldPan)))
         view.addSubview(shield)
-        NSLayoutConstraint.activate([
-            shield.topAnchor.constraint(equalTo: view.topAnchor),
-            shield.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            shield.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            shield.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
+        shield.pinEdges(to: view)
         handsFreeShieldView = shield
 
-        // Ultra-subtle 2pt bottom reading progress filament
         let track = UIView()
         track.translatesAutoresizingMaskIntoConstraints = false
         track.backgroundColor = UIColor.secondaryLabel.withAlphaComponent(0.18)
@@ -1297,7 +994,6 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             track.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
             track.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6),
             track.heightAnchor.constraint(equalToConstant: 2),
-
             fill.leadingAnchor.constraint(equalTo: track.leadingAnchor),
             fill.topAnchor.constraint(equalTo: track.topAnchor),
             fill.bottomAnchor.constraint(equalTo: track.bottomAnchor),
@@ -1307,29 +1003,20 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         handsFreeFilamentFill = fill
         handsFreeFilamentWidthConstraint = widthConstraint
 
-        // Quiet bottom-right unlock pill
         var config = UIButton.Configuration.filled()
         config.cornerStyle = .capsule
         config.baseBackgroundColor = AppColors.uiAccentTeal.withAlphaComponent(0.16)
         config.baseForegroundColor = AppColors.uiAccentTeal
-        config.image = UIImage(
-            systemName: "lock.fill",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
-        )
+        config.image = UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold))
         config.imagePadding = 6
         config.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 12, bottom: 7, trailing: 12)
-        var attrs = AttributeContainer()
-        attrs.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
         config.attributedTitle = AttributedString(
             NSLocalizedString("reader_handsfree_unlock_pill", comment: ""),
-            attributes: attrs
+            attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 12, weight: .semibold)])
         )
-
         let unlockBtn = UIButton(configuration: config)
         unlockBtn.translatesAutoresizingMaskIntoConstraints = false
-        unlockBtn.addAction(UIAction { [weak self] _ in
-            self?.setHandsFreeMode(false, announce: true)
-        }, for: .primaryActionTriggered)
+        unlockBtn.addAction(UIAction { [weak self] _ in self?.setHandsFreeMode(false, announce: true) }, for: .primaryActionTriggered)
         view.addSubview(unlockBtn)
         NSLayoutConstraint.activate([
             unlockBtn.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -18),
@@ -1341,13 +1028,10 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private func updateHandsFreeFilamentProgress() {
         guard let track = handsFreeFilamentTrack, let fill = handsFreeFilamentFill else { return }
         handsFreeFilamentWidthConstraint?.isActive = false
-        let fraction = max(0.01, min(1.0, CGFloat(bottomBarModel.progress)))
-        let updated = fill.widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: fraction)
+        let updated = fill.widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: max(0.01, min(1.0, CGFloat(bottomBarModel.progress))))
         updated.isActive = true
         handsFreeFilamentWidthConstraint = updated
-        UIView.animate(withDuration: 0.25) {
-            track.layoutIfNeeded()
-        }
+        UIView.animate(withDuration: 0.25) { track.layoutIfNeeded() }
     }
 
     @objc private func handleHandsFreeShieldTap() {
@@ -1356,15 +1040,11 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         UIView.animate(withDuration: 0.14, animations: {
             unlockBtn.transform = CGAffineTransform(scaleX: 1.07, y: 1.07)
         }) { _ in
-            UIView.animate(withDuration: 0.22) {
-                unlockBtn.transform = .identity
-            }
+            UIView.animate(withDuration: 0.22) { unlockBtn.transform = .identity }
         }
     }
 
-    @objc private func handleHandsFreeShieldPan() {
-        // Intentionally absorbs stray pillow/bedside swipes while Hands-Free lock is active.
-    }
+    @objc private func handleHandsFreeShieldPan() {}
 
     private func showTopMicroPill(icon: String, text: String) {
         watchFeedbackHideWorkItem?.cancel()
@@ -1372,10 +1052,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
         let pill = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
         pill.translatesAutoresizingMaskIntoConstraints = false
-        pill.layer.cornerRadius = 16
+        pill.applyCardSurface(cornerRadius: 16, borderColor: UIColor.white.withAlphaComponent(0.14), borderWidth: 0.6)
         pill.clipsToBounds = true
-        pill.layer.borderWidth = 0.6
-        pill.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
         pill.isUserInteractionEnabled = false
         pill.alpha = 0
         pill.transform = CGAffineTransform(translationX: 0, y: -10).scaledBy(x: 0.94, y: 0.94)
@@ -1384,45 +1062,22 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         dot.translatesAutoresizingMaskIntoConstraints = false
         dot.backgroundColor = AppColors.uiAccentTeal
         dot.layer.cornerRadius = 3
-        NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 6),
-            dot.heightAnchor.constraint(equalToConstant: 6),
-        ])
+        NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant: 6), dot.heightAnchor.constraint(equalToConstant: 6)])
 
-        let iconView = UIImageView(image: UIImage(
-            systemName: icon,
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-        ))
-        iconView.tintColor = AppColors.uiAccentTeal
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-
+        let iconView = UIImageView.symbol(icon, pointSize: 11, weight: .semibold, tint: AppColors.uiAccentTeal)
         let label = UILabel()
         label.text = text
         label.font = .systemFont(ofSize: 12, weight: .semibold)
         label.textColor = .white
-        label.translatesAutoresizingMaskIntoConstraints = false
 
-        let stack = UIStackView(arrangedSubviews: [dot, iconView, label])
-        stack.axis = .horizontal
-        stack.alignment = .center
-        stack.spacing = 6
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        let stack = UIStackView(axis: .horizontal, alignment: .center, spacing: 6, arrangedSubviews: [dot, iconView, label])
         pill.contentView.addSubview(stack)
         view.addSubview(pill)
+        stack.pinEdges(to: pill.contentView, insets: UIEdgeInsets(top: 7, left: 12, bottom: 7, right: 14))
 
-        let placement = currentFloatingControlPlacement()
-        let pillCenterX = pill.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: placement.centerX)
+        let pillCenterX = pill.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: currentFloatingControlPlacement().centerX)
         watchFeedbackPillCenterXConstraint = pillCenterX
-
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: pill.contentView.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: pill.contentView.trailingAnchor, constant: -14),
-            stack.topAnchor.constraint(equalTo: pill.contentView.topAnchor, constant: 7),
-            stack.bottomAnchor.constraint(equalTo: pill.contentView.bottomAnchor, constant: -7),
-
-            pillCenterX,
-            pill.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-        ])
+        NSLayoutConstraint.activate([pillCenterX, pill.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8)])
         watchFeedbackPill = pill
 
         UIView.animate(withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.3) {
@@ -1448,84 +1103,111 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     func presentQuotePostcard(_ payload: QuotePostcardPayload) {
-        let postcardView = QuotePostcardView(payload: payload)
-        let hosting = UIHostingController(rootView: postcardView)
-        let isRegular = traitCollection.horizontalSizeClass == .regular
-        hosting.modalPresentationStyle = isRegular ? .formSheet : .pageSheet
-        if isRegular {
-            hosting.preferredContentSize = CGSize(width: 480, height: 660)
-        } else if let sheet = hosting.sheetPresentationController {
-            sheet.detents = [.large()]
-            sheet.prefersGrabberVisible = true
-        }
-        present(hosting, animated: true)
+        presentHostingSheet(QuotePostcardView(payload: payload), regularSize: CGSize(width: 480, height: 660), detents: [.large()])
     }
 
-    func presentReadingIntelligence(
-        task: ReadingIntelligenceTask,
-        contextLoader: (() async -> ReadingIntelligenceTask?)? = nil
-    ) {
+    func presentReadingIntelligence(task: ReadingIntelligenceTask, contextLoader: (() async -> ReadingIntelligenceTask?)? = nil) {
         guard ReadingIntelligenceEngine.shared.isFeatureAvailable else { return }
-        let sheetView = ReadingIntelligenceSheet(task: task, contextLoader: contextLoader)
-        let hosting = UIHostingController(rootView: sheetView)
-        let isRegular = traitCollection.horizontalSizeClass == .regular
-        hosting.modalPresentationStyle = isRegular ? .formSheet : .pageSheet
-        if isRegular {
-            hosting.preferredContentSize = CGSize(width: 520, height: 620)
-        } else if let sheet = hosting.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.selectedDetentIdentifier = .medium
-            sheet.prefersGrabberVisible = true
-        }
-        present(hosting, animated: true)
+        presentHostingSheet(
+            ReadingIntelligenceSheet(task: task, contextLoader: contextLoader),
+            regularSize: CGSize(width: 520, height: 620),
+            detents: [.medium(), .large()],
+            selectedDetent: .medium
+        )
     }
 
-    @objc func presentReadingRecap() {
+    @objc func presentReadingRecap() { presentBookIntelligence(isRecap: true) }
+    @objc func presentChapterSummary() { presentBookIntelligence(isRecap: false) }
+
+    private func presentBookIntelligence(isRecap: Bool) {
         guard ReadingIntelligenceEngine.shared.isFeatureAvailable, !publication.isProtected else { return }
         let bookTitle = publication.metadata.title ?? "PagePilot"
         let locator = navigator.currentLocation
-        let chapterTitle = locator?.title ?? bottomBarModel.chapterTitle
-        let placeholder = ReadingIntelligenceTask.recap(
-            bookTitle: bookTitle,
-            chapterTitle: chapterTitle.isEmpty ? nil : chapterTitle,
-            priorExcerpt: ""
-        )
+        let rawChapter = locator?.title ?? bottomBarModel.chapterTitle
+        let chapterTitle = rawChapter.isEmpty ? nil : rawChapter
+        let placeholder: ReadingIntelligenceTask = isRecap
+            ? .recap(bookTitle: bookTitle, chapterTitle: chapterTitle, priorExcerpt: "")
+            : .chapterSummary(bookTitle: bookTitle, chapterTitle: chapterTitle, chapterExcerpt: "")
         let pub = publication
         presentReadingIntelligence(task: placeholder) {
-            let excerpt = await ReadingExcerptExtractor.extractPriorContext(from: pub, currentLocator: locator)
+            let excerpt = isRecap
+                ? await ReadingExcerptExtractor.extractPriorContext(from: pub, currentLocator: locator)
+                : await ReadingExcerptExtractor.extractCurrentChapter(from: pub, currentLocator: locator)
             guard !excerpt.isEmpty else { return nil }
-            return .recap(
-                bookTitle: bookTitle,
-                chapterTitle: chapterTitle.isEmpty ? nil : chapterTitle,
-                priorExcerpt: excerpt
-            )
+            return isRecap
+                ? .recap(bookTitle: bookTitle, chapterTitle: chapterTitle, priorExcerpt: excerpt)
+                : .chapterSummary(bookTitle: bookTitle, chapterTitle: chapterTitle, chapterExcerpt: excerpt)
         }
     }
 
-    @objc func presentChapterSummary() {
-        guard ReadingIntelligenceEngine.shared.isFeatureAvailable, !publication.isProtected else { return }
-        let bookTitle = publication.metadata.title ?? "PagePilot"
-        let locator = navigator.currentLocation
-        let chapterTitle = locator?.title ?? bottomBarModel.chapterTitle
-        let placeholder = ReadingIntelligenceTask.chapterSummary(
-            bookTitle: bookTitle,
-            chapterTitle: chapterTitle.isEmpty ? nil : chapterTitle,
-            chapterExcerpt: ""
-        )
-        let pub = publication
-        presentReadingIntelligence(task: placeholder) {
-            let excerpt = await ReadingExcerptExtractor.extractCurrentChapter(from: pub, currentLocator: locator)
-            guard !excerpt.isEmpty else { return nil }
-            return .chapterSummary(
-                bookTitle: bookTitle,
-                chapterTitle: chapterTitle.isEmpty ? nil : chapterTitle,
-                chapterExcerpt: excerpt
-            )
+    var bottomControlBarAnchorView: UIView? { bottomBarHost?.view }
+
+    func presentReaderPreferencesSheet<C: Configurable, ST: UserPreferencesStore>(
+        store: ST,
+        configurable: C,
+        popoverHeight: CGFloat,
+        previewId: String,
+        previewMaxHeight: CGFloat,
+        previewFraction: CGFloat,
+        prefersScrollingExpands: Bool = false,
+        shown: @escaping (ST.Preferences) -> ST.Preferences = { $0 }
+    ) where C.Preferences == ST.Preferences, C.Editor.Preferences == ST.Preferences {
+        Task {
+            do {
+                let preferences = try await store.preferences(for: bookId)
+                let userPrefs = UserPreferences(
+                    model: UserPreferencesViewModel(
+                        bookId: bookId,
+                        preferences: preferences,
+                        configurable: configurable,
+                        store: store,
+                        shown: shown
+                    ),
+                    onClose: { self.dismiss(animated: true) }
+                )
+                let vc = UIHostingController(rootView: userPrefs)
+                if traitCollection.horizontalSizeClass == .regular, let anchor = bottomControlBarAnchorView {
+                    vc.modalPresentationStyle = .popover
+                    vc.preferredContentSize = CGSize(width: 390, height: popoverHeight)
+                    if let popover = vc.popoverPresentationController {
+                        popover.sourceView = anchor
+                        popover.sourceRect = CGRect(x: anchor.bounds.midX, y: anchor.bounds.minY, width: 1, height: 1)
+                        popover.permittedArrowDirections = [.down, .up]
+                    }
+                } else {
+                    vc.modalPresentationStyle = .pageSheet
+                    if let sheet = vc.sheetPresentationController {
+                        let id = UISheetPresentationController.Detent.Identifier(previewId)
+                        let detent = UISheetPresentationController.Detent.custom(identifier: id) { min(previewMaxHeight, $0.maximumDetentValue * previewFraction) }
+                        sheet.detents = [detent, .large()]
+                        sheet.selectedDetentIdentifier = id
+                        sheet.largestUndimmedDetentIdentifier = id
+                        sheet.prefersGrabberVisible = true
+                        if prefersScrollingExpands { sheet.prefersScrollingExpandsWhenScrolledToEdge = true }
+                    }
+                }
+                vc.configureReaderPanelKeyboard()
+                present(vc, animated: true)
+            } catch {
+                moduleDelegate?.presentError(UserError(error), from: self)
+            }
         }
     }
 
-    var bottomControlBarAnchorView: UIView? {
-        bottomBarHost?.view
+    @discardableResult
+    func presentHighlightPopover(_ menuView: HighlightContextMenu, sourceRect: CGRect) -> UIHostingController<HighlightContextMenu> {
+        let hosting = UIHostingController(rootView: menuView)
+        hosting.modalPresentationStyle = .popover
+        hosting.preferredContentSize = menuView.preferredSize
+        if #available(iOS 16.4, *) { hosting.sizingOptions = [.intrinsicContentSize] }
+        if let popover = hosting.popoverPresentationController {
+            popover.permittedArrowDirections = [.down, .up]
+            popover.sourceRect = sourceRect
+            popover.sourceView = view
+            popover.delegate = self
+            present(hosting, animated: true)
+        }
+        return hosting
     }
 
     private var navigationBarHidden: Bool = !PagePilotReaderHost.isMac {
@@ -1536,134 +1218,77 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     override func makeNavigationBarButtons() -> [UIBarButtonItem] {
-        var buttons: [UIBarButtonItem] = super.makeNavigationBarButtons()
+        var buttons = super.makeNavigationBarButtons()
 
-        // On Mac Catalyst, expose quick Paper Presets menu, Hands-Free focus lock, and TTS in the top toolbar.
         if PagePilotReaderHost.isMac {
             if supportsQuickThemeCycle {
                 let activePreset = bottomBarModel.activePaperPreset
-                let presetActions = ReaderPaperPreset.allCases.map { preset in
-                    UIAction(
-                        title: preset.localizedTitle,
-                        image: UIImage(systemName: preset.iconName),
-                        state: activePreset == preset ? .on : .off
-                    ) { [weak self] _ in
+                let actions = ReaderPaperPreset.allCases.map { preset in
+                    UIAction(title: preset.localizedTitle, image: UIImage(systemName: preset.iconName), state: activePreset == preset ? .on : .off) { [weak self] _ in
                         self?.applyPaperPreset(preset)
                     }
                 }
-                let presetButton = UIBarButtonItem(
-                    image: UIImage(systemName: activePreset?.iconName ?? "sun.max"),
-                    menu: UIMenu(title: NSLocalizedString("reader_prefs_theme_section", comment: ""), children: presetActions)
-                )
-                let presetTitle = NSLocalizedString("reader_prefs_theme_section", comment: "")
-                presetButton.title = presetTitle
-                presetButton.accessibilityLabel = presetTitle
-                buttons.append(presetButton)
+                buttons.append(makeBarButton(
+                    image: activePreset?.iconName ?? "sun.max",
+                    titleKey: "reader_prefs_theme_section",
+                    menu: UIMenu(title: NSLocalizedString("reader_prefs_theme_section", comment: ""), children: actions)
+                ))
             }
 
-            let handsFreeTitle = NSLocalizedString("reader_bar_handsfree", comment: "")
-            let handsFreeButton = UIBarButtonItem(
-                image: UIImage(systemName: handsFreeState.isEnabled ? "lock.fill" : "lock.open"),
-                style: .plain,
-                target: self,
+            buttons.append(makeBarButton(
+                image: handsFreeState.isEnabled ? "lock.fill" : "lock.open",
+                titleKey: "reader_bar_handsfree",
                 action: #selector(toggleHandsFreeFromToolbar)
-            )
-            handsFreeButton.title = handsFreeTitle
-            handsFreeButton.accessibilityLabel = handsFreeTitle
-            buttons.append(handsFreeButton)
+            ))
 
             if ReadingIntelligenceEngine.shared.isFeatureAvailable && !publication.isProtected {
-                let aiMenu = UIMenu(
-                    title: NSLocalizedString("ai_badge_apple_intelligence", comment: ""),
-                    children: [
-                        UIAction(
-                            title: NSLocalizedString("ai_recap_title", comment: ""),
-                            image: UIImage(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                        ) { [weak self] _ in
-                            self?.presentReadingRecap()
-                        },
-                        UIAction(
-                            title: NSLocalizedString("ai_chapter_summary_title", comment: ""),
-                            image: UIImage(systemName: "text.document")
-                        ) { [weak self] _ in
-                            self?.presentChapterSummary()
-                        },
-                    ]
-                )
-                let aiTitle = NSLocalizedString("ai_badge_apple_intelligence", comment: "")
-                let aiButton = UIBarButtonItem(
-                    image: UIImage(systemName: "sparkles"),
-                    menu: aiMenu
-                )
-                aiButton.title = aiTitle
-                aiButton.accessibilityLabel = aiTitle
-                buttons.append(aiButton)
+                let aiMenu = UIMenu(title: NSLocalizedString("ai_badge_apple_intelligence", comment: ""), children: [
+                    UIAction(title: NSLocalizedString("ai_recap_title", comment: ""), image: UIImage(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")) { [weak self] _ in
+                        self?.presentReadingRecap()
+                    },
+                    UIAction(title: NSLocalizedString("ai_chapter_summary_title", comment: ""), image: UIImage(systemName: "text.document")) { [weak self] _ in
+                        self?.presentChapterSummary()
+                    },
+                ])
+                buttons.append(makeBarButton(image: "sparkles", titleKey: "ai_badge_apple_intelligence", menu: aiMenu))
             }
 
-            if let ttsViewModel = ttsViewModel {
-                let ttsTitle = NSLocalizedString("reader_bar_listen", comment: "")
-                let ttsButton = UIBarButtonItem(
-                    image: UIImage(systemName: "headphones"),
-                    style: .plain,
-                    target: ttsViewModel,
-                    action: #selector(TTSViewModel.start)
-                )
-                ttsButton.title = ttsTitle
-                ttsButton.accessibilityLabel = ttsTitle
-                buttons.append(ttsButton)
+            if let ttsViewModel {
+                buttons.append(makeBarButton(image: "headphones", titleKey: "reader_bar_listen", target: ttsViewModel, action: #selector(TTSViewModel.start)))
             }
         }
 
-        // Page-turn & hands-free quick guide button ("?")
-        let guideTitle = NSLocalizedString("guide_sheet_title", comment: "")
-        let guideButton = UIBarButtonItem(
-            image: UIImage(systemName: "questionmark.circle"),
-            style: .plain,
-            target: self,
-            action: #selector(presentPageTurnGuide)
-        )
-        guideButton.title = guideTitle
-        guideButton.accessibilityLabel = guideTitle
-        buttons.append(guideButton)
-
+        buttons.append(makeBarButton(image: "questionmark.circle", titleKey: "guide_sheet_title", action: #selector(presentPageTurnGuide)))
         return buttons
     }
 
     @objc private func presentPageTurnGuide() {
         dismissReaderGuideHintPill(animated: true)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        let guideView = PageTurnGuideView(
-            initialTopic: .readerGestures,
-            onOpenWatchSettings: { [weak self] in
-                guard let self else { return }
-                DispatchQueue.main.async {
-                    self.presentAfterDismissingCurrentSheet {
-                        let host = UIHostingController(
-                            rootView: NavigationStack {
-                                Group {
-                                    if UIDevice.current.userInterfaceIdiom == .phone {
-                                        WatchSettingsView()
-                                    } else {
-                                        IPadWatchConnectionView()
-                                    }
-                                }
-                                .toolbar {
-                                    ToolbarItem(placement: .topBarTrailing) {
-                                        Button(NSLocalizedString("done_button", comment: "")) { [weak self] in
-                                            self?.presentedViewController?.dismiss(animated: true)
-                                        }
+        let guideView = PageTurnGuideView(initialTopic: .readerGestures) { [weak self] in
+            guard let self else { return }
+            DispatchQueue.main.async {
+                self.presentAfterDismissingCurrentSheet {
+                    let host = UIHostingController(
+                        rootView: NavigationStack {
+                            Group {
+                                if UIDevice.current.userInterfaceIdiom == .phone { WatchSettingsView() } else { IPadWatchConnectionView() }
+                            }
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button(NSLocalizedString("done_button", comment: "")) { [weak self] in
+                                        self?.presentedViewController?.dismiss(animated: true)
                                     }
                                 }
                             }
-                            .appSheetStyle(.content)
-                        )
-                        self.present(host, animated: true)
-                    }
+                        }
+                        .appSheetStyle(.content)
+                    )
+                    self.present(host, animated: true)
                 }
             }
-        )
-        let hostingController = UIHostingController(rootView: guideView.appSheetStyle(.content))
-        present(hostingController, animated: true)
+        }
+        present(UIHostingController(rootView: guideView.appSheetStyle(.content)), animated: true)
     }
 
     private func presentTurnDevices() {
@@ -1681,58 +1306,45 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     private func showFirstTimeReaderPageTurnHintIfNeeded() {
-        let args = ProcessInfo.processInfo.arguments
-        guard !args.contains("-AutoDismissOnboarding"),
+        guard !ProcessInfo.processInfo.arguments.contains("-AutoDismissOnboarding"),
               viewIfLoaded?.window != nil,
               navigationBarHidden,
               onboardingWatchGuideViewController == nil,
               onboardingIPadHintViewController == nil,
-              !UserDefaults.standard.bool(forKey: Self.readerPageTurnHintShownKey) else {
-            return
-        }
+              !UserDefaults.standard.bool(forKey: Self.readerPageTurnHintShownKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.readerPageTurnHintShownKey)
 
-        // In the place of the page number, so that it covers no words
         let tip = UIView()
-        tip.backgroundColor = view.backgroundColor
-        tip.layer.cornerRadius = 18
-        tip.layer.borderWidth = 0.75
-        tip.layer.borderColor = positionLabel.textColor.withAlphaComponent(0.2).cgColor
+        tip.applyCardSurface(background: view.backgroundColor, cornerRadius: 18, borderColor: positionLabel.textColor.withAlphaComponent(0.2), borderWidth: 0.75)
         tip.layer.shadowOpacity = 0.12
         tip.layer.shadowRadius = 10
         tip.layer.shadowOffset = CGSize(width: 0, height: 3)
         tip.alpha = 0
         tip.accessibilityIdentifier = "reader.firstTimeGestureHint"
         tip.translatesAutoresizingMaskIntoConstraints = false
+
         let label = UILabel()
         label.text = NSLocalizedString("guide_reader_floating_hint", comment: "")
         label.font = .preferredFont(forTextStyle: .subheadline)
         label.textColor = activeReaderThemeAppearance?.primaryTextColor ?? .label
         label.textAlignment = .center
         label.numberOfLines = 0
-        label.translatesAutoresizingMaskIntoConstraints = false
         tip.addSubview(label)
         view.addSubview(tip)
+        label.pinEdges(to: tip, insets: UIEdgeInsets(top: 12, left: 18, bottom: 12, right: 18))
+
         let centerY = tip.centerYAnchor.constraint(equalTo: positionLabel.centerYAnchor)
         centerY.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: tip.leadingAnchor, constant: 18),
-            label.trailingAnchor.constraint(equalTo: tip.trailingAnchor, constant: -18),
-            label.topAnchor.constraint(equalTo: tip.topAnchor, constant: 12),
-            label.bottomAnchor.constraint(equalTo: tip.bottomAnchor, constant: -12),
             tip.centerXAnchor.constraint(equalTo: navigator.view.centerXAnchor),
             tip.widthAnchor.constraint(lessThanOrEqualTo: navigator.view.widthAnchor, constant: -32),
             tip.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -12),
             centerY,
         ])
         readerGuideHintPill = tip
-        UIView.animate(withDuration: 0.35, delay: 0.5, options: [.curveEaseOut, .allowUserInteraction]) {
-            tip.alpha = 1
-        }
+        UIView.animate(withDuration: 0.35, delay: 0.5, options: [.curveEaseOut, .allowUserInteraction]) { tip.alpha = 1 }
 
-        let workItem = DispatchWorkItem { [weak self] in
-            self?.dismissReaderGuideHintPill(animated: true)
-        }
+        let workItem = DispatchWorkItem { [weak self] in self?.dismissReaderGuideHintPill(animated: true) }
         readerGuideHintHideWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: workItem)
     }
@@ -1746,28 +1358,17 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             UIView.animate(withDuration: 0.22, animations: {
                 pill.alpha = 0
                 pill.transform = CGAffineTransform(translationX: 0, y: 8)
-            }, completion: { _ in
-                pill.removeFromSuperview()
-            })
+            }, completion: { _ in pill.removeFromSuperview() })
         } else {
             pill.removeFromSuperview()
         }
     }
 
-    @objc private func toggleHandsFreeFromToolbar() {
-        toggleHandsFreeMode()
-    }
-
-    func toggleNavigationBar() {
-        navigationBarHidden = !navigationBarHidden
-    }
+    @objc private func toggleHandsFreeFromToolbar() { toggleHandsFreeMode() }
+    func toggleNavigationBar() { navigationBarHidden = !navigationBarHidden }
 
     func updateNavigationBar(animated: Bool = true) {
-        if !navigationBarHidden {
-            dismissReaderGuideHintPill(animated: animated)
-        }
-        // Moving the status bar and navigation bar independently can lay out the
-        // navigation bar against an intermediate top safe area during the transition.
+        if !navigationBarHidden { dismissReaderGuideHintPill(animated: animated) }
         UIView.performWithoutAnimation {
             navigationController?.setNavigationBarHidden(navigationBarHidden, animated: false)
             setNeedsStatusBarAppearanceUpdate()
@@ -1777,32 +1378,21 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         updateAutoTurnOverlayVisibility()
     }
 
-    /// The system blurs the words under the bar and draws a line there. The paper of the bar is enough.
     private func clearTopEdges() {
         guard #available(iOS 26, *), !navigationBarHidden else { return }
         var views: [UIView] = [navigator.view]
-        while let view = views.popLast() {
-            (view as? UIScrollView)?.topEdgeEffect.isHidden = true
-            views += view.subviews
+        while let current = views.popLast() {
+            (current as? UIScrollView)?.topEdgeEffect.isHidden = true
+            views += current.subviews
         }
     }
 
-    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
-        .none
-    }
-
-    override var prefersStatusBarHidden: Bool {
-        navigationBarHidden
-    }
-
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .none }
+    override var prefersStatusBarHidden: Bool { navigationBarHidden }
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        if let appearance = activeReaderThemeAppearance {
-            return appearance.isDarkSurface ? .lightContent : .darkContent
-        }
-        return .default
+        activeReaderThemeAppearance.map { $0.isDarkSurface ? .lightContent : .darkContent } ?? .default
     }
 
-    /// Applies the active publication theme (Light / Sepia / Dark / custom) to native reader chrome.
     func updateReaderThemeAppearance(_ appearance: ReaderThemeAppearance) {
         activeReaderThemeAppearance = appearance
         applyChromeAppearance()
@@ -1842,66 +1432,39 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.bottomBarModel.supportsIntelligence = ReadingIntelligenceEngine.shared.isFeatureAvailable && !self.publication.isProtected
-                if PagePilotReaderHost.isMac {
-                    self.navigationItem.rightBarButtonItems = self.makeNavigationBarButtons()
-                }
+                if PagePilotReaderHost.isMac { self.navigationItem.rightBarButtonItems = self.makeNavigationBarButtons() }
             }
             .store(in: &subscriptions)
+
         let controlBar = ReaderBottomControlBar(
             model: bottomBarModel,
-            onOutline: { [weak self] in
-                self?.presentOutline()
-            },
-            onAppearance: { [weak self] in
-                self?.presentUserPreferences()
-            },
-            onSelectPaperPreset: { [weak self] preset in
-                self?.applyPaperPreset(preset)
-            },
+            onOutline: { [weak self] in self?.presentOutline() },
+            onAppearance: { [weak self] in self?.presentUserPreferences() },
+            onSelectPaperPreset: { [weak self] in self?.applyPaperPreset($0) },
             onTurnDevices: { [weak self] in self?.presentTurnDevices() },
-            onToggleHandsFree: { [weak self] in
-                self?.toggleHandsFreeMode()
-            },
-            onToggleAutoTurn: { [weak self] in
-                self?.toggleAutoPageTurn()
-            },
-            onToggleTTS: { [weak self] in
-                self?.toggleTTS()
-            },
-            onIntelligenceRecap: { [weak self] in
-                self?.presentReadingRecap()
-            },
-            onIntelligenceSummary: { [weak self] in
-                self?.presentChapterSummary()
-            },
-            onScrubPreview: { [weak self] index in
-                self?.previewBottomBarPosition(at: index)
-            },
-            onScrubCommit: { [weak self] index in
-                self?.commitBottomBarPosition(at: index)
-            }
+            onToggleHandsFree: { [weak self] in self?.toggleHandsFreeMode() },
+            onToggleAutoTurn: { [weak self] in self?.toggleAutoPageTurn() },
+            onToggleTTS: { [weak self] in self?.toggleTTS() },
+            onIntelligenceRecap: { [weak self] in self?.presentReadingRecap() },
+            onIntelligenceSummary: { [weak self] in self?.presentChapterSummary() },
+            onScrubPreview: { [weak self] in self?.previewBottomBarPosition(at: $0) },
+            onScrubCommit: { [weak self] in self?.commitBottomBarPosition(at: $0) }
         )
 
         let host = UIHostingController(rootView: controlBar)
-        host.view.backgroundColor = .clear
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        addChild(host)
-        view.addSubview(host.view)
-
         let placement = currentFloatingControlPlacement()
-        let centerX = host.view.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: placement.centerX)
-        let width = host.view.widthAnchor.constraint(equalToConstant: placement.maxWidth)
-        width.priority = .defaultHigh
-        bottomBarCenterXConstraint = centerX
-        bottomBarWidthConstraint = width
-
-        NSLayoutConstraint.activate([
-            centerX,
-            width,
-            host.view.widthAnchor.constraint(lessThanOrEqualToConstant: 500),
-            host.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-        ])
-        host.didMove(toParent: self)
+        embedChild(host) { v in
+            let centerX = v.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: placement.centerX)
+            let width = v.widthAnchor.constraint(equalToConstant: placement.maxWidth)
+            width.priority = .defaultHigh
+            bottomBarCenterXConstraint = centerX
+            bottomBarWidthConstraint = width
+            return [
+                centerX, width,
+                v.widthAnchor.constraint(lessThanOrEqualToConstant: 500),
+                v.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            ]
+        }
         bottomBarHost = host
         updateFloatingControlPlacements(force: true)
     }
@@ -1917,35 +1480,19 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private func currentFloatingControlPlacement() -> DuoLayoutPolicy.FloatingControlPlacement {
         let safeBounds = DuoLayoutPolicy.pageFrame(in: view.bounds, insets: view.safeAreaInsets)
         guard safeBounds.width > 0 else {
-            return DuoLayoutPolicy.FloatingControlPlacement(
-                centerX: max(180, view.bounds.midX),
-                maxWidth: 360,
-                avoidsVerticalDivision: false
-            )
+            return .init(centerX: max(180, view.bounds.midX), maxWidth: 360, avoidsVerticalDivision: false)
         }
-        let activeDivision: CGRect?
+        var activeDivision: CGRect?
         #if compiler(>=6.4.1)
-        if #available(iOS 27.1, *) {
-            activeDivision = view.reservedRegions(kind: .division).first?.frame
-        } else {
-            activeDivision = nil
-        }
-        #else
-        activeDivision = nil
+        if #available(iOS 27.1, *) { activeDivision = view.reservedRegions(kind: .division).first?.frame }
         #endif
-        return DuoLayoutPolicy.floatingControlPlacement(
-            safeBounds: safeBounds,
-            activeDivision: activeDivision,
-            preferredMaxWidth: 500,
-            horizontalMargin: 14
-        )
+        return DuoLayoutPolicy.floatingControlPlacement(safeBounds: safeBounds, activeDivision: activeDivision, preferredMaxWidth: 500, horizontalMargin: 14)
     }
 
     private func updateFloatingControlPlacements(force: Bool = false) {
         let placement = currentFloatingControlPlacement()
         guard force || placement != lastAppliedFloatingPlacement else { return }
         lastAppliedFloatingPlacement = placement
-
         positionLabelCenterXConstraint?.constant = placement.centerX
         bottomBarCenterXConstraint?.constant = placement.centerX
         bottomBarWidthConstraint?.constant = placement.maxWidth
@@ -1958,32 +1505,18 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         guard let barView = bottomBarHost?.view else { return }
         let isTTSVisible = ttsViewModel?.state.showControls == true
         let shouldShowBar = !navigationBarHidden && !isTTSVisible
-
         let applyState = {
             barView.alpha = shouldShowBar ? 1 : 0
             barView.transform = shouldShowBar ? .identity : CGAffineTransform(translationX: 0, y: 18)
             self.positionLabel.alpha = (shouldShowBar || isTTSVisible) ? 0 : 1
         }
-
-        if shouldShowBar {
-            barView.isHidden = false
-            barView.isUserInteractionEnabled = true
-        } else {
-            barView.isUserInteractionEnabled = false
-        }
+        if shouldShowBar { barView.isHidden = false }
+        barView.isUserInteractionEnabled = shouldShowBar
 
         if animated {
-            UIView.animate(
-                withDuration: 0.32,
-                delay: 0,
-                usingSpringWithDamping: 0.86,
-                initialSpringVelocity: 0.2,
-                options: [.beginFromCurrentState, .allowUserInteraction],
-                animations: applyState
-            ) { finished in
-                if finished && !shouldShowBar && !barView.isUserInteractionEnabled {
-                    barView.isHidden = true
-                }
+            UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.2,
+                           options: [.beginFromCurrentState, .allowUserInteraction], animations: applyState) { finished in
+                if finished && !shouldShowBar && !barView.isUserInteractionEnabled { barView.isHidden = true }
             }
         } else {
             applyState()
@@ -1991,33 +1524,28 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         }
     }
 
+    private func formattedPosition(_ position: Int, total: Int) -> String {
+        positionsArePages
+            ? "\(position) / \(total)"
+            : String(format: NSLocalizedString("reader_position_format", comment: "Reader footer: current reading position out of total positions"), position, total)
+    }
+
     private func syncBottomBarState(with locator: Locator?) {
         let total = positions.count
         bottomBarModel.totalPositions = total
-
         let title = locator?.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        bottomBarModel.chapterTitle = (title?.isEmpty == false)
-            ? title!
-            : (publication.metadata.title ?? "")
+        bottomBarModel.chapterTitle = (title?.isEmpty == false) ? title! : (publication.metadata.title ?? "")
 
         if let position = locator?.locations.position, total > 0 {
             let clamped = max(1, min(total, position))
             bottomBarModel.currentPositionIndex = clamped - 1
-            let pct = QuickPositionJumpPolicy.percentage(
-                totalProgression: locator?.locations.totalProgression,
-                targetPosition: clamped,
-                positionCount: total
-            )
+            let pct = QuickPositionJumpPolicy.percentage(totalProgression: locator?.locations.totalProgression, targetPosition: clamped, positionCount: total)
             bottomBarModel.percentageText = "\(pct)%"
-            bottomBarModel.positionText = positionsArePages
-                ? "\(clamped) / \(total)"
-                : String(format: NSLocalizedString("reader_position_format", comment: ""), clamped, total)
+            bottomBarModel.positionText = formattedPosition(clamped, total: total)
             bottomBarModel.progress = total > 1 ? Double(clamped - 1) / Double(total - 1) : 1.0
-            if let remainingMin = ReadingTimeEstimator.remainingMinutes(currentPosition: clamped, targetEndPosition: total) {
-                bottomBarModel.remainingTimeText = ReadingTimeEstimator.localizedRemainingText(minutes: remainingMin)
-            } else {
-                bottomBarModel.remainingTimeText = ""
-            }
+            bottomBarModel.remainingTimeText = ReadingTimeEstimator
+                .remainingMinutes(currentPosition: clamped, targetEndPosition: total)
+                .map { ReadingTimeEstimator.localizedRemainingText(minutes: $0) } ?? ""
         } else if let totalProgression = locator?.locations.totalProgression {
             let clamped = min(max(totalProgression, 0), 1)
             bottomBarModel.progress = clamped
@@ -2025,9 +1553,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             bottomBarModel.positionText = ""
             bottomBarModel.remainingTimeText = ""
         }
-        if handsFreeState.isEnabled {
-            updateHandsFreeFilamentProgress()
-        }
+        if handsFreeState.isEnabled { updateHandsFreeFilamentProgress() }
     }
 
     private func previewBottomBarPosition(at index: Int) {
@@ -2035,85 +1561,46 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         let locator = positions[index]
         let total = positions.count
         let pos = index + 1
-        let pct = QuickPositionJumpPolicy.percentage(
-            totalProgression: locator.locations.totalProgression,
-            targetPosition: pos,
-            positionCount: total
-        )
-        let title = locator.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let title, !title.isEmpty {
+        let pct = QuickPositionJumpPolicy.percentage(totalProgression: locator.locations.totalProgression, targetPosition: pos, positionCount: total)
+        if let title = locator.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
             bottomBarModel.chapterTitle = title
         }
         bottomBarModel.percentageText = "\(pct)%"
-        bottomBarModel.positionText = positionsArePages
-            ? "\(pos) / \(total)"
-            : String(format: NSLocalizedString("reader_position_format", comment: ""), pos, total)
+        bottomBarModel.positionText = formattedPosition(pos, total: total)
     }
 
     private func commitBottomBarPosition(at index: Int) {
-        guard positions.indices.contains(index),
-              let visualNavigator = navigator as? VisualNavigator else { return }
+        guard positions.indices.contains(index), let visualNavigator = navigator as? VisualNavigator else { return }
         let target = positions[index]
-        Task {
-            _ = await visualNavigator.go(to: target, options: NavigatorGoOptions(animated: false))
-        }
+        Task { _ = await visualNavigator.go(to: target, options: NavigatorGoOptions(animated: false)) }
     }
 
     // MARK: - VisualNavigatorDelegate
 
-    /// Whether locator positions correspond to actual pages (PDF, fixed-layout
-    /// publications) rather than Readium's synthetic reflowable positions.
-    var positionsArePages: Bool {
-        publication.metadata.layout == .fixed
-    }
+    var positionsArePages: Bool { publication.metadata.layout == .fixed }
 
     override func navigator(_ navigator: Navigator, locationDidChange locator: Locator) {
         super.navigator(navigator, locationDidChange: locator)
-
-        positionLabel.text = {
-            guard let positionCount = positionCount,
-                  let position = locator.locations.position
-            else {
-                return nil
-            }
-
-            if positionsArePages {
-                // PDF / fixed-layout: positions are actual page numbers.
-                return "\(position) / \(positionCount)"
-            }
-
-            // Reflowable publications use Readium positions, paired with estimated time left on Mac.
-            let base = String(
-                format: NSLocalizedString(
-                    "reader_position_format",
-                    comment: "Reader footer: current reading position out of total positions"
-                ),
-                position,
-                positionCount
-            )
-            if PagePilotReaderHost.isMac,
+        if let positionCount, let position = locator.locations.position {
+            let base = formattedPosition(position, total: positionCount)
+            if !positionsArePages, PagePilotReaderHost.isMac,
                let remainingMin = ReadingTimeEstimator.remainingMinutes(currentPosition: position, targetEndPosition: positionCount) {
-                return "\(base) · \(ReadingTimeEstimator.localizedRemainingText(minutes: remainingMin))"
+                positionLabel.text = "\(base) · \(ReadingTimeEstimator.localizedRemainingText(minutes: remainingMin))"
+            } else {
+                positionLabel.text = base
             }
-            return base
-        }()
+        } else {
+            positionLabel.text = nil
+        }
 
         syncBottomBarState(with: locator)
-        // Another chapter comes with a scroll view of its own.
         clearTopEdges()
-
-        // Update Watch progress
-        if !isReadingProgressPersistenceSuppressed {
-            publishWatchProgress(locator)
-        }
+        if !isReadingProgressPersistenceSuppressed { publishWatchProgress(locator) }
     }
 
     private func publishWatchProgress(_ locator: Locator) {
         guard isReadingWindowActive else { return }
-        WatchPageTurnService.shared.updateProgress(
-            title: publication.metadata.title ?? "",
-            progression: locator.locations.totalProgression
-        )
+        WatchPageTurnService.shared.updateProgress(title: publication.metadata.title ?? "", progression: locator.locations.totalProgression)
     }
 
     // MARK: - Highlights
@@ -2124,36 +1611,20 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private var currentHighlightCancellable: AnyCancellable?
 
     func saveHighlight(_ highlight: Highlight) {
-        guard let highlights = highlights else { return }
-
+        guard let highlights else { return }
         Task {
             do {
-                let currentCount = try await highlights.totalCount()
-                let decision = NotesQuota.evaluateAdd(
-                    currentCount: currentCount,
-                    hasProAccess: ProPurchaseManager.shared.hasProAccess
-                )
-
+                let decision = NotesQuota.evaluateAdd(currentCount: try await highlights.totalCount(), hasProAccess: ProPurchaseManager.shared.hasProAccess)
                 if case .blocked = decision {
-                    await MainActor.run {
-                        presentHighlightLimitPaywall()
-                    }
+                    await MainActor.run { presentHighlightLimitPaywall() }
                     return
                 }
-
                 try await highlights.add(highlight)
-                PostHogAnalytics.shared.capture("highlight_created", properties: [
-                    "color": "\(highlight.color)"
-                ])
-
+                PostHogAnalytics.shared.capture("highlight_created", properties: ["color": "\(highlight.color)"])
                 await MainActor.run {
                     switch decision {
                     case .allowWithWarning(let remaining):
-                        let message = String(
-                            format: NSLocalizedString("reader_highlight_quota_warning", comment: ""),
-                            remaining
-                        )
-                        toast(message, on: view, duration: 2)
+                        toast(String(format: NSLocalizedString("reader_highlight_quota_warning", comment: ""), remaining), on: view, duration: 2)
                     case .allow, .blocked:
                         toast(NSLocalizedString("reader_highlight_success_message", comment: "Success message when adding a highlight"), on: view, duration: 1)
                     }
@@ -2168,20 +1639,13 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     private func presentHighlightLimitPaywall() {
-        let limit = ProPurchaseManager.freeHighlightLimit
         let alert = UIAlertController(
             title: NSLocalizedString("reader_highlight_limit_title", comment: ""),
-            message: String(
-                format: NSLocalizedString("reader_highlight_limit_message", comment: ""),
-                limit
-            ),
+            message: String(format: NSLocalizedString("reader_highlight_limit_message", comment: ""), ProPurchaseManager.freeHighlightLimit),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: NSLocalizedString("cancel_button", comment: ""), style: .cancel))
-        alert.addAction(UIAlertAction(
-            title: NSLocalizedString("reader_highlight_limit_upgrade", comment: ""),
-            style: .default
-        ) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: NSLocalizedString("reader_highlight_limit_upgrade", comment: ""), style: .default) { [weak self] _ in
             guard let self else { return }
             let paywall = UIHostingController(rootView: PaywallView(context: .notesLimit, analyticsSource: "notes_limit"))
             paywall.modalPresentationStyle = .formSheet
@@ -2191,61 +1655,41 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     }
 
     func updateHighlight(_ highlightID: Highlight.Id, withColor color: HighlightColor) {
-        guard let highlights = highlights else { return }
-
-        Task {
-            try! await highlights.update(highlightID, color: color)
-        }
+        guard let highlights else { return }
+        Task { try! await highlights.update(highlightID, color: color) }
     }
 
     func updateHighlightNote(_ highlightID: Highlight.Id, note: String?) {
-        guard let highlights = highlights else { return }
-
-        Task {
-            try! await highlights.update(highlightID, note: note)
-        }
+        guard let highlights else { return }
+        Task { try! await highlights.update(highlightID, note: note) }
     }
 
     func deleteHighlight(_ highlightID: Highlight.Id) {
-        guard let highlights = highlights else { return }
-
-        Task {
-            try! await highlights.remove(highlightID)
-        }
+        guard let highlights else { return }
+        Task { try! await highlights.remove(highlightID) }
     }
 
     private func addHighlightDecorationsObserverOnce() {
-        if highlights == nil { return }
-
-        if let decorator = navigator as? DecorableNavigator {
-            decorator.observeDecorationInteractions(inGroup: highlightDecorationGroup) { [weak self] event in
-                self?.activateDecoration(event)
-            }
-        }
+        guard highlights != nil, let decorator = navigator as? DecorableNavigator else { return }
+        decorator.observeDecorationInteractions(inGroup: highlightDecorationGroup) { [weak self] in self?.activateDecoration($0) }
     }
 
     private func updateHighlightDecorations() {
-        guard let highlights = highlights else { return }
-
+        guard let highlights else { return }
         highlights.all(for: bookId)
             .assertNoFailure()
             .sink { [weak self] highlights in
-                if let self = self, let decorator = self.navigator as? DecorableNavigator {
-                    let decorations = highlights.map { Decoration(id: $0.id!.string, locator: $0.locator, style: .highlight(tint: $0.color.uiColor, isActive: false)) }
-                    decorator.apply(decorations: decorations, in: self.highlightDecorationGroup)
-                }
+                guard let self, let decorator = self.navigator as? DecorableNavigator else { return }
+                let decorations = highlights.map { Decoration(id: $0.id!.string, locator: $0.locator, style: .highlight(tint: $0.color.uiColor, isActive: false)) }
+                decorator.apply(decorations: decorations, in: self.highlightDecorationGroup)
             }
             .store(in: &subscriptions)
     }
 
     private func activateDecoration(_ event: OnDecorationActivatedEvent) {
-        guard let highlights = highlights else { return }
-
-        let id = event.decoration.highlightID
-        currentHighlightCancellable = highlights.highlight(for: id).sink { _ in
-        } receiveValue: { [weak self] highlight in
-            guard let self = self else { return }
-            self.activateDecoration(for: highlight, on: event)
+        guard let highlights else { return }
+        currentHighlightCancellable = highlights.highlight(for: event.decoration.highlightID).sink(receiveCompletion: { _ in }) { [weak self] highlight in
+            self?.activateDecoration(for: highlight, on: event)
         }
     }
 
@@ -2256,7 +1700,6 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         let highlightID = event.decoration.highlightID
         let quotedText = highlight.locator.text.sanitized().highlight ?? ""
         let existingNote = highlight.note ?? ""
-
         let menuView = HighlightContextMenu(
             colors: [.yellow, .green, .blue, .red],
             selectedColor: highlight.color,
@@ -2268,92 +1711,47 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             showsDeleteButton: true
         )
 
-        menuView.selectedColorPublisher.sink { [weak self] color in
-            self?.currentHighlightCancellable?.cancel()
-            self?.updateHighlight(highlightID, withColor: color)
-            self?.highlightContextMenu?.dismiss(animated: true, completion: nil)
+        func onMenu<T>(_ publisher: AnyPublisher<T, Never>, beforeDismiss: ((T) -> Void)? = nil, afterDismiss: ((T) -> Void)? = nil) {
+            publisher.sink { [weak self] value in
+                guard let self else { return }
+                self.currentHighlightCancellable?.cancel()
+                beforeDismiss?(value)
+                self.highlightContextMenu?.dismiss(animated: true) { afterDismiss?(value) }
+            }.store(in: &subscriptions)
         }
-        .store(in: &subscriptions)
 
-        menuView.selectedNotePublisher.sink { [weak self] _ in
-            guard let self else { return }
-            self.currentHighlightCancellable?.cancel()
-            self.highlightContextMenu?.dismiss(animated: true) {
-                self.presentHighlightNoteEditor(
-                    for: highlightID,
-                    quotedText: quotedText,
-                    initialNote: existingNote,
-                    initialColor: highlight.color
-                )
-            }
+        onMenu(menuView.selectedColorPublisher, beforeDismiss: { [weak self] in self?.updateHighlight(highlightID, withColor: $0) })
+        onMenu(menuView.selectedDeletePublisher, beforeDismiss: { [weak self] _ in self?.deleteHighlight(highlightID) })
+        onMenu(menuView.selectedNotePublisher) { [weak self] _ in
+            self?.presentHighlightNoteEditor(for: highlightID, quotedText: quotedText, initialNote: existingNote, initialColor: highlight.color)
         }
-        .store(in: &subscriptions)
-
-        menuView.selectedCopyPublisher.sink { [weak self] _ in
+        onMenu(menuView.selectedCopyPublisher, beforeDismiss: { _ in UIPasteboard.general.string = quotedText }) { [weak self] _ in
             guard let self else { return }
-            self.currentHighlightCancellable?.cancel()
-            UIPasteboard.general.string = quotedText
-            self.highlightContextMenu?.dismiss(animated: true) {
-                toast(NSLocalizedString("reader_copy", comment: ""), on: self.view, duration: 1.0)
-            }
+            toast(NSLocalizedString("reader_copy", comment: ""), on: self.view, duration: 1.0)
         }
-        .store(in: &subscriptions)
-
-        menuView.selectedPostcardPublisher.sink { [weak self] _ in
+        onMenu(menuView.selectedPostcardPublisher) { [weak self] _ in
             guard let self else { return }
-            self.currentHighlightCancellable?.cancel()
             let authors = self.publication.metadata.authors.map(\.name).joined(separator: ", ")
-            let payload = QuotePostcardPayload(
+            self.presentQuotePostcard(QuotePostcardPayload(
                 quote: quotedText,
                 note: existingNote.isEmpty ? nil : existingNote,
                 bookTitle: self.publication.metadata.title ?? "PagePilot",
                 author: authors.isEmpty ? nil : authors,
                 chapterTitle: highlight.locator.title ?? self.navigator.currentLocation?.title,
                 date: highlight.created
-            )
-            self.highlightContextMenu?.dismiss(animated: true) {
-                self.presentQuotePostcard(payload)
-            }
+            ))
         }
-        .store(in: &subscriptions)
-
-        menuView.selectedIntelligencePublisher.sink { [weak self] _ in
+        onMenu(menuView.selectedIntelligencePublisher) { [weak self] _ in
             guard let self else { return }
-            self.currentHighlightCancellable?.cancel()
-            let task = ReadingIntelligenceTask.explainSelection(
+            self.presentReadingIntelligence(task: .explainSelection(
                 text: quotedText,
                 bookTitle: self.publication.metadata.title ?? "PagePilot",
                 chapterTitle: highlight.locator.title ?? self.navigator.currentLocation?.title
-            )
-            self.highlightContextMenu?.dismiss(animated: true) {
-                self.presentReadingIntelligence(task: task)
-            }
-        }
-        .store(in: &subscriptions)
-
-        menuView.selectedDeletePublisher.sink { [weak self] _ in
-            self?.currentHighlightCancellable?.cancel()
-            self?.deleteHighlight(highlightID)
-            self?.highlightContextMenu?.dismiss(animated: true, completion: nil)
-        }
-        .store(in: &subscriptions)
-
-        let hosting = UIHostingController(rootView: menuView)
-        hosting.modalPresentationStyle = .popover
-        hosting.preferredContentSize = menuView.preferredSize
-        if #available(iOS 16.4, *) {
-            hosting.sizingOptions = [.intrinsicContentSize]
+            ))
         }
 
-        highlightContextMenu = hosting
-
-        if let popoverController = hosting.popoverPresentationController {
-            popoverController.permittedArrowDirections = [.down, .up]
-            popoverController.sourceRect = event.rect ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-            popoverController.sourceView = view
-            popoverController.delegate = self
-            present(hosting, animated: true, completion: nil)
-        }
+        let rect = event.rect ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        highlightContextMenu = presentHighlightPopover(menuView, sourceRect: rect)
     }
 
     func presentHighlightNoteEditor(
@@ -2367,49 +1765,29 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             quotedText: quotedText,
             initialNote: initialNote,
             initialColor: initialColor,
-            onColorChange: { [weak self] newColor in
-                self?.updateHighlight(highlightID, withColor: newColor)
-            },
+            onColorChange: { [weak self] in self?.updateHighlight(highlightID, withColor: $0) },
             onSave: { [weak self] text in
                 self?.dismiss(animated: true)
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 self?.updateHighlightNote(highlightID, note: trimmed.isEmpty ? nil : trimmed)
             },
-            onCancel: { [weak self] in
-                self?.dismiss(animated: true)
-            }
+            onCancel: { [weak self] in self?.dismiss(animated: true) }
         )
-        let hosting = UIHostingController(rootView: editor)
-        hosting.modalPresentationStyle = traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
-        if let sheet = hosting.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.prefersGrabberVisible = true
-        }
-        present(hosting, animated: true)
+        presentHostingSheet(editor, detents: [.medium(), .large()])
     }
 }
 
 extension Decoration {
-    var highlightID: Highlight.Id {
-        Highlight.Id(string: id)!
-    }
+    var highlightID: Highlight.Id { Highlight.Id(string: id)! }
 }
 
 extension VisualReaderViewController: VolumeKeyBehaviorProvider {
     var volumeKeyBehavior: VolumeKeyBehavior {
-        if quickPositionJumpController?.isActive == true {
-            return .controlVolume
-        }
-        // Keep the hardware buttons as volume control while TTS is speaking.
-        if let tts = ttsViewModel, tts.state.isPlaying {
-            return .controlVolume
-        }
-        return .turnPage
+        (quickPositionJumpController?.isActive == true || ttsViewModel?.state.isPlaying == true) ? .controlVolume : .turnPage
     }
 }
 
 #if targetEnvironment(macCatalyst)
-/// Keeps pointer scrolling separate from Readium's touch and text-selection gestures.
 @MainActor
 private final class MacScrollPageTurnController: NSObject, UIGestureRecognizerDelegate {
     private let canTurn: () -> Bool
@@ -2433,30 +1811,19 @@ private final class MacScrollPageTurnController: NSObject, UIGestureRecognizerDe
         }
     }
 
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        canTurn()
-    }
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool { canTurn() }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        otherGestureRecognizer is UIPanGestureRecognizer
-            && otherGestureRecognizer !== wheel && otherGestureRecognizer !== trackpad
+        otherGestureRecognizer is UIPanGestureRecognizer && otherGestureRecognizer !== wheel && otherGestureRecognizer !== trackpad
     }
 
     @objc private func handleScroll(_ gesture: UIPanGestureRecognizer) {
         let translation = gesture.translation(in: gesture.view)
         if gesture === trackpad {
-            if let turn = trackpadSession.update(
-                state: canTurn() ? gesture.state : .cancelled,
-                translation: translation
-            ) {
-                onTurn(turn)
-            }
+            if let turn = trackpadSession.update(state: canTurn() ? gesture.state : .cancelled, translation: translation) { onTurn(turn) }
             return
         }
-        guard [.began, .changed, .ended].contains(gesture.state), canTurn(),
-              max(abs(translation.x), abs(translation.y)) >= 12
-        else { return }
-        // Limit a fast wheel burst without losing subsequent deliberate turns.
+        guard [.began, .changed, .ended].contains(gesture.state), canTurn(), max(abs(translation.x), abs(translation.y)) >= 12 else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastWheelTurn >= 0.25 else { return }
         lastWheelTurn = now
@@ -2482,12 +1849,8 @@ struct TrackpadPageTurnSession {
             isActive = false
             return nil
         }
-        defer {
-            if state == .ended { isActive = false }
-        }
-        guard isActive, !didTurn, max(abs(translation.x), abs(translation.y)) >= 48 else {
-            return nil
-        }
+        defer { if state == .ended { isActive = false } }
+        guard isActive, !didTurn, max(abs(translation.x), abs(translation.y)) >= 48 else { return nil }
         didTurn = true
         return translation
     }
@@ -2534,49 +1897,40 @@ struct ReaderBottomControlBar: View {
     @State private var scrubValue: Double = 0
     @State private var lastHapticIndex: Int = -1
 
-    private var canScrub: Bool {
-        model.totalPositions > 1
+    private func clampedIndex(for value: Double) -> Int {
+        max(0, min(model.totalPositions - 1, Int(value.rounded())))
     }
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                // Chapter title + remaining reading time & percentage + scrubber
                 VStack(spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(model.chapterTitle)
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-
                         Spacer(minLength: 6)
-
                         HStack(spacing: 5) {
                             if !model.remainingTimeText.isEmpty {
-                                Text(model.remainingTimeText)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(.secondary)
+                                Text(model.remainingTimeText).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                             } else if !model.positionText.isEmpty {
-                                Text(model.positionText)
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(.secondary)
+                                Text(model.positionText).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
                             }
                             if !model.percentageText.isEmpty {
-                                Text(model.percentageText)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(AppColors.accentBlue)
+                                Text(model.percentageText).font(.system(size: 12, weight: .bold)).foregroundStyle(AppColors.accentBlue)
                             }
                         }
                         .monospacedDigit()
                     }
 
-                    if canScrub {
+                    if model.totalPositions > 1 {
                         Slider(
                             value: Binding(
                                 get: { isScrubbing ? scrubValue : Double(model.currentPositionIndex) },
                                 set: { newValue in
                                     scrubValue = newValue
-                                    let idx = max(0, min(model.totalPositions - 1, Int(newValue.rounded())))
+                                    let idx = clampedIndex(for: newValue)
                                     if idx != lastHapticIndex {
                                         lastHapticIndex = idx
                                         UISelectionFeedbackGenerator().selectionChanged()
@@ -2591,20 +1945,17 @@ struct ReaderBottomControlBar: View {
                                     scrubValue = Double(model.currentPositionIndex)
                                     lastHapticIndex = model.currentPositionIndex
                                 } else {
-                                    let targetIndex = max(0, min(model.totalPositions - 1, Int(scrubValue.rounded())))
                                     isScrubbing = false
-                                    onScrubCommit(targetIndex)
+                                    onScrubCommit(clampedIndex(for: scrubValue))
                                 }
                             }
                         )
                         .tint(AppColors.accentBlue)
                     }
                 }
-
                 PageTurnDevicesButton(action: onTurnDevices)
             }
 
-            // 1-Tap 4 Curated Paper Presets strip (Morning Paper / Sepia / E-Ink / Midnight)
             if model.supportsQuickTheme {
                 HStack(spacing: 6) {
                     ForEach(ReaderPaperPreset.allCases) { preset in
@@ -2623,10 +1974,7 @@ struct ReaderBottomControlBar: View {
                                 .background(preset.swiftUIBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .stroke(
-                                            isSelected ? AppColors.accentBlue : Color.primary.opacity(0.14),
-                                            lineWidth: isSelected ? 1.8 : 0.6
-                                        )
+                                        .stroke(isSelected ? AppColors.accentBlue : Color.primary.opacity(0.14), lineWidth: isSelected ? 1.8 : 0.6)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -2634,87 +1982,32 @@ struct ReaderBottomControlBar: View {
                 }
             }
 
-            Divider()
-                .opacity(0.45)
+            Divider().opacity(0.45)
 
-            // Action row (Contents / Appearance / Hands-Free Bedside / Listen)
             HStack(spacing: 4) {
-                barActionButton(
-                    icon: "list.bullet",
-                    title: NSLocalizedString("reader_bar_contents", comment: ""),
-                    isActive: false,
-                    action: onOutline
-                )
-
-                barActionButton(
-                    icon: "textformat.size",
-                    title: NSLocalizedString("reader_bar_appearance", comment: ""),
-                    isActive: false,
-                    action: onAppearance
-                )
-
-                barActionButton(
-                    icon: model.isHandsFreeMode ? "lock.fill" : "lock.open",
-                    title: NSLocalizedString("reader_bar_handsfree", comment: ""),
-                    isActive: model.isHandsFreeMode,
-                    accentColor: AppColors.accentTeal,
-                    action: onToggleHandsFree
-                )
-
-                barActionButton(
-                    icon: model.isAutoTurnActive ? "pause.circle.fill" : "play.circle",
-                    title: NSLocalizedString("reader_bar_auto_turn", comment: ""),
-                    isActive: model.isAutoTurnActive,
-                    accentColor: AppColors.accentTeal,
-                    action: onToggleAutoTurn
-                )
-
+                barActionButton(icon: "list.bullet", title: NSLocalizedString("reader_bar_contents", comment: ""), isActive: false, action: onOutline)
+                barActionButton(icon: "textformat.size", title: NSLocalizedString("reader_bar_appearance", comment: ""), isActive: false, action: onAppearance)
+                barActionButton(icon: model.isHandsFreeMode ? "lock.fill" : "lock.open", title: NSLocalizedString("reader_bar_handsfree", comment: ""), isActive: model.isHandsFreeMode, accentColor: AppColors.accentTeal, action: onToggleHandsFree)
+                barActionButton(icon: model.isAutoTurnActive ? "pause.circle.fill" : "play.circle", title: NSLocalizedString("reader_bar_auto_turn", comment: ""), isActive: model.isAutoTurnActive, accentColor: AppColors.accentTeal, action: onToggleAutoTurn)
                 if model.supportsTTS {
-                    barActionButton(
-                        icon: model.isTTSPlaying ? "waveform" : "headphones",
-                        title: NSLocalizedString("reader_bar_listen", comment: ""),
-                        isActive: model.isTTSPlaying,
-                        action: onToggleTTS
-                    )
+                    barActionButton(icon: model.isTTSPlaying ? "waveform" : "headphones", title: NSLocalizedString("reader_bar_listen", comment: ""), isActive: model.isTTSPlaying, action: onToggleTTS)
                 }
-
                 if model.supportsIntelligence {
                     Menu {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             onIntelligenceRecap()
                         } label: {
-                            Label(
-                                NSLocalizedString("ai_recap_title", comment: ""),
-                                systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90"
-                            )
+                            Label(NSLocalizedString("ai_recap_title", comment: ""), systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
                         }
-
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             onIntelligenceSummary()
                         } label: {
-                            Label(
-                                NSLocalizedString("ai_chapter_summary_title", comment: ""),
-                                systemImage: "text.document"
-                            )
+                            Label(NSLocalizedString("ai_chapter_summary_title", comment: ""), systemImage: "text.document")
                         }
                     } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(AppColors.accentGradient)
-                                .frame(height: 22)
-
-                            Text(NSLocalizedString("ai_bar_short_label", comment: ""))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
+                        barButtonLabel(icon: "sparkles", title: NSLocalizedString("ai_bar_short_label", comment: ""), iconStyle: AppColors.accentGradient, titleColor: .secondary)
                     }
                     .accessibilityLabel(NSLocalizedString("ai_badge_apple_intelligence", comment: ""))
                 }
@@ -2723,14 +2016,10 @@ struct ReaderBottomControlBar: View {
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 10)
-        // A PDF page stays white at night and would shine through a thin bar.
         .background(model.isDarkChrome ? .thickMaterial : .ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(
-                    model.isDarkChrome ? Color.white.opacity(0.12) : Color.black.opacity(0.08),
-                    lineWidth: 0.75
-                )
+                .stroke(model.isDarkChrome ? Color.white.opacity(0.12) : Color.black.opacity(0.08), lineWidth: 0.75)
         )
         .shadow(color: Color.black.opacity(model.isDarkChrome ? 0.42 : 0.14), radius: 22, y: 10)
         .environment(\.colorScheme, model.isDarkChrome ? .dark : .light)
@@ -2748,22 +2037,25 @@ struct ReaderBottomControlBar: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
         } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(isActive ? accentColor : .primary)
-                    .frame(height: 22)
-
-                Text(title)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(isActive ? accentColor : .secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
+            barButtonLabel(icon: icon, title: title, iconStyle: isActive ? accentColor : .primary, titleColor: isActive ? accentColor : .secondary)
         }
         .buttonStyle(.plain)
+    }
+
+    private func barButtonLabel<S: ShapeStyle>(icon: String, title: String, iconStyle: S, titleColor: SwiftUI.Color) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(iconStyle)
+                .frame(height: 22)
+            Text(title)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(titleColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }

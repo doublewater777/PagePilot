@@ -11,20 +11,27 @@ import MediaPlayer
 import ReadiumNavigator
 import ReadiumShared
 
+extension AVAudioSession {
+    static func activateSpokenAudio() {
+        let session = sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio)
+        if #available(iOS 27.0, *) {
+            session.activate(options: []) { _, _ in }
+        } else {
+            try? session.setActive(true)
+        }
+    }
+}
+
 final class TTSViewModel: ObservableObject, Loggable {
     struct State: Equatable {
-        /// Whether the TTS was enabled by the user.
-        var showControls: Bool = false
-        /// Whether the TTS is currently speaking.
-        var isPlaying: Bool = false
+        var showControls = false
+        var isPlaying = false
     }
 
     struct Settings: Equatable {
-        /// Currently selected user preferences.
         let config: PublicationSpeechSynthesizer.Configuration
-        /// Languages supported by the synthesizer.
         let availableLanguages: [Language]
-        /// Voices supported by the synthesizer, for the selected language.
         let availableVoiceIds: [String]
 
         init(config: PublicationSpeechSynthesizer.Configuration, availableLanguages: [Language] = [], availableVoiceIds: [String] = []) {
@@ -34,14 +41,10 @@ final class TTSViewModel: ObservableObject, Loggable {
         }
 
         init(synthesizer: PublicationSpeechSynthesizer) {
-            let voicesByLanguage: [Language: [TTSVoice]] =
-                Dictionary(grouping: synthesizer.availableVoices, by: \.language)
-
+            let voicesByLanguage = Dictionary(grouping: synthesizer.availableVoices, by: \.language)
             config = synthesizer.config
             availableLanguages = voicesByLanguage.keys.sorted { $0.localizedDescription() < $1.localizedDescription() }
-            availableVoiceIds = synthesizer.config.defaultLanguage
-                .flatMap { voicesByLanguage[$0]?.map(\.identifier) }
-                ?? []
+            availableVoiceIds = synthesizer.config.defaultLanguage.flatMap { voicesByLanguage[$0]?.map(\.identifier) } ?? []
         }
     }
 
@@ -52,7 +55,6 @@ final class TTSViewModel: ObservableObject, Loggable {
     private let navigator: Navigator
     private let synthesizer: PublicationSpeechSynthesizer
     private let engineDelegate: TTSEngineDelegate
-
     @Published private var playingUtterance: Locator?
     private let playingWordRangeSubject = PassthroughSubject<Locator, Never>()
 
@@ -61,91 +63,52 @@ final class TTSViewModel: ObservableObject, Loggable {
     private var isNavigationSuspended = false
     private var navigationTask: Task<Void, Never>?
     private var remoteCommandTarget: Any?
-
     private var subscriptions: Set<AnyCancellable> = []
 
     init?(navigator: Navigator, publication: Publication) {
         let prefs = TTSPreferences()
-
-        // Build the engine and apply the user's rate/pitch on every utterance.
         let engineDelegate = TTSEngineDelegate()
-        let engineFactory: () -> TTSEngine = {
-            let engine = AVTTSEngine()
-            engine.delegate = engineDelegate
-            return engine
-        }
-
         guard let synthesizer = PublicationSpeechSynthesizer(
             publication: publication,
             config: prefs.readiumConfig,
-            engineFactory: engineFactory
-        ) else {
-            return nil
-        }
+            engineFactory: {
+                let engine = AVTTSEngine()
+                engine.delegate = engineDelegate
+                return engine
+            }
+        ) else { return nil }
+
         self.engineDelegate = engineDelegate
         self.synthesizer = synthesizer
-        settings = Settings(config: prefs.readiumConfig)
+        self.settings = Settings(config: prefs.readiumConfig)
         self.navigator = navigator
         self.publication = publication
-
         synthesizer.delegate = self
 
-        // Asynchronously load available voices and languages to prevent blocking the main thread during init
         Task { [weak self] in
-            guard let self = self else { return }
-            let loadedSettings = await Task.detached(priority: .userInitiated) {
-                let voices = synthesizer.availableVoices
-                let config = synthesizer.config
-                let voicesByLanguage = Dictionary(grouping: voices, by: \.language)
-                let availableLanguages = voicesByLanguage.keys.sorted { $0.localizedDescription() < $1.localizedDescription() }
-                let availableVoiceIds = config.defaultLanguage
-                    .flatMap { voicesByLanguage[$0]?.map(\.identifier) }
-                    ?? []
-                return Settings(config: config, availableLanguages: availableLanguages, availableVoiceIds: availableVoiceIds)
-            }.value
-
-            await MainActor.run {
-                self.settings = loadedSettings
-            }
+            let loadedSettings = await Task.detached(priority: .userInitiated) { Settings(synthesizer: synthesizer) }.value
+            await MainActor.run { self?.settings = loadedSettings }
         }
 
-        // Register remote command target once at init time.
         setupNowPlaying()
 
-        // Highlight the currently spoken utterance.
-        if let navigator = navigator as? DecorableNavigator {
+        if let decorable = navigator as? DecorableNavigator {
             $playingUtterance
                 .removeDuplicates()
                 .sink { locator in
-                    var decorations: [Decoration] = []
-                    if let locator = locator {
-                        decorations.append(Decoration(
-                            id: "tts-utterance",
-                            locator: locator,
-                            style: .highlight(tint: .red)
-                        ))
-                    }
-                    navigator.apply(decorations: decorations, in: "tts")
+                    let decorations = locator.map { [Decoration(id: "tts-utterance", locator: $0, style: .highlight(tint: .red))] } ?? []
+                    decorable.apply(decorations: decorations, in: "tts")
                 }
                 .store(in: &subscriptions)
         }
 
-        // Navigate to the currently spoken utterance word.
-        // This will automatically turn pages when needed.
         playingWordRangeSubject
             .removeDuplicates()
-            .map { [weak self] locator in
-                (self?.navigationGeneration ?? 0, locator)
-            }
-            //  Improve performances by throttling the moves to maximum one per second.
+            .map { [weak self] locator in (self?.navigationGeneration ?? 0, locator) }
             .throttle(for: 1, scheduler: RunLoop.main, latest: true)
             .filter { [weak self] _ in self?.isMoving == false }
             .sink { [weak self] generation, locator in
-                guard let self = self else {
-                    return
-                }
-                guard !isNavigationSuspended, generation == navigationGeneration else { return }
-
+                guard let self, !isNavigationSuspended, generation == navigationGeneration else { return }
                 isMoving = true
                 navigationTask = Task { [weak self] in
                     await navigator.go(to: locator)
@@ -161,32 +124,33 @@ final class TTSViewModel: ObservableObject, Loggable {
         settings = Settings(synthesizer: synthesizer)
     }
 
-    func voiceWithIdentifier(_ id: String) -> TTSVoice? {
-        synthesizer.voiceWithIdentifier(id)
-    }
+    func voiceWithIdentifier(_ id: String) -> TTSVoice? { synthesizer.voiceWithIdentifier(id) }
 
     @objc func start() {
-        activateAudioSession()
-
-        if let navigator = navigator as? VisualNavigator {
+        AVAudioSession.activateSpokenAudio()
+        if let visual = navigator as? VisualNavigator {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                // Gets the locator of the element at the top of the page.
-                if let locator = await navigator.firstVisibleElementLocator() {
+                if let locator = await visual.firstVisibleElementLocator() {
                     self.synthesizer.start(from: locator)
                 } else {
-                    self.clearNowPlaying()
+                    NowPlayingInfo.shared.clear()
                 }
             }
         } else {
             synthesizer.start(from: navigator.currentLocation)
         }
-
-        updateNowPlayingInfo()
+        Task {
+            NowPlayingInfo.shared.media = await .init(
+                title: publication.metadata.title ?? "",
+                artist: publication.metadata.authors.map(\.name).joined(separator: ", "),
+                artwork: try? publication.cover().get()
+            )
+        }
     }
 
     func restart(from locator: Locator) {
-        activateAudioSession()
+        AVAudioSession.activateSpokenAudio()
         synthesizer.start(from: locator)
     }
 
@@ -205,64 +169,18 @@ final class TTSViewModel: ObservableObject, Loggable {
         isNavigationSuspended = false
     }
 
-    @objc func stop() {
-        synthesizer.stop()
-    }
-
-    @objc func pauseOrResume() {
-        synthesizer.pauseOrResume()
-    }
-
-    @objc func pause() {
-        synthesizer.pause()
-    }
-
-    @objc func previous() {
-        synthesizer.previous()
-    }
-
-    @objc func next() {
-        synthesizer.next()
-    }
-
-    private func activateAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio)
-        if #available(iOS 27.0, *) {
-            session.activate(options: []) { _, _ in }
-        } else {
-            try? session.setActive(true)
-        }
-    }
-
-    // MARK: - Now Playing
-
-    // This will display the publication in the Control Center and support
-    // external controls.
+    @objc func stop() { synthesizer.stop() }
+    @objc func pauseOrResume() { synthesizer.pauseOrResume() }
+    @objc func pause() { synthesizer.pause() }
+    @objc func previous() { synthesizer.previous() }
+    @objc func next() { synthesizer.next() }
 
     private func setupNowPlaying() {
-        let commandCenter = MPRemoteCommandCenter.shared()
-        remoteCommandTarget = commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
-            guard let self, self.state.showControls else {
-                return .noActionableNowPlayingItem
-            }
+        remoteCommandTarget = MPRemoteCommandCenter.shared().togglePlayPauseCommand.addTarget { [weak self] _ in
+            guard let self, self.state.showControls else { return .noActionableNowPlayingItem }
             self.pauseOrResume()
             return .success
         }
-    }
-
-    private func updateNowPlayingInfo() {
-        Task {
-            NowPlayingInfo.shared.media = await .init(
-                title: publication.metadata.title ?? "",
-                artist: publication.metadata.authors.map(\.name).joined(separator: ", "),
-                artwork: try? publication.cover().get()
-            )
-        }
-    }
-
-    private func clearNowPlaying() {
-        NowPlayingInfo.shared.clear()
     }
 
     deinit {
@@ -276,51 +194,29 @@ extension TTSViewModel: PublicationSpeechSynthesizerDelegate {
     func publicationSpeechSynthesizer(_ synthesizer: PublicationSpeechSynthesizer, stateDidChange synthesizerState: PublicationSpeechSynthesizer.State) {
         switch synthesizerState {
         case .stopped:
-            state.showControls = false
-            state.isPlaying = false
+            state = .init(showControls: false, isPlaying: false)
             playingUtterance = nil
-            clearNowPlaying()
-
+            NowPlayingInfo.shared.clear()
         case let .playing(utterance, range: wordRange):
-            state.showControls = true
-            state.isPlaying = true
+            state = .init(showControls: true, isPlaying: true)
             playingUtterance = utterance.locator
-            if let wordRange = wordRange {
-                playingWordRangeSubject.send(wordRange)
-            }
-
+            if let wordRange { playingWordRangeSubject.send(wordRange) }
         case let .paused(utterance):
-            state.showControls = true
-            state.isPlaying = false
+            state = .init(showControls: true, isPlaying: false)
             playingUtterance = utterance.locator
         }
     }
 
     func publicationSpeechSynthesizer(_ synthesizer: PublicationSpeechSynthesizer, utterance: PublicationSpeechSynthesizer.Utterance, didFailWithError error: PublicationSpeechSynthesizer.Error) {
-        // FIXME:
         log(.error, error)
     }
 }
 
-
-/// Bridge that applies user-selected rate and pitch to every utterance
-/// produced by the Readium `AVTTSEngine`.
-///
-/// The Readium `PublicationSpeechSynthesizer.Configuration` only exposes
-/// `defaultLanguage` and `voiceIdentifier`. Rate and pitch are configured
-/// here at the AVFoundation layer.
+/// Applies user-selected rate and pitch to every utterance produced by Readium's `AVTTSEngine`.
 final class TTSEngineDelegate: AVTTSEngineDelegate {
     func avTTSEngine(_ engine: AVTTSEngine, didCreateUtterance utterance: AVSpeechUtterance) {
         let prefs = TTSPreferences()
-        utterance.rate = prefs.rate.clamped(
-            to: AVSpeechUtteranceMinimumSpeechRate...AVSpeechUtteranceMaximumSpeechRate
-        )
-        utterance.pitchMultiplier = prefs.pitch.clamped(to: 0.5...2.0)
-    }
-}
-
-private extension Float {
-    func clamped(to range: ClosedRange<Float>) -> Float {
-        min(max(self, range.lowerBound), range.upperBound)
+        utterance.rate = min(max(prefs.rate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+        utterance.pitchMultiplier = min(max(prefs.pitch, 0.5), 2.0)
     }
 }

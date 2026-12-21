@@ -15,38 +15,24 @@ struct VolumeKeySettingsView: View {
     @AppStorage(VolumeKeyService.volumeKeyMappingKey) private var volumeKeyMapping = VolumeKeyService.defaultVolumeKeyMapping.rawValue
     @AppStorage(VolumeKeyService.headphonePlaybackKey) private var allowHeadphonePlayback = false
     @AppStorage(Self.educationSeenKey) private var educationSeen = false
-
     @State private var showEducation = false
 
     static let educationSeenKey = "volume_key_education_seen"
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                toggleCard
-
-                if volumeKeyEnabled {
-                    mappingCard
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
+        MeCardScrollPage(titleKey: "settings_volume_key_turn_page") {
+            toggleCard
+            if volumeKeyEnabled {
+                mappingCard.transition(.opacity.combined(with: .move(edge: .top)))
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 14)
-            .padding(.bottom, 32)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
-            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: volumeKeyEnabled)
         }
-        .background(AppColors.background.ignoresSafeArea())
-        .navigationTitle(NSLocalizedString("settings_volume_key_turn_page", comment: ""))
-        .navigationBarTitleDisplayMode(.inline)
-        .environment(\.locale, AppAppearancePreferences.locale)
+        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: volumeKeyEnabled)
         .sheet(isPresented: $showEducation) {
             VolumeKeyEducationView {
                 educationSeen = true
                 volumeKeyEnabled = true
                 showEducation = false
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                meImpact()
             }
         }
     }
@@ -54,70 +40,46 @@ struct VolumeKeySettingsView: View {
     private var toggleCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 13) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(
-                            (volumeKeyEnabled ? AppColors.accentBlue : Color.orange)
-                                .opacity(colorScheme == .dark ? 0.22 : 0.12)
-                        )
-                        .frame(width: 42, height: 42)
-                    Image(systemName: "speaker.wave.2.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(volumeKeyEnabled ? AppColors.accentBlue : .orange)
-                }
-
+                MeIconBadge(
+                    icon: "speaker.wave.2.fill",
+                    tint: volumeKeyEnabled ? AppColors.accentBlue : .orange,
+                    size: 42, iconSize: 18, cornerRadius: 12,
+                    fillOpacity: colorScheme == .dark ? 0.22 : 0.12
+                )
                 Toggle(isOn: volumeKeyEnabledBinding) {
-                    Text(NSLocalizedString("settings_volume_key_turn_page", comment: ""))
+                    Text(meL10n("settings_volume_key_turn_page"))
                         .font(.system(size: 15.5, weight: .semibold))
                         .foregroundStyle(AppColors.primaryText)
                 }
                 .tint(AppColors.actionFill)
             }
 
-            Divider()
-                .opacity(colorScheme == .dark ? 0.35 : 0.6)
+            Divider().opacity(colorScheme == .dark ? 0.35 : 0.6)
 
             if volumeKeyEnabled {
                 Toggle(isOn: $allowHeadphonePlayback) {
-                    Text(NSLocalizedString("volume_key_headphone_playback", comment: ""))
-                        .font(.subheadline.weight(.semibold))
+                    Text(meL10n("volume_key_headphone_playback")).font(.subheadline.weight(.semibold))
                 }
                 .tint(AppColors.actionFill)
                 .frame(minHeight: 44)
             }
 
-            Text(NSLocalizedString(volumeKeyEnabled ? "settings_volume_key_explanation" : "settings_volume_key_enabled_footer", comment: ""))
+            Text(meL10n(volumeKeyEnabled ? "settings_volume_key_explanation" : "settings_volume_key_enabled_footer"))
                 .font(.system(size: 13))
                 .foregroundStyle(AppColors.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(
-                    volumeKeyEnabled
-                        ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.40 : 0.25)
-                        : Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055),
-                    lineWidth: volumeKeyEnabled ? 1.1 : 0.75
-                )
-        )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
+        .meElevatedCard(highlight: volumeKeyEnabled ? AppColors.accentBlue : nil)
     }
 
     private var mappingCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(NSLocalizedString("settings_volume_key_mapping_title", comment: ""))
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(AppColors.secondaryText)
-                .padding(.leading, 4)
-
+            MeSectionCaption(text: meL10n("settings_volume_key_mapping_title"), fontSize: 12.5)
             VStack(spacing: 0) {
                 ForEach(Array(VolumeKeyMapping.allCases.enumerated()), id: \.element.id) { index, mapping in
                     let isSelected = currentMapping == mapping
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        meImpact()
                         volumeKeyMapping = mapping.rawValue
                     } label: {
                         HStack(spacing: 12) {
@@ -137,44 +99,28 @@ struct VolumeKeySettingsView: View {
                     .buttonStyle(.plain)
 
                     if index < VolumeKeyMapping.allCases.count - 1 {
-                        Divider()
-                            .padding(.leading, 16)
-                            .opacity(colorScheme == .dark ? 0.35 : 0.6)
+                        Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
                     }
                 }
             }
-            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055), lineWidth: 0.75)
-            )
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0 : 0.045), radius: 12, y: 4)
+            .meElevatedCard(padding: nil)
         }
     }
 
-    private var currentMapping: VolumeKeyMapping {
-        VolumeKeyMapping(rawValue: volumeKeyMapping) ?? .downForwardUpBackward
-    }
+    private var currentMapping: VolumeKeyMapping { VolumeKeyMapping(rawValue: volumeKeyMapping) ?? .downForwardUpBackward }
 
     private var volumeKeyEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { volumeKeyEnabled },
-            set: { newValue in
-                if newValue, !educationSeen {
-                    showEducation = true
-                    return
-                }
-                volumeKeyEnabled = newValue
-            }
-        )
+        Binding(get: { volumeKeyEnabled }, set: { newValue in
+            if newValue, !educationSeen { showEducation = true; return }
+            volumeKeyEnabled = newValue
+        })
     }
 }
 
-// MARK: - First-enable education
+// MARK: - First-Enable Education
 
 struct VolumeKeyEducationView: View {
     let onConfirm: () -> Void
-
     private let points: [(icon: String, key: String)] = [
         ("book.fill", "volume_key_edu_point_reading"),
         ("speaker.wave.2.fill", "volume_key_edu_point_tts"),
@@ -183,7 +129,7 @@ struct VolumeKeyEducationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(NSLocalizedString("volume_key_edu_title", comment: ""))
+            Text(meL10n("volume_key_edu_title"))
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(AppColors.primaryText)
                 .multilineTextAlignment(.center)
@@ -194,18 +140,12 @@ struct VolumeKeyEducationView: View {
             VStack(spacing: 10) {
                 ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                     HStack(alignment: .top, spacing: 14) {
-                        Image(systemName: point.icon)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(AppColors.accentBlue)
-                            .frame(width: 34, height: 34)
-                            .background(AppColors.accentBlue.opacity(0.11), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-
-                        Text(NSLocalizedString(point.key, comment: ""))
+                        MeIconBadge(icon: point.icon, tint: AppColors.accentBlue, size: 34, iconSize: 16, cornerRadius: 9, fillOpacity: 0.11)
+                        Text(meL10n(point.key))
                             .font(.system(size: 14.5))
                             .foregroundStyle(AppColors.primaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
-
                         Spacer(minLength: 0)
                     }
                     .padding(.vertical, 4)
@@ -217,7 +157,7 @@ struct VolumeKeyEducationView: View {
             Spacer(minLength: 16)
 
             Button(action: onConfirm) {
-                Text(NSLocalizedString("volume_key_edu_confirm", comment: ""))
+                Text(meL10n("volume_key_edu_confirm"))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(AppColors.primaryButtonForeground)
                     .frame(maxWidth: .infinity)

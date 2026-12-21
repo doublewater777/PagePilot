@@ -6,8 +6,6 @@
 
 import SwiftUI
 
-/// Circular × control for dismissing sheets, adapting to native symbol+title
-/// presentation when hosted inside an iPhone Duo vertical toolbar.
 struct SheetCloseButton: View {
     var accessibilityLabel: String = NSLocalizedString("close_button", comment: "")
     var usesInlineOverlayStyle: Bool = false
@@ -33,37 +31,15 @@ struct SheetCloseButton: View {
     }
 }
 
-
-/// PagePilot presentation levels for first-party sheets.
-/// System-owned presentations such as share sheets and Safari keep their native behavior.
-enum AppSheetStyle {
-    /// Short, focused tasks start compact and can expand when content needs more room.
-    case compact
-    /// Navigation or content-heavy tasks use the system large sheet.
-    case content
-    /// A painting reaches the top edge and has its own close button there.
-    case painted
-}
+enum AppSheetStyle { case compact, content, painted }
 
 private struct AppSheetStyleModifier: ViewModifier {
     let style: AppSheetStyle
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        switch style {
-        case .compact:
-            content
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        case .content:
-            content
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        case .painted:
-            content
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
-        }
+        content
+            .presentationDetents(style == .compact ? [.medium, .large] : [.large])
+            .presentationDragIndicator(style == .painted ? .hidden : .visible)
     }
 }
 
@@ -72,16 +48,14 @@ extension View {
         modifier(AppSheetStyleModifier(style: style))
     }
 
-    /// Every tab opens the settings the same way.
     func settingsSheet(isPresented: Binding<Bool>) -> some View {
         sheet(isPresented: isPresented) {
             NavigationStack {
-                MeView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            SheetCloseButton { isPresented.wrappedValue = false }
-                        }
+                MeView().toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SheetCloseButton { isPresented.wrappedValue = false }
                     }
+                }
             }
             .appSheetStyle(.content)
         }

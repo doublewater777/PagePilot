@@ -1638,3 +1638,81 @@
 "retention_offer_promo_disclosure" = "One year for %@, then %@ a year. Renews automatically, cancel anytime.";
 "settings_debug_preview_rescue" = "Preview: Checkout Rescue Offer";
 "settings_debug_preview_retention" = "Preview: Subscription & Retention";
+
+/* Paywall A/B & 12-Hour Free Pro Pass */
+"paywall_ab_settings_title" = "Paywall A/B Variant";
+"paywall_ab_override_auto" = "Automatic (50/50)";
+"paywall_ab_override_traditional" = "Group A · 7-Day Trial Paywall";
+"paywall_ab_override_half_day" = "Group B · 12h Pass + No-Trial Paywall";
+"settings_debug_expire_half_day" = "Expire 12h Pro Pass Now";
+"settings_debug_reset_half_day" = "Reset 12h Pro Pass";
+"half_day_remaining_hour_singular" = "%d hr";
+"half_day_remaining_hours" = "%d hrs";
+"half_day_remaining_minute_singular" = "%d min";
+"half_day_remaining_minutes" = "%d min";
+"desk_half_day_pass_active" = "Pro pass · %@ left";
+"desk_half_day_pass_upgrade" = "Keep Pro";
+"half_day_settings_title" = "Free Pro Pass";
+"half_day_settings_body" = "%@ left · Ends automatically, no charge";
+"paywall_half_day_active_title" = "Pro Pass Active";
+"paywall_half_day_active_line" = "%@ left. Ends automatically with no charge.";
+"paywall_half_day_ended_title" = "Your pass ended";
+"paywall_half_day_ended_line" = "Your books and highlights are safe.";
+"paywall_half_day_ended_reading_line" = "You read %@. Your books and notes are safe.";
+
+/* Email Feedback */
+"settings_feedback_mail_error_title" = "Cannot Send Email";
+"settings_feedback_mail_error_message" = "Mail is not configured on this device. You can send feedback manually to: %@";
+"settings_feedback_copy_email" = "Copy Email";
+"feedback_email_copied" = "Copied";
+"feedback_email_button" = "Email Us";
+"feedback_email_hint" = "Need a reply or want to attach screenshots or files? Email us at %@.";
+
+/* Phone Control Blind Blackout Mode */
+"remote_blind_mode_enter" = "Blackout blind mode";
+"remote_blind_mode_title" = "Blackout Blind Pad";
+"remote_blind_mode_hint" = "Tap next · Double-tap back";
+"remote_blind_mode_exit_hint" = "Hold anywhere to exit";
+"remote_blind_pad_primary" = "Tap for Next Page";
+"remote_blind_pad_secondary" = "Double-tap for Previous · Swipe to turn";
+"remote_style_setting_title" = "Remote Control Style";
+"remote_style_setting_subtitle" = "Applies to Phone Control and Apple Watch.";
+"remote_style_blind_tap_title" = "Blind Tap";
+"remote_style_blind_tap_detail" = "Tap anywhere for next, double-tap back";
+"remote_style_classic_title" = "Classic Buttons";
+"remote_style_classic_detail" = "Two stacked Previous & Next buttons";
+"whats_new_blind_tap_title" = "Effortless Blind Page Turning";
+"whats_new_blind_tap_subtitle" = "No more hunting for buttons in bed—Phone Control and Apple Watch now support full-screen blind taps.";
+"whats_new_point_blind_title" = "Tap Next · Double-Tap Back";
+"whats_new_point_blind_detail" = "Tap anywhere on iPhone or Apple Watch to turn pages, with optional pure-black OLED screen.";
+"whats_new_point_curl_title" = "Instant Paper Curl Reveal";
+"whats_new_point_curl_detail" = "The next page now appears the moment the corner lifts, just like real paper.";
+"whats_new_point_email_title" = "Email Feedback With Attachments";
+"whats_new_point_email_detail" = "Send screenshots or files directly from Feedback whenever you need a reply.";
+"whats_new_switch_blind_cta" = "Switch to Blind Tap";
+"whats_new_keep_classic_cta" = "Keep Classic Buttons";
+"whats_new_switch_anytime_note" = "You can switch back anytime in Page Turn or Apple Watch settings.";
+"settings_debug_preview_whats_new" = "Preview: What's New (Blind Tap)";
+
+/* Apple Intelligence Inline Book Recommendation */
+"public_library_for_you_pill" = "For You";
+"public_library_ai_mood_from_history" = "From Your Reading";
+"public_library_ai_mood_surprise" = "Surprise Me";
+"public_library_ai_mood_bedtime_light" = "Light at Night";
+"public_library_ai_mood_scifi" = "Sci-Fi";
+"public_library_ai_mood_philosophy" = "Philosophy";
+"public_library_ai_mood_history" = "History";
+"public_library_ai_mood_unread_shelf" = "Unread on Desk";
+"public_library_ai_picking" = "Picking a book for you…";
+"public_library_ai_pick_another" = "Another Pick";
+"public_library_ai_footnote_catalog" = "Picked on-device by Apple Intelligence · Free public domain";
+"public_library_ai_footnote_shelf" = "Picked on-device by Apple Intelligence · From your desk";
+"public_library_ai_empty" = "Couldn’t find a book right now. Try another mood.";
+"public_library_ai_reason_history_format" = "Following %@, this book carries a similarly unhurried cadence and staying power. It settles in quickly and makes a natural next read tonight.";
+"public_library_ai_reason_history_generic" = "Unhurried prose with a clear arc that welcomes you in from the first page. An easy book to settle into tonight.";
+"public_library_ai_reason_bedtime" = "Light on its feet and calm in cadence, with room to pause between sections. Ideal for winding down for a few quiet pages before sleep.";
+"public_library_ai_reason_scifi" = "Expansive imagination grounded in sharp human curiosity, stretching cleanly beyond the everyday. A compelling change of scenery for tonight.";
+"public_library_ai_reason_philosophy" = "Clear, measured reflections that reward reading slowly and marking a line or two along the way. Easy to dip into a few pages at a time.";
+"public_library_ai_reason_history" = "Brings distant eras down to human scale with vivid, unhurried detail. A grounding book to open when you want depth without noise.";
+"public_library_ai_reason_unread" = "It has been waiting quietly on your shelf, and its pace fits tonight well. Skip the decision fatigue and open page one.";
+"public_library_ai_reason_surprise" = "A fresh detour outside the usual shortlist, lively yet easy to enter. Just the kind of unexpected book that turns into a late-night favorite.";

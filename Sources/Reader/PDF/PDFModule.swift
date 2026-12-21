@@ -12,13 +12,9 @@ import UIKit
 final class PDFModule: ReaderFormatModule {
     weak var delegate: ReaderFormatModuleDelegate?
 
-    init(delegate: ReaderFormatModuleDelegate?) {
-        self.delegate = delegate
-    }
+    init(delegate: ReaderFormatModuleDelegate?) { self.delegate = delegate }
 
-    func supports(_ publication: Publication) -> Bool {
-        publication.conforms(to: .pdf)
-    }
+    func supports(_ publication: Publication) -> Bool { publication.conforms(to: .pdf) }
 
     @MainActor
     func makeReaderViewController(
@@ -46,11 +42,6 @@ final class PDFModule: ReaderFormatModule {
     }
 
     func makePreferencesStore(books: BookRepository) -> AnyUserPreferencesStore<PDFPreferences> {
-        CompositeUserPreferencesStore(
-            publicationStore: DatabaseUserPreferencesStore(books: books),
-            sharedStore: UserDefaultsUserPreferencesStore(),
-            publicationFilter: { $0.filterPublicationPreferences() },
-            sharedFilter: { $0.filterSharedPreferences() }
-        ).eraseToAnyPreferencesStore()
+        makeCompositePreferencesStore(books: books, publicationFilter: { $0.filterPublicationPreferences() }, sharedFilter: { $0.filterSharedPreferences() })
     }
 }

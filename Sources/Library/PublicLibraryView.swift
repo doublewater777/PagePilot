@@ -29,29 +29,21 @@ final class PublicLibraryViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var loadTask: Task<Void, Never>?
 
-    init(
-        bookRepository: BookRepository,
-        catalogService: PublicLibraryCatalogService = .shared
-    ) {
+    init(bookRepository: BookRepository, catalogService: PublicLibraryCatalogService = .shared) {
         self.bookRepository = bookRepository
         self.catalogService = catalogService
         self.selectedCategory = PublicLibraryCategory.ordered(for: AppAppearancePreferences.language).first ?? .popular
 
         bookRepository.all()
             .receive(on: DispatchQueue.main)
-            .sink(receiveCompletion: { _ in }, receiveValue: { [weak self] allBooks in
-                self?.localBooks = allBooks
-            })
+            .sink(receiveCompletion: { _ in }, receiveValue: { [weak self] in self?.localBooks = $0 })
             .store(in: &cancellables)
     }
 
-    var categories: [PublicLibraryCategory] {
-        PublicLibraryCategory.ordered(for: AppAppearancePreferences.language)
-    }
+    var categories: [PublicLibraryCategory] { PublicLibraryCategory.ordered(for: AppAppearancePreferences.language) }
 
     func loadInitialIfNeeded() {
-        guard PublicLibraryAvailabilityService.shared.isAvailable else { return }
-        guard books.isEmpty, !isLoading else { return }
+        guard PublicLibraryAvailabilityService.shared.isAvailable, books.isEmpty, !isLoading else { return }
         loadCategory(selectedCategory)
     }
 
@@ -65,30 +57,9 @@ final class PublicLibraryViewModel: ObservableObject {
 
     func submitSearch() {
         guard PublicLibraryAvailabilityService.shared.isAvailable else { return }
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            clearSearch()
-            return
-        }
+        guard let trimmed = searchQuery.trimmedNonEmpty else { clearSearch(); return }
         activeSearchTerm = trimmed
-        loadTask?.cancel()
-        isLoading = true
-        errorMessage = nil
-
-        loadTask = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let page = try await catalogService.search(query: trimmed)
-                guard !Task.isCancelled else { return }
-                self.books = page.books
-                self.nextPageURL = page.nextPageURL
-                self.isLoading = false
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.isLoading = false
-                self.errorMessage = error.localizedDescription
-            }
-        }
+        loadPage { [catalogService] in try await catalogService.search(query: trimmed) }
     }
 
     func clearSearch() {
@@ -99,59 +70,40 @@ final class PublicLibraryViewModel: ObservableObject {
     }
 
     func retry() {
-        if !activeSearchTerm.isEmpty {
-            submitSearch()
-        } else {
-            loadCategory(selectedCategory)
-        }
+        activeSearchTerm.isEmpty ? loadCategory(selectedCategory) : submitSearch()
     }
 
     func loadMoreIfNeeded(currentBook: PublicCatalogBook) {
-        guard PublicLibraryAvailabilityService.shared.isAvailable else { return }
-        guard let nextPageURL, !isLoading, !isLoadingMore else { return }
-        guard let index = books.firstIndex(where: { $0.id == currentBook.id }),
-              index >= max(0, books.count - 6) else {
-            return
-        }
+        guard PublicLibraryAvailabilityService.shared.isAvailable,
+              let nextPageURL, !isLoading, !isLoadingMore,
+              let index = books.firstIndex(where: { $0.id == currentBook.id }),
+              index >= max(0, books.count - 6) else { return }
 
         isLoadingMore = true
         Task { [weak self] in
             guard let self else { return }
             defer { self.isLoadingMore = false }
-            do {
-                let page = try await catalogService.fetch(url: nextPageURL)
-                guard !Task.isCancelled else { return }
+            if let page = try? await catalogService.fetch(url: nextPageURL), !Task.isCancelled {
                 let existingIDs = Set(self.books.map(\.id))
-                let fresh = page.books.filter { !existingIDs.contains($0.id) }
-                self.books.append(contentsOf: fresh)
+                self.books.append(contentsOf: page.books.filter { !existingIDs.contains($0.id) })
                 self.nextPageURL = page.nextPageURL
-            } catch {
-                // Keep existing list intact if pagination fails transiently.
             }
         }
     }
 
     func existingLocalBook(for catalogBook: PublicCatalogBook) -> Book? {
         let targetTitle = Self.normalizedKey(catalogBook.title)
-        let gutenbergIdentifier = "http://www.gutenberg.org/\(catalogBook.gutenbergID)"
-        let httpsIdentifier = "https://www.gutenberg.org/\(catalogBook.gutenbergID)"
+        let httpID = "http://www.gutenberg.org/\(catalogBook.gutenbergID)"
+        let httpsID = "https://www.gutenberg.org/\(catalogBook.gutenbergID)"
         return localBooks.first { book in
-            if let identifier = book.identifier,
-               identifier == gutenbergIdentifier || identifier == httpsIdentifier || identifier.hasSuffix("/\(catalogBook.gutenbergID)") {
-                return true
-            }
+            if let id = book.identifier,
+               id == httpID || id == httpsID || id.hasSuffix("/\(catalogBook.gutenbergID)") { return true }
             return Self.normalizedKey(book.title) == targetTitle
         }
     }
 
-    func downloadAndImport(
-        _ catalogBook: PublicCatalogBook,
-        libraryService: LibraryService
-    ) async throws -> Book {
-        if let existing = existingLocalBook(for: catalogBook) {
-            return existing
-        }
-
+    func downloadAndImport(_ catalogBook: PublicCatalogBook, libraryService: LibraryService) async throws -> Book {
+        if let existing = existingLocalBook(for: catalogBook) { return existing }
         downloadingIDs.insert(catalogBook.id)
         defer { downloadingIDs.remove(catalogBook.id) }
 
@@ -161,34 +113,29 @@ final class PublicLibraryViewModel: ObservableObject {
 
         let localEPUBURL = tempDirectory.appendingPathComponent("gutenberg-\(catalogBook.gutenbergID).epub")
         try await downloadEPUB(for: catalogBook, destination: localEPUBURL)
-
         guard let absoluteURL = localEPUBURL.anyURL.absoluteURL else {
             throw LibraryError.downloadFailed(URLError(.badURL))
         }
 
-        let imported = try await libraryService.importPublication(
-            from: absoluteURL,
-            // The book arrives in the jacket it had here.
-            keepsCover: false
-        )
-
+        let imported = try await libraryService.importPublication(from: absoluteURL, keepsCover: false)
         PostHogAnalytics.shared.capture("book_imported", properties: [
-            "count": 1,
-            "source": "public_domain_library",
-            "gutenberg_id": catalogBook.gutenbergID,
+            "count": 1, "source": "public_domain_library", "gutenberg_id": catalogBook.gutenbergID,
         ])
         return imported
     }
 
     private func loadCategory(_ category: PublicLibraryCategory) {
+        loadPage { [catalogService] in try await catalogService.fetch(category: category) }
+    }
+
+    private func loadPage(_ fetch: @escaping @Sendable () async throws -> PublicLibraryPage) {
         loadTask?.cancel()
         isLoading = true
         errorMessage = nil
-
         loadTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let page = try await catalogService.fetch(category: category)
+                let page = try await fetch()
                 guard !Task.isCancelled else { return }
                 self.books = page.books
                 self.nextPageURL = page.nextPageURL
@@ -202,41 +149,28 @@ final class PublicLibraryViewModel: ObservableObject {
     }
 
     private func downloadEPUB(for catalogBook: PublicCatalogBook, destination: URL) async throws {
-        let candidateURLs = [catalogBook.epubURL, catalogBook.fallbackEpubURL]
         var lastError: Error = URLError(.cannotLoadFromNetwork)
-
-        for remoteURL in candidateURLs {
+        for remoteURL in [catalogBook.epubURL, catalogBook.fallbackEpubURL] {
             var request = URLRequest(url: remoteURL)
             request.timeoutInterval = 45
             request.setValue("PagePilot/2.0 (iOS)", forHTTPHeaderField: "User-Agent")
-
             do {
                 let (downloadedTempURL, response) = try await URLSession.shared.download(for: request)
                 defer { try? FileManager.default.removeItem(at: downloadedTempURL) }
-
-                guard let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode) else {
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                     lastError = LibraryError.downloadFailed(URLError(.badServerResponse))
                     continue
                 }
-
-                if FileManager.default.fileExists(atPath: destination.path) {
-                    try? FileManager.default.removeItem(at: destination)
-                }
+                try? FileManager.default.removeItem(at: destination)
                 try FileManager.default.moveItem(at: downloadedTempURL, to: destination)
                 return
-            } catch {
-                lastError = error
-            }
+            } catch { lastError = error }
         }
-
         throw LibraryError.downloadFailed(lastError)
     }
 
     private static func normalizedKey(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .replacingOccurrences(of: "  ", with: " ")
+        text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "  ", with: " ")
     }
 }
 
@@ -244,11 +178,16 @@ final class PublicLibraryViewModel: ObservableObject {
 
 struct PublicLibraryView: View {
     @StateObject private var viewModel: PublicLibraryViewModel
+    @StateObject private var recommender: BookRecommendationViewModel
     @ObservedObject private var availability = PublicLibraryAvailabilityService.shared
+    @ObservedObject private var intelligenceEngine = ReadingIntelligenceEngine.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var isForYouSelected = false
+    @State private var isImportingRecommendation = false
+    @State private var recommendationActionError: String?
     @State private var selectedBook: PublicCatalogBook?
     @State private var showAttributionInfo = false
     @State private var showSettingsSheet = false
@@ -260,24 +199,16 @@ struct PublicLibraryView: View {
     let libraryService: LibraryService
     let onOpenBook: @MainActor (Book) -> Void
 
-    init(
-        bookRepository: BookRepository,
-        libraryService: LibraryService,
-        onOpenBook: @escaping @MainActor (Book) -> Void
-    ) {
+    init(bookRepository: BookRepository, libraryService: LibraryService, onOpenBook: @escaping @MainActor (Book) -> Void) {
         _viewModel = StateObject(wrappedValue: PublicLibraryViewModel(bookRepository: bookRepository))
+        _recommender = StateObject(wrappedValue: BookRecommendationViewModel(bookRepository: bookRepository))
         self.libraryService = libraryService
         self.onOpenBook = onOpenBook
     }
 
     var body: some View {
         Group {
-            if availability.isAvailable {
-                catalogBody
-            } else {
-                // Fail-closed guard: never renders catalog content in ineligible storefronts.
-                Color.clear
-            }
+            if availability.isAvailable { catalogBody } else { Color.clear }
         }
         .background(AppColors.paper.ignoresSafeArea())
         .environment(\.locale, AppAppearancePreferences.locale)
@@ -288,9 +219,11 @@ struct PublicLibraryView: View {
             if !preferred.contains(viewModel.selectedCategory), let first = preferred.first {
                 viewModel.selectCategory(first)
             }
+            recommender.handleLanguageChange(reloadIfActive: showsForYouInline)
         }
-        .onAppear {
-            viewModel.loadInitialIfNeeded()
+        .onAppear { viewModel.loadInitialIfNeeded() }
+        .onChange(of: intelligenceEngine.isFeatureAvailable) { _, available in
+            if !available && isForYouSelected { isForYouSelected = false }
         }
         .sheet(item: $selectedBook) { book in
             PublicBookDetailSheet(
@@ -299,16 +232,10 @@ struct PublicLibraryView: View {
                 isDownloading: viewModel.downloadingIDs.contains(book.id),
                 onReadExisting: { localBook in
                     selectedBook = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        onOpenBook(localBook)
-                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { onOpenBook(localBook) }
                 },
-                onDownloadAndRead: {
-                    try await importCatalogBook(book, openImmediately: true)
-                },
-                onAddToShelfOnly: {
-                    try await importCatalogBook(book, openImmediately: false)
-                }
+                onDownloadAndRead: { try await importCatalogBook(book, openImmediately: true) },
+                onAddToShelfOnly: { try await importCatalogBook(book, openImmediately: false) }
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -317,23 +244,21 @@ struct PublicLibraryView: View {
         .sheet(isPresented: $showBookLimitPaywall) {
             PaywallView(context: .bookLimit, analyticsSource: "public_library_book_limit")
         }
-        .alert(
-            NSLocalizedString("public_library_source_title", comment: ""),
-            isPresented: $showAttributionInfo
-        ) {
-            Button(NSLocalizedString("ok_button", comment: ""), role: .cancel) {}
+        .alert("public_library_source_title".localized, isPresented: $showAttributionInfo) {
+            Button("ok_button".localized, role: .cancel) {}
         } message: {
-            Text(NSLocalizedString("public_library_source_message", comment: ""))
+            Text("public_library_source_message".localized)
         }
     }
 
     private var isSearching: Bool { searchFocused || !viewModel.activeSearchTerm.isEmpty }
+    private var showsForYouInline: Bool { isForYouSelected && intelligenceEngine.isFeatureAvailable && !isSearching }
 
     private var catalogBody: some View {
         VerticalBarAwareReader { hasVerticalBar in
             PaintedReader { layout in
                 PaintedTab(layout: layout, title: "public_library_tab",
-                           artHeight: layout.paintingHeight(0.46, typeSize, isSearching: isSearching)) {
+                           artHeight: layout.paintingHeight(showsForYouInline ? 0.27 : 0.46, typeSize, isSearching: isSearching)) {
                     PaintedScene(name: "LibraryGarden", scale: 1.24, point: layout.isWide ? .center : UnitPoint(x: 0.5, y: 0.7),
                                  spot: layout.isWide ? .center : UnitPoint(x: 0.5, y: 0.86)) { _ in }
                         .paintedEdges(layout)
@@ -342,24 +267,23 @@ struct PublicLibraryView: View {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             showSettingsSheet = true
-                        } label: {
-                            RoundIcon(name: "gearshape", onPainting: !layout.isWide)
-                        }
+                        } label: { RoundIcon(name: "gearshape", onPainting: !layout.isWide) }
                         .accessibilityLabel(Text("settings_title"))
                         .padding(.trailing, -4)
                     }
                 } page: {
-                    VStack(spacing: 14) {
+                    VStack(spacing: showsForYouInline ? 10 : 14) {
                         if !isSearching || layout.isWide { invitation(layout) }
-                        searchField
+                        if !showsForYouInline || layout.isWide { searchField }
                         categoryPillsRow
-                        books(layout)
+                        if showsForYouInline { forYouSection(layout) } else { books(layout) }
                     }
                 }
                 .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: isSearching)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: showsForYouInline)
             }
             .verticalBarActions(visible: hasVerticalBar) {
-                Button(NSLocalizedString("settings_title", comment: ""), systemImage: "gearshape") {
+                Button("settings_title".localized, systemImage: "gearshape") {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     showSettingsSheet = true
                 }
@@ -368,12 +292,10 @@ struct PublicLibraryView: View {
     }
 
     private func invitation(_ layout: PaintedLayout) -> some View {
-        PaintedWords(title: NSLocalizedString("public_library_headline", comment: ""), layout: layout) {
-            // Says where the books come from.
+        PaintedWords(title: "public_library_headline".localized, layout: layout) {
             Button { showAttributionInfo = true } label: {
                 let info = Image(systemName: "info.circle")
                 ViewThatFits(in: .horizontal) {
-                    // A text with a picture in it is measured a little too narrow and may break into a second line without room.
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("public_library_free_line")
                         info.font(.footnote)
@@ -388,24 +310,24 @@ struct PublicLibraryView: View {
             .padding(.vertical, -9)
             .accessibilityHint(Text("public_library_source_title"))
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: 480)
-        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center).frame(maxWidth: 480).frame(maxWidth: .infinity)
     }
 
     private var searchField: some View {
         HStack(spacing: 0) {
             PaintedSearchField(prompt: "public_library_search_placeholder", text: $viewModel.searchQuery)
                 .focused($searchFocused)
-                .onSubmit { viewModel.submitSearch() }
+                .onSubmit {
+                    isForYouSelected = false
+                    viewModel.submitSearch()
+                }
             if isSearching {
                 Button("cancel_button") {
                     searchFocused = false
                     viewModel.clearSearch()
                 }
                 .foregroundStyle(AppColors.accentBlue)
-                .frame(minHeight: 44)
-                .padding(.leading, 14)
+                .frame(minHeight: 44).padding(.leading, 14)
                 .transition(.opacity)
             }
         }
@@ -414,32 +336,100 @@ struct PublicLibraryView: View {
     private var categoryPillsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 9) {
+                if intelligenceEngine.isFeatureAvailable {
+                    categoryPill(isSelected: showsForYouInline) {
+                        viewModel.clearSearch()
+                        recommendationActionError = nil
+                        isForYouSelected = true
+                        recommender.loadInitialIfNeeded()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "sparkle").font(.caption.weight(.bold)).accessibilityHidden(true)
+                            Text("public_library_for_you_pill")
+                        }
+                    }
+                }
                 ForEach(viewModel.categories) { category in
-                    let isSelected = viewModel.activeSearchTerm.isEmpty && viewModel.selectedCategory == category
+                    let isSelected = !showsForYouInline && viewModel.activeSearchTerm.isEmpty && viewModel.selectedCategory == category
+                    categoryPill(isSelected: isSelected) {
+                        isForYouSelected = false
+                        viewModel.selectCategory(category)
+                    } label: { Text(category.localizedTitle) }
+                }
+            }
+        }
+        .contentMargins(.horizontal, 24, for: .scrollContent)
+        .padding(.horizontal, -24)
+    }
+
+    private func categoryPill<Label: View>(isSelected: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            searchFocused = false
+            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82), action)
+        } label: {
+            label()
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isSelected ? AppColors.primaryButtonForeground : AppColors.secondaryText)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 38)
+                .background {
+                    if isSelected {
+                        Capsule().fill(AppColors.primaryButtonFill)
+                            .matchedGeometryEffect(id: "publicLibCategoryPill", in: categoryPillNamespace)
+                    } else {
+                        Capsule().fill(AppColors.cardBackground)
+                            .overlay(Capsule().stroke(Color.paintedRim(false, colorScheme), lineWidth: 0.75))
+                    }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    // MARK: - Inline Apple Intelligence 「✦ 为你挑」 (Native Wooden Shelf Style)
+
+    private func forYouSection(_ layout: PaintedLayout) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            forYouMoodStrip
+            if recommender.isLoading && recommender.currentPick == nil {
+                forYouLoadingRow
+            } else if let pick = recommender.currentPick {
+                forYouPickRow(pick)
+            } else {
+                emptyRetryView(
+                    text: Text(recommender.errorMessage ?? "public_library_ai_empty".localized).font(.subheadline),
+                    maxButtonWidth: 260, verticalPadding: 28
+                ) { recommender.retry() }
+            }
+        }
+        .padding(.bottom, 16)
+    }
+
+    private var forYouMoodStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(Array(recommender.availableMoods.enumerated()), id: \.element.id) { index, mood in
+                    if index > 0 {
+                        Text(verbatim: "·").font(.subheadline).foregroundStyle(AppColors.tertiaryText)
+                            .padding(.horizontal, 8).accessibilityHidden(true)
+                    }
+                    let isSelected = recommender.selectedMood == mood
                     Button {
                         UISelectionFeedbackGenerator().selectionChanged()
-                        searchFocused = false
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                            viewModel.selectCategory(category)
-                        }
+                        recommendationActionError = nil
+                        recommender.selectMood(mood)
                     } label: {
-                        Text(category.localizedTitle)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isSelected ? AppColors.primaryButtonForeground : AppColors.secondaryText)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 38)
-                            .background {
-                                if isSelected {
-                                    Capsule()
-                                        .fill(AppColors.primaryButtonFill)
-                                        .matchedGeometryEffect(id: "publicLibCategoryPill", in: categoryPillNamespace)
-                                } else {
-                                    Capsule()
-                                        .fill(AppColors.cardBackground)
-                                        .overlay(Capsule().stroke(Color.paintedRim(false, colorScheme), lineWidth: 0.75))
-                                }
+                        Text(mood.localizedTitle)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(isSelected ? AppColors.primaryText : AppColors.secondaryText)
+                            .padding(.vertical, 8)
+                            .overlay(alignment: .bottom) {
+                                if isSelected { Rectangle().fill(AppColors.primaryText).frame(height: 1.5).padding(.bottom, 4) }
                             }
-                            .frame(minHeight: 44)
+                            .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -448,7 +438,175 @@ struct PublicLibraryView: View {
             }
         }
         .contentMargins(.horizontal, 24, for: .scrollContent)
-        .padding(.horizontal, -24)
+        .padding(.horizontal, -24).padding(.vertical, -4)
+    }
+
+    private var forYouLoadingRow: some View {
+        let coverWidth: CGFloat = typeSize.isAccessibilitySize ? 92 : 104
+        let coverHeight = coverWidth * 1.5
+        return VStack(spacing: 0) {
+            HStack(alignment: .bottom, spacing: 18) {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06))
+                    .frame(width: coverWidth, height: coverHeight)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small).tint(AppColors.secondaryText)
+                        Text("public_library_ai_picking").font(.subheadline).foregroundStyle(AppColors.secondaryText)
+                    }
+                    ForEach(0..<2, id: \.self) { row in
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05))
+                            .frame(height: 12).frame(maxWidth: row == 1 ? 150 : .infinity)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .frame(maxWidth: .infinity, minHeight: coverHeight, alignment: .topLeading)
+            }
+            forYouShelfPlank
+        }
+        .padding(.bottom, 24)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("public_library_ai_picking"))
+    }
+
+    private var forYouShelfPlank: some View {
+        Image(decorative: "ShelfBoard")
+            .resizable().frame(height: 9).clipShape(RoundedRectangle(cornerRadius: 1.5))
+            .shadow(color: Color(red: 0.27, green: 0.16, blue: 0.05).opacity(0.28), radius: 4, y: 4)
+            .padding(.horizontal, -10)
+    }
+
+    private func forYouPickRow(_ pick: BookRecommendationResult) -> some View {
+        let coverWidth: CGFloat = typeSize.isAccessibilitySize ? 96 : 104
+        let coverHeight = coverWidth * 1.5
+        let catalogBook = pick.candidate.catalogBook
+        let existingLocal = pick.candidate.localBook ?? catalogBook.flatMap(viewModel.existingLocalBook(for:))
+        let isBusy = isImportingRecommendation || catalogBook.map { viewModel.downloadingIDs.contains($0.id) } == true
+
+        let coverButton = Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if let catalogBook { selectedBook = catalogBook } else if let local = pick.candidate.localBook { onOpenBook(local) }
+        } label: {
+            DeskBookJacket(title: pick.candidate.title, author: pick.candidate.author)
+                .frame(width: coverWidth, height: coverHeight)
+                .boundCover()
+                .overlay(alignment: .bottomTrailing) {
+                    if existingLocal != nil, catalogBook != nil { shelfCheckmarkBadge(size: 19) }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text([pick.candidate.title, pick.candidate.author].compactMap { $0 }.joined(separator: ", ")))
+
+        let textAlignment: HorizontalAlignment = typeSize.isAccessibilitySize ? .center : .leading
+        let bookTextBlock = VStack(alignment: textAlignment, spacing: 6) {
+            Text(pick.candidate.title)
+                .font(.system(.title3, design: .serif, weight: .bold))
+                .foregroundStyle(AppColors.primaryText)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let author = pick.candidate.author, !author.isEmpty {
+                Text(author).font(.subheadline).foregroundStyle(AppColors.secondaryText).lineLimit(1)
+            }
+            Text(pick.reason)
+                .font(.subheadline).foregroundStyle(AppColors.primaryText.opacity(0.84))
+                .lineSpacing(4).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+        }
+        .multilineTextAlignment(typeSize.isAccessibilitySize ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: typeSize.isAccessibilitySize ? .center : .leading)
+        .opacity(recommender.isLoading ? 0.45 : 1)
+
+        let addOnlyButton = Group {
+            if existingLocal == nil, let catalogBook {
+                Button { runRecommendationImport(catalogBook, openImmediately: false, mood: pick.mood) } label: {
+                    Text("public_library_add_to_shelf")
+                        .font(.body.weight(.medium)).foregroundStyle(AppColors.accentBlue)
+                        .lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(isBusy || recommender.isLoading).opacity(isBusy ? 0.4 : 1)
+            }
+        }
+
+        let pickAnotherButton = Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            recommendationActionError = nil
+            recommender.pickAnother()
+        } label: {
+            HStack(spacing: 5) {
+                if recommender.isLoading { ProgressView().controlSize(.small).tint(AppColors.secondaryText) }
+                else { Image(systemName: "arrow.clockwise").font(.footnote.weight(.semibold)).accessibilityHidden(true) }
+                Text("public_library_ai_pick_another").lineLimit(1)
+            }
+            .font(.body.weight(.medium)).foregroundStyle(AppColors.secondaryText)
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(isBusy || recommender.isLoading)
+
+        return VStack(spacing: 0) {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 0) { coverButton; forYouShelfPlank }
+                bookTextBlock.padding(.top, 16)
+            } else {
+                VStack(spacing: 0) {
+                    HStack(alignment: .bottom, spacing: 18) {
+                        coverButton
+                        bookTextBlock.padding(.bottom, 6).frame(minHeight: coverHeight, alignment: .topLeading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    forYouShelfPlank
+                }
+            }
+
+            if let error = recommendationActionError {
+                Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center).padding(.top, 14)
+            }
+
+            Group {
+                if let existingLocal {
+                    Button("public_library_open_now") {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        Analytics.shared.log(.aiBookRecommendationAction(action: "open_existing", mood: pick.mood.rawValue))
+                        onOpenBook(existingLocal)
+                    }
+                    .buttonStyle(PaintedButtonStyle())
+                } else if let catalogBook {
+                    Button { runRecommendationImport(catalogBook, openImmediately: true, mood: pick.mood) } label: {
+                        DownloadReadButtonLabel(isBusy: isBusy)
+                    }
+                    .buttonStyle(PaintedButtonStyle()).disabled(isBusy || recommender.isLoading)
+                }
+            }
+            .frame(maxWidth: 440).padding(.top, 16)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 28) { addOnlyButton; pickAnotherButton }
+                VStack(spacing: 2) { addOnlyButton; pickAnotherButton }
+            }
+            .padding(.top, 6)
+
+            HStack(spacing: 6) {
+                Text(LocalizedStringKey(pick.candidate.localBook != nil ? "public_library_ai_footnote_shelf" : "public_library_ai_footnote_catalog"))
+                if intelligenceEngine.effectiveAvailability.isSimulated {
+                    Text(verbatim: "·").accessibilityHidden(true)
+                    Text("ai_badge_simulated_preview").foregroundStyle(.orange)
+                }
+            }
+            .font(.caption).foregroundStyle(AppColors.tertiaryText).multilineTextAlignment(.center).padding(.top, 4)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: pick.candidate.id)
+    }
+
+    private func runRecommendationImport(_ book: PublicCatalogBook, openImmediately: Bool, mood: BookRecommendationMood) {
+        guard !isImportingRecommendation else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        isImportingRecommendation = true
+        recommendationActionError = nil
+        Analytics.shared.log(.aiBookRecommendationAction(action: openImmediately ? "download_and_read" : "add_to_shelf", mood: mood.rawValue))
+        Task { @MainActor in
+            defer { isImportingRecommendation = false }
+            do { try await importCatalogBook(book, openImmediately: openImmediately) }
+            catch { recommendationActionError = error.localizedDescription }
+        }
     }
 
     @ViewBuilder
@@ -468,31 +626,20 @@ struct PublicLibraryView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("public_library_downloading"))
         } else if viewModel.books.isEmpty {
-            VStack(spacing: 14) {
-                Text(LocalizedStringKey(viewModel.errorMessage == nil ? "public_library_empty_results" : "public_library_load_failed"))
-                    .foregroundStyle(AppColors.secondaryText)
-                    .multilineTextAlignment(.center)
-                if viewModel.errorMessage != nil {
-                    Button("paywall_retry_button") { viewModel.retry() }
-                        .buttonStyle(PaintedButtonStyle())
-                        .frame(maxWidth: 280)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 36)
+            emptyRetryView(
+                text: Text(LocalizedStringKey(viewModel.errorMessage == nil ? "public_library_empty_results" : "public_library_load_failed")),
+                maxButtonWidth: 280, verticalPadding: 36,
+                retry: viewModel.errorMessage != nil ? { viewModel.retry() } : nil
+            )
         } else {
             ShelfRows(items: viewModel.books, id: \.id, columns: columns, width: coverWidth, gap: gap, spacing: 33) { book in
-                bookCell(book, width: coverWidth)
-                    .onAppear { viewModel.loadMoreIfNeeded(currentBook: book) }
+                bookCell(book, width: coverWidth).onAppear { viewModel.loadMoreIfNeeded(currentBook: book) }
             }
             .padding(.bottom, 9)
-            if viewModel.isLoadingMore {
-                ProgressView().padding(.vertical, 16)
-            }
+            if viewModel.isLoadingMore { ProgressView().padding(.vertical, 16) }
         }
     }
 
-    /// A book in the jacket that PagePilot paints. Its title is on it.
     private func bookCell(_ book: PublicCatalogBook, width: CGFloat) -> some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -504,25 +651,37 @@ struct PublicLibraryView: View {
                 .boundCover()
                 .overlay(alignment: .bottomTrailing) {
                     if viewModel.downloadingIDs.contains(book.id) {
-                        ProgressView()
-                            .scaleEffect(0.72)
-                            .tint(.white)
+                        ProgressView().scaleEffect(0.72).tint(.white)
                             .frame(width: 26, height: 26)
                             .background(Color.black.opacity(0.55), in: Circle())
                             .padding(6)
                     } else if viewModel.existingLocalBook(for: book) != nil {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 20, weight: .semibold))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, AppColors.actionFill)
-                            .padding(6)
-                            .accessibilityLabel(Text("public_library_in_shelf"))
+                        shelfCheckmarkBadge(size: 20).accessibilityLabel(Text("public_library_in_shelf"))
                     }
                 }
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(Text([book.title, book.author].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityValue(Text(LocalizedStringKey(viewModel.existingLocalBook(for: book) == nil ? "" : "public_library_in_shelf")))
+    }
+
+    private func shelfCheckmarkBadge(size: CGFloat) -> some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.system(size: size, weight: .semibold))
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.white, AppColors.actionFill)
+            .padding(6)
+    }
+
+    private func emptyRetryView<Message: View>(text: Message, maxButtonWidth: CGFloat, verticalPadding: CGFloat, retry: (() -> Void)?) -> some View {
+        VStack(spacing: 14) {
+            text.foregroundStyle(AppColors.secondaryText).multilineTextAlignment(.center)
+            if let retry {
+                Button("paywall_retry_button", action: retry)
+                    .buttonStyle(PaintedButtonStyle()).frame(maxWidth: maxButtonWidth)
+            }
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, verticalPadding)
     }
 
     @MainActor
@@ -538,6 +697,16 @@ struct PublicLibraryView: View {
             selectedBook = nil
             try? await Task.sleep(for: .milliseconds(200))
             showBookLimitPaywall = true
+        }
+    }
+}
+
+private struct DownloadReadButtonLabel: View {
+    let isBusy: Bool
+    var body: some View {
+        HStack(spacing: 10) {
+            if isBusy { ProgressView().tint(AppColors.primaryButtonForeground) }
+            Text(LocalizedStringKey(isBusy ? "public_library_downloading" : "public_library_download_and_read"))
         }
     }
 }
@@ -561,25 +730,16 @@ private struct PublicBookDetailSheet: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 0) {
                 DeskBookJacket(title: book.title, author: book.author)
-                    .frame(width: 120, height: 180)
-                    .boundCover()
-                    .accessibilityHidden(true)
+                    .frame(width: 120, height: 180).boundCover().accessibilityHidden(true)
                 Text(book.title)
                     .font(.system(.title2, design: .serif, weight: .bold))
-                    .foregroundStyle(AppColors.primaryText)
-                    .padding(.top, 20)
+                    .foregroundStyle(AppColors.primaryText).padding(.top, 20)
                     .accessibilityAddTraits(.isHeader)
                 if let author = book.author {
-                    Text(author)
-                        .font(.subheadline)
-                        .foregroundStyle(AppColors.secondaryText)
-                        .padding(.top, 4)
+                    Text(author).font(.subheadline).foregroundStyle(AppColors.secondaryText).padding(.top, 4)
                 }
                 if let errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .padding(.top, 12)
+                    Text(errorMessage).font(.footnote).foregroundStyle(.red).padding(.top, 12)
                 }
 
                 if let existingBook {
@@ -587,41 +747,25 @@ private struct PublicBookDetailSheet: View {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         onReadExisting(existingBook)
                     }
-                    .buttonStyle(PaintedButtonStyle())
-                    .padding(.top, 22)
+                    .buttonStyle(PaintedButtonStyle()).padding(.top, 22)
                 } else {
                     let isBusy = isWorking || isDownloading
-                    Button { runAction(openAfter: true) } label: {
-                        HStack(spacing: 10) {
-                            if isBusy { ProgressView().tint(AppColors.primaryButtonForeground) }
-                            Text(LocalizedStringKey(isBusy ? "public_library_downloading" : "public_library_download_and_read"))
-                        }
-                    }
-                    .buttonStyle(PaintedButtonStyle())
-                    .padding(.top, 22)
+                    Button { runAction(openAfter: true) } label: { DownloadReadButtonLabel(isBusy: isBusy) }
+                        .buttonStyle(PaintedButtonStyle()).padding(.top, 22)
                     Button { runAction(openAfter: false) } label: {
                         Text("public_library_add_to_shelf")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(AppColors.accentBlue)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
+                            .font(.body.weight(.medium)).foregroundStyle(AppColors.accentBlue)
+                            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                     }
-                    .padding(.top, 6)
-                    .opacity(isBusy ? 0.4 : 1)
-                    .disabled(isBusy)
+                    .padding(.top, 6).opacity(isBusy ? 0.4 : 1).disabled(isBusy)
                 }
 
                 Text("public_library_source_footnote")
-                    .font(.footnote)
-                    .foregroundStyle(AppColors.secondaryText)
-                    .padding(.top, 10)
+                    .font(.footnote).foregroundStyle(AppColors.secondaryText).padding(.top, 10)
             }
             .multilineTextAlignment(.center)
-            .frame(maxWidth: 480)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
-            .padding(.top, 36)
-            .padding(.bottom, 20)
+            .frame(maxWidth: 480).frame(maxWidth: .infinity)
+            .padding(.horizontal, 24).padding(.top, 36).padding(.bottom, 20)
         }
         .background(AppColors.paper.ignoresSafeArea())
         .overlay(alignment: .topTrailing) {
@@ -634,14 +778,9 @@ private struct PublicBookDetailSheet: View {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         isWorking = true
         errorMessage = nil
-
         Task {
             do {
-                if openAfter {
-                    try await onDownloadAndRead()
-                } else {
-                    try await onAddToShelfOnly()
-                }
+                if openAfter { try await onDownloadAndRead() } else { try await onAddToShelfOnly() }
             } catch {
                 errorMessage = error.localizedDescription
             }

@@ -22,3 +22,10 @@
 /* Apple Watch connection */
 "watch.error.unlockIPhone" = "Zuerst iPhone entsperren";
 "watch.error.installOnIPhone" = "PagePilot auf dem iPhone installieren";
+
+/* Blackout blind mode */
+"watch.blindMode.enter" = "Schwarz-Blindmodus";
+"watch.blindMode.hint" = "Tippen: vor · Doppelt: zurück";
+"watch.blindMode.exitHint" = "Halten zum Beenden";
+"watch.blindPad.primary" = "Tippen: weiter";
+"watch.blindPad.secondary" = "Doppelt: zurück";

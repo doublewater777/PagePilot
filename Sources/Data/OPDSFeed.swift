@@ -25,46 +25,35 @@ struct OPDSFeed: Codable {
 }
 
 extension OPDSFeed: TableRecord, FetchableRecord, PersistableRecord {
-    enum Columns: String, ColumnExpression {
-        case id, title, url, created
-    }
+    enum Columns: String, ColumnExpression { case id, title, url, created }
 }
 
 final class OPDSFeedRepository {
     private let db: Database
 
-    init(db: Database) {
-        self.db = db
-    }
+    init(db: Database) { self.db = db }
 
     func observeAll() -> AnyPublisher<[OPDSFeed], Error> {
-        db.observe { db in
-            try OPDSFeed.order(OPDSFeed.Columns.created).fetchAll(db)
-        }
+        db.observe { try OPDSFeed.order(OPDSFeed.Columns.created).fetchAll($0) }
     }
 
     func allOnce() async throws -> [OPDSFeed] {
-        try await db.read { db in
-            try OPDSFeed.order(OPDSFeed.Columns.created).fetchAll(db)
-        }
+        try await db.read { try OPDSFeed.order(OPDSFeed.Columns.created).fetchAll($0) }
     }
 
     @discardableResult
     func add(_ feed: OPDSFeed) async throws -> OPDSFeed.Id {
         try await db.write { db in
-            let f = feed
-            try f.insert(db)
+            try feed.insert(db)
             return OPDSFeed.Id(rawValue: db.lastInsertedRowID)
         }
     }
 
     func update(_ feed: OPDSFeed) async throws {
-        try await db.write { db in
-            try feed.update(db)
-        }
+        try await db.write { try feed.update($0) }
     }
 
     func remove(_ id: OPDSFeed.Id) async throws {
-        try await db.write { db in try OPDSFeed.deleteOne(db, key: id) }
+        try await db.write { try OPDSFeed.deleteOne($0, key: id) }
     }
 }

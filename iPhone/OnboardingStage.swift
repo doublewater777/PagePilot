@@ -11,7 +11,6 @@ enum TourControl: String, CaseIterable {
 
     static func options(for platform: OnboardingFlow.Platform) -> [TourControl] {
         if platform == .iPhone { return allCases }
-        // The Mac keeps its volume keys to itself.
         return PagePilotReaderHost.isMac ? [.watch, .clicker, .phone] : [.watch, .clicker, .volume, .phone]
     }
 
@@ -44,12 +43,10 @@ enum TourControl: String, CaseIterable {
         }
     }
 
-    var shortLabelKey: String {
-        "tour_control_label_" + rawValue
-    }
+    var shortLabelKey: String { "tour_control_label_" + rawValue }
 }
 
-/// Round buttons for the ways to turn a page. The tour and the page turn tab both use it.
+/// Round buttons for the ways to turn a page. Shared by the tour and the page turn tab.
 struct TourControlPicker: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -58,21 +55,14 @@ struct TourControlPicker: View {
 
     var body: some View {
         let options = TourControl.options(for: platform)
-        return Group {
+        Group {
             if dynamicTypeSize.isAccessibilitySize {
-                LazyVGrid(
-                    columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
-                    spacing: 8
-                ) {
-                    ForEach(options, id: \.self) { option in
-                        button(option, multiLine: true)
-                    }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(options, id: \.self) { button($0, multiLine: true) }
                 }
             } else {
                 HStack(alignment: .top, spacing: 6) {
-                    ForEach(options, id: \.self) { option in
-                        button(option, multiLine: false)
-                    }
+                    ForEach(options, id: \.self) { button($0, multiLine: false) }
                 }
             }
         }
@@ -91,14 +81,10 @@ struct TourControlPicker: View {
                     .frame(width: 44, height: 44)
                     .foregroundStyle(isSelected ? .white : AppColors.primaryText)
                     .background(isSelected ? AppColors.actionFill : AppColors.cardBackground, in: Circle())
-                    .overlay(
-                        Circle()
-                            .stroke(Color.primary.opacity(isSelected ? 0 : 0.08), lineWidth: 0.75)
-                    )
+                    .overlay(Circle().stroke(Color.primary.opacity(isSelected ? 0 : 0.08), lineWidth: 0.75))
                 Text(LocalizedStringKey(option.shortLabelKey))
                     .font(.caption2.weight(isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? AppColors.accentBlue : .primary.opacity(0.62))
-                    // Four labels in a row stop growing early, like those of a tab bar.
                     .dynamicTypeSize(...(multiLine ? DynamicTypeSize.accessibility5 : .xLarge))
                     .lineLimit(multiLine ? 2 : 1)
                     .minimumScaleFactor(0.7)
@@ -131,7 +117,6 @@ struct OnboardingStage: View {
             case 0:
                 Painting(name: platform == .iPad ? "TourBedPad" : "TourBed", focus: focus)
             case 1:
-                // Two half-transparent paintings would let the paper shine through. Adding them up does not.
                 Painting(name: control.painting(for: platform), focus: focus)
                     .id(control)
                     .transition(.opacity)

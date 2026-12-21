@@ -16,31 +16,21 @@ struct PagePilotReadingLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label {
-                        Text(context.state.title)
-                            .lineLimit(1)
-                    } icon: {
-                        Image(systemName: "book.closed")
-                    }
+                    Label { Text(context.state.title).lineLimit(1) } icon: { Image(systemName: "book.closed") }
                 }
-
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(percentText(context.state.progression))
-                        .monospacedDigit()
+                    Text(percentText(context.state.progression)).monospacedDigit()
                 }
-
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
                         ProgressView(value: clamped(context.state.progression))
-                        ReadingElapsedTime(startedAt: context.attributes.startedAt)
-                            .font(.caption)
+                        ReadingElapsedTime(startedAt: context.attributes.startedAt).font(.caption)
                     }
                 }
             } compactLeading: {
                 Image(systemName: "book.closed")
             } compactTrailing: {
-                Text(percentText(context.state.progression))
-                    .monospacedDigit()
+                Text(percentText(context.state.progression)).monospacedDigit()
             } minimal: {
                 Image(systemName: "book.closed")
             }
@@ -51,9 +41,7 @@ struct PagePilotReadingLiveActivityWidget: Widget {
 
 private extension ActivityConfiguration {
     func pagePilotSupplementalActivityFamilies() -> some WidgetConfiguration {
-        if #available(iOSApplicationExtension 18.0, *) {
-            return supplementalActivityFamilies([.small])
-        }
+        if #available(iOSApplicationExtension 18.0, *) { return supplementalActivityFamilies([.small]) }
         return self
     }
 }
@@ -65,94 +53,53 @@ private struct ReadingLiveActivityContent: View {
         if #available(iOSApplicationExtension 18.0, *) {
             ReadingLiveActivityAdaptiveContent(context: context)
         } else {
-            mediumContent
+            ReadingLiveActivityMediumView(context: context)
         }
-    }
-
-    private var mediumContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "book.closed")
-                Text(context.state.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(percentText(context.state.progression))
-                    .font(.headline)
-                    .monospacedDigit()
-            }
-
-            ProgressView(value: clamped(context.state.progression))
-
-            ReadingElapsedTime(startedAt: context.attributes.startedAt)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding()
     }
 }
 
 @available(iOSApplicationExtension 18.0, *)
 private struct ReadingLiveActivityAdaptiveContent: View {
     @Environment(\.activityFamily) private var activityFamily
-
     let context: ActivityViewContext<ReadingLiveActivityAttributes>
 
     var body: some View {
         switch activityFamily {
         case .small:
-            smallContent
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Image(systemName: "book.closed").font(.caption)
+                    Text(context.state.title).font(.caption).fontWeight(.semibold).lineLimit(1)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(percentText(context.state.progression)).font(.title3).fontWeight(.bold).monospacedDigit()
+                    Spacer(minLength: 2)
+                    ReadingElapsedTime(startedAt: context.attributes.startedAt).font(.caption2)
+                }
+                ProgressView(value: clamped(context.state.progression))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
         case .medium:
-            mediumContent
+            ReadingLiveActivityMediumView(context: context)
         @unknown default:
-            mediumContent
+            ReadingLiveActivityMediumView(context: context)
         }
     }
+}
 
-    private var smallContent: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Image(systemName: "book.closed")
-                    .font(.caption)
-                Text(context.state.title)
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-            }
+private struct ReadingLiveActivityMediumView: View {
+    let context: ActivityViewContext<ReadingLiveActivityAttributes>
 
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(percentText(context.state.progression))
-                    .font(.title3)
-                    .fontWeight(.bold)
-                    .monospacedDigit()
-
-                Spacer(minLength: 2)
-
-                ReadingElapsedTime(startedAt: context.attributes.startedAt)
-                    .font(.caption2)
-            }
-
-            ProgressView(value: clamped(context.state.progression))
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-    }
-
-    private var mediumContent: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "book.closed")
-                Text(context.state.title)
-                    .font(.headline)
-                    .lineLimit(1)
+                Text(context.state.title).font(.headline).lineLimit(1)
                 Spacer(minLength: 4)
-                Text(percentText(context.state.progression))
-                    .font(.headline)
-                    .monospacedDigit()
+                Text(percentText(context.state.progression)).font(.headline).monospacedDigit()
             }
-
             ProgressView(value: clamped(context.state.progression))
-
             ReadingElapsedTime(startedAt: context.attributes.startedAt)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -171,10 +118,5 @@ private struct ReadingElapsedTime: View {
     }
 }
 
-private func clamped(_ value: Double) -> Double {
-    min(max(value, 0.0), 1.0)
-}
-
-private func percentText(_ value: Double) -> String {
-    String(format: "%.0f%%", clamped(value) * 100)
-}
+private func clamped(_ value: Double) -> Double { min(max(value, 0.0), 1.0) }
+private func percentText(_ value: Double) -> String { String(format: "%.0f%%", clamped(value) * 100) }

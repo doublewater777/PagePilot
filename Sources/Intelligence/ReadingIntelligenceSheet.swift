@@ -7,8 +7,7 @@
 import SwiftUI
 import UIKit
 
-/// Serene editorial sheet displaying streamed on-device Apple Intelligence responses
-/// for selection explanation/translation, spoiler-free recaps, chapter summaries, and quote insights.
+/// Serene editorial sheet displaying streamed on-device Apple Intelligence responses.
 struct ReadingIntelligenceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -18,56 +17,39 @@ struct ReadingIntelligenceSheet: View {
 
     @State private var activeTask: ReadingIntelligenceTask
     @State private var selectionMode: SelectionMode = .explain
-    @State private var streamedText: String = ""
-    @State private var isPreparingContext: Bool = false
-    @State private var isStreaming: Bool = false
+    @State private var streamedText = ""
+    @State private var isPreparingContext = false
+    @State private var isStreaming = false
     @State private var errorMessage: String?
-    @State private var didCopy: Bool = false
+    @State private var didCopy = false
     @State private var streamTask: Task<Void, Never>?
 
     private enum SelectionMode: String, CaseIterable, Identifiable {
-        case explain
-        case translate
-
+        case explain, translate
         var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .explain:
-                return NSLocalizedString("ai_mode_explain", comment: "")
-            case .translate:
-                return NSLocalizedString("ai_mode_translate", comment: "")
-            }
-        }
+        var title: String { NSLocalizedString(self == .explain ? "ai_mode_explain" : "ai_mode_translate", comment: "") }
     }
 
-    init(
-        task: ReadingIntelligenceTask,
-        contextLoader: (() async -> ReadingIntelligenceTask?)? = nil
-    ) {
+    init(task: ReadingIntelligenceTask, contextLoader: (() async -> ReadingIntelligenceTask?)? = nil) {
         self.initialTask = task
         self.contextLoader = contextLoader
         _activeTask = State(initialValue: task)
-        if case .translateSelection = task {
-            _selectionMode = State(initialValue: .translate)
-        }
+        if case .translateSelection = task { _selectionMode = State(initialValue: .translate) }
     }
 
+    private var isDark: Bool { colorScheme == .dark }
+    private var isSimulated: Bool { ReadingIntelligenceEngine.shared.effectiveAvailability.isSimulated }
+
     private var isSelectionTask: Bool {
-        switch initialTask {
-        case .explainSelection, .translateSelection:
-            return true
-        default:
-            return false
-        }
+        if case .explainSelection = initialTask { return true }
+        if case .translateSelection = initialTask { return true }
+        return false
     }
 
     private var selectedQuoteText: String? {
         switch activeTask {
-        case let .explainSelection(text, _, _), let .translateSelection(text, _, _):
-            return text
-        default:
-            return nil
+        case let .explainSelection(text, _, _), let .translateSelection(text, _, _): text
+        default: nil
         }
     }
 
@@ -76,19 +58,12 @@ struct ReadingIntelligenceSheet: View {
         case let .explainSelection(_, bookTitle, chapterTitle),
              let .recap(bookTitle, chapterTitle, _),
              let .chapterSummary(bookTitle, chapterTitle, _):
-            if let chapterTitle, !chapterTitle.isEmpty, chapterTitle != bookTitle {
-                return "\(bookTitle) · \(chapterTitle)"
-            }
+            if let chapterTitle, !chapterTitle.isEmpty, chapterTitle != bookTitle { return "\(bookTitle) · \(chapterTitle)" }
             return bookTitle
-        case let .translateSelection(_, _, bookTitle):
-            return bookTitle
+        case let .translateSelection(_, _, bookTitle): return bookTitle
         case let .quoteInsights(quotes):
             return String(format: NSLocalizedString("ai_quote_insights_count_format", comment: ""), quotes.count)
         }
-    }
-
-    private var isSimulated: Bool {
-        ReadingIntelligenceEngine.shared.effectiveAvailability.isSimulated
     }
 
     var body: some View {
@@ -96,25 +71,15 @@ struct ReadingIntelligenceSheet: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     heroBadgeRow
-
                     if isSelectionTask {
                         Picker("", selection: $selectionMode) {
-                            ForEach(SelectionMode.allCases) { mode in
-                                Text(mode.title).tag(mode)
-                            }
+                            ForEach(SelectionMode.allCases) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
-                        .onChange(of: selectionMode) { _, newMode in
-                            switchSelectionMode(to: newMode)
-                        }
+                        .onChange(of: selectionMode) { _, newMode in switchSelectionMode(to: newMode) }
                     }
-
-                    if let quote = selectedQuoteText, !quote.isEmpty {
-                        quotedExcerptCard(quote)
-                    }
-
+                    if let quote = selectedQuoteText, !quote.isEmpty { quotedExcerptCard(quote) }
                     responseCard
-
                     privacyFootnote
                 }
                 .frame(maxWidth: 560)
@@ -135,12 +100,8 @@ struct ReadingIntelligenceSheet: View {
                 }
             }
         }
-        .onAppear {
-            startGeneration(reloadContext: contextLoader != nil)
-        }
-        .onDisappear {
-            streamTask?.cancel()
-        }
+        .onAppear { startGeneration(reloadContext: contextLoader != nil) }
+        .onDisappear { streamTask?.cancel() }
     }
 
     // MARK: - Subviews
@@ -155,35 +116,24 @@ struct ReadingIntelligenceSheet: View {
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(AppColors.primaryText)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 10).padding(.vertical, 5)
             .background(
                 LinearGradient(
-                    colors: [
-                        AppColors.accentBlue.opacity(colorScheme == .dark ? 0.22 : 0.10),
-                        AppColors.accentTeal.opacity(colorScheme == .dark ? 0.18 : 0.08),
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
+                    colors: [AppColors.accentBlue.opacity(isDark ? 0.22 : 0.10), AppColors.accentTeal.opacity(isDark ? 0.18 : 0.08)],
+                    startPoint: .leading, endPoint: .trailing
                 ),
                 in: Capsule()
             )
-            .overlay(
-                Capsule()
-                    .stroke(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.35 : 0.2), lineWidth: 0.6)
-            )
+            .overlay(Capsule().stroke(AppColors.accentBlue.opacity(isDark ? 0.35 : 0.2), lineWidth: 0.6))
 
             if isSimulated {
                 Text(NSLocalizedString("ai_badge_simulated_preview", comment: ""))
                     .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(Color.orange.opacity(0.14), in: Capsule())
             }
-
             Spacer(minLength: 4)
-
             if let subtitleContext {
                 Text(subtitleContext)
                     .font(.system(size: 12, weight: .medium))
@@ -195,23 +145,16 @@ struct ReadingIntelligenceSheet: View {
 
     private func quotedExcerptCard(_ quote: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(AppColors.accentGradient)
-                .frame(width: 3)
-
+            RoundedRectangle(cornerRadius: 2, style: .continuous).fill(AppColors.accentGradient).frame(width: 3)
             Text("“\(quote)”")
                 .font(.system(size: 14, weight: .regular, design: .serif))
                 .foregroundStyle(AppColors.secondaryText)
-                .lineSpacing(4)
-                .lineLimit(4)
+                .lineSpacing(4).lineLimit(4)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06), lineWidth: 0.6)
-        )
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(isDark ? 0.08 : 0.06), lineWidth: 0.6))
     }
 
     private var responseCard: some View {
@@ -222,15 +165,11 @@ struct ReadingIntelligenceSheet: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
-
-                    Button {
-                        startGeneration(reloadContext: contextLoader != nil)
-                    } label: {
+                    Button { startGeneration(reloadContext: contextLoader != nil) } label: {
                         Label(NSLocalizedString("ai_action_retry", comment: ""), systemImage: "arrow.clockwise")
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(AppColors.primaryButtonForeground)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
                             .background(AppColors.primaryButtonFill, in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -238,21 +177,14 @@ struct ReadingIntelligenceSheet: View {
             } else if streamedText.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
-                        ProgressView()
-                            .tint(AppColors.accentBlue)
-                        Text(
-                            NSLocalizedString(
-                                isPreparingContext ? "ai_status_reading_context" : "ai_status_thinking",
-                                comment: ""
-                            )
-                        )
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(AppColors.secondaryText)
+                        ProgressView().tint(AppColors.accentBlue)
+                        Text(NSLocalizedString(isPreparingContext ? "ai_status_reading_context" : "ai_status_thinking", comment: ""))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(AppColors.secondaryText)
                     }
-
                     ForEach(0..<3, id: \.self) { row in
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05))
+                            .fill(Color.primary.opacity(isDark ? 0.08 : 0.05))
                             .frame(height: 12)
                             .frame(maxWidth: row == 2 ? 210 : .infinity)
                     }
@@ -267,15 +199,12 @@ struct ReadingIntelligenceSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .animation(.easeOut(duration: 0.12), value: streamedText.count)
 
-                Divider()
-                    .opacity(0.45)
+                Divider().opacity(0.45)
 
                 HStack(spacing: 10) {
                     if isStreaming {
                         HStack(spacing: 6) {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(AppColors.accentBlue)
+                            ProgressView().controlSize(.small).tint(AppColors.accentBlue)
                             Text(NSLocalizedString("ai_status_generating", comment: ""))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(AppColors.secondaryText)
@@ -288,35 +217,24 @@ struct ReadingIntelligenceSheet: View {
                             Label(NSLocalizedString("ai_action_regenerate", comment: ""), systemImage: "arrow.clockwise")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(AppColors.secondaryText)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05), in: Capsule())
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(Color.primary.opacity(isDark ? 0.08 : 0.05), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
-
                     Spacer(minLength: 8)
-
+                    let copyTint = didCopy ? AppColors.accentTeal : AppColors.accentBlue
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         UIPasteboard.general.string = streamedText
                         didCopy = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            didCopy = false
-                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { didCopy = false }
                     } label: {
-                        Label(
-                            NSLocalizedString(didCopy ? "wifi_transfer_copied" : "reader_copy", comment: ""),
-                            systemImage: didCopy ? "checkmark" : "doc.on.doc"
-                        )
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(didCopy ? AppColors.accentTeal : AppColors.accentBlue)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(
-                            (didCopy ? AppColors.accentTeal : AppColors.accentBlue).opacity(0.11),
-                            in: Capsule()
-                        )
+                        Label(NSLocalizedString(didCopy ? "wifi_transfer_copied" : "reader_copy", comment: ""), systemImage: didCopy ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(copyTint)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(copyTint.opacity(0.11), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .disabled(streamedText.isEmpty)
@@ -327,28 +245,21 @@ struct ReadingIntelligenceSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            AppColors.accentBlue.opacity(colorScheme == .dark ? 0.25 : 0.14),
-                            AppColors.accentTeal.opacity(colorScheme == .dark ? 0.20 : 0.10),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.9
-                )
+            RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(
+                LinearGradient(
+                    colors: [AppColors.accentBlue.opacity(isDark ? 0.25 : 0.14), AppColors.accentTeal.opacity(isDark ? 0.20 : 0.10)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ),
+                lineWidth: 0.9
+            )
         )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.05), radius: 14, y: 6)
+        .shadow(color: Color.black.opacity(isDark ? 0.28 : 0.05), radius: 14, y: 6)
     }
 
     private var privacyFootnote: some View {
         HStack(spacing: 6) {
-            Image(systemName: "lock.shield")
-                .font(.system(size: 11.5, weight: .medium))
-            Text(NSLocalizedString("ai_privacy_footnote", comment: ""))
-                .font(.system(size: 11.5))
+            Image(systemName: "lock.shield").font(.system(size: 11.5, weight: .medium))
+            Text(NSLocalizedString("ai_privacy_footnote", comment: "")).font(.system(size: 11.5))
         }
         .foregroundStyle(AppColors.tertiaryText)
         .frame(maxWidth: .infinity, alignment: .center)
@@ -358,15 +269,12 @@ struct ReadingIntelligenceSheet: View {
     // MARK: - Actions
 
     private func switchSelectionMode(to mode: SelectionMode) {
-        guard case let .explainSelection(text, bookTitle, chapterTitle) = initialTask else {
-            if case let .translateSelection(text, _, bookTitle) = initialTask {
-                activeTask = mode == .explain
-                    ? .explainSelection(text: text, bookTitle: bookTitle, chapterTitle: nil)
-                    : .translateSelection(text: text, targetLanguage: AppAppearancePreferences.language, bookTitle: bookTitle)
-                startGeneration(reloadContext: false)
-            }
-            return
+        let context: (String, String, String?)? = switch initialTask {
+        case let .explainSelection(text, bookTitle, chapterTitle): (text, bookTitle, chapterTitle)
+        case let .translateSelection(text, _, bookTitle): (text, bookTitle, nil)
+        default: nil
         }
+        guard let (text, bookTitle, chapterTitle) = context else { return }
         activeTask = mode == .explain
             ? .explainSelection(text: text, bookTitle: bookTitle, chapterTitle: chapterTitle)
             : .translateSelection(text: text, targetLanguage: AppAppearancePreferences.language, bookTitle: bookTitle)
@@ -380,41 +288,32 @@ struct ReadingIntelligenceSheet: View {
         didCopy = false
         isStreaming = true
 
-        streamTask = Task {
+        streamTask = Task { @MainActor in
             var taskToRun = activeTask
             if reloadContext, let loader = contextLoader {
-                await MainActor.run { isPreparingContext = true }
-                if let loaded = await loader() {
-                    taskToRun = loaded
-                    await MainActor.run { activeTask = loaded }
-                } else {
-                    await MainActor.run {
-                        isPreparingContext = false
-                        isStreaming = false
-                        errorMessage = ReadingIntelligenceError.emptyContext.localizedDescription
-                    }
+                isPreparingContext = true
+                guard let loaded = await loader() else {
+                    isPreparingContext = false
+                    isStreaming = false
+                    errorMessage = ReadingIntelligenceError.emptyContext.localizedDescription
                     return
                 }
-                await MainActor.run { isPreparingContext = false }
+                taskToRun = loaded
+                activeTask = loaded
+                isPreparingContext = false
             }
 
             let stream = ReadingIntelligenceEngine.shared.stream(task: taskToRun)
             do {
                 for try await partial in stream {
                     if Task.isCancelled { return }
-                    await MainActor.run {
-                        streamedText = partial
-                    }
+                    streamedText = partial
                 }
-                await MainActor.run {
-                    isStreaming = false
-                }
+                isStreaming = false
             } catch {
                 if Task.isCancelled { return }
-                await MainActor.run {
-                    isStreaming = false
-                    errorMessage = error.localizedDescription
-                }
+                isStreaming = false
+                errorMessage = error.localizedDescription
             }
         }
     }

@@ -9,17 +9,10 @@ import Foundation
 import ReadiumShared
 import UIKit
 
-/// The ReaderModule handles the presentation of publications to be read by the user.
-/// It contains sub-modules implementing ReaderFormatModule to handle each format of publication (eg. CBZ, EPUB).
+/// Handles the presentation of publications to be read by the user.
 protocol ReaderModuleAPI {
     var delegate: ReaderModuleDelegate? { get }
-
-    /// Presents the given publication to the user, inside the given navigation controller.
-    /// - Parameter completion: Called once the publication is presented, or if an error occured.
     func presentPublication(publication: Publication, book: Book, in navigationController: UINavigationController)
-
-    /// Presents the given publication and awaits completion, throwing on failure so
-    /// callers such as App Intents can accurately report errors.
     func presentPublicationAndAwait(publication: Publication, book: Book, in navigationController: UINavigationController) async throws
 }
 
@@ -31,10 +24,7 @@ final class ReaderModule: ReaderModuleAPI {
     private let bookmarks: BookmarkRepository
     private let highlights: HighlightRepository
     private let readium: Readium
-
-    /// Sub-modules to handle different publication formats (eg. EPUB, CBZ)
     var formatModules: [ReaderFormatModule] = []
-
     private let factory = ReaderFactory()
 
     init(
@@ -49,7 +39,6 @@ final class ReaderModule: ReaderModuleAPI {
         self.bookmarks = bookmarks
         self.highlights = highlights
         self.readium = readium
-
         formatModules = [
             AudiobookModule(delegate: self),
             EPUBModule(delegate: self),
@@ -60,11 +49,7 @@ final class ReaderModule: ReaderModuleAPI {
     func presentPublication(publication: Publication, book: Book, in navigationController: UINavigationController) {
         Task {
             do {
-                try await presentPublicationAndAwait(
-                    publication: publication,
-                    book: book,
-                    in: navigationController
-                )
+                try await presentPublicationAndAwait(publication: publication, book: book, in: navigationController)
             } catch let error as ReaderError {
                 delegate?.presentError(error, from: navigationController)
             } catch {
@@ -73,17 +58,11 @@ final class ReaderModule: ReaderModuleAPI {
         }
     }
 
-    func presentPublicationAndAwait(
-        publication: Publication,
-        book: Book,
-        in navigationController: UINavigationController
-    ) async throws {
-        guard let bookId = book.id else {
-            throw LibraryError.bookNotFound
-        }
+    func presentPublicationAndAwait(publication: Publication, book: Book, in navigationController: UINavigationController) async throws {
+        guard let bookId = book.id else { throw LibraryError.bookNotFound }
 
         StartupProfiler.shared.record("ReaderModule: selecting format module")
-        guard let module = self.formatModules.first(where: { $0.supports(publication) }) else {
+        guard let module = formatModules.first(where: { $0.supports(publication) }) else {
             throw ReaderError.formatNotSupported
         }
 
@@ -92,69 +71,51 @@ final class ReaderModule: ReaderModuleAPI {
             navigationController.view.window?.windowScene?.delegate is MacReaderSceneDelegate
         }
         if !isDedicatedMacReaderScene {
-            await MainActor.run {
-                MacReaderSceneDelegate.open(book, from: navigationController)
-            }
+            await MainActor.run { MacReaderSceneDelegate.open(book, from: navigationController) }
             return
         }
         #endif
 
-        @MainActor func present(_ viewController: UIViewController) {
-            let backItem = UIBarButtonItem()
-            backItem.title = ""
-            viewController.navigationItem.backBarButtonItem = backItem
-            viewController.hidesBottomBarWhenPushed = true
-            #if targetEnvironment(macCatalyst)
-            viewController.title = book.title
-            navigationController.setViewControllers([viewController], animated: false)
-            #else
-            if let opening = BookOpening.current {
-                opening.push(viewController, in: navigationController)
-            } else {
-                navigationController.pushViewController(viewController, animated: true)
+        StartupProfiler.shared.record("ReaderModule: making reader view controller")
+        let initialLocator: Locator? = await MainActor.run {
+            if let target = AppModule.shared?.pendingNavigationTarget, target.bookId == bookId {
+                return target.locator
             }
-            #endif
+            return book.locator
         }
 
-        StartupProfiler.shared.record("ReaderModule: making reader view controller")
-        do {
-            let initialLocator: Locator? = await MainActor.run {
-                if let target = AppModule.shared?.pendingNavigationTarget,
-                   target.bookId == bookId {
-                    return target.locator
-                }
-                return book.locator
-            }
+        let readerViewController = try await module.makeReaderViewController(
+            for: publication,
+            locator: initialLocator,
+            bookId: bookId,
+            books: books,
+            bookmarks: bookmarks,
+            highlights: highlights,
+            readium: readium
+        )
+        StartupProfiler.shared.record("ReaderModule: reader view controller ready")
 
-            let readerViewController = try await module.makeReaderViewController(
-                for: publication,
-                locator: initialLocator,
-                bookId: bookId,
-                books: books,
-                bookmarks: bookmarks,
-                highlights: highlights,
-                readium: readium
-            )
-            StartupProfiler.shared.record("ReaderModule: reader view controller ready")
-            await present(readerViewController)
-        } catch {
-            throw error
+        await MainActor.run {
+            let backItem = UIBarButtonItem()
+            backItem.title = ""
+            readerViewController.navigationItem.backBarButtonItem = backItem
+            readerViewController.hidesBottomBarWhenPushed = true
+            #if targetEnvironment(macCatalyst)
+            readerViewController.title = book.title
+            navigationController.setViewControllers([readerViewController], animated: false)
+            #else
+            if let opening = BookOpening.current {
+                opening.push(readerViewController, in: navigationController)
+            } else {
+                navigationController.pushViewController(readerViewController, animated: true)
+            }
+            #endif
         }
     }
 }
 
 extension ReaderModule: ReaderFormatModuleDelegate {
-    func presentDRM(for publication: Publication, from viewController: UIViewController) {
-        #if LCP
-            guard let drmViewController: LCPManagementTableViewController = factory.make(publication: publication, delegate: delegate) else {
-                return
-            }
-            let backItem = UIBarButtonItem()
-            backItem.title = ""
-            drmViewController.navigationItem.backBarButtonItem = backItem
-            viewController.navigationController?.pushViewController(drmViewController, animated: true)
-        #endif
-    }
+    func presentDRM(for publication: Publication, from viewController: UIViewController) {}
 
     func presentOutline(
         of publication: Publication,
@@ -162,16 +123,14 @@ extension ReaderModule: ReaderFormatModuleDelegate {
         currentLocator: Locator?,
         from viewController: UIViewController
     ) -> AnyPublisher<Locator, Never> {
-        let outlineAdapter = factory.make(
+        let (outlineVC, locatorPublisher) = factory.make(
             publication: publication,
             bookId: bookId,
             bookmarks: bookmarks,
             highlights: highlights,
             currentLocator: currentLocator
         )
-        let outlineLocatorPublisher = outlineAdapter.1
-
-        let navigation = UINavigationController(rootViewController: outlineAdapter.0)
+        let navigation = UINavigationController(rootViewController: outlineVC)
         navigation.modalPresentationStyle = viewController.traitCollection.horizontalSizeClass == .regular ? .formSheet : .pageSheet
         if let sheet = navigation.sheetPresentationController {
             sheet.detents = [.large()]
@@ -179,8 +138,7 @@ extension ReaderModule: ReaderFormatModuleDelegate {
         }
         navigation.configureReaderPanelKeyboard()
         viewController.present(navigation, animated: true)
-
-        return outlineLocatorPublisher
+        return locatorPublisher
     }
 
     func presentAlert(_ title: String, message: String, from viewController: UIViewController) {

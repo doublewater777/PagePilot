@@ -36,15 +36,8 @@ struct HighlightCellView: View {
 
                 if let note = highlight.note, !note.isEmpty {
                     HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "note.text")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(AppColors.accentBlue)
-                            .padding(.top, 2)
-                        Text(note)
-                            .font(.system(size: 13))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .lineSpacing(2)
-                            .lineLimit(3)
+                        Image(systemName: "note.text").font(.system(size: 11, weight: .medium)).foregroundStyle(AppColors.accentBlue).padding(.top, 2)
+                        Text(note).font(.system(size: 13)).foregroundStyle(AppColors.secondaryText).lineSpacing(2).lineLimit(3)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
@@ -54,17 +47,10 @@ struct HighlightCellView: View {
 
                 HStack(spacing: 6) {
                     if let title = highlight.locator.title, !title.isEmpty {
-                        Text(title)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .lineLimit(1)
+                        Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(AppColors.secondaryText).lineLimit(1)
                     }
-
                     Spacer(minLength: 4)
-
-                    Text(Self.formattedDate(highlight.created))
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppColors.tertiaryText)
+                    Text(Self.formattedDate(highlight.created)).font(.system(size: 11)).foregroundStyle(AppColors.tertiaryText)
                 }
             }
         }

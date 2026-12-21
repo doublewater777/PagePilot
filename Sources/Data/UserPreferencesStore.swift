@@ -8,25 +8,14 @@ import Combine
 import Foundation
 import ReadiumNavigator
 
-/// A persistent store for a set of user preferences of type `Preferences`.
 protocol UserPreferencesStore {
     associatedtype Preferences: ConfigurablePreferences
-
-    /// Returns the latest preferences of the given book ID.
     func preferences(for bookId: Book.Id) async throws -> Preferences
-
-    /// Sets the latest preferences of the given book ID.
     func savePreferences(_ preferences: Preferences, of bookId: Book.Id) async throws
-
-    /// Observes the preferences of the given book ID.
     func preferencesPublisher(for bookId: Book.Id) -> AnyPublisher<Preferences, Never>
 }
 
-/// A `UserPreferencesStore` which splits user preferences and store them in
-/// separate stores.
-///
-/// - publication-specific preferences are stored in the `books` database table
-/// - shared (navigator-specific) preferences are stored in the `UserDefaults`.
+/// Splits preferences between publication-specific (database) and shared (UserDefaults) stores.
 final class CompositeUserPreferencesStore<Preferences: ConfigurablePreferences>: UserPreferencesStore {
     private let publicationStore: AnyUserPreferencesStore<Preferences>
     private let sharedStore: AnyUserPreferencesStore<Preferences>
@@ -56,71 +45,55 @@ final class CompositeUserPreferencesStore<Preferences: ConfigurablePreferences>:
 
     func preferencesPublisher(for bookId: Book.Id) -> AnyPublisher<Preferences, Never> {
         publicationStore.preferencesPublisher(for: bookId)
-            .combineLatest(sharedStore.preferencesPublisher(for: bookId)) { p, s in
-                s.merging(p)
-            }
+            .combineLatest(sharedStore.preferencesPublisher(for: bookId)) { $1.merging($0) }
             .eraseToAnyPublisher()
     }
 }
 
-/// A `UserPreferencesStore` that stores the preferences in the `books`
-/// database table.
 final class DatabaseUserPreferencesStore<Preferences: ConfigurablePreferences>: UserPreferencesStore {
     private let books: BookRepository
 
-    init(books: BookRepository) {
-        self.books = books
-    }
+    init(books: BookRepository) { self.books = books }
 
     func savePreferences(_ preferences: Preferences, of bookId: Book.Id) async throws {
         try await books.savePreferences(preferences, of: bookId)
     }
 
     func preferences(for bookId: Book.Id) async throws -> Preferences {
-        try await books.get(bookId)?.preferences()
-            ?? .empty
+        try await books.get(bookId)?.preferences() ?? .empty
     }
 
     func preferencesPublisher(for bookId: Book.Id) -> AnyPublisher<Preferences, Never> {
         books.observe(bookId)
-            .tryMap { book in
-                try (book?.preferences() as Preferences?) ?? .empty
-            }
+            .tryMap { try ($0?.preferences() as Preferences?) ?? .empty }
             .removeDuplicates()
             .assertNoFailure()
             .eraseToAnyPublisher()
     }
 }
 
-/// A `UserPreferencesStore` that stores the preferences in the standard
-/// UserDefaults.
 final class UserDefaultsUserPreferencesStore<Preferences: ConfigurablePreferences>: UserPreferencesStore {
     private let userDefaults: UserDefaults
-    private let key: String = .init(reflecting: Preferences.self)
+    private let key = String(reflecting: Preferences.self)
 
-    init(userDefaults: UserDefaults = .standard) {
-        self.userDefaults = userDefaults
-    }
+    init(userDefaults: UserDefaults = .standard) { self.userDefaults = userDefaults }
 
     @MainActor
     func preferences(for bookId: Book.Id) async throws -> Preferences {
-        guard let data = userDefaults.userPreferences[key] else {
-            return .empty
-        }
+        guard let data = userDefaults.userPreferences[key] else { return .empty }
         return try JSONDecoder().decode(Preferences.self, from: data)
     }
 
     @MainActor
     func savePreferences(_ preferences: Preferences, of bookId: Book.Id) async throws {
-        let data = try JSONEncoder().encode(preferences)
         var userPrefs = userDefaults.userPreferences
-        userPrefs[key] = data
+        userPrefs[key] = try JSONEncoder().encode(preferences)
         userDefaults.userPreferences = userPrefs
     }
 
     func preferencesPublisher(for bookId: Book.Id) -> AnyPublisher<Preferences, Never> {
         userDefaults.publisher(for: \.userPreferences)
-            .tryCompactMap { [self] dict in
+            .tryCompactMap { [key] dict in
                 try dict[key].flatMap { try JSONDecoder().decode(Preferences.self, from: $0) }
             }
             .assertNoFailure()
@@ -136,13 +109,11 @@ private extension UserDefaults {
 }
 
 extension UserPreferencesStore {
-    /// Wraps this `UserPreferencesStore` with a type eraser.
     public func eraseToAnyPreferencesStore() -> AnyUserPreferencesStore<Preferences> {
         AnyUserPreferencesStore(self)
     }
 }
 
-/// A type-erasing `UserPreferencesStore` object.
 struct AnyUserPreferencesStore<Preferences: ConfigurablePreferences>: UserPreferencesStore {
     private let _preferences: (Book.Id) async throws -> Preferences
     private let _savePreferences: (Preferences, Book.Id) async throws -> Void
@@ -154,15 +125,7 @@ struct AnyUserPreferencesStore<Preferences: ConfigurablePreferences>: UserPrefer
         _preferencesPublisher = preferencesStore.preferencesPublisher
     }
 
-    func preferences(for bookId: Book.Id) async throws -> Preferences {
-        try await _preferences(bookId)
-    }
-
-    func savePreferences(_ preferences: Preferences, of bookId: Book.Id) async throws {
-        try await _savePreferences(preferences, bookId)
-    }
-
-    func preferencesPublisher(for bookId: Book.Id) -> AnyPublisher<Preferences, Never> {
-        _preferencesPublisher(bookId)
-    }
+    func preferences(for bookId: Book.Id) async throws -> Preferences { try await _preferences(bookId) }
+    func savePreferences(_ preferences: Preferences, of bookId: Book.Id) async throws { try await _savePreferences(preferences, bookId) }
+    func preferencesPublisher(for bookId: Book.Id) -> AnyPublisher<Preferences, Never> { _preferencesPublisher(bookId) }
 }

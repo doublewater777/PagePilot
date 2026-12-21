@@ -9,58 +9,27 @@ import ReadiumShared
 import UIKit
 
 enum OnboardingSamplePublication {
-    private struct ChapterSource {
-        let title: String
-        let markdown: String
-    }
-
     static let identifier = "urn:pagepilot:onboarding-sample:v1"
     static let initialSeedDoneKey = "pagepilot.sampleBook.initialSeedDone"
     static let migratedV3Key = "pagepilot.sampleBook.migratedV3"
     static let hasSeenOnboardingKey = "hasSeenOnboarding"
 
-    /// Legacy v2.0.3 localized titles across supported languages.
     static let legacySampleTitles: Set<String> = [
-        "PagePilot 样书",
-        "PagePilot Sample",
-        "PagePilot-Beispiel",
-        "Muestra de PagePilot",
-        "Exemple PagePilot",
+        "PagePilot 样书", "PagePilot Sample", "PagePilot-Beispiel", "Muestra de PagePilot", "Exemple PagePilot",
     ]
 
-    static func isSampleBook(_ book: Book) -> Bool {
-        isSampleBook(identifier: book.identifier)
-    }
-
-    static func isSampleBook(identifier: String?) -> Bool {
-        identifier == Self.identifier
-    }
-
-    static func hasRealUserBook(in books: [Book]) -> Bool {
-        books.contains { !isSampleBook($0) }
-    }
-
-    static func userBookCount(in books: [Book]) -> Int {
-        books.filter { !isSampleBook($0) }.count
-    }
-
-    static var currentLocalizedTitle: String {
-        localizedTitle
-    }
+    static func isSampleBook(_ book: Book) -> Bool { isSampleBook(identifier: book.identifier) }
+    static func isSampleBook(identifier: String?) -> Bool { identifier == Self.identifier }
+    static func hasRealUserBook(in books: [Book]) -> Bool { books.contains { !isSampleBook($0) } }
+    static func userBookCount(in books: [Book]) -> Int { books.filter { !isSampleBook($0) }.count }
+    static var currentLocalizedTitle: String { localized("onboarding_sample_title", fallback: "A Quiet Beginning") }
+    static var chapterCount: Int { chapterDefinitions.count }
 
     static func isLegacySampleTitle(_ title: String) -> Bool {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty || legacySampleTitles.contains(trimmed)
     }
 
-    /// Idempotently pre-seeds the sample publication on genuine fresh installs so the
-    /// Desk starts directly with the book standing on `DeskStand` instead of morphing
-    /// from `DeskWelcome` after the first open.
-    ///
-    /// Existing `v2.0.3` users (`hasSeenOnboarding == true`), users with any existing
-    /// library row, or users with non-empty `lastReadIds` are marked seeded without
-    /// inserting anything so an existing user who deleted all books never gets a sample
-    /// book re-inserted.
     static func seedInitialSampleBookIfNeeded(
         books: BookRepository,
         defaults: UserDefaults = .standard,
@@ -68,19 +37,15 @@ enum OnboardingSamplePublication {
         importSample: (URL) async throws -> Void
     ) async {
         guard !defaults.bool(forKey: initialSeedDoneKey) else { return }
-
         if defaults.bool(forKey: hasSeenOnboardingKey) || !lastReadIds.isEmpty {
             defaults.set(true, forKey: initialSeedDoneKey)
             return
         }
-
         do {
-            let existingCount = try await books.count()
-            if existingCount > 0 {
+            if try await books.count() > 0 {
                 defaults.set(true, forKey: initialSeedDoneKey)
                 return
             }
-
             let url = try await makeURL()
             defer { try? FileManager.default.removeItem(at: url) }
             try await importSample(url)
@@ -91,10 +56,6 @@ enum OnboardingSamplePublication {
         }
     }
 
-    /// One-time v3 upgrade migration for existing `v2.0.3` sample rows (`urn:pagepilot:onboarding-sample:v1`).
-    /// Regenerates the EPUB with 3.0 compliant copy, replaces its managed file in `Documents/`,
-    /// and updates legacy `"PagePilot 样书"` / `"PagePilot Sample"` titles to the localized 3.0 title
-    /// while preserving `id`, `syncID`, `locator`, `progression`, `created`, `updatedAt`, bookmarks, and highlights.
     static func migrateLegacySampleBookIfNeeded(
         books: BookRepository,
         documentsDirectory: FileURL = Paths.documents,
@@ -102,36 +63,31 @@ enum OnboardingSamplePublication {
         defaults: UserDefaults = .standard
     ) async {
         guard !defaults.bool(forKey: migratedV3Key) else { return }
-
+        let fm = FileManager.default
         do {
-            guard let existing = try await books.getByIdentifier(identifier),
-                  let bookId = existing.id else {
+            guard let existing = try await books.getByIdentifier(identifier), let bookId = existing.id else {
                 defaults.set(true, forKey: migratedV3Key)
                 return
             }
-
             let generatedURL = try await makeURL()
-            defer { try? FileManager.default.removeItem(at: generatedURL) }
+            defer { try? fm.removeItem(at: generatedURL) }
 
             let resolvedTitle = isLegacySampleTitle(existing.title) ? currentLocalizedTitle : existing.title
-
-            try FileManager.default.createDirectory(at: documentsDirectory.url, withIntermediateDirectories: true)
-            let sanitizedName = resolvedTitle.sanitizedPathComponent.isEmpty ? "sample" : resolvedTitle.sanitizedPathComponent
-            let destination = documentsDirectory.appendingUniquePathComponent("\(sanitizedName).epub")
-            try FileManager.default.copyItem(at: generatedURL, to: destination.url)
+            try fm.createDirectory(at: documentsDirectory.url, withIntermediateDirectories: true)
+            let sanitized = resolvedTitle.sanitizedPathComponent
+            let destination = documentsDirectory.appendingUniquePathComponent("\(sanitized.isEmpty ? "sample" : sanitized).epub")
+            try fm.copyItem(at: generatedURL, to: destination.url)
             let relativeURL = documentsDirectory.relativize(destination)?.string
                 ?? RelativeURL(path: destination.lastPathSegment)?.string
                 ?? "sample.epub"
 
             var resolvedCoverPath = existing.coverPath
             var newlyCreatedCoverURL: URL?
-            let hasReachableCover: Bool = {
-                guard let coverPath = existing.coverPath, !coverPath.isEmpty else { return false }
-                let file = coversDirectory.appendingPath(coverPath, isDirectory: false).url
-                return FileManager.default.fileExists(atPath: file.path)
-            }()
+            let hasReachableCover = existing.coverPath.map {
+                !$0.isEmpty && fm.fileExists(atPath: coversDirectory.appendingPath($0, isDirectory: false).url.path)
+            } ?? false
             if !hasReachableCover, let coverPNG = UIImage(named: "SampleBookCover")?.pngData() {
-                try? FileManager.default.createDirectory(at: coversDirectory.url, withIntermediateDirectories: true)
+                try? fm.createDirectory(at: coversDirectory.url, withIntermediateDirectories: true)
                 let coverDest = coversDirectory.appendingUniquePathComponent()
                 if (try? coverPNG.write(to: coverDest.url, options: .atomic)) != nil {
                     resolvedCoverPath = coverDest.lastPathSegment
@@ -139,45 +95,33 @@ enum OnboardingSamplePublication {
                 }
             }
 
-            let oldFileURL: URL? = {
-                guard let anyURL = AnyURL(string: existing.url) else { return nil }
-                switch anyURL {
-                case let .absolute(abs):
-                    return abs.fileURL?.url
-                case let .relative(rel):
-                    return documentsDirectory.resolve(rel)?.fileURL?.url
+            let oldFileURL: URL? = AnyURL(string: existing.url).flatMap {
+                switch $0 {
+                case let .absolute(abs): return abs.fileURL?.url
+                case let .relative(rel): return documentsDirectory.resolve(rel)?.fileURL?.url
                 }
-            }()
+            }
 
             do {
-                try await books.updateMigratedSampleBook(
-                    id: bookId,
-                    title: resolvedTitle,
-                    url: relativeURL,
-                    coverPath: resolvedCoverPath
-                )
+                try await books.updateMigratedSampleBook(id: bookId, title: resolvedTitle, url: relativeURL, coverPath: resolvedCoverPath)
             } catch {
-                try? FileManager.default.removeItem(at: destination.url)
-                if let newlyCreatedCoverURL {
-                    try? FileManager.default.removeItem(at: newlyCreatedCoverURL)
-                }
+                try? fm.removeItem(at: destination.url)
+                if let newlyCreatedCoverURL { try? fm.removeItem(at: newlyCreatedCoverURL) }
                 throw error
             }
 
             if let oldFileURL {
                 let docsRoot = documentsDirectory.url.resolvingSymlinksInPath().standardizedFileURL.path
-                let oldStandardized = oldFileURL.resolvingSymlinksInPath().standardizedFileURL
-                let newStandardized = destination.url.resolvingSymlinksInPath().standardizedFileURL
-                if oldStandardized != newStandardized, oldStandardized.path.hasPrefix(docsRoot + "/") {
-                    try? FileManager.default.removeItem(at: oldFileURL)
-                }
+                let oldStd = oldFileURL.resolvingSymlinksInPath().standardizedFileURL
+                let newStd = destination.url.resolvingSymlinksInPath().standardizedFileURL
+                if oldStd != newStd, oldStd.path.hasPrefix(docsRoot + "/") { try? fm.removeItem(at: oldFileURL) }
             }
-
             defaults.set(true, forKey: migratedV3Key)
         } catch {
             print("OnboardingSamplePublication: failed to migrate legacy sample book: \(error)")
         }
     }
+
     private static let chapterDefinitions = [
         ("onboarding_sample_chapter1_title", "A Quiet Beginning", "onboarding_sample_chapter1_body", """
         The room was quiet enough to hear the soft turn of a page. Morning light rested on the table, and the next paragraph waited without asking for attention.
@@ -201,45 +145,22 @@ enum OnboardingSamplePublication {
         """),
     ]
 
-    private static var chapterSources: [ChapterSource] {
-        chapterDefinitions.map { titleKey, titleFallback, bodyKey, bodyFallback in
-            ChapterSource(
-                title: localized(titleKey, fallback: titleFallback),
-                markdown: "# \(localized(titleKey, fallback: titleFallback))\n\n\(localized(bodyKey, fallback: bodyFallback))"
-            )
-        }
-    }
-
-    private static var localizedTitle: String {
-        localized("onboarding_sample_title", fallback: "A Quiet Beginning")
-    }
-
-    private static var languageCode: String {
-        AppAppearancePreferences.language.rawValue
-    }
-
     private static func localized(_ key: String, fallback: String) -> String {
         NSLocalizedString(key, tableName: "Onboarding", value: fallback, comment: "Onboarding sample publication copy")
     }
 
-    static var chapterCount: Int {
-        chapterSources.count
-    }
-
     static func makeURL() async throws -> URL {
-        let chapters = try chapterSources.map {
-            MinimalEPUBPackager.Chapter(
-                title: $0.title,
-                bodyHTML: try MarkdownToEPUBConverter.renderAndSanitize($0.markdown)
-            )
+        let chapters = try chapterDefinitions.map { titleKey, titleFallback, bodyKey, bodyFallback in
+            let title = localized(titleKey, fallback: titleFallback)
+            let markdown = "# \(title)\n\n\(localized(bodyKey, fallback: bodyFallback))"
+            return MinimalEPUBPackager.Chapter(title: title, bodyHTML: try MarkdownToEPUBConverter.renderAndSanitize(markdown))
         }
-        let coverData = UIImage(named: "SampleBookCover")?.jpegData(compressionQuality: 0.90)
         return try await MinimalEPUBPackager.package(
-            title: localizedTitle,
-            language: languageCode,
+            title: currentLocalizedTitle,
+            language: AppAppearancePreferences.language.rawValue,
             chapters: chapters,
             identifier: identifier,
-            coverJPEGData: coverData
+            coverJPEGData: UIImage(named: "SampleBookCover")?.jpegData(compressionQuality: 0.90)
         )
     }
 }

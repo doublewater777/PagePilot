@@ -14,126 +14,29 @@ protocol HomeModuleAPI {
     var delegate: HomeModuleDelegate? { get }
     var rootViewController: UINavigationController { get }
 
-    /// Opens the page about the reader's own Pro over the desk.
-    @MainActor
-    func showProStatus(source: String)
+    @MainActor func showProStatus(source: String)
 }
 
 protocol HomeModuleDelegate: ModuleDelegate {
-    /// Called when user wants to continue reading or open a book.
-    @MainActor
-    func homeDidSelectContinueReading(bookId: Book.Id) async
-
-    @MainActor
-    func homeDidRequestSample() async
-
-    /// Called when user wants to go to library / import a book.
+    @MainActor func homeDidSelectContinueReading(bookId: Book.Id) async
+    @MainActor func homeDidRequestSample() async
     func homeDidSelectGoToLibrary()
-
-    /// Opens the system document picker to import local EPUB/PDF/TXT/Markdown books.
     func homeDidRequestImportLocalFiles()
-
-    /// Presents the web article / long-text to EPUB importer sheet.
     func homeDidRequestWebArticleImport(initialURL: String?, autoStart: Bool)
-
-    /// Presents the WebDAV / NAS cloud library browser sheet.
     func homeDidRequestWebDAV()
-
-    /// Presents Wi-Fi transfer sheet.
     func homeDidRequestWiFiTransfer()
-
-    /// Presents device-to-device transfer sheet.
     func homeDidRequestDeviceTransfer(books: [Book])
-
-    /// Presents OPDS catalog browser sheet.
     func homeDidRequestOPDSFeeds()
-
-    /// Presents publication metadata details sheet for a book.
     func homeDidRequestBookDetails(book: Book)
-
-    /// Deletes books independently and returns only those that could not be removed.
-    @MainActor
-    func homeDidRequestDeleteBooks(_ books: [Book]) async -> [Book]
-
-    /// Opens the Settings modal drawer.
+    @MainActor func homeDidRequestDeleteBooks(_ books: [Book]) async -> [Book]
     func homeDidRequestSettings()
-
-    /// Switches to the Journal tab (reading rhythm & quote box).
     func homeDidRequestJournal()
-
-    /// Switches to the Public Domain Library tab when available in the current region.
     func homeDidRequestPublicLibrary()
-
-    /// Opens Apple Watch / iPad Watch connection settings sheet.
     func homeDidRequestWatchSettings()
-}
-
-private final class HomeNavigationController: UINavigationController {
-    private var didBecomeActiveObserver: NSObjectProtocol?
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-
-        didBecomeActiveObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.enforceHiddenNavigationBar()
-        }
-        #if compiler(>=6.4.1)
-        if #available(iOS 27.1, *) {
-            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
-                self.enforceHiddenNavigationBar()
-            }
-        }
-        #endif
-        enforceHiddenNavigationBar()
-    }
-
-    deinit {
-        if let didBecomeActiveObserver {
-            NotificationCenter.default.removeObserver(didBecomeActiveObserver)
-        }
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        enforceHiddenNavigationBar()
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        enforceHiddenNavigationBar()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        enforceHiddenNavigationBar()
-    }
-
-    private func enforceHiddenNavigationBar() {
-        // Desk hides the horizontal bar so its editorial serif header leads cleanly,
-        // while revealing the transparent bar whenever iPhone Duo provides a vertical
-        // side bar so Import (+) and Settings move natively onto the side edge.
-        guard topViewController === viewControllers.first else { return }
-        let wantsVerticalBar: Bool = {
-            #if compiler(>=6.4.1)
-            if #available(iOS 27.1, *) {
-                return traitCollection.verticalBarEdge != .unspecified
-            }
-            #endif
-            return false
-        }()
-        let shouldHide = !wantsVerticalBar
-        guard isNavigationBarHidden != shouldHide else { return }
-        setNavigationBarHidden(shouldHide, animated: false)
-    }
 }
 
 final class HomeModule: HomeModuleAPI {
     weak var delegate: HomeModuleDelegate?
-
     private let books: BookRepository
 
     init(delegate: HomeModuleDelegate?, books: BookRepository) {
@@ -149,14 +52,106 @@ final class HomeModule: HomeModuleAPI {
     }
 
     private(set) lazy var rootViewController: UINavigationController = {
-        let homeView = HomeRootView(
-            viewModel: viewModel,
-            delegate: delegate
-        )
-        let hostingController = PaintedHostingController(page: homeView)
-        hostingController.view.backgroundColor = AppColors.uiBackground
-        let navigationController = HomeNavigationController(rootViewController: hostingController)
-        navigationController.view.backgroundColor = hostingController.view.backgroundColor
-        return navigationController
+        let host = PaintedHostingController(page: HomeRootView(viewModel: viewModel, delegate: delegate))
+        host.view.backgroundColor = AppColors.uiBackground
+        let nav = JournalNavigationController(rootViewController: host)
+        nav.view.backgroundColor = host.view.backgroundColor
+        return nav
     }()
+}
+
+// MARK: - Shared Home Helpers
+
+func homeL10n(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+
+func homeL10n(_ key: String, _ first: CVarArg, _ rest: CVarArg...) -> String {
+    String(format: NSLocalizedString(key, comment: ""), arguments: [first] + rest)
+}
+
+func homeImpact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+    UIImpactFeedbackGenerator(style: style).impactOccurred()
+}
+
+func homeNotify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+    UINotificationFeedbackGenerator().notificationOccurred(type)
+}
+
+func homeCleanAuthor(_ authors: String?) -> String? {
+    let trimmed = authors?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty || trimmed.lowercased() == "unknown" ? nil : trimmed
+}
+
+func homeDateText(
+    _ date: Date,
+    dateStyle: DateFormatter.Style,
+    timeStyle: DateFormatter.Style = .none,
+    relative: Bool = false
+) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = AppAppearancePreferences.locale
+    formatter.dateStyle = dateStyle
+    formatter.timeStyle = timeStyle
+    formatter.doesRelativeDateFormatting = relative
+    return formatter.string(from: date)
+}
+
+struct HomeIconBadge: View {
+    let systemName: String
+    var size: CGFloat = 36
+    var fontSize: CGFloat = 18
+    var cornerRadius: CGFloat = 10
+    var fillOpacity: Double = 0.12
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: fontSize, weight: .semibold))
+            .foregroundStyle(AppColors.accentBlue)
+            .frame(width: size, height: size)
+            .background(
+                AppColors.accentBlue.opacity(fillOpacity),
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
+    }
+}
+
+struct HomePaintedCloseBar: View {
+    let layout: PaintedLayout
+    var brandTitle: String? = nil
+    var closeLabel: LocalizedStringKey = "close_button"
+    var isDisabled = false
+    let onClose: () -> Void
+
+    @ViewBuilder
+    var body: some View {
+        if let brandTitle {
+            Text(verbatim: brandTitle)
+                .font(.system(.headline, design: .serif))
+                .foregroundStyle(layout.isWide ? AppColors.secondaryText : .white)
+        }
+        Spacer()
+        Button(action: onClose) { RoundIcon(name: "xmark", onPainting: !layout.isWide) }
+            .accessibilityLabel(Text(closeLabel))
+            .disabled(isDisabled)
+    }
+}
+
+extension View {
+    func homeBorderedCard(cornerRadius: CGFloat = 16, borderOpacity: Double = 0.08, lineWidth: CGFloat = 0.75) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return background(AppColors.cardBackground, in: shape)
+            .overlay(shape.stroke(Color.primary.opacity(borderOpacity), lineWidth: lineWidth))
+    }
+
+    func homeRimCard(cornerRadius: CGFloat = 16, colorScheme: ColorScheme, border: Color? = nil, lineWidth: CGFloat = 0.75) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return background(AppColors.cardBackground, in: shape)
+            .overlay(shape.strokeBorder(border ?? Color.paintedRim(false, colorScheme), lineWidth: lineWidth))
+    }
+
+    func homeFloatingBar(maxWidth: CGFloat? = 480) -> some View {
+        font(.subheadline)
+            .frame(maxWidth: maxWidth, minHeight: 52)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+    }
 }

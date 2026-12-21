@@ -8,10 +8,7 @@ import Foundation
 import SwiftUI
 
 struct IconButton: View {
-    enum Size: CGFloat {
-        case small = 24
-        case medium = 32
-    }
+    enum Size: CGFloat { case small = 24, medium = 32 }
 
     private let systemName: String
     private let size: Size
@@ -24,14 +21,9 @@ struct IconButton: View {
     }
 
     var body: some View {
-        Button(
-            action: action,
-            label: {
-                Image(systemName: systemName)
-                    .resizable()
-                    .scaledToFit()
-            }
-        )
+        Button(action: action) {
+            Image(systemName: systemName).resizable().scaledToFit()
+        }
         .frame(width: size.rawValue, height: size.rawValue)
     }
 }

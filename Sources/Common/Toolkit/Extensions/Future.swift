@@ -8,12 +8,7 @@ import Combine
 import Foundation
 
 public extension Future {
-    /// Creates a `Future` which runs asynchronously on the given `queue`.
     convenience init(on queue: DispatchQueue, _ attemptToFulfill: @escaping (@escaping Future<Output, Failure>.Promise) -> Void) {
-        self.init { promise in
-            queue.async {
-                attemptToFulfill(promise)
-            }
-        }
+        self.init { promise in queue.async { attemptToFulfill(promise) } }
     }
 }

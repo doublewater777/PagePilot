@@ -1,41 +1,18 @@
 import Foundation
 
 enum WatchCommandRouteOutcome: Equatable, Sendable {
-    case pending
-    case succeeded
-    case noReader
+    case pending, succeeded, noReader
     case failed(String)
 
-    var isFinished: Bool {
-        switch self {
-        case .pending:
-            return false
-        case .succeeded, .noReader, .failed:
-            return true
-        }
-    }
-
-    var succeeded: Bool {
-        if case .succeeded = self {
-            return true
-        }
-        return false
-    }
-
+    var isFinished: Bool { self != .pending }
+    var succeeded: Bool { self == .succeeded }
     var failureMessage: String {
-        if case let .failed(message) = self {
-            return message
-        }
+        if case let .failed(message) = self { return message }
         return ""
     }
 }
 
 /// Tracks the two fan-out results for one logical Watch page-turn command.
-///
-/// Reader readiness is status-authoritative and intentionally independent from
-/// command delivery. A command-level error becomes visible only after both
-/// iPhone and iPad routes have finished and neither route succeeded. Status
-/// polling cannot clear this error; beginning the next logical command does.
 struct WatchCommandOutcomeState: Equatable, Sendable {
     private(set) var commandID: String?
     private(set) var iPhoneOutcome: WatchCommandRouteOutcome = .pending
@@ -65,51 +42,31 @@ struct WatchCommandOutcomeState: Equatable, Sendable {
         code: String? = nil
     ) {
         guard self.commandID == commandID else { return }
-        // An idle reader and an unused relay are normal. Live status owns their guidance.
-        let noReader = code == "NAVIGATOR_NOT_READY" ||
-            (destination == .iPad && (code == "IPAD_NOT_SELECTED" || code == "PRO_REQUIRED"))
+        let noReader = code == "NAVIGATOR_NOT_READY"
+            || (destination == .iPad && (code == "IPAD_NOT_SELECTED" || code == "PRO_REQUIRED"))
         set(noReader ? .noReader : .failed(error), for: destination)
     }
 
-    var hasSucceeded: Bool {
-        iPhoneOutcome.succeeded || iPadOutcome.succeeded
-    }
-
-    var allRoutesFinished: Bool {
-        iPhoneOutcome.isFinished && iPadOutcome.isFinished
-    }
-
-    var allRoutesFailed: Bool {
-        commandID != nil && allRoutesFinished && !hasSucceeded
-    }
+    var hasSucceeded: Bool { iPhoneOutcome.succeeded || iPadOutcome.succeeded }
+    var allRoutesFinished: Bool { iPhoneOutcome.isFinished && iPadOutcome.isFinished }
+    var allRoutesFailed: Bool { commandID != nil && allRoutesFinished && !hasSucceeded }
 
     var commandError: String {
         guard allRoutesFailed else { return "" }
-        if !iPhoneOutcome.failureMessage.isEmpty {
-            return iPhoneOutcome.failureMessage
-        }
-        return iPadOutcome.failureMessage
+        return !iPhoneOutcome.failureMessage.isEmpty ? iPhoneOutcome.failureMessage : iPadOutcome.failureMessage
     }
 
-    func visibleError(
-        fallback routingError: String,
-        defaultCommandError: String = ""
-    ) -> String {
+    func visibleError(fallback routingError: String, defaultCommandError: String = "") -> String {
         guard allRoutesFailed else { return routingError }
         if iPhoneOutcome == .noReader && iPadOutcome == .noReader { return routingError }
         if !commandError.isEmpty { return commandError }
         return defaultCommandError.isEmpty ? routingError : defaultCommandError
     }
 
-    private mutating func set(
-        _ outcome: WatchCommandRouteOutcome,
-        for destination: WatchReaderDestination
-    ) {
+    private mutating func set(_ outcome: WatchCommandRouteOutcome, for destination: WatchReaderDestination) {
         switch destination {
-        case .iPhone:
-            iPhoneOutcome = outcome
-        case .iPad:
-            iPadOutcome = outcome
+        case .iPhone: iPhoneOutcome = outcome
+        case .iPad: iPadOutcome = outcome
         }
     }
 }

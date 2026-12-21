@@ -13,19 +13,12 @@ struct Bookmark: Codable {
     struct Id: EntityId { let rawValue: Int64 }
 
     let id: Id?
-    /// Foreign key to the publication.
     var bookId: Book.Id
-    /// Location in the publication.
     var locator: Locator
-    /// Progression in the publication, extracted from the locator.
     var progression: Double?
-    /// Date of creation.
     var created: Date = .init()
-    /// Stable cross-device identity.
     var syncID: String
-    /// Domain modification timestamp for conflict resolution.
     var updatedAt: Date
-    /// Durable local outbox bit.
     var needsSync: Bool
 
     init(
@@ -57,65 +50,35 @@ extension Bookmark: TableRecord, FetchableRecord, PersistableRecord {
 final class BookmarkRepository {
     private let db: Database
 
-    init(db: Database) {
-        self.db = db
-    }
+    init(db: Database) { self.db = db }
 
     func all(for bookId: Book.Id) -> AnyPublisher<[Bookmark], Error> {
-        db.observe { db in
-            try Bookmark
-                .filter(Bookmark.Columns.bookId == bookId)
-                .order(Bookmark.Columns.progression)
-                .fetchAll(db)
-        }
+        db.observe { try Bookmark.filter(Bookmark.Columns.bookId == bookId).order(Bookmark.Columns.progression).fetchAll($0) }
     }
 
     @discardableResult
     func add(_ bookmark: Bookmark) async throws -> Bookmark.Id {
-        let id = try await db.write { db in
+        try await db.writeAndNotify { db in
             try bookmark.insert(db)
             return Bookmark.Id(rawValue: db.lastInsertedRowID)
         }
-        notifyCloudSync()
-        return id
     }
 
     func remove(_ id: Bookmark.Id) async throws {
-        try await db.write { db in
+        try await db.writeAndNotify { db in
             guard let bookmark = try Bookmark.fetchOne(db, key: id) else { return }
-            if !bookmark.syncID.isEmpty {
-                try SyncTombstone(
-                    recordType: CloudSyncRecordType.bookmark.rawValue,
-                    syncID: bookmark.syncID,
-                    deletedAt: Date()
-                ).save(db)
-            }
+            try db.recordSyncTombstone(.bookmark, syncID: bookmark.syncID)
             try Bookmark.deleteOne(db, key: id)
         }
-        notifyCloudSync()
     }
 
     func distinctBookIds() async throws -> [Book.Id] {
-        try await db.read { db in
-            try Bookmark
-                .select(Bookmark.Columns.bookId, as: Book.Id.self)
-                .distinct()
-                .fetchAll(db)
-        }
+        try await db.read { try Bookmark.select(Bookmark.Columns.bookId, as: Book.Id.self).distinct().fetchAll($0) }
     }
 
     func count(for bookId: Book.Id) async throws -> Int {
-        try await db.read { db in
-            try Bookmark
-                .filter(Bookmark.Columns.bookId == bookId)
-                .fetchCount(db)
-        }
-    }
-
-    private func notifyCloudSync() {
-        NotificationCenter.default.post(name: .cloudSyncLocalDataDidChange, object: nil)
+        try await db.read { try Bookmark.filter(Bookmark.Columns.bookId == bookId).fetchCount($0) }
     }
 }
 
-/// for the default SwiftUI support
 extension Bookmark: Hashable {}

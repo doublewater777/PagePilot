@@ -8,7 +8,7 @@ import Combine
 import SwiftUI
 import UIKit
 
-/// Refined floating popover bar for picking highlight colors and editing/removing an existing highlight.
+/// Floating popover bar for picking highlight colors and editing/removing an existing highlight.
 struct HighlightContextMenu: View {
     let colors: [HighlightColor]
     var selectedColor: HighlightColor? = nil
@@ -20,34 +20,18 @@ struct HighlightContextMenu: View {
     var showsDeleteButton: Bool = true
 
     private let colorSubject = PassthroughSubject<HighlightColor, Never>()
-    var selectedColorPublisher: AnyPublisher<HighlightColor, Never> {
-        colorSubject.eraseToAnyPublisher()
-    }
-
     private let noteSubject = PassthroughSubject<Void, Never>()
-    var selectedNotePublisher: AnyPublisher<Void, Never> {
-        noteSubject.eraseToAnyPublisher()
-    }
-
     private let copySubject = PassthroughSubject<Void, Never>()
-    var selectedCopyPublisher: AnyPublisher<Void, Never> {
-        copySubject.eraseToAnyPublisher()
-    }
-
     private let postcardSubject = PassthroughSubject<Void, Never>()
-    var selectedPostcardPublisher: AnyPublisher<Void, Never> {
-        postcardSubject.eraseToAnyPublisher()
-    }
-
     private let intelligenceSubject = PassthroughSubject<Void, Never>()
-    var selectedIntelligencePublisher: AnyPublisher<Void, Never> {
-        intelligenceSubject.eraseToAnyPublisher()
-    }
-
     private let deleteSubject = PassthroughSubject<Void, Never>()
-    var selectedDeletePublisher: AnyPublisher<Void, Never> {
-        deleteSubject.eraseToAnyPublisher()
-    }
+
+    var selectedColorPublisher: AnyPublisher<HighlightColor, Never> { colorSubject.eraseToAnyPublisher() }
+    var selectedNotePublisher: AnyPublisher<Void, Never> { noteSubject.eraseToAnyPublisher() }
+    var selectedCopyPublisher: AnyPublisher<Void, Never> { copySubject.eraseToAnyPublisher() }
+    var selectedPostcardPublisher: AnyPublisher<Void, Never> { postcardSubject.eraseToAnyPublisher() }
+    var selectedIntelligencePublisher: AnyPublisher<Void, Never> { intelligenceSubject.eraseToAnyPublisher() }
+    var selectedDeletePublisher: AnyPublisher<Void, Never> { deleteSubject.eraseToAnyPublisher() }
 
     init(
         colors: [HighlightColor],
@@ -71,11 +55,7 @@ struct HighlightContextMenu: View {
     }
 
     private var actionCount: Int {
-        (showsNoteButton ? 1 : 0)
-            + (showsCopyButton ? 1 : 0)
-            + (showsPostcardButton ? 1 : 0)
-            + (showsIntelligenceButton ? 1 : 0)
-            + (showsDeleteButton ? 1 : 0)
+        [showsNoteButton, showsCopyButton, showsPostcardButton, showsIntelligenceButton, showsDeleteButton].filter { $0 }.count
     }
 
     var body: some View {
@@ -91,20 +71,11 @@ struct HighlightContextMenu: View {
                             Circle()
                                 .fill(color.swiftUIColor)
                                 .frame(width: 28, height: 28)
-                                .overlay(
-                                    Circle()
-                                        .stroke(Color.black.opacity(0.12), lineWidth: 0.8)
-                                )
+                                .overlay(Circle().stroke(Color.black.opacity(0.12), lineWidth: 0.8))
                                 .shadow(color: color.swiftUIColor.opacity(0.35), radius: 3, y: 1)
-
                             if isSelected {
-                                Circle()
-                                    .stroke(Color.primary.opacity(0.85), lineWidth: 2)
-                                    .frame(width: 34, height: 34)
-
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.white)
+                                Circle().stroke(Color.primary.opacity(0.85), lineWidth: 2).frame(width: 34, height: 34)
+                                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
                             }
                         }
                         .frame(width: 34, height: 34)
@@ -115,98 +86,58 @@ struct HighlightContextMenu: View {
             }
 
             if actionCount > 0 {
-                Rectangle()
-                    .fill(Color.primary.opacity(0.12))
-                    .frame(width: 1, height: 22)
+                Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 22)
 
                 HStack(spacing: 6) {
                     if showsNoteButton {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            noteSubject.send()
-                        } label: {
-                            ZStack(alignment: .topTrailing) {
-                                Image(systemName: hasNote ? "note.text" : "square.and.pencil")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(hasNote ? AppColors.accentBlue : .primary)
-                                    .frame(width: 34, height: 34)
-                                    .background(
-                                        hasNote
-                                            ? AppColors.accentBlue.opacity(0.12)
-                                            : Color.primary.opacity(0.05),
-                                        in: Circle()
-                                    )
-
-                                if hasNote {
-                                    Circle()
-                                        .fill(AppColors.accentBlue)
-                                        .frame(width: 7, height: 7)
-                                        .offset(x: -2, y: 2)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(NSLocalizedString("reader_highlight_edit_note", comment: ""))
+                        actionButton(
+                            icon: hasNote ? "note.text" : "square.and.pencil",
+                            size: 16,
+                            foreground: hasNote ? AppColors.accentBlue : .primary,
+                            background: hasNote ? AppColors.accentBlue.opacity(0.12) : Color.primary.opacity(0.05),
+                            showsBadgeDot: hasNote,
+                            accessibilityKey: "reader_highlight_edit_note",
+                            subject: noteSubject
+                        )
                     }
-
                     if showsCopyButton {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            copySubject.send()
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .frame(width: 34, height: 34)
-                                .background(Color.primary.opacity(0.05), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(NSLocalizedString("reader_copy", comment: ""))
+                        actionButton(
+                            icon: "doc.on.doc",
+                            foreground: .primary,
+                            background: Color.primary.opacity(0.05),
+                            accessibilityKey: "reader_copy",
+                            subject: copySubject
+                        )
                     }
-
                     if showsPostcardButton {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            postcardSubject.send()
-                        } label: {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(AppColors.accentBlue)
-                                .frame(width: 34, height: 34)
-                                .background(AppColors.accentBlue.opacity(0.12), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(NSLocalizedString("quote_postcard_title", comment: ""))
+                        actionButton(
+                            icon: "sparkles",
+                            weight: .semibold,
+                            foreground: AppColors.accentBlue,
+                            background: AppColors.accentBlue.opacity(0.12),
+                            accessibilityKey: "quote_postcard_title",
+                            subject: postcardSubject
+                        )
                     }
-
                     if showsIntelligenceButton {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            intelligenceSubject.send()
-                        } label: {
-                            Image(systemName: "wand.and.stars")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(AppColors.accentTeal)
-                                .frame(width: 34, height: 34)
-                                .background(AppColors.accentTeal.opacity(0.13), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(NSLocalizedString("ai_explain_title", comment: ""))
+                        actionButton(
+                            icon: "wand.and.stars",
+                            weight: .semibold,
+                            foreground: AppColors.accentTeal,
+                            background: AppColors.accentTeal.opacity(0.13),
+                            accessibilityKey: "ai_explain_title",
+                            subject: intelligenceSubject
+                        )
                     }
-
                     if showsDeleteButton {
-                        Button(role: .destructive) {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            deleteSubject.send()
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(.red)
-                                .frame(width: 34, height: 34)
-                                .background(Color.red.opacity(0.1), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(NSLocalizedString("delete_button", comment: ""))
+                        actionButton(
+                            icon: "trash",
+                            foreground: .red,
+                            background: Color.red.opacity(0.1),
+                            role: .destructive,
+                            accessibilityKey: "delete_button",
+                            subject: deleteSubject
+                        )
                     }
                 }
             }
@@ -216,11 +147,39 @@ struct HighlightContextMenu: View {
         .fixedSize()
     }
 
+    private func actionButton(
+        icon: String,
+        size: CGFloat = 15,
+        weight: Font.Weight = .medium,
+        foreground: Color,
+        background: Color,
+        role: ButtonRole? = nil,
+        showsBadgeDot: Bool = false,
+        accessibilityKey: String,
+        subject: PassthroughSubject<Void, Never>
+    ) -> some View {
+        Button(role: role) {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            subject.send()
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: icon)
+                    .font(.system(size: size, weight: weight))
+                    .foregroundStyle(foreground)
+                    .frame(width: 34, height: 34)
+                    .background(background, in: Circle())
+                if showsBadgeDot {
+                    Circle().fill(AppColors.accentBlue).frame(width: 7, height: 7).offset(x: -2, y: 2)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(NSLocalizedString(accessibilityKey, comment: ""))
+    }
+
     var preferredSize: CGSize {
         let colorWidth = CGFloat(colors.count) * 34 + CGFloat(max(0, colors.count - 1)) * 10
-        let actionsWidth = actionCount > 0
-            ? 21 + CGFloat(actionCount) * 34 + CGFloat(max(0, actionCount - 1)) * 6
-            : 0
+        let actionsWidth = actionCount > 0 ? 21 + CGFloat(actionCount) * 34 + CGFloat(max(0, actionCount - 1)) * 6 : 0
         return CGSize(width: colorWidth + actionsWidth + 28, height: 54)
     }
 }

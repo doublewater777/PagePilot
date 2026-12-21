@@ -11,11 +11,8 @@ import UIKit
 enum WatchGuideActionPolicy {
     static func autoCollapseDelaySeconds(for availability: WatchAvailability) -> Int {
         switch availability {
-        case .checking, .connectionFailed, .ready, .unreachable:
-            // Give readers enough time to lift their wrist, open PagePilot on Watch, and turn a page.
-            return 18
-        case .appNotInstalled, .unpaired, .unsupported:
-            return 14
+        case .checking, .connectionFailed, .ready, .unreachable: 18
+        case .appNotInstalled, .unpaired, .unsupported: 14
         }
     }
 
@@ -29,18 +26,12 @@ enum WatchGuideActionPolicy {
 
     static func statusBadgeKey(for availability: WatchAvailability) -> String {
         switch availability {
-        case .checking:
-            return "watch_checking_badge"
-        case .connectionFailed:
-            return "watch_status_disconnected"
-        case .ready:
-            return "onboarding_watch_badge_ready"
-        case .unreachable:
-            return "onboarding_watch_badge_open_watch"
-        case .appNotInstalled:
-            return "onboarding_watch_badge_install"
-        case .unpaired, .unsupported:
-            return "onboarding_watch_badge_not_worn"
+        case .checking: "watch_checking_badge"
+        case .connectionFailed: "watch_status_disconnected"
+        case .ready: "onboarding_watch_badge_ready"
+        case .unreachable: "onboarding_watch_badge_open_watch"
+        case .appNotInstalled: "onboarding_watch_badge_install"
+        case .unpaired, .unsupported: "onboarding_watch_badge_not_worn"
         }
     }
 }
@@ -73,23 +64,13 @@ struct OnboardingWatchGuideView: View {
 
     var body: some View {
         Group {
-            if isCollapsed {
-                collapsedGuide
-            } else {
-                expandedGuide
-            }
+            if isCollapsed { collapsedGuide } else { expandedGuide }
         }
         .task(id: service.watchAvailability) {
             let delay = WatchGuideActionPolicy.autoCollapseDelaySeconds(for: service.watchAvailability)
-            do {
-                try await Task.sleep(for: .seconds(delay))
-            } catch {
-                return
-            }
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             guard !Task.isCancelled, !isCollapsed else { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                isCollapsed = true
-            }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { isCollapsed = true }
             onCollapse()
         }
     }
@@ -97,20 +78,14 @@ struct OnboardingWatchGuideView: View {
     private var collapsedGuide: some View {
         HStack(spacing: 10) {
             Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                    isCollapsed = false
-                }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { isCollapsed = false }
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: statusIcon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(statusTint)
+                    Image(systemName: statusIcon).font(.system(size: 18, weight: .semibold)).foregroundStyle(statusTint)
                     Text(service.watchAvailability == .appNotInstalled ? "onboarding_watch_install_title" : "onboarding_watch_try")
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    Image(systemName: "chevron.up")
-                        .font(.caption.bold())
-                        .foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.up").font(.caption.bold()).foregroundStyle(.tertiary)
                 }
             }
             .buttonStyle(.plain)
@@ -118,10 +93,7 @@ struct OnboardingWatchGuideView: View {
             Spacer(minLength: 8)
 
             Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+                Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(.secondary).frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
             .frame(width: 44, height: 44)
@@ -130,12 +102,7 @@ struct OnboardingWatchGuideView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(statusTint.opacity(0.22), lineWidth: 1)
-        }
-        .shadow(color: Color.black.opacity(0.1), radius: 14, y: 6)
+        .guideSurface(cornerRadius: 16, borderColor: statusTint.opacity(0.22), shadowRadius: 14, shadowY: 6)
     }
 
     private var expandedGuide: some View {
@@ -151,17 +118,13 @@ struct OnboardingWatchGuideView: View {
                         .scaleEffect(isPulsing && !reduceMotion && service.watchAvailability == .ready ? 1.09 : 1)
                         .onAppear {
                             guard !reduceMotion else { return }
-                            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
-                                isPulsing = true
-                            }
+                            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { isPulsing = true }
                         }
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(statusTitle)
-                            .font(.headline)
-                            .lineLimit(2)
+                        Text(statusTitle).font(.headline).lineLimit(2)
                         Spacer(minLength: 4)
                         Text(LocalizedStringKey(WatchGuideActionPolicy.statusBadgeKey(for: service.watchAvailability)))
                             .font(.system(size: 11, weight: .semibold))
@@ -170,7 +133,6 @@ struct OnboardingWatchGuideView: View {
                             .padding(.vertical, 3)
                             .background(statusTint.opacity(colorScheme == .dark ? 0.20 : 0.12), in: Capsule())
                     }
-
                     Text(statusDetail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -178,7 +140,6 @@ struct OnboardingWatchGuideView: View {
                 }
             }
 
-            // Action bar: reconnect + 1-tap Phone Remote fallback so non-ready users never hit a dead end
             HStack(spacing: 8) {
                 if WatchGuideActionPolicy.showsReconnectAction(for: service.watchAvailability) {
                     Button {
@@ -193,8 +154,7 @@ struct OnboardingWatchGuideView: View {
                     .controlSize(.small)
                 }
 
-                if WatchGuideActionPolicy.showsPhoneRemoteFallback(for: service.watchAvailability),
-                   let onOpenPhoneRemote {
+                if WatchGuideActionPolicy.showsPhoneRemoteFallback(for: service.watchAvailability), let onOpenPhoneRemote {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         onOpenPhoneRemote()
@@ -209,77 +169,51 @@ struct OnboardingWatchGuideView: View {
                 }
 
                 Spacer(minLength: 4)
-
-                Button(dismissTitle, action: onDismiss)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                Button(dismissTitle, action: onDismiss).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             }
         }
         .padding(18)
         .frame(maxWidth: 440)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(statusTint.opacity(0.22), lineWidth: 1)
-        }
-        .shadow(color: Color.black.opacity(0.1), radius: 18, y: 8)
+        .guideSurface(cornerRadius: 20, borderColor: statusTint.opacity(0.22), shadowRadius: 18, shadowY: 8)
         .accessibilityElement(children: .contain)
         .environment(\.locale, AppAppearancePreferences.locale)
     }
 
     private var statusTint: Color {
         switch service.watchAvailability {
-        case .ready:
-            return AppColors.accentTeal
-        case .checking, .connectionFailed, .appNotInstalled, .unreachable:
-            return AppColors.accentBlue
-        case .unsupported, .unpaired:
-            return .secondary
+        case .ready: AppColors.accentTeal
+        case .checking, .connectionFailed, .appNotInstalled, .unreachable: AppColors.accentBlue
+        case .unsupported, .unpaired: .secondary
         }
     }
 
     private var statusIcon: String {
         switch service.watchAvailability {
-        case .unsupported, .unpaired:
-            return "applewatch.slash"
-        case .appNotInstalled:
-            return "square.and.arrow.down"
-        case .checking, .connectionFailed, .unreachable:
-            return "applewatch"
-        case .ready:
-            return "arrow.right.page.on.rectangle"
+        case .unsupported, .unpaired: "applewatch.slash"
+        case .appNotInstalled: "square.and.arrow.down"
+        case .checking, .connectionFailed, .unreachable: "applewatch"
+        case .ready: "arrow.right.page.on.rectangle"
         }
     }
 
     private var statusTitle: LocalizedStringKey {
         switch service.watchAvailability {
-        case .checking:
-            return "watch_checking_connection"
-        case .connectionFailed:
-            return "watch_connection_failed_title"
-        case .unsupported, .unpaired:
-            return "onboarding_watch_unpaired_title"
-        case .appNotInstalled:
-            return "onboarding_watch_install_title"
-        case .unreachable:
-            return "onboarding_watch_open_title"
-        case .ready:
-            return "onboarding_watch_ready_title"
+        case .checking: "watch_checking_connection"
+        case .connectionFailed: "watch_connection_failed_title"
+        case .unsupported, .unpaired: "onboarding_watch_unpaired_title"
+        case .appNotInstalled: "onboarding_watch_install_title"
+        case .unreachable: "onboarding_watch_open_title"
+        case .ready: "onboarding_watch_ready_title"
         }
     }
 
     private var statusDetail: LocalizedStringKey {
         switch service.watchAvailability {
-        case .checking, .connectionFailed:
-            return "watch_connection_failed_detail"
-        case .unsupported, .unpaired:
-            return "onboarding_watch_unpaired_detail"
-        case .appNotInstalled:
-            return "onboarding_watch_install_detail"
-        case .unreachable:
-            return "onboarding_watch_open_detail"
-        case .ready:
-            return "onboarding_watch_ready_detail"
+        case .checking, .connectionFailed: "watch_connection_failed_detail"
+        case .unsupported, .unpaired: "onboarding_watch_unpaired_detail"
+        case .appNotInstalled: "onboarding_watch_install_detail"
+        case .unreachable: "onboarding_watch_open_detail"
+        case .ready: "onboarding_watch_ready_detail"
         }
     }
 }
@@ -290,29 +224,28 @@ struct OnboardingIPadReaderHintView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Image(systemName: "iphone.and.arrow.forward")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(AppColors.accentBlue)
+                Image(systemName: "iphone.and.arrow.forward").font(.system(size: 22, weight: .semibold)).foregroundStyle(AppColors.accentBlue)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("onboarding_ipad_reader_hint_title")
-                        .font(.headline)
+                    Text("onboarding_ipad_reader_hint_title").font(.headline)
                     Text(LocalizedStringKey(PagePilotReaderHost.isMac ? "ipad_page_turn_hint" : "onboarding_ipad_reader_hint_detail"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
-
             Button("onboarding_handoff_done", action: onDismiss)
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(18)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AppColors.accentBlue.opacity(0.16), lineWidth: 1)
-        }
-        .shadow(color: Color.black.opacity(0.1), radius: 18, y: 8)
+        .guideSurface(cornerRadius: 20, borderColor: AppColors.accentBlue.opacity(0.16), shadowRadius: 18, shadowY: 8)
         .environment(\.locale, AppAppearancePreferences.locale)
+    }
+}
+
+private extension View {
+    func guideSurface(cornerRadius: CGFloat, borderColor: Color, shadowRadius: CGFloat, shadowY: CGFloat) -> some View {
+        background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).stroke(borderColor, lineWidth: 1) }
+            .shadow(color: Color.black.opacity(0.1), radius: shadowRadius, y: shadowY)
     }
 }

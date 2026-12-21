@@ -34,27 +34,25 @@ struct AddContentSheet: View {
                     .paintedEdges(layout)
                     .accessibilityHidden(true)
             } actions: {
-                Spacer()
-                Button { dismiss() } label: { RoundIcon(name: "xmark", onPainting: !layout.isWide) }
-                    .accessibilityLabel(Text("close_button"))
+                HomePaintedCloseBar(layout: layout) { dismiss() }
             } page: {
                 VStack(spacing: 0) {
-                    PaintedWords(title: NSLocalizedString("add_content_sheet_title", comment: ""), layout: layout) {
+                    PaintedWords(title: homeL10n("add_content_sheet_title"), layout: layout) {
                         PaintedText("add_content_local_subtitle", font: layout.textFont)
                     }
                     Button { choose(onImportLocalFiles) } label: {
                         Label("add_content_files_button", systemImage: "folder.fill")
                     }
                     .buttonStyle(PaintedButtonStyle())
-                    .padding(.top, 20)
-                    .padding(.bottom, 16)
+                    .padding(.top, 20).padding(.bottom, 16)
+
                     VStack(spacing: 0) {
                         row("globe", "add_content_web_title", "add_content_web_subtitle", action: onImportWebArticle)
                         Divider().padding(.leading, 56)
                         row("laptopcomputer", computerTitle, "add_content_wifi_subtitle", action: onOpenWiFiTransfer)
                     }
-                    .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.paintedRim(false, colorScheme), lineWidth: 0.75))
+                    .homeRimCard(cornerRadius: 18, colorScheme: colorScheme)
+
                     Menu {
                         if let onOpenPublicLibrary {
                             menuItem("text.book.closed", "public_library_title", "add_content_public_library_subtitle", action: onOpenPublicLibrary)
@@ -64,11 +62,8 @@ struct AddContentSheet: View {
                         menuItem("books.vertical", "opds_add_feed", "add_content_opds_subtitle", action: onOpenOPDS)
                     } label: {
                         Text("add_content_more")
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(AppColors.accentBlue)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 48)
-                            .contentShape(Rectangle())
+                            .font(.callout.weight(.medium)).foregroundStyle(AppColors.accentBlue)
+                            .padding(.horizontal, 16).frame(minHeight: 48).contentShape(Rectangle())
                     }
                     .padding(.top, 4)
                 }
@@ -77,12 +72,11 @@ struct AddContentSheet: View {
                 .inMiddleOfPaper(layout)
             }
         }
-        // The desk stays in sight above it.
         .presentationDetents([.fraction(0.84)])
     }
 
     private func choose(_ action: () -> Void) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        homeImpact()
         action()
         dismiss()
     }
@@ -90,23 +84,15 @@ struct AddContentSheet: View {
     private func row(_ icon: String, _ title: LocalizedStringKey, _ subtitle: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button { choose(action) } label: {
             HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.system(size: 18))
-                    .foregroundStyle(AppColors.accentBlue)
-                    .frame(width: 26)
+                Image(systemName: icon).font(.system(size: 18)).foregroundStyle(AppColors.accentBlue).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(AppColors.primaryText)
                     Text(subtitle).font(.footnote).foregroundStyle(AppColors.secondaryText)
-                }
-                .multilineTextAlignment(.leading)
+                }.multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppColors.tertiaryText)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(AppColors.tertiaryText)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
         }
     }
 

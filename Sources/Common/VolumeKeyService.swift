@@ -2,10 +2,7 @@ import AVFoundation
 import MediaPlayer
 import UIKit
 
-enum VolumeKeyBehavior {
-    case turnPage
-    case controlVolume
-}
+enum VolumeKeyBehavior { case turnPage, controlVolume }
 
 enum VolumeKeyMapping: String, CaseIterable, Identifiable {
     case downForwardUpBackward = "down_forward_up_backward"
@@ -15,16 +12,29 @@ enum VolumeKeyMapping: String, CaseIterable, Identifiable {
 
     var localizedName: String {
         switch self {
-        case .downForwardUpBackward:
-            return NSLocalizedString("settings_volume_key_down_forward", comment: "")
-        case .upForwardDownBackward:
-            return NSLocalizedString("settings_volume_key_up_forward", comment: "")
+        case .downForwardUpBackward: return NSLocalizedString("settings_volume_key_down_forward", comment: "")
+        case .upForwardDownBackward: return NSLocalizedString("settings_volume_key_up_forward", comment: "")
         }
     }
 }
 
 protocol VolumeKeyBehaviorProvider: AnyObject {
     var volumeKeyBehavior: VolumeKeyBehavior { get }
+    @MainActor var volumeKeyIsActiveInWindow: Bool { get }
+}
+
+extension VolumeKeyBehaviorProvider {
+    @MainActor
+    var volumeKeyIsActiveInWindow: Bool {
+        if let vc = self as? UIViewController {
+            let hasModal = vc.presentedViewController != nil || vc.navigationController?.presentedViewController != nil
+            return vc.viewIfLoaded?.window?.isKeyWindow == true && !hasModal
+        }
+        return UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .contains(where: \.isKeyWindow)
+    }
 }
 
 enum VolumeKeyAudioRoute {
@@ -49,11 +59,8 @@ final class VolumeKeyService: NSObject {
     private var signal = VolumeKeySignal(level: 0.5)
     private var signalGeneration = 0
     private var volumeObservation: NSKeyValueObservation?
-    private var routeObserver: NSObjectProtocol?
-    private var interruptionObserver: NSObjectProtocol?
-    private var mediaResetObserver: NSObjectProtocol?
-    private var didBecomeActiveObserver: NSObjectProtocol?
-    private var defaultsObserver: NSObjectProtocol?
+    private var lifecycleObservers: [NSObjectProtocol] = []
+    private var audioObservers: [NSObjectProtocol] = []
     private var restoreWorkItem: DispatchWorkItem?
     private var railRecenterWorkItem: DispatchWorkItem?
     private var savedOriginalVolume: Float?
@@ -72,13 +79,9 @@ final class VolumeKeyService: NSObject {
     private static let musicRestoreRetryDelay: TimeInterval = 0.12
     private static let initialRailCheckDelay: TimeInterval = 0.08
 
-    private override init() {
-        super.init()
-    }
+    private override init() { super.init() }
 
-    private var isEnabled: Bool {
-        UserDefaults.standard.bool(forKey: Self.volumeKeyEnabledKey)
-    }
+    private var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.volumeKeyEnabledKey) }
 
     @MainActor
     func register(_ provider: VolumeKeyBehaviorProvider) {
@@ -87,17 +90,12 @@ final class VolumeKeyService: NSObject {
         reconcileObservingState()
     }
 
-    /// Re-attaches the hidden volume view once the reader's window is live (e.g. `viewDidAppear`,
-    /// `readingWindowDidActivate`, or when TTS stops) and re-activates the audio session if needed.
     @MainActor
     func refresh(for provider: VolumeKeyBehaviorProvider) {
         guard behaviorProvider === provider else { return }
         reconcileObservingState()
         guard isObserving else { return }
-        _ = ensureVolumeViewAttached()
-        let session = AVAudioSession.sharedInstance()
-        configureAndActivateAudioSessionIfNeeded(session)
-        scheduleInitialRailCheckIfNeeded()
+        reactivateObservation()
     }
 
     @MainActor
@@ -105,76 +103,64 @@ final class VolumeKeyService: NSObject {
         guard behaviorProvider === provider else { return }
         behaviorProvider = nil
         onTurn = nil
-        removeLifecycleObservers()
+        removeObservers(&lifecycleObservers)
         stopObserving(restoreOriginalVolume: true)
     }
 
-    // MARK: - Lifecycle Observers
+    // MARK: - Lifecycle & Notification Helpers
+
+    private func observe(
+        _ name: Notification.Name,
+        object: Any? = nil,
+        into bag: inout [NSObjectProtocol],
+        action: @escaping @MainActor (VolumeKeyService) -> Void
+    ) {
+        bag.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                action(self)
+            }
+        })
+    }
+
+    private func removeObservers(_ bag: inout [NSObjectProtocol]) {
+        bag.forEach(NotificationCenter.default.removeObserver)
+        bag.removeAll()
+    }
 
     @MainActor
     private func installLifecycleObserversIfNeeded() {
-        guard !PagePilotReaderHost.isMac else { return }
-        if defaultsObserver == nil {
-            defaultsObserver = NotificationCenter.default.addObserver(
-                forName: UserDefaults.didChangeNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self, self.isEnabled != self.isObserving else { return }
-                    self.reconcileObservingState()
-                }
-            }
+        guard !PagePilotReaderHost.isMac, lifecycleObservers.isEmpty else { return }
+        observe(UserDefaults.didChangeNotification, into: &lifecycleObservers) { service in
+            if service.isEnabled != service.isObserving { service.reconcileObservingState() }
         }
-        if didBecomeActiveObserver == nil {
-            didBecomeActiveObserver = NotificationCenter.default.addObserver(
-                forName: UIApplication.didBecomeActiveNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.handleAppDidBecomeActive()
-                }
-            }
+        observe(UIApplication.didBecomeActiveNotification, into: &lifecycleObservers) { service in
+            guard service.isObserving, service.behaviorProvider != nil else { return }
+            service.reactivateObservation()
         }
     }
 
-    private func removeLifecycleObservers() {
-        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
-        defaultsObserver = nil
-        if let didBecomeActiveObserver { NotificationCenter.default.removeObserver(didBecomeActiveObserver) }
-        didBecomeActiveObserver = nil
+    @MainActor
+    private func reactivateObservation() {
+        _ = ensureVolumeViewAttached()
+        configureAndActivateAudioSessionIfNeeded(AVAudioSession.sharedInstance())
+        scheduleInitialRailCheckIfNeeded()
     }
 
     @MainActor
     private func reconcileObservingState() {
-        guard !PagePilotReaderHost.isMac, behaviorProvider != nil else {
+        guard !PagePilotReaderHost.isMac, behaviorProvider != nil, isEnabled else {
             stopObserving(restoreOriginalVolume: true)
             return
         }
-        if isEnabled {
-            startObservingIfNeeded()
-        } else {
-            stopObserving(restoreOriginalVolume: true)
-        }
-    }
-
-    @MainActor
-    private func handleAppDidBecomeActive() {
-        guard isObserving, behaviorProvider != nil else { return }
-        _ = ensureVolumeViewAttached()
-        let session = AVAudioSession.sharedInstance()
-        configureAndActivateAudioSessionIfNeeded(session)
-        scheduleInitialRailCheckIfNeeded()
+        startObservingIfNeeded()
     }
 
     // MARK: - Setup & Teardown
 
     @MainActor
     private func startObservingIfNeeded() {
-        guard !PagePilotReaderHost.isMac else { return }
-        guard !isObserving else { return }
-
+        guard !PagePilotReaderHost.isMac, !isObserving else { return }
         _ = ensureVolumeViewAttached()
 
         let session = AVAudioSession.sharedInstance()
@@ -184,28 +170,15 @@ final class VolumeKeyService: NSObject {
         audioSessionGeneration += 1
         resetSignal(session)
 
-        routeObserver = NotificationCenter.default.addObserver(
-            forName: AVAudioSession.routeChangeNotification,
-            object: session,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self, self.isObserving else { return }
-                self.cancelPendingWorkItems()
-                self.savedOriginalVolume = session.isOtherAudioPlaying ? nil : session.outputVolume
-                self.didModifySystemVolume = false
-                self.resetSignal(session)
-                self.scheduleInitialRailCheckIfNeeded()
-            }
+        observe(AVAudioSession.routeChangeNotification, object: session, into: &audioObservers) { service in
+            guard service.isObserving else { return }
+            service.resetForCurrentRoute(session)
         }
-
-        interruptionObserver = NotificationCenter.default.addObserver(
-            forName: AVAudioSession.interruptionNotification,
-            object: session,
-            queue: .main
+        audioObservers.append(NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: session, queue: .main
         ) { [weak self] notification in
-            let typeRaw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            let type = typeRaw.flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+            let type = (notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
             Task { @MainActor [weak self] in
                 guard let self, self.isObserving, let type else { return }
                 switch type {
@@ -215,22 +188,14 @@ final class VolumeKeyService: NSObject {
                 case .ended:
                     self.configureAndActivateAudioSessionIfNeeded(session)
                     self.scheduleInitialRailCheckIfNeeded()
-                @unknown default:
-                    break
+                @unknown default: break
                 }
             }
-        }
-
-        mediaResetObserver = NotificationCenter.default.addObserver(
-            forName: AVAudioSession.mediaServicesWereResetNotification,
-            object: session,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self, self.isObserving else { return }
-                self.stopObserving(restoreOriginalVolume: false)
-                self.reconcileObservingState()
-            }
+        })
+        observe(AVAudioSession.mediaServicesWereResetNotification, object: session, into: &audioObservers) { service in
+            guard service.isObserving else { return }
+            service.stopObserving(restoreOriginalVolume: false)
+            service.reconcileObservingState()
         }
 
         configureAndActivateAudioSessionIfNeeded(session)
@@ -244,35 +209,24 @@ final class VolumeKeyService: NSObject {
 
         let session = AVAudioSession.sharedInstance()
         volumeObservation = nil
-        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
-        routeObserver = nil
-        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
-        interruptionObserver = nil
-        if let mediaResetObserver { NotificationCenter.default.removeObserver(mediaResetObserver) }
-        mediaResetObserver = nil
+        removeObservers(&audioObservers)
 
         let shouldDeactivateSession = behaviorProvider?.volumeKeyBehavior != .controlVolume
         let volumeToRestore = (restoreOriginalVolume && didModifySystemVolume) ? savedOriginalVolume : nil
         savedOriginalVolume = nil
         didModifySystemVolume = false
 
-        let detachedHost = volumeHostView
-        let detachedSlider = volumeSlider
+        let (detachedHost, detachedSlider) = (volumeHostView, volumeSlider)
         volumeHostView = nil
         volumeView = nil
         volumeSlider = nil
         isObserving = false
 
-        if let target = volumeToRestore,
-           !session.isOtherAudioPlaying,
+        if let target = volumeToRestore, !session.isOtherAudioPlaying,
            abs(session.outputVolume - target) >= 0.01,
-           let slider = detachedSlider,
-           slider.window != nil {
+           let slider = detachedSlider, slider.window != nil {
             slider.setValue(target, animated: false)
-            // Keep the detached volume view mounted briefly so restoring the pre-reading volume hides the HUD.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                detachedHost?.removeFromSuperview()
-            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) { detachedHost?.removeFromSuperview() }
         } else {
             detachedHost?.removeFromSuperview()
         }
@@ -290,15 +244,22 @@ final class VolumeKeyService: NSObject {
         railRecenterWorkItem = nil
     }
 
+    @MainActor
+    private func resetForCurrentRoute(_ session: AVAudioSession) {
+        cancelPendingWorkItems()
+        savedOriginalVolume = session.isOtherAudioPlaying ? nil : session.outputVolume
+        didModifySystemVolume = false
+        resetSignal(session)
+        scheduleInitialRailCheckIfNeeded()
+    }
+
     // MARK: - Hidden MPVolumeView Management
 
     @MainActor
     private func preferredWindow() -> UIWindow? {
-        if let providerWindow = (behaviorProvider as? UIViewController)?.viewIfLoaded?.window {
-            return providerWindow
-        }
-        return DuoLayoutPolicy.activeWindowScene()?.windows.first(where: { $0.isKeyWindow })
-            ?? DuoLayoutPolicy.activeWindowScene()?.windows.first
+        if let providerWindow = (behaviorProvider as? UIViewController)?.viewIfLoaded?.window { return providerWindow }
+        let scene = DuoLayoutPolicy.activeWindowScene()
+        return scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
     }
 
     @MainActor
@@ -324,14 +285,9 @@ final class VolumeKeyService: NSObject {
             volumeView = vv
         }
 
-        if let host = volumeHostView, let window, host.superview !== window {
-            window.addSubview(host)
-        }
+        if let host = volumeHostView, let window, host.superview !== window { window.addSubview(host) }
         volumeView?.layoutIfNeeded()
-
-        if volumeSlider == nil || volumeSlider?.window == nil {
-            volumeSlider = findVolumeSlider(in: volumeView)
-        }
+        if volumeSlider == nil || volumeSlider?.window == nil { volumeSlider = findVolumeSlider(in: volumeView) }
         return volumeSlider
     }
 
@@ -366,11 +322,7 @@ final class VolumeKeyService: NSObject {
     private func handleVolume(_ value: Float) {
         let session = AVAudioSession.sharedInstance()
         guard outputIDs == session.currentRoute.outputs.map(\.uid) else {
-            cancelPendingWorkItems()
-            savedOriginalVolume = session.isOtherAudioPlaying ? nil : session.outputVolume
-            didModifySystemVolume = false
-            resetSignal(session)
-            scheduleInitialRailCheckIfNeeded()
+            resetForCurrentRoute(session)
             return
         }
 
@@ -378,29 +330,19 @@ final class VolumeKeyService: NSObject {
         let intercept = VolumeKeyDecisionPolicy.shouldIntercept(state)
         let now = ProcessInfo.processInfo.systemUptime
 
-        if !intercept {
+        guard intercept else {
             cancelPendingWorkItems()
             savedOriginalVolume = nil
             didModifySystemVolume = false
             _ = signal.receive(value, intercept: false, now: now)
             return
         }
-
-        guard let delta = signal.receive(value, intercept: true, now: now) else {
-            return
-        }
+        guard let delta = signal.receive(value, intercept: true, now: now) else { return }
 
         railRecenterWorkItem?.cancel()
         railRecenterWorkItem = nil
+        if !state.isOtherAudioPlaying { didModifySystemVolume = true }
 
-        if !state.isOtherAudioPlaying {
-            didModifySystemVolume = true
-        }
-
-        // In silent reading, `recommendedRestoreTarget` is nil across the entire middle band
-        // (0.125 ..< 0.875) — ZERO slider writes, ZERO bounce-back!
-        // Only when hitting a rail (<= 0.125 or >= 0.875), or during headphone music playback,
-        // do we schedule a single clean slider write.
         if let target = signal.recommendedRestoreTarget(isOtherAudioPlaying: state.isOtherAudioPlaying) {
             scheduleSliderRestore(
                 to: target,
@@ -412,71 +354,46 @@ final class VolumeKeyService: NSObject {
             restoreWorkItem?.cancel()
             restoreWorkItem = nil
         }
-
         onTurn?(VolumeKeyDecisionPolicy.direction(for: delta, mapping: Self.currentVolumeKeyMapping))
     }
 
+    private func centerTarget(for slider: UISlider, requested: Float) -> Float {
+        abs(slider.value - requested) < 0.01 ? VolumeKeySignal.alternateCenterLevel : requested
+    }
+
     @MainActor
-    private func scheduleSliderRestore(
-        to requestedTarget: Float,
-        isRecenter: Bool,
-        delay: TimeInterval,
-        allowRetryIfSliderStale: Bool
-    ) {
+    private func scheduleSliderRestore(to requestedTarget: Float, isRecenter: Bool, delay: TimeInterval, allowRetryIfSliderStale: Bool) {
         restoreWorkItem?.cancel()
         let generation = signalGeneration
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.isObserving, self.signalGeneration == generation else { return }
             self.restoreWorkItem = nil
+            guard VolumeKeyDecisionPolicy.shouldIntercept(self.currentState()) else { return }
 
-            let session = AVAudioSession.sharedInstance()
-            let state = self.currentState()
-            guard VolumeKeyDecisionPolicy.shouldIntercept(state) else { return }
-
-            let liveVolume = session.outputVolume
-            if isRecenter && !VolumeKeySignal.needsRailRecenter(for: liveVolume) {
-                return
-            }
+            let liveVolume = AVAudioSession.sharedInstance().outputVolume
+            if isRecenter && !VolumeKeySignal.needsRailRecenter(for: liveVolume) { return }
             guard let slider = self.ensureVolumeViewAttached(), slider.window != nil else { return }
 
-            var target = requestedTarget
-            if isRecenter && abs(slider.value - target) < 0.01 {
-                // If an uninitialized MPVolumeSlider happens to hold 0.50, pick the adjacent midpoint 0.4375
-                // so a single clean `setValue` is guaranteed to commit without double-setting the slider.
-                target = VolumeKeySignal.alternateCenterLevel
-            }
-
+            let target = isRecenter ? self.centerTarget(for: slider, requested: requestedTarget) : requestedTarget
             guard abs(liveVolume - target) >= VolumeKeySignal.epsilon else {
                 self.signal.cancelRestore()
                 return
             }
-
             if !isRecenter && abs(slider.value - target) < VolumeKeySignal.epsilon {
-                // MPVolumeSlider hasn't synced the hardware press yet; wait briefly instead of double-writing.
                 if allowRetryIfSliderStale {
-                    self.scheduleSliderRestore(
-                        to: target,
-                        isRecenter: false,
-                        delay: Self.musicRestoreRetryDelay,
-                        allowRetryIfSliderStale: false
-                    )
+                    self.scheduleSliderRestore(to: target, isRecenter: false, delay: Self.musicRestoreRetryDelay, allowRetryIfSliderStale: false)
                 }
                 return
             }
 
-            let now = ProcessInfo.processInfo.systemUptime
-            self.signal.beginRestore(to: target, isRecenter: isRecenter, at: now)
-            if isRecenter {
-                self.didModifySystemVolume = true
-            }
+            self.signal.beginRestore(to: target, isRecenter: isRecenter, at: ProcessInfo.processInfo.systemUptime)
+            if isRecenter { self.didModifySystemVolume = true }
             slider.setValue(target, animated: false)
         }
         restoreWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
-    /// Re-centers volume to `0.50` once on reader entry/resume if the user's phone is pinned at
-    /// `0%` / `100%` (or within the rail), so both Volume Up and Volume Down immediately work.
     @MainActor
     private func scheduleInitialRailCheckIfNeeded() {
         railRecenterWorkItem?.cancel()
@@ -485,26 +402,17 @@ final class VolumeKeyService: NSObject {
             guard let self, self.isObserving, self.signalGeneration == generation else { return }
             self.railRecenterWorkItem = nil
 
-            let session = AVAudioSession.sharedInstance()
             let state = self.currentState()
-            guard VolumeKeyDecisionPolicy.shouldIntercept(state),
-                  !state.isOtherAudioPlaying else { return }
+            guard VolumeKeyDecisionPolicy.shouldIntercept(state), !state.isOtherAudioPlaying else { return }
+            let liveVolume = AVAudioSession.sharedInstance().outputVolume
+            guard VolumeKeySignal.needsRailRecenter(for: liveVolume),
+                  let slider = self.ensureVolumeViewAttached(), slider.window != nil else { return }
 
-            let liveVolume = session.outputVolume
-            guard VolumeKeySignal.needsRailRecenter(for: liveVolume) else { return }
-            guard let slider = self.ensureVolumeViewAttached(), slider.window != nil else { return }
-
-            let target: Float = abs(slider.value - VolumeKeySignal.centerLevel) < 0.01
-                ? VolumeKeySignal.alternateCenterLevel
-                : VolumeKeySignal.centerLevel
-
-            if self.savedOriginalVolume == nil {
-                self.savedOriginalVolume = liveVolume
-            }
+            let target = self.centerTarget(for: slider, requested: VolumeKeySignal.centerLevel)
+            if self.savedOriginalVolume == nil { self.savedOriginalVolume = liveVolume }
             self.didModifySystemVolume = true
             self.signal.sync(level: liveVolume)
-            let now = ProcessInfo.processInfo.systemUptime
-            self.signal.beginRestore(to: target, isRecenter: true, at: now)
+            self.signal.beginRestore(to: target, isRecenter: true, at: ProcessInfo.processInfo.systemUptime)
             slider.setValue(target, animated: false)
         }
         railRecenterWorkItem = item
@@ -512,80 +420,50 @@ final class VolumeKeyService: NSObject {
     }
 
     #if DEBUG
-    /// Debug-only simulator verification hook (never compiled into Release/TestFlight builds).
-    /// Drives the exact live `VolumeKeySignal` + `onTurn` + reader pipeline without hardware buttons.
     @MainActor
     func handleDebugDeepLink(_ url: URL) -> Bool {
         guard url.scheme == "pagepilot", url.host == "debug-volume",
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let items = components.queryItems else {
-            return false
-        }
-        if let resetRaw = items.first(where: { $0.name == "reset" })?.value,
-           let level = Float(resetRaw) {
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
+        if let resetRaw = items.first(where: { $0.name == "reset" })?.value, let level = Float(resetRaw) {
             cancelPendingWorkItems()
             signal.sync(level: level)
             return true
         }
-        if let rawValue = items.first(where: { $0.name == "value" })?.value,
-           let value = Float(rawValue) {
-            let simulatedOtherAudio = items.first(where: { $0.name == "otherAudio" })?.value == "1"
-            let now = ProcessInfo.processInfo.systemUptime
-            var state = currentState()
-            if simulatedOtherAudio {
-                state = VolumeKeyState(
-                    isEnabled: state.isEnabled,
-                    isKeyWindow: state.isKeyWindow,
-                    isOtherAudioPlaying: true,
-                    providerBehavior: state.providerBehavior,
-                    headphonePlaybackAllowed: true,
-                    hasHeadphoneOutput: true,
-                    hasCarOutput: state.hasCarOutput
-                )
-            }
-            let intercept = VolumeKeyDecisionPolicy.shouldIntercept(state)
-            guard let delta = signal.receive(value, intercept: intercept, now: now) else {
-                return true
-            }
-            if let target = signal.recommendedRestoreTarget(isOtherAudioPlaying: state.isOtherAudioPlaying) {
-                let isRecenter = !state.isOtherAudioPlaying
-                let delay: TimeInterval = isRecenter ? Self.recenterDelay : Self.musicRestoreDelay
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    guard let self else { return }
-                    let t = ProcessInfo.processInfo.systemUptime
-                    self.signal.beginRestore(to: target, isRecenter: isRecenter, at: t)
-                    // Simulate a slow (0.45s) slightly quantized (+0.012) iOS mediaserverd restore echo.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
-                        guard let self else { return }
-                        let echoTime = ProcessInfo.processInfo.systemUptime
-                        if let leaked = self.signal.receive(target + 0.012, intercept: true, now: echoTime) {
-                            self.onTurn?(VolumeKeyDecisionPolicy.direction(for: leaked, mapping: Self.currentVolumeKeyMapping))
-                        }
-                    }
+        guard let rawValue = items.first(where: { $0.name == "value" })?.value, let value = Float(rawValue) else { return false }
+        var state = currentState()
+        if items.first(where: { $0.name == "otherAudio" })?.value == "1" {
+            state = VolumeKeyState(
+                isEnabled: state.isEnabled, isKeyWindow: state.isKeyWindow, isOtherAudioPlaying: true,
+                providerBehavior: state.providerBehavior, headphonePlaybackAllowed: true,
+                hasHeadphoneOutput: true, hasCarOutput: state.hasCarOutput
+            )
+        }
+        let intercept = VolumeKeyDecisionPolicy.shouldIntercept(state)
+        guard let delta = signal.receive(value, intercept: intercept, now: ProcessInfo.processInfo.systemUptime) else { return true }
+        if let target = signal.recommendedRestoreTarget(isOtherAudioPlaying: state.isOtherAudioPlaying) {
+            let isRecenter = !state.isOtherAudioPlaying
+            DispatchQueue.main.asyncAfter(deadline: .now() + (isRecenter ? Self.recenterDelay : Self.musicRestoreDelay)) { [weak self] in
+                guard let self else { return }
+                self.signal.beginRestore(to: target, isRecenter: isRecenter, at: ProcessInfo.processInfo.systemUptime)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+                    guard let self, let leaked = self.signal.receive(target + 0.012, intercept: true, now: ProcessInfo.processInfo.systemUptime) else { return }
+                    self.onTurn?(VolumeKeyDecisionPolicy.direction(for: leaked, mapping: Self.currentVolumeKeyMapping))
                 }
             }
-            onTurn?(VolumeKeyDecisionPolicy.direction(for: delta, mapping: Self.currentVolumeKeyMapping))
-            return true
         }
-        return false
+        onTurn?(VolumeKeyDecisionPolicy.direction(for: delta, mapping: Self.currentVolumeKeyMapping))
+        return true
     }
     #endif
 
-    /// Captures the live gate inputs for `VolumeKeyDecisionPolicy` from
-    /// UserDefaults, the audio session, and the registered provider's window.
     @MainActor
     private func currentState() -> VolumeKeyState {
         let provider = behaviorProvider
-        let vc = provider as? UIViewController
-        let hasPresentedModal = (vc?.presentedViewController != nil)
-            || (vc?.navigationController?.presentedViewController != nil)
         let session = AVAudioSession.sharedInstance()
         let outputs = session.currentRoute.outputs
         return VolumeKeyState(
             isEnabled: isEnabled,
-            isKeyWindow: vc?.viewIfLoaded?.window?.isKeyWindow == true
-                && !hasPresentedModal
-                && UIApplication.shared.applicationState == .active,
+            isKeyWindow: provider?.volumeKeyIsActiveInWindow == true && UIApplication.shared.applicationState == .active,
             isOtherAudioPlaying: session.isOtherAudioPlaying,
             providerBehavior: provider?.volumeKeyBehavior ?? .controlVolume,
             headphonePlaybackAllowed: UserDefaults.standard.bool(forKey: Self.headphonePlaybackKey),
@@ -596,12 +474,8 @@ final class VolumeKeyService: NSObject {
 
     // MARK: - AVAudioSession Activation
 
-    /// iOS 27 treats synchronous `setActive` on the main thread as a hang risk.
-    /// A later `register` can overlap an in-flight `deactivate`, so the completion
-    /// re-activates only when this service is still observing a newer session.
     @MainActor
     private func configureAndActivateAudioSessionIfNeeded(_ session: AVAudioSession) {
-        // Never fight an active TTS / audio playback session category.
         guard behaviorProvider?.volumeKeyBehavior == .turnPage else { return }
         try? session.setCategory(.playback, mode: .spokenAudio, options: .mixWithOthers)
         activateAudioSession(session)
@@ -641,7 +515,6 @@ final class VolumeKeyService: NSObject {
 
     static var currentVolumeKeyMapping: VolumeKeyMapping {
         UserDefaults.standard.string(forKey: Self.volumeKeyMappingKey)
-            .flatMap(VolumeKeyMapping.init(rawValue:))
-            ?? Self.defaultVolumeKeyMapping
+            .flatMap(VolumeKeyMapping.init(rawValue:)) ?? Self.defaultVolumeKeyMapping
     }
 }

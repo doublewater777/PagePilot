@@ -13,86 +13,48 @@ import Foundation
 protocol ReadingLiveActivityClient: AnyObject {
     var areActivitiesEnabled: Bool { get }
     var activeActivityIDs: [String] { get }
-
-    func request(
-        attributes: ReadingLiveActivityAttributes,
-        state: ReadingLiveActivityAttributes.ContentState
-    ) throws -> String
-
-    func update(
-        activityID: String,
-        state: ReadingLiveActivityAttributes.ContentState
-    ) async throws
-
-    func end(
-        activityID: String,
-        state: ReadingLiveActivityAttributes.ContentState?
-    ) async throws
+    func request(attributes: ReadingLiveActivityAttributes, state: ReadingLiveActivityAttributes.ContentState) throws -> String
+    func update(activityID: String, state: ReadingLiveActivityAttributes.ContentState) async throws
+    func end(activityID: String, state: ReadingLiveActivityAttributes.ContentState?) async throws
 }
 
 #if !targetEnvironment(macCatalyst)
 @MainActor
 final class ActivityKitReadingLiveActivityClient: ReadingLiveActivityClient {
-    enum ClientError: Error {
-        case activityNotFound
-    }
+    enum ClientError: Error { case activityNotFound }
 
-    var areActivitiesEnabled: Bool {
-        ActivityAuthorizationInfo().areActivitiesEnabled
-    }
+    var areActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+    var activeActivityIDs: [String] { Activity<ReadingLiveActivityAttributes>.activities.map(\.id) }
 
-    var activeActivityIDs: [String] {
-        Activity<ReadingLiveActivityAttributes>.activities.map(\.id)
-    }
-
-    func request(
-        attributes: ReadingLiveActivityAttributes,
-        state: ReadingLiveActivityAttributes.ContentState
-    ) throws -> String {
-        let activity = try Activity<ReadingLiveActivityAttributes>.request(
+    func request(attributes: ReadingLiveActivityAttributes, state: ReadingLiveActivityAttributes.ContentState) throws -> String {
+        try Activity<ReadingLiveActivityAttributes>.request(
             attributes: attributes,
             content: ActivityContent(state: state, staleDate: nil),
             pushType: nil
-        )
-        return activity.id
+        ).id
     }
 
-    func update(
-        activityID: String,
-        state: ReadingLiveActivityAttributes.ContentState
-    ) async throws {
-        guard let activity = activity(withID: activityID) else {
-            throw ClientError.activityNotFound
-        }
+    func update(activityID: String, state: ReadingLiveActivityAttributes.ContentState) async throws {
+        guard let activity = activity(withID: activityID) else { throw ClientError.activityNotFound }
         await activity.update(ActivityContent(state: state, staleDate: nil))
     }
 
-    func end(
-        activityID: String,
-        state: ReadingLiveActivityAttributes.ContentState?
-    ) async throws {
+    func end(activityID: String, state: ReadingLiveActivityAttributes.ContentState?) async throws {
         guard let activity = activity(withID: activityID) else { return }
-        let content = state.map { ActivityContent(state: $0, staleDate: nil) }
-        await activity.end(content, dismissalPolicy: .immediate)
+        await activity.end(state.map { ActivityContent(state: $0, staleDate: nil) }, dismissalPolicy: .immediate)
     }
 
     private func activity(withID id: String) -> Activity<ReadingLiveActivityAttributes>? {
         Activity<ReadingLiveActivityAttributes>.activities.first { $0.id == id }
     }
 }
-
 #else
-/// Live Activities are an iPhone feature; Mac keeps the reader session only.
 @MainActor
 final class ActivityKitReadingLiveActivityClient: ReadingLiveActivityClient {
     enum ClientError: Error { case unavailable }
     var areActivitiesEnabled: Bool { false }
     var activeActivityIDs: [String] { [] }
-
-    func request(attributes: ReadingLiveActivityAttributes, state: ReadingLiveActivityAttributes.ContentState) throws -> String {
-        throw ClientError.unavailable
-    }
-
+    func request(attributes: ReadingLiveActivityAttributes, state: ReadingLiveActivityAttributes.ContentState) throws -> String { throw ClientError.unavailable }
     func update(activityID: String, state: ReadingLiveActivityAttributes.ContentState) async throws {}
     func end(activityID: String, state: ReadingLiveActivityAttributes.ContentState?) async throws {}
 }
@@ -101,7 +63,6 @@ final class ActivityKitReadingLiveActivityClient: ReadingLiveActivityClient {
 @MainActor
 final class ReadingLiveActivityCoordinator {
     static let shared = ReadingLiveActivityCoordinator()
-
     private static let progressionUpdateThreshold = 0.001
 
     private struct Session: Equatable {
@@ -114,12 +75,8 @@ final class ReadingLiveActivityCoordinator {
         var attributes: ReadingLiveActivityAttributes {
             ReadingLiveActivityAttributes(sessionID: id, startedAt: startedAt)
         }
-
         var state: ReadingLiveActivityAttributes.ContentState {
-            ReadingLiveActivityAttributes.ContentState(
-                title: title,
-                progression: progression
-            )
+            ReadingLiveActivityAttributes.ContentState(title: title, progression: progression)
         }
     }
 
@@ -127,95 +84,55 @@ final class ReadingLiveActivityCoordinator {
     private var session: Session?
     private var activityID: String?
 
-    init() {
-        self.client = ActivityKitReadingLiveActivityClient()
-    }
+    init() { self.client = ActivityKitReadingLiveActivityClient() }
+    init(client: ReadingLiveActivityClient) { self.client = client }
 
-    init(client: ReadingLiveActivityClient) {
-        self.client = client
-    }
-
-    /// Best-effort reconciliation for a fresh app process. ActivityKit can keep
-    /// Live Activities alive after the app process is terminated, while the
-    /// Reader session itself is intentionally process-scoped. End any activities
-    /// that existed before this process has established a new reading session.
+    /// Dismisses stale Live Activities left over from a previous app process.
     func reconcileOnLaunch() async {
         guard session == nil, activityID == nil else { return }
-
-        let staleActivityIDs = client.activeActivityIDs
-        for id in staleActivityIDs {
-            do {
-                try await client.end(activityID: id, state: nil)
-            } catch {
-                print("ReadingLiveActivityCoordinator: launch cleanup failed: \(error)")
-            }
-        }
+        _ = await endActivities(client.activeActivityIDs, state: nil, context: "launch cleanup")
     }
 
     func sync(title: String, progression: Double, startedAt: Date) async {
         let progression = min(max(progression, 0.0), 1.0)
-
         if var current = session, current.startedAt == startedAt {
             current.title = title
             current.progression = progression
             let stateToPublish = current.state
-            let shouldPublishUpdate = shouldPublish(
-                stateToPublish,
-                after: current.lastPublishedState
-            )
+            let shouldPublishUpdate = shouldPublish(stateToPublish, after: current.lastPublishedState)
             session = current
-
-            if let activityID {
-                guard shouldPublishUpdate else { return }
-                do {
-                    try await client.update(activityID: activityID, state: stateToPublish)
-                    markPublished(stateToPublish, forSessionID: current.id)
-                } catch {
-                    print("ReadingLiveActivityCoordinator: update failed: \(error)")
-                    if !client.activeActivityIDs.contains(activityID) {
-                        self.activityID = nil
-                        await startActivityIfNeeded(for: current)
-                    }
-                }
-            } else {
+            guard let activityID else {
                 await startActivityIfNeeded(for: current)
+                return
+            }
+            guard shouldPublishUpdate else { return }
+            do {
+                try await client.update(activityID: activityID, state: stateToPublish)
+                markPublished(stateToPublish, forSessionID: current.id)
+            } catch {
+                print("ReadingLiveActivityCoordinator: update failed: \(error)")
+                if !client.activeActivityIDs.contains(activityID) {
+                    self.activityID = nil
+                    await startActivityIfNeeded(for: current)
+                }
             }
             return
         }
 
-        let next = Session(
-            id: UUID().uuidString,
-            startedAt: startedAt,
-            title: title,
-            progression: progression,
-            lastPublishedState: nil
-        )
+        let next = Session(id: UUID().uuidString, startedAt: startedAt, title: title, progression: progression, lastPublishedState: nil)
         session = next
         activityID = nil
         await startActivityIfNeeded(for: next)
     }
 
     func end(startedAt: Date) async {
-        if let session, session.startedAt != startedAt {
-            return
-        }
-
+        if let session, session.startedAt != startedAt { return }
         let finalState = session?.state
         session = nil
-
         var ids = Set(client.activeActivityIDs)
-        if let activityID {
-            ids.insert(activityID)
-        }
+        if let activityID { ids.insert(activityID) }
         self.activityID = nil
-
-        for id in ids {
-            do {
-                try await client.end(activityID: id, state: finalState)
-            } catch {
-                print("ReadingLiveActivityCoordinator: end failed: \(error)")
-            }
-        }
+        _ = await endActivities(ids, state: finalState, context: "end")
     }
 
     private func shouldPublish(
@@ -227,40 +144,35 @@ final class ReadingLiveActivityCoordinator {
             || abs(lastPublishedState.progression - state.progression) >= Self.progressionUpdateThreshold
     }
 
-    private func markPublished(
-        _ state: ReadingLiveActivityAttributes.ContentState,
-        forSessionID sessionID: String
-    ) {
+    private func markPublished(_ state: ReadingLiveActivityAttributes.ContentState, forSessionID sessionID: String) {
         guard var current = session, current.id == sessionID else { return }
         current.lastPublishedState = state
         session = current
     }
 
-    private func startActivityIfNeeded(for expectedSession: Session) async {
-        guard client.areActivitiesEnabled else { return }
-
-        var cleanupFailed = false
-        for id in client.activeActivityIDs {
+    private func endActivities(
+        _ ids: some Sequence<String>,
+        state: ReadingLiveActivityAttributes.ContentState?,
+        context: String
+    ) async -> Bool {
+        var allSucceeded = true
+        for id in ids {
             do {
-                try await client.end(activityID: id, state: nil)
+                try await client.end(activityID: id, state: state)
             } catch {
-                cleanupFailed = true
-                print("ReadingLiveActivityCoordinator: stale activity cleanup failed: \(error)")
+                allSucceeded = false
+                print("ReadingLiveActivityCoordinator: \(context) failed: \(error)")
             }
         }
+        return allSucceeded
+    }
 
-        guard !cleanupFailed,
-              activityID == nil,
-              let current = session,
-              current.id == expectedSession.id
-        else { return }
-
+    private func startActivityIfNeeded(for expectedSession: Session) async {
+        guard client.areActivitiesEnabled else { return }
+        let cleaned = await endActivities(client.activeActivityIDs, state: nil, context: "stale activity cleanup")
+        guard cleaned, activityID == nil, let current = session, current.id == expectedSession.id else { return }
         do {
-            let newActivityID = try client.request(
-                attributes: current.attributes,
-                state: current.state
-            )
-            activityID = newActivityID
+            activityID = try client.request(attributes: current.attributes, state: current.state)
             markPublished(current.state, forSessionID: current.id)
         } catch {
             print("ReadingLiveActivityCoordinator: request failed: \(error)")

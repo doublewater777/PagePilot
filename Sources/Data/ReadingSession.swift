@@ -23,9 +23,7 @@ struct ReadingSession: Codable, FetchableRecord, PersistableRecord {
     let watchPageTurns: Int
     var needsSync: Bool
 
-    var progressDelta: Double {
-        max(0, endProgression - startProgression)
-    }
+    var progressDelta: Double { max(0, endProgression - startProgression) }
 
     init(
         id: Id? = nil,
@@ -44,33 +42,17 @@ struct ReadingSession: Codable, FetchableRecord, PersistableRecord {
         self.bookId = bookId
         self.startedAt = startedAt
         self.endedAt = endedAt
-        // The wall clock records when the interval ended, while an injected
-        // monotonic duration prevents clock adjustments from changing its length.
         durationSeconds = max(0, measuredDurationSeconds ?? Int(endedAt.timeIntervalSince(startedAt).rounded()))
-        self.startProgression = Self.clampProgress(startProgression)
-        self.endProgression = Self.clampProgress(endProgression)
+        self.startProgression = min(max(startProgression, 0), 1)
+        self.endProgression = min(max(endProgression, 0), 1)
         self.watchPageTurns = max(0, watchPageTurns)
         self.needsSync = needsSync
     }
 
-    private static func clampProgress(_ value: Double) -> Double {
-        min(max(value, 0), 1)
-    }
-
     enum Columns: String, ColumnExpression {
-        case id
-        case sessionID
-        case bookId
-        case startedAt
-        case endedAt
-        case durationSeconds
-        case startProgression
-        case endProgression
-        case watchPageTurns
-        case needsSync
+        case id, sessionID, bookId, startedAt, endedAt, durationSeconds, startProgression, endProgression, watchPageTurns, needsSync
     }
 }
-
 
 struct ReadingPaceEstimate {
     let progressPerActiveMinute: Double
@@ -98,59 +80,33 @@ enum ReadingPaceCalculator {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> ReadingPaceEstimateResult {
-        let orderedSessions = sessions
+        let ordered = sessions
             .filter { $0.durationSeconds > 0 }
-            .sorted {
-                if $0.startedAt == $1.startedAt {
-                    return $0.sessionID > $1.sessionID
-                }
-                return $0.startedAt > $1.startedAt
-            }
+            .sorted { $0.startedAt == $1.startedAt ? $0.sessionID > $1.sessionID : $0.startedAt > $1.startedAt }
 
-        let recentSessions = Array(orderedSessions.prefix(recentSessionLimit))
-        let activeSeconds = recentSessions.reduce(0) { $0 + $1.durationSeconds }
-        let forwardProgress = recentSessions.reduce(0.0) { $0 + $1.progressDelta }
-
-        guard recentSessions.count >= minimumSessionCount,
+        let recent = ordered.prefix(recentSessionLimit)
+        let activeSeconds = recent.reduce(0) { $0 + $1.durationSeconds }
+        let forwardProgress = recent.reduce(0.0) { $0 + $1.progressDelta }
+        guard recent.count >= minimumSessionCount,
               activeSeconds >= minimumActiveSeconds,
-              forwardProgress + 0.000_000_1 >= minimumForwardProgress
-        else {
-            return .insufficientData
-        }
+              forwardProgress + 0.000_000_1 >= minimumForwardProgress else { return .insufficientData }
 
-        // Select recent positive-progress sessions independently so backward/no-progress
-        // sessions never displace a forward sample or inflate its velocity.
-        let positiveSessions = orderedSessions
-            .filter { $0.progressDelta > 0.000_1 }
-            .prefix(recentPositiveSessionLimit)
-        let positiveActiveSeconds = positiveSessions.reduce(0) { $0 + $1.durationSeconds }
-        let positiveProgress = positiveSessions.reduce(0.0) { $0 + $1.progressDelta }
+        let positive = ordered.filter { $0.progressDelta > 0.000_1 }.prefix(recentPositiveSessionLimit)
+        let positiveSeconds = positive.reduce(0) { $0 + $1.durationSeconds }
+        let positiveProgress = positive.reduce(0.0) { $0 + $1.progressDelta }
+        guard positiveSeconds > 0, positiveProgress > 0 else { return .insufficientData }
 
-        guard positiveActiveSeconds > 0, positiveProgress > 0 else {
-            return .insufficientData
-        }
+        let progressPerActiveMinute = positiveProgress / (Double(positiveSeconds) / 60.0)
+        guard progressPerActiveMinute.isFinite, progressPerActiveMinute > 0 else { return .insufficientData }
 
-        let progressPerActiveMinute = positiveProgress / (Double(positiveActiveSeconds) / 60.0)
-        guard progressPerActiveMinute.isFinite, progressPerActiveMinute > 0 else {
-            return .insufficientData
-        }
-
-        let clampedProgression = min(max(currentProgression, 0), 1)
-        let remainingActiveMinutes = (1 - clampedProgression) / progressPerActiveMinute
-        let finishDate = approximateFinishDate(
-            sessions: orderedSessions,
+        let remainingActiveMinutes = (1 - min(max(currentProgression, 0), 1)) / progressPerActiveMinute
+        return .estimate(ReadingPaceEstimate(
+            progressPerActiveMinute: progressPerActiveMinute,
             remainingActiveMinutes: remainingActiveMinutes,
-            now: now,
-            calendar: calendar
-        )
-
-        return .estimate(
-            ReadingPaceEstimate(
-                progressPerActiveMinute: progressPerActiveMinute,
-                remainingActiveMinutes: remainingActiveMinutes,
-                approximateFinishDate: finishDate
+            approximateFinishDate: approximateFinishDate(
+                sessions: ordered, remainingActiveMinutes: remainingActiveMinutes, now: now, calendar: calendar
             )
-        )
+        ))
     }
 
     private static func approximateFinishDate(
@@ -160,92 +116,57 @@ enum ReadingPaceCalculator {
         calendar: Calendar
     ) -> Date? {
         let today = calendar.startOfDay(for: now)
-        guard let windowStart = calendar.date(
-            byAdding: .day,
-            value: -(recentDailyWindowDays - 1),
-            to: today
-        ),
-        let windowEnd = calendar.date(byAdding: .day, value: 1, to: today)
-        else {
-            return nil
-        }
+        guard let windowStart = calendar.date(byAdding: .day, value: -(recentDailyWindowDays - 1), to: today),
+              let windowEnd = calendar.date(byAdding: .day, value: 1, to: today) else { return nil }
 
-        let recentDailySessions = sessions.filter {
-            $0.startedAt >= windowStart && $0.startedAt < windowEnd
-        }
-        let activeDays = Set(recentDailySessions.map { calendar.startOfDay(for: $0.startedAt) })
-        guard activeDays.count >= minimumRecentActiveDaysForFinishDate else {
-            return nil
-        }
+        let recentDaily = sessions.filter { $0.startedAt >= windowStart && $0.startedAt < windowEnd }
+        let activeDays = Set(recentDaily.map { calendar.startOfDay(for: $0.startedAt) })
+        guard activeDays.count >= minimumRecentActiveDaysForFinishDate else { return nil }
 
-        let recentActiveMinutes = Double(
-            recentDailySessions.reduce(0) { $0 + $1.durationSeconds }
-        ) / 60.0
-        let averageActiveMinutesPerDay = recentActiveMinutes / Double(recentDailyWindowDays)
-        guard averageActiveMinutesPerDay > 0 else {
-            return nil
-        }
+        let averageMinutesPerDay = Double(recentDaily.reduce(0) { $0 + $1.durationSeconds }) / 60.0 / Double(recentDailyWindowDays)
+        guard averageMinutesPerDay > 0 else { return nil }
 
-        let calendarDaysRemaining = remainingActiveMinutes / averageActiveMinutesPerDay
-        guard calendarDaysRemaining.isFinite else {
-            return nil
-        }
-        return now.addingTimeInterval(max(0, calendarDaysRemaining) * 24 * 60 * 60)
+        let calendarDaysRemaining = remainingActiveMinutes / averageMinutesPerDay
+        guard calendarDaysRemaining.isFinite else { return nil }
+        return now.addingTimeInterval(max(0, calendarDaysRemaining) * 86_400)
     }
 }
 
 final class ReadingSessionRepository {
     private let db: Database
 
-    init(db: Database) {
-        self.db = db
-    }
+    init(db: Database) { self.db = db }
 
     @discardableResult
     func add(_ session: ReadingSession) async throws -> ReadingSession.Id? {
         guard session.durationSeconds > 0 else { return nil }
-
-        let id = try await db.write { db in
-            let session = session
+        return try await db.writeAndNotify { db in
             try session.insert(db)
             return ReadingSession.Id(rawValue: db.lastInsertedRowID)
         }
-        NotificationCenter.default.post(name: .cloudSyncLocalDataDidChange, object: nil)
-        return id
     }
 
     func recent(limit: Int = 20) async throws -> [ReadingSession] {
-        let limit = max(1, limit)
-        return try await db.read { db in
-            try ReadingSession
-                .order(ReadingSession.Columns.startedAt.desc)
-                .limit(limit)
-                .fetchAll(db)
-        }
+        try await fetchRecent(for: nil, limit: limit)
     }
 
     func recent(for bookId: Book.Id, limit: Int = 20) async throws -> [ReadingSession] {
+        try await fetchRecent(for: bookId, limit: limit)
+    }
+
+    private func fetchRecent(for bookId: Book.Id?, limit: Int) async throws -> [ReadingSession] {
         let limit = max(1, limit)
         return try await db.read { db in
-            try ReadingSession
-                .filter(ReadingSession.Columns.bookId == bookId)
-                .order(ReadingSession.Columns.startedAt.desc)
-                .limit(limit)
-                .fetchAll(db)
+            let request = bookId.map { ReadingSession.filter(ReadingSession.Columns.bookId == $0) } ?? ReadingSession.all()
+            return try request.order(ReadingSession.Columns.startedAt.desc).limit(limit).fetchAll(db)
         }
     }
 
     func all() async throws -> [ReadingSession] {
-        try await db.read { db in
-            try ReadingSession
-                .order(ReadingSession.Columns.startedAt.asc)
-                .fetchAll(db)
-        }
+        try await db.read { try ReadingSession.order(ReadingSession.Columns.startedAt.asc).fetchAll($0) }
     }
 
     func count() async throws -> Int {
-        try await db.read { db in
-            try ReadingSession.fetchCount(db)
-        }
+        try await db.read { try ReadingSession.fetchCount($0) }
     }
 }

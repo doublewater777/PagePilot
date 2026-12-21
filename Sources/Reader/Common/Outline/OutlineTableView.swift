@@ -22,21 +22,17 @@ protocol OutlineTableViewControllerFactory {
 }
 
 enum OutlineSection: Int, CaseIterable, Identifiable {
-    case tableOfContents = 0
-    case bookmarks
-    case highlights
-    case pageList
-    case landmarks
+    case tableOfContents = 0, bookmarks, highlights, pageList, landmarks
 
     var id: Int { rawValue }
 
     var title: String {
         switch self {
-        case .tableOfContents: return OutlineTableViewConstants.tabContents
-        case .bookmarks: return OutlineTableViewConstants.tabBookmarks
-        case .highlights: return OutlineTableViewConstants.tabHighlights
-        case .pageList: return OutlineTableViewConstants.tabPagelist
-        case .landmarks: return OutlineTableViewConstants.tabLandmarks
+        case .tableOfContents: OutlineTableViewConstants.tabContents
+        case .bookmarks: OutlineTableViewConstants.tabBookmarks
+        case .highlights: OutlineTableViewConstants.tabHighlights
+        case .pageList: OutlineTableViewConstants.tabPagelist
+        case .landmarks: OutlineTableViewConstants.tabLandmarks
         }
     }
 }
@@ -63,7 +59,6 @@ struct OutlineTableView: View {
         self.currentLocator = currentLocator
         bookmarksModel = BookmarksViewModel(bookId: bookId, repository: bookmarkRepository)
         highlightsModel = HighlightsViewModel(bookId: bookId, repository: highlightRepository)
-
         outlines = [
             .tableOfContents: [],
             .landmarks: flatten(publication.landmarks),
@@ -73,35 +68,22 @@ struct OutlineTableView: View {
 
     private var visibleSections: [OutlineSection] {
         var sections: [OutlineSection] = [.tableOfContents, .bookmarks, .highlights]
-        if !(outlines[.pageList]?.isEmpty ?? true) {
-            sections.append(.pageList)
-        }
-        if !(outlines[.landmarks]?.isEmpty ?? true) {
-            sections.append(.landmarks)
-        }
+        if !(outlines[.pageList]?.isEmpty ?? true) { sections.append(.pageList) }
+        if !(outlines[.landmarks]?.isEmpty ?? true) { sections.append(.landmarks) }
         return sections
     }
 
-    private var bookTitle: String {
-        publication.metadata.title ?? NSLocalizedString("metadata_no_title", comment: "")
-    }
-
+    private var bookTitle: String { publication.metadata.title ?? NSLocalizedString("metadata_no_title", comment: "") }
     private var bookAuthors: String? {
         let joined = publication.metadata.authors.map(\.name).joined(separator: ", ")
         return joined.isEmpty ? nil : joined
-    }
-
-    private var currentProgression: Double? {
-        currentLocator?.locations.totalProgression
     }
 
     private func loadTableOfContents() async {
         if let toc = try? await publication.tableOfContents().get() {
             outlines[.tableOfContents] = flatten(!toc.isEmpty ? toc : publication.readingOrder)
         }
-        if coverImage == nil, let cover = try? await publication.cover().get() {
-            coverImage = cover
-        }
+        if coverImage == nil, let cover = try? await publication.cover().get() { coverImage = cover }
     }
 
     private func normalizedHref(_ raw: String) -> String {
@@ -110,11 +92,8 @@ struct OutlineTableView: View {
 
     private func activeTOCIndex(in items: [(level: Int, link: ReadiumShared.Link)]) -> Int? {
         guard let currentHref = currentLocator?.href.string else { return nil }
+        if let exact = items.firstIndex(where: { $0.link.href == currentHref }) { return exact }
         let normalizedCurrent = normalizedHref(currentHref)
-        // Prefer exact match (with fragment), then fallback to matching resource path.
-        if let exact = items.firstIndex(where: { $0.link.href == currentHref }) {
-            return exact
-        }
         return items.lastIndex(where: { normalizedHref($0.link.href) == normalizedCurrent })
     }
 
@@ -126,9 +105,7 @@ struct OutlineTableView: View {
                 .padding(.bottom, 12)
 
             Picker("", selection: $selectedSection) {
-                ForEach(visibleSections) { section in
-                    Text(tabLabel(for: section)).tag(section)
-                }
+                ForEach(visibleSections) { Text(tabLabel(for: $0)).tag($0) }
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)
@@ -141,20 +118,15 @@ struct OutlineTableView: View {
         .onAppear {
             bookmarksModel.loadIfNeeded()
             highlightsModel.loadIfNeeded()
-            Task {
-                await loadTableOfContents()
-            }
+            Task { await loadTableOfContents() }
         }
     }
 
     private func tabLabel(for section: OutlineSection) -> String {
         switch section {
-        case .bookmarks where !bookmarksModel.bookmarks.isEmpty:
-            return "\(section.title) (\(bookmarksModel.bookmarks.count))"
-        case .highlights where !highlightsModel.highlights.isEmpty:
-            return "\(section.title) (\(highlightsModel.highlights.count))"
-        default:
-            return section.title
+        case .bookmarks where !bookmarksModel.bookmarks.isEmpty: "\(section.title) (\(bookmarksModel.bookmarks.count))"
+        case .highlights where !highlightsModel.highlights.isEmpty: "\(section.title) (\(highlightsModel.highlights.count))"
+        default: section.title
         }
     }
 
@@ -162,19 +134,14 @@ struct OutlineTableView: View {
         HStack(spacing: 14) {
             Group {
                 if let coverImage {
-                    Image(uiImage: coverImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
+                    Image(uiImage: coverImage).resizable().aspectRatio(contentMode: .fill)
                 } else {
                     GeneratedBookCoverView(title: bookTitle, author: bookAuthors)
                 }
             }
             .frame(width: 46, height: 68)
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
-            )
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
             .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.3 : 0.12), radius: 5, y: 2)
 
             VStack(alignment: .leading, spacing: 5) {
@@ -184,26 +151,19 @@ struct OutlineTableView: View {
                     .lineLimit(2)
 
                 if let bookAuthors {
-                    Text(bookAuthors)
-                        .font(.system(size: 13))
-                        .foregroundStyle(AppColors.secondaryText)
-                        .lineLimit(1)
+                    Text(bookAuthors).font(.system(size: 13)).foregroundStyle(AppColors.secondaryText).lineLimit(1)
                 }
 
-                if let currentProgression {
+                if let currentProgression = currentLocator?.locations.totalProgression {
                     let clamped = min(max(currentProgression, 0), 1)
                     HStack(spacing: 8) {
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(AppColors.progressTrack)
-                                Capsule()
-                                    .fill(AppColors.horizontalGradient)
-                                    .frame(width: max(4, geo.size.width * clamped))
+                                Capsule().fill(AppColors.progressTrack)
+                                Capsule().fill(AppColors.horizontalGradient).frame(width: max(4, geo.size.width * clamped))
                             }
                         }
                         .frame(height: 4)
-
                         Text("\(Int((clamped * 100).rounded()))%")
                             .font(.system(size: 11.5, weight: .semibold))
                             .monospacedDigit()
@@ -212,15 +172,10 @@ struct OutlineTableView: View {
                     .padding(.top, 2)
                 }
             }
-
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.04), lineWidth: 1)
-        )
+        .readerPanelCard(colorScheme: colorScheme, cornerRadius: 14)
     }
 
     @ViewBuilder
@@ -229,11 +184,7 @@ struct OutlineTableView: View {
         case .tableOfContents, .pageList, .landmarks:
             let items = outlines[selectedSection] ?? []
             if items.isEmpty {
-                emptyState(
-                    icon: "list.bullet.rectangle",
-                    title: NSLocalizedString("reader_outline_empty_toc", comment: ""),
-                    hint: nil
-                )
+                emptyState(icon: "list.bullet.rectangle", title: NSLocalizedString("reader_outline_empty_toc", comment: ""), hint: nil)
             } else {
                 let activeIndex = selectedSection == .tableOfContents ? activeTOCIndex(in: items) : nil
                 ScrollViewReader { proxy in
@@ -244,35 +195,20 @@ struct OutlineTableView: View {
                             Button {
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 Task {
-                                    if let locator = await publication.locate(item.link) {
-                                        locatorSubject.send(locator)
-                                    }
+                                    if let locator = await publication.locate(item.link) { locatorSubject.send(locator) }
                                 }
                             } label: {
                                 HStack(spacing: 10) {
                                     if isCurrent {
-                                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                            .fill(AppColors.accentBlue)
-                                            .frame(width: 3, height: 18)
+                                        RoundedRectangle(cornerRadius: 2, style: .continuous).fill(AppColors.accentBlue).frame(width: 3, height: 18)
                                     }
-
                                     Text(item.link.title ?? item.link.href)
-                                        .font(.system(
-                                            size: item.level == 0 ? 15 : 14,
-                                            weight: isCurrent ? .semibold : (item.level == 0 ? .medium : .regular)
-                                        ))
-                                        .foregroundStyle(
-                                            isCurrent
-                                                ? AppColors.accentBlue
-                                                : (item.level == 0 ? AppColors.primaryText : AppColors.secondaryText)
-                                        )
+                                        .font(.system(size: item.level == 0 ? 15 : 14, weight: isCurrent ? .semibold : (item.level == 0 ? .medium : .regular)))
+                                        .foregroundStyle(isCurrent ? AppColors.accentBlue : (item.level == 0 ? AppColors.primaryText : AppColors.secondaryText))
                                         .lineLimit(2)
                                         .frame(maxWidth: .infinity, alignment: .leading)
-
                                     if isCurrent {
-                                        Circle()
-                                            .fill(AppColors.accentBlue)
-                                            .frame(width: 6, height: 6)
+                                        Circle().fill(AppColors.accentBlue).frame(width: 6, height: 6)
                                     }
                                 }
                                 .padding(.leading, CGFloat(min(item.level, 4)) * 16)
@@ -280,116 +216,89 @@ struct OutlineTableView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .listRowBackground(
-                                isCurrent
-                                    ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.14 : 0.08)
-                                    : AppColors.cardBackground
-                            )
+                            .listRowBackground(isCurrent ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.14 : 0.08) : AppColors.cardBackground)
                             .id(index)
                         }
                     }
                     .listStyle(.insetGrouped)
                     .scrollContentBackground(.hidden)
-                    .onAppear {
-                        if !didAutoScrollToCurrent, let activeIndex {
-                            didAutoScrollToCurrent = true
-                            DispatchQueue.main.async {
-                                proxy.scrollTo(activeIndex, anchor: .center)
-                            }
-                        }
-                    }
+                    .onAppear { scrollToActiveIfNeeded(proxy: proxy, activeIndex: activeIndex) }
                     .onChange(of: items.count) { _, _ in
-                        if !didAutoScrollToCurrent, let activeIndex = activeTOCIndex(in: items) {
-                            didAutoScrollToCurrent = true
-                            DispatchQueue.main.async {
-                                proxy.scrollTo(activeIndex, anchor: .center)
-                            }
-                        }
+                        scrollToActiveIfNeeded(proxy: proxy, activeIndex: selectedSection == .tableOfContents ? activeTOCIndex(in: items) : nil)
                     }
                 }
             }
 
         case .bookmarks:
-            if bookmarksModel.bookmarks.isEmpty {
-                emptyState(
-                    icon: "bookmark",
-                    title: NSLocalizedString("reader_outline_empty_bookmarks", comment: ""),
-                    hint: NSLocalizedString("reader_outline_empty_bookmarks_hint", comment: "")
-                )
-            } else {
-                List {
-                    ForEach(bookmarksModel.bookmarks, id: \.self) { bookmark in
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            locatorSubject.send(bookmark.locator)
-                        } label: {
-                            BookmarkCellView(bookmark: bookmark)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(AppColors.cardBackground)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                bookmarksModel.delete(bookmark)
-                            } label: {
-                                Label(NSLocalizedString("delete_button", comment: ""), systemImage: "trash")
-                            }
-                        }
-                    }
-                }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
-            }
+            savedItemsList(
+                items: bookmarksModel.bookmarks,
+                emptyIcon: "bookmark",
+                emptyTitleKey: "reader_outline_empty_bookmarks",
+                emptyHintKey: "reader_outline_empty_bookmarks_hint",
+                locator: \.locator,
+                onDelete: bookmarksModel.delete
+            ) { BookmarkCellView(bookmark: $0) }
 
         case .highlights:
-            if highlightsModel.highlights.isEmpty {
-                emptyState(
-                    icon: "highlighter",
-                    title: NSLocalizedString("reader_outline_empty_highlights", comment: ""),
-                    hint: NSLocalizedString("reader_outline_empty_highlights_hint", comment: "")
-                )
-            } else {
-                List {
-                    ForEach(highlightsModel.highlights, id: \.self) { highlight in
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            locatorSubject.send(highlight.locator)
-                        } label: {
-                            HighlightCellView(highlight: highlight)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(AppColors.cardBackground)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                highlightsModel.delete(highlight)
-                            } label: {
-                                Label(NSLocalizedString("delete_button", comment: ""), systemImage: "trash")
-                            }
+            savedItemsList(
+                items: highlightsModel.highlights,
+                emptyIcon: "highlighter",
+                emptyTitleKey: "reader_outline_empty_highlights",
+                emptyHintKey: "reader_outline_empty_highlights_hint",
+                locator: \.locator,
+                onDelete: highlightsModel.delete
+            ) { HighlightCellView(highlight: $0) }
+        }
+    }
+
+    private func scrollToActiveIfNeeded(proxy: ScrollViewProxy, activeIndex: Int?) {
+        guard !didAutoScrollToCurrent, let activeIndex else { return }
+        didAutoScrollToCurrent = true
+        DispatchQueue.main.async { proxy.scrollTo(activeIndex, anchor: .center) }
+    }
+
+    @ViewBuilder
+    private func savedItemsList<Item: Hashable, Row: View>(
+        items: [Item],
+        emptyIcon: String,
+        emptyTitleKey: String,
+        emptyHintKey: String,
+        locator: KeyPath<Item, Locator>,
+        onDelete: @escaping (Item) -> Void,
+        @ViewBuilder row: @escaping (Item) -> Row
+    ) -> some View {
+        if items.isEmpty {
+            emptyState(icon: emptyIcon, title: NSLocalizedString(emptyTitleKey, comment: ""), hint: NSLocalizedString(emptyHintKey, comment: ""))
+        } else {
+            List {
+                ForEach(items, id: \.self) { item in
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        locatorSubject.send(item[keyPath: locator])
+                    } label: {
+                        row(item).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(AppColors.cardBackground)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) { onDelete(item) } label: {
+                            Label(NSLocalizedString("delete_button", comment: ""), systemImage: "trash")
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
-                .scrollContentBackground(.hidden)
             }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
         }
     }
 
     private func emptyState(icon: String, title: String, hint: String?) -> some View {
         VStack(spacing: 12) {
             ZStack {
-                Circle()
-                    .fill(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.16 : 0.08))
-                    .frame(width: 58, height: 58)
-                Image(systemName: icon)
-                    .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(AppColors.accentBlue)
+                Circle().fill(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.16 : 0.08)).frame(width: 58, height: 58)
+                Image(systemName: icon).font(.system(size: 24, weight: .light)).foregroundStyle(AppColors.accentBlue)
             }
-
-            Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(AppColors.primaryText)
-
+            Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(AppColors.primaryText)
             if let hint {
                 Text(hint)
                     .font(.system(size: 13.5))
@@ -402,9 +311,7 @@ struct OutlineTableView: View {
     }
 
     private let locatorSubject = PassthroughSubject<Locator, Never>()
-    var goToLocatorPublisher: AnyPublisher<Locator, Never> {
-        locatorSubject.eraseToAnyPublisher()
-    }
+    var goToLocatorPublisher: AnyPublisher<Locator, Never> { locatorSubject.eraseToAnyPublisher() }
 }
 
 enum OutlineTableViewConstants {

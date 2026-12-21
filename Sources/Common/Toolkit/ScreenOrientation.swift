@@ -8,20 +8,14 @@ import Foundation
 import UIKit
 
 enum ScreenOrientation: String {
-    case landscape
-    case portrait
+    case landscape, portrait
 
     static var current: ScreenOrientation {
-        // Prefer the active foreground window's container aspect ratio over
-        // `UIDevice.current.orientation`, which is unreliable on iPhone Duo
-        // and iPad Split View multitasking.
-        if let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
-           let window = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first {
-            return window.bounds.width > window.bounds.height ? .landscape : .portrait
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first else {
+            return .portrait
         }
-        return .portrait
+        return window.bounds.width > window.bounds.height ? .landscape : .portrait
     }
 }

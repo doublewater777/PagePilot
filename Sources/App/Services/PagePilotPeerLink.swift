@@ -1,14 +1,7 @@
 import Foundation
 import Network
 
-/// iPhone <-> iPad / Mac low-latency page-turn link.
-///
-/// One transport for every network situation: Network.framework with
-/// peer-to-peer enabled uses a shared Wi-Fi network when there is one and
-/// direct peer-to-peer Wi-Fi (AWDL) when there is not. The iPhone keeps a
-/// single pre-warmed, heartbeat-monitored connection to the selected reader,
-/// pushes live status updates in real time, and recovers stale sockets in
-/// hundreds of milliseconds instead of waiting for multi-second TCP timeouts.
+/// iPhone <-> iPad / Mac low-latency page-turn link over Wi-Fi or AWDL peer-to-peer Wi-Fi.
 enum PagePilotPeerLinkConfiguration {
     static let serviceType = "_pagepilot-peer._tcp"
 
@@ -17,14 +10,12 @@ enum PagePilotPeerLinkConfiguration {
         tcp.noDelay = true
         tcp.enableFastOpen = true
         tcp.connectionTimeout = 3
-        // Kernel-level backup behind the 2s application-level ping/pong probe.
         tcp.enableKeepalive = true
         tcp.keepaliveIdle = 2
         tcp.keepaliveInterval = 1
         tcp.keepaliveCount = 2
         let parameters = NWParameters(tls: nil, tcp: tcp)
         parameters.includePeerToPeer = true
-        // Low-latency Wi-Fi WMM / AWDL scheduling so taps wake sleeping radios promptly.
         parameters.serviceClass = .interactiveVideo
         return parameters
     }
@@ -36,11 +27,7 @@ struct PagePilotPeerAdvertisement: Equatable {
     var platform = "ipad"
 
     var txtRecord: NWTXTRecord {
-        NWTXTRecord([
-            "name": String(name.prefix(40)),
-            "book": String(bookTitle.prefix(40)),
-            "platform": platform
-        ])
+        NWTXTRecord(["name": String(name.prefix(40)), "book": String(bookTitle.prefix(40)), "platform": platform])
     }
 }
 
@@ -50,6 +37,17 @@ struct PagePilotPeerHostState: Equatable {
     var lastRequestAt: Date?
 }
 
+private func scheduleWork(on queue: DispatchQueue, after delay: TimeInterval, _ body: @escaping () -> Void) -> DispatchWorkItem {
+    let item = DispatchWorkItem(block: body)
+    queue.asyncAfter(deadline: .now() + delay, execute: item)
+    return item
+}
+
+private func cancelWork(_ item: inout DispatchWorkItem?) {
+    item?.cancel()
+    item = nil
+}
+
 // MARK: - iPad / Mac host
 
 final class PagePilotPeerHost {
@@ -57,9 +55,7 @@ final class PagePilotPeerHost {
 
     typealias RequestHandler = (PagePilotPeerRequest, @escaping ([String: Any]) -> Void) -> Void
 
-    /// Delivered on the main queue.
     var onStateChange: ((PagePilotPeerHostState) -> Void)?
-    /// Delivered on the main queue whenever a peer connection enters `.ready`.
     var onPeerReady: (() -> Void)?
 
     private final class Peer {
@@ -67,10 +63,7 @@ final class PagePilotPeerHost {
         var decoder = PagePilotPeerFrameDecoder()
         var isReady = false
         var waitingTimeout: DispatchWorkItem?
-
-        init(_ connection: NWConnection) {
-            self.connection = connection
-        }
+        init(_ connection: NWConnection) { self.connection = connection }
     }
 
     private let serviceType: String
@@ -92,10 +85,7 @@ final class PagePilotPeerHost {
     private var lastRequestAt: Date?
     private var acceptedConnectionCount = 0
 
-    /// Total connections accepted since creation; lets tests prove reuse.
-    var totalAcceptedConnections: Int {
-        queue.sync { acceptedConnectionCount }
-    }
+    var totalAcceptedConnections: Int { queue.sync { acceptedConnectionCount } }
 
     init(
         serviceType: String = PagePilotPeerLinkConfiguration.serviceType,
@@ -109,7 +99,6 @@ final class PagePilotPeerHost {
         self.restartDelay = restartDelay
     }
 
-    /// Safe to call repeatedly; later calls only refresh the advertisement.
     func start(
         advertisement: PagePilotPeerAdvertisement,
         hasProAccess: @escaping () -> Bool,
@@ -127,19 +116,13 @@ final class PagePilotPeerHost {
     }
 
     func update(advertisement: PagePilotPeerAdvertisement) {
-        queue.async {
-            self.applyAdvertisement(advertisement)
-        }
+        queue.async { self.applyAdvertisement(advertisement) }
     }
 
-    /// Broadcasts a real-time reader status snapshot to every connected iPhone (<3ms LAN/AWDL)
-    /// so iPhone Remote and Apple Watch never have to wait on multi-second polling loops.
     func broadcastStatus(_ payload: [String: Any]) {
         queue.async {
             guard !self.peers.isEmpty,
-                  let data = try? PagePilotPeerFrame.encode(PagePilotPeerPush.status(payload)) else {
-                return
-            }
+                  let data = try? PagePilotPeerFrame.encode(PagePilotPeerPush.status(payload)) else { return }
             for peer in self.peers.values where peer.isReady {
                 peer.connection.send(content: data, completion: .contentProcessed { _ in })
             }
@@ -150,8 +133,7 @@ final class PagePilotPeerHost {
         queue.async {
             self.isWanted = false
             self.handler = nil
-            self.restartWorkItem?.cancel()
-            self.restartWorkItem = nil
+            cancelWork(&self.restartWorkItem)
             let listener = self.listener
             self.listener = nil
             self.isListening = false
@@ -184,9 +166,7 @@ final class PagePilotPeerHost {
                 type: serviceType,
                 txtRecord: advertisement.txtRecord
             )
-            listener.newConnectionHandler = { [weak self] connection in
-                self?.accept(connection)
-            }
+            listener.newConnectionHandler = { [weak self] in self?.accept($0) }
             listener.stateUpdateHandler = { [weak self, weak listener] state in
                 guard let self, let listener, self.listener === listener else { return }
                 switch state {
@@ -214,13 +194,10 @@ final class PagePilotPeerHost {
 
     private func scheduleRestart() {
         guard isWanted, restartWorkItem == nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.restartWorkItem = nil
-            self.startListenerIfNeeded()
+        restartWorkItem = scheduleWork(on: queue, after: restartDelay) { [weak self] in
+            self?.restartWorkItem = nil
+            self?.startListenerIfNeeded()
         }
-        restartWorkItem = work
-        queue.asyncAfter(deadline: .now() + restartDelay, execute: work)
     }
 
     private func accept(_ connection: NWConnection) {
@@ -232,22 +209,15 @@ final class PagePilotPeerHost {
             guard let self, let connection, let peer = self.peers[ObjectIdentifier(connection)] else { return }
             switch state {
             case .ready:
-                peer.waitingTimeout?.cancel()
-                peer.waitingTimeout = nil
+                cancelWork(&peer.waitingTimeout)
                 peer.isReady = true
                 self.publishState()
-                DispatchQueue.main.async { [weak self] in
-                    self?.onPeerReady?()
-                }
+                DispatchQueue.main.async { [weak self] in self?.onPeerReady?() }
             case .waiting:
-                // AWDL peer-to-peer links briefly enter .waiting while waking the radio.
                 guard peer.waitingTimeout == nil else { break }
-                let timer = DispatchWorkItem { [weak self, weak connection] in
-                    guard let self, let connection else { return }
-                    self.drop(connection)
+                peer.waitingTimeout = scheduleWork(on: self.queue, after: self.waitingGraceInterval) { [weak self, weak connection] in
+                    if let connection { self?.drop(connection) }
                 }
-                peer.waitingTimeout = timer
-                self.queue.asyncAfter(deadline: .now() + self.waitingGraceInterval, execute: timer)
             case .failed, .cancelled:
                 self.drop(connection)
             default:
@@ -270,18 +240,13 @@ final class PagePilotPeerHost {
             guard let self, let connection, let peer = self.peers[ObjectIdentifier(connection)] else { return }
             if let data, !data.isEmpty {
                 do {
-                    for frame in try peer.decoder.append(data) {
-                        self.handle(frame, on: connection)
-                    }
+                    for frame in try peer.decoder.append(data) { self.handle(frame, on: connection) }
                 } catch {
                     self.drop(connection)
                     return
                 }
             }
-            if isComplete || error != nil {
-                self.drop(connection)
-                return
-            }
+            if isComplete || error != nil { self.drop(connection); return }
             self.receive(on: connection)
         }
     }
@@ -294,12 +259,9 @@ final class PagePilotPeerHost {
             return
         }
         if let rejection = PagePilotPeerHostValidation.rejection(
-            for: request,
-            localIdentifier: localIdentifier(),
-            hasProAccess: hasProAccess()
+            for: request, localIdentifier: localIdentifier(), hasProAccess: hasProAccess()
         ) {
             if rejection == .proRequired, let findPro, Date().timeIntervalSince(lastProSearch) > 5 {
-                // The iPhone at the other end has Pro. Its owner may have bought it there a moment ago.
                 lastProSearch = Date()
                 var isAnswered = false
                 let answer = { [weak self, weak connection] in
@@ -316,10 +278,7 @@ final class PagePilotPeerHost {
                 let source: WatchPageTurnActivity.Source = request.source == .iPhone ? .iPhone : .watch
                 DispatchQueue.main.async {
                     WatchPageTurnService.shared.recordActivity(
-                        action,
-                        commandID: request.commandID,
-                        source: source,
-                        destination: .thisDevice,
+                        action, commandID: request.commandID, source: source, destination: .thisDevice,
                         payload: ["ok": false, "errorCode": WatchPageTurnErrorCode.proRequired]
                     )
                 }
@@ -327,13 +286,10 @@ final class PagePilotPeerHost {
             return
         }
 
-        // Answer liveness probes directly on the transport queue in <1ms, even while
-        // the main actor or StoreKit entitlement check is busy.
         if request.kind == .ping {
             send(PagePilotPeerResponse.success(id: request.id, payload: ["ok": true, "pong": true]), on: connection)
             return
         }
-
         guard let handler else {
             send(PagePilotPeerResponse.failure(id: request.id, error: .unreachable), on: connection)
             return
@@ -360,9 +316,7 @@ final class PagePilotPeerHost {
             connectedPeerCount: peers.values.filter(\.isReady).count,
             lastRequestAt: lastRequestAt
         )
-        DispatchQueue.main.async { [weak self] in
-            self?.onStateChange?(state)
-        }
+        DispatchQueue.main.async { [weak self] in self?.onStateChange?(state) }
     }
 }
 
@@ -373,9 +327,7 @@ final class PagePilotPeerClient {
 
     typealias Completion = (Result<[String: Any], PagePilotPeerError>) -> Void
 
-    /// Delivered on the main queue whenever the link becomes ready or drops.
     var onConnectionChange: ((Bool) -> Void)?
-    /// Delivered on the main queue whenever the connected iPad / Mac broadcasts a live status change.
     var onStatusPush: (([String: Any]) -> Void)?
 
     private struct PendingRequest {
@@ -397,17 +349,13 @@ final class PagePilotPeerClient {
     private let inlineProbeDelay: TimeInterval = 0.45
     private let inlineProbeTimeout: TimeInterval = 0.90
 
-    // Endpoints learned from any browse, keyed by iPad identifier. Kept across
-    // brief background suspensions so background Watch relays reconnect at t=0ms.
     private var knownEndpoints: [String: NWEndpoint] = [:]
 
-    // Selection-list discovery.
     private var listBrowser: NWBrowser?
     private var listTargets: [String: PagePilotNearbyTarget] = [:]
     private var listCompletion: ((Result<[PagePilotNearbyTarget], PagePilotPeerError>) -> Void)?
     private var listTimeout: DispatchWorkItem?
 
-    // The link to one iPad / Mac.
     private var target: String?
     private var connection: NWConnection?
     private var isReady = false
@@ -438,7 +386,6 @@ final class PagePilotPeerClient {
 
     // MARK: Selection list
 
-    /// Lists nearby iPads / Macs for the user to choose from. Never connects.
     func discoverTargets(
         onUpdate: (([PagePilotNearbyTarget]) -> Void)? = nil,
         completion: @escaping (Result<[PagePilotNearbyTarget], PagePilotPeerError>) -> Void
@@ -455,28 +402,16 @@ final class PagePilotPeerClient {
             self.listBrowser = browser
             browser.stateUpdateHandler = { [weak client = self, weak browser] state in
                 guard let client, client.listBrowser === browser else { return }
-                if case .failed = state {
-                    client.finishListDiscovery(.failure(.unreachable))
-                }
+                if case .failed = state { client.finishListDiscovery(.failure(.unreachable)) }
             }
             browser.browseResultsChangedHandler = { [weak client = self, weak browser] results, _ in
                 guard let client, client.listBrowser === browser else { return }
                 client.listTargets.removeAll()
                 for result in results {
                     guard case let .service(name, _, _, _) = result.endpoint else { continue }
-                    var deviceName: String?
-                    var bookTitle: String?
-                    var platform: String?
-                    if case .bonjour(let record) = result.metadata {
-                        deviceName = record["name"]
-                        bookTitle = record["book"]
-                        platform = record["platform"]
-                    }
+                    let record: NWTXTRecord? = if case .bonjour(let rec) = result.metadata { rec } else { nil }
                     guard let target = PagePilotNearbyTarget.from(
-                        serviceName: name,
-                        name: deviceName,
-                        bookTitle: bookTitle,
-                        platform: platform
+                        serviceName: name, name: record?["name"], bookTitle: record?["book"], platform: record?["platform"]
                     ) else { continue }
                     client.listTargets[target.id] = target
                     client.knownEndpoints[target.id] = result.endpoint
@@ -486,7 +421,7 @@ final class PagePilotPeerClient {
                     DispatchQueue.main.async { onUpdate(targets) }
                 }
             }
-            let timeout = DispatchWorkItem { [weak client = self, weak browser] in
+            self.listTimeout = scheduleWork(on: self.queue, after: self.discoveryTimeout) { [weak client = self, weak browser] in
                 guard let client, client.listBrowser === browser else { return }
                 let targets = client.listTargets.values.sorted { $0.name < $1.name }
                 if targets.isEmpty, case .waiting = browser?.state {
@@ -495,44 +430,30 @@ final class PagePilotPeerClient {
                     client.finishListDiscovery(.success(targets))
                 }
             }
-            self.listTimeout = timeout
             browser.start(queue: self.queue)
-            self.queue.asyncAfter(deadline: .now() + self.discoveryTimeout, execute: timeout)
         }
     }
 
     func cancelDiscovery() {
-        queue.async {
-            self.finishListDiscovery(.success([]))
-        }
+        queue.async { self.finishListDiscovery(.success([])) }
     }
 
     private func finishListDiscovery(_ result: Result<[PagePilotNearbyTarget], PagePilotPeerError>) {
-        listTimeout?.cancel()
-        listTimeout = nil
+        cancelWork(&listTimeout)
         listBrowser?.cancel()
         listBrowser = nil
         let completion = listCompletion
         listCompletion = nil
-        if let completion {
-            DispatchQueue.main.async { completion(result) }
-        }
+        if let completion { DispatchQueue.main.async { completion(result) } }
     }
 
     // MARK: Link
 
-    /// Opens (or keeps) the link to `target` ahead of the first request.
-    /// `nil` closes the link.
     func connect(to target: String?) {
         queue.async {
-            guard let target else {
-                self.switchTarget(to: nil)
-                return
-            }
-            let normalized = target.lowercased()
-            self.switchTarget(to: normalized)
+            guard let target else { self.switchTarget(to: nil); return }
+            self.switchTarget(to: target.lowercased())
             if self.isReady {
-                // Verify an idle link immediately when returning to foreground.
                 if ContinuousClock.now - self.lastInboundAt >= .milliseconds(800) {
                     self.sendLivenessProbe(timeout: self.inlineProbeTimeout)
                 }
@@ -542,9 +463,6 @@ final class PagePilotPeerClient {
         }
     }
 
-    /// Drops the socket and stops browsing before iOS suspends the process, while
-    /// retaining `knownEndpoints` so the next background Watch relay opens the
-    /// cached endpoint immediately at t=0ms without waiting for mDNS browse.
     func reset() {
         queue.async {
             self.reconnectSchedule.reset()
@@ -561,21 +479,12 @@ final class PagePilotPeerClient {
         source: PagePilotPeerRequestSource = .watch,
         completion: @escaping Completion
     ) {
-        let request = PagePilotPeerRequest(
-            target: target,
-            kind: kind,
-            action: action,
-            commandID: commandID,
-            source: source
-        )
-        queue.async {
-            self.perform(request, retriesLeft: 1, completion: completion)
-        }
+        let request = PagePilotPeerRequest(target: target, kind: kind, action: action, commandID: commandID, source: source)
+        queue.async { self.perform(request, retriesLeft: 1, completion: completion) }
     }
 
     private func perform(_ request: PagePilotPeerRequest, retriesLeft: Int, completion: @escaping Completion) {
         switchTarget(to: request.target)
-
         let frame: Data
         do {
             frame = try PagePilotPeerFrame.encode(request.frameObject)
@@ -584,52 +493,27 @@ final class PagePilotPeerClient {
             return
         }
 
-        let timeout = DispatchWorkItem { [weak self] in
+        let timeout = scheduleWork(on: queue, after: requestTimeout) { [weak self] in
             guard let self, let entry = self.pending.remove(request.id) else { return }
             entry.inlineProbe?.cancel()
             self.deliver(.failure(.timedOut), to: entry.completion)
             self.tearDown(failing: .connectionLost, allowRetry: true)
         }
-
-        // If a request is sent over an already-open socket and receives no traffic
-        // within 280ms, fire an inline transport-queue ping. A live iPad answers pong
-        // in <3ms (even if busy verifying StoreKit); a half-open zombie socket fails
-        // the probe in 380ms and transparently retries on a fresh socket (~660ms total
-        // instead of hanging 5s and failing with RELAY_TIMEOUT).
-        let inlineProbe: DispatchWorkItem?
-        if isReady, retriesLeft > 0 {
-            let probeWork = DispatchWorkItem { [weak self] in
-                guard let self, self.isReady, !self.pending.isEmpty else { return }
-                if ContinuousClock.now - self.lastInboundAt >= .milliseconds(220) {
-                    self.sendLivenessProbe(timeout: self.inlineProbeTimeout)
-                }
+        let inlineProbe: DispatchWorkItem? = (isReady && retriesLeft > 0)
+            ? scheduleWork(on: queue, after: inlineProbeDelay) { [weak self] in
+                guard let self, self.isReady, !self.pending.isEmpty,
+                      ContinuousClock.now - self.lastInboundAt >= .milliseconds(220) else { return }
+                self.sendLivenessProbe(timeout: self.inlineProbeTimeout)
             }
-            inlineProbe = probeWork
-            queue.asyncAfter(deadline: .now() + inlineProbeDelay, execute: probeWork)
-        } else {
-            inlineProbe = nil
-        }
+            : nil
 
         pending.add(
-            PendingRequest(
-                request: request,
-                retriesLeft: retriesLeft,
-                completion: completion,
-                timeout: timeout,
-                inlineProbe: inlineProbe
-            ),
+            PendingRequest(request: request, retriesLeft: retriesLeft, completion: completion, timeout: timeout, inlineProbe: inlineProbe),
             for: request.id
         )
-        queue.asyncAfter(deadline: .now() + requestTimeout, execute: timeout)
 
         if isReady, let connection {
-            connection.send(content: frame, completion: .contentProcessed { [weak self, weak connection] sendError in
-                guard let self, let connection, sendError != nil else { return }
-                self.queue.async {
-                    guard self.connection === connection else { return }
-                    self.tearDown(failing: .connectionLost, allowRetry: true)
-                }
-            })
+            sendFrame(frame, on: connection)
         } else {
             outbox.append(frame)
             ensureConnection()
@@ -641,39 +525,28 @@ final class PagePilotPeerClient {
         reconnectSchedule.reset()
         tearDown(failing: .wrongTarget, allowRetry: false)
         target = newTarget
-        if newTarget == nil {
-            stopPresenceBrowser()
-        }
+        if newTarget == nil { stopPresenceBrowser() }
     }
 
     private func ensureConnection() {
         guard connection == nil, let target else { return }
-        reconnectWorkItem?.cancel()
-        reconnectWorkItem = nil
+        cancelWork(&reconnectWorkItem)
         startPresenceBrowser()
         if let endpoint = knownEndpoints[target] {
             open(endpoint)
         } else if notFoundTimer == nil, !pending.isEmpty {
-            let timer = DispatchWorkItem { [weak self] in
+            notFoundTimer = scheduleWork(on: queue, after: discoveryTimeout) { [weak self] in
                 guard let self else { return }
                 self.notFoundTimer = nil
                 guard self.connection == nil else { return }
                 self.tearDown(failing: .notFound, allowRetry: false)
             }
-            notFoundTimer = timer
-            queue.asyncAfter(deadline: .now() + discoveryTimeout, execute: timer)
         }
     }
 
-    /// Peer-to-peer Wi-Fi stays up on iPhone only while the app browses, so
-    /// without a shared network the link needs a browse running for as long
-    /// as it is in use. It also detects when the iPad restarts on a new port.
     private func startPresenceBrowser() {
         guard presenceBrowser == nil else { return }
-        let browser = NWBrowser(
-            for: .bonjour(type: serviceType, domain: nil),
-            using: PagePilotPeerLinkConfiguration.parameters()
-        )
+        let browser = NWBrowser(for: .bonjour(type: serviceType, domain: nil), using: PagePilotPeerLinkConfiguration.parameters())
         presenceBrowser = browser
         browser.stateUpdateHandler = { [weak self, weak browser] state in
             guard let self, self.presenceBrowser === browser else { return }
@@ -696,11 +569,9 @@ final class PagePilotPeerClient {
 
             guard let target = self.target else { return }
             if endpoints[target] != nil, self.connection == nil {
-                self.notFoundTimer?.cancel()
-                self.notFoundTimer = nil
+                cancelWork(&self.notFoundTimer)
                 self.ensureConnection()
             } else if self.isReady, self.didTargetReappear(target, in: changes) {
-                // Target re-advertised (e.g. iPad app relaunched); verify socket immediately.
                 self.sendLivenessProbe(timeout: self.inlineProbeTimeout)
             }
         }
@@ -708,39 +579,24 @@ final class PagePilotPeerClient {
     }
 
     private func didTargetReappear(_ target: String, in changes: Set<NWBrowser.Result.Change>) -> Bool {
-        for change in changes {
-            switch change {
-            case .added(let res):
-                if case let .service(name, _, _, _) = res.endpoint,
-                   PagePilotRelayIdentity.identifier(fromServiceName: name) == target {
-                    return true
-                }
-            default:
-                break
-            }
+        changes.contains {
+            guard case .added(let res) = $0, case let .service(name, _, _, _) = res.endpoint else { return false }
+            return PagePilotRelayIdentity.identifier(fromServiceName: name) == target
         }
-        return false
     }
 
     private func stopPresenceBrowser() {
-        reconnectWorkItem?.cancel()
-        reconnectWorkItem = nil
+        cancelWork(&reconnectWorkItem)
         presenceBrowser?.cancel()
         presenceBrowser = nil
     }
 
-    /// Fast exponential reconnect (100ms -> 250ms -> 600ms -> 1.2s -> 2.0s) so
-    /// transient Wi-Fi / AWDL blips heal before the user's next tap.
     private func scheduleReconnect() {
         guard target != nil, reconnectWorkItem == nil else { return }
-        let delay = reconnectSchedule.nextDelay()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.reconnectWorkItem = nil
-            self.ensureConnection()
+        reconnectWorkItem = scheduleWork(on: queue, after: reconnectSchedule.nextDelay()) { [weak self] in
+            self?.reconnectWorkItem = nil
+            self?.ensureConnection()
         }
-        reconnectWorkItem = work
-        queue.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func open(_ endpoint: NWEndpoint) {
@@ -753,8 +609,7 @@ final class PagePilotPeerClient {
             guard let self, let connection, self.connection === connection else { return }
             switch state {
             case .ready:
-                self.waitingTimer?.cancel()
-                self.waitingTimer = nil
+                cancelWork(&self.waitingTimer)
                 self.reconnectSchedule.reset()
                 self.isReady = true
                 self.lastInboundAt = .now
@@ -764,16 +619,12 @@ final class PagePilotPeerClient {
                 frames.forEach { connection.send(content: $0, completion: .contentProcessed { _ in }) }
                 self.publishConnection(true)
             case .waiting:
-                // Give AWDL / mDNS resolution a brief window to bring up peer-to-peer Wi-Fi
-                // instead of tearing down at 0ms while the radio is waking.
                 guard self.waitingTimer == nil else { break }
-                let timer = DispatchWorkItem { [weak self, weak connection] in
+                self.waitingTimer = scheduleWork(on: self.queue, after: self.waitingGraceInterval) { [weak self, weak connection] in
                     guard let self, let connection, self.connection === connection, !self.isReady else { return }
                     self.waitingTimer = nil
                     self.tearDown(failing: .unreachable, allowRetry: true)
                 }
-                self.waitingTimer = timer
-                self.queue.asyncAfter(deadline: .now() + self.waitingGraceInterval, execute: timer)
             case .failed:
                 self.tearDown(failing: .connectionLost, allowRetry: true)
             default:
@@ -795,10 +646,8 @@ final class PagePilotPeerClient {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + heartbeatInterval, repeating: heartbeatInterval, leeway: .milliseconds(150))
         timer.setEventHandler { [weak self] in
-            guard let self, self.isReady else { return }
-            if ContinuousClock.now - self.lastInboundAt >= self.idleProbeThreshold {
-                self.sendLivenessProbe(timeout: self.heartbeatProbeTimeout)
-            }
+            guard let self, self.isReady, ContinuousClock.now - self.lastInboundAt >= self.idleProbeThreshold else { return }
+            self.sendLivenessProbe(timeout: self.heartbeatProbeTimeout)
         }
         heartbeatTimer = timer
         timer.resume()
@@ -817,15 +666,21 @@ final class PagePilotPeerClient {
         guard let frame = try? PagePilotPeerFrame.encode(probe.frameObject) else { return }
 
         activeProbeID = probeID
-        let work = DispatchWorkItem { [weak self, weak connection] in
+        probeTimeoutWorkItem = scheduleWork(on: queue, after: timeout) { [weak self, weak connection] in
             guard let self, let connection, self.connection === connection, self.activeProbeID == probeID else { return }
             self.activeProbeID = nil
             self.probeTimeoutWorkItem = nil
-            // No bytes arrived on the socket within the probe window -> rebuild immediately.
             self.tearDown(failing: .connectionLost, allowRetry: true)
         }
-        probeTimeoutWorkItem = work
-        queue.asyncAfter(deadline: .now() + timeout, execute: work)
+        sendFrame(frame, on: connection)
+    }
+
+    private func cancelLivenessProbe() {
+        activeProbeID = nil
+        cancelWork(&probeTimeoutWorkItem)
+    }
+
+    private func sendFrame(_ frame: Data, on connection: NWConnection) {
         connection.send(content: frame, completion: .contentProcessed { [weak self, weak connection] sendError in
             guard let self, let connection, sendError != nil else { return }
             self.queue.async {
@@ -833,12 +688,6 @@ final class PagePilotPeerClient {
                 self.tearDown(failing: .connectionLost, allowRetry: true)
             }
         })
-    }
-
-    private func cancelLivenessProbe() {
-        activeProbeID = nil
-        probeTimeoutWorkItem?.cancel()
-        probeTimeoutWorkItem = nil
     }
 
     private func receive(on connection: NWConnection) {
@@ -853,11 +702,8 @@ final class PagePilotPeerClient {
                             self.publishStatusPush(pushPayload)
                             continue
                         }
-                        guard let (id, result) = PagePilotPeerResponse.parse(frame) else { continue }
-                        if id.hasPrefix("ping-") {
-                            continue
-                        }
-                        guard let entry = self.pending.remove(id) else { continue }
+                        guard let (id, result) = PagePilotPeerResponse.parse(frame), !id.hasPrefix("ping-"),
+                              let entry = self.pending.remove(id) else { continue }
                         entry.timeout.cancel()
                         entry.inlineProbe?.cancel()
                         self.deliver(result, to: entry.completion)
@@ -875,8 +721,6 @@ final class PagePilotPeerClient {
         }
     }
 
-    /// Closes the link and settles every waiting request: retryable failures
-    /// get one fresh connection, everything else fails now.
     private func tearDown(failing error: PagePilotPeerError, allowRetry: Bool) {
         let wasReady = isReady
         let connection = self.connection
@@ -884,10 +728,8 @@ final class PagePilotPeerClient {
         isReady = false
         outbox.removeAll()
         stopHeartbeat()
-        waitingTimer?.cancel()
-        waitingTimer = nil
-        notFoundTimer?.cancel()
-        notFoundTimer = nil
+        cancelWork(&waitingTimer)
+        cancelWork(&notFoundTimer)
         connection?.cancel()
         if wasReady {
             publishConnection(false)
@@ -916,14 +758,10 @@ final class PagePilotPeerClient {
     }
 
     private func publishConnection(_ connected: Bool) {
-        DispatchQueue.main.async { [weak self] in
-            self?.onConnectionChange?(connected)
-        }
+        DispatchQueue.main.async { [weak self] in self?.onConnectionChange?(connected) }
     }
 
     private func publishStatusPush(_ payload: [String: Any]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.onStatusPush?(payload)
-        }
+        DispatchQueue.main.async { [weak self] in self?.onStatusPush?(payload) }
     }
 }

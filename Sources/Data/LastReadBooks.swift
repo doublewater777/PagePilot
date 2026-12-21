@@ -6,8 +6,7 @@
 
 import Foundation
 
-/// Tracks which books were opened most recently (MRU order).
-/// Used by the bookshelf sort and the home "continue reading" card.
+/// Tracks recently opened books in MRU order for bookshelf sorting and Continue Reading.
 enum LastReadBooks {
     static let userDefaultsKey = "lastReadBookIds"
     static let didChange = Notification.Name("LastReadBookIdsDidChange")
@@ -16,14 +15,10 @@ enum LastReadBooks {
         UserDefaults.standard.array(forKey: userDefaultsKey) as? [Int64] ?? []
     }
 
-    /// Moves `id` to the front of the MRU list and notifies observers.
     static func record(id: Int64) {
         var list = orderedIds
-        // Already most-recent — skip write/notify (common during page turns).
-        if list.first == id { return }
-        if let idx = list.firstIndex(of: id) {
-            list.remove(at: idx)
-        }
+        guard list.first != id else { return }
+        list.removeAll { $0 == id }
         list.insert(id, at: 0)
         UserDefaults.standard.set(list, forKey: userDefaultsKey)
         NotificationCenter.default.post(name: didChange, object: nil)

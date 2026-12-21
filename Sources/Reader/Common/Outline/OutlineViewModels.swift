@@ -7,131 +7,66 @@
 import Combine
 import SwiftUI
 
-// MARK: - Highlights
-
-final class HighlightsViewModel: ObservableObject, OutlineViewModelLoaderDelegate {
-    typealias T = Highlight
+final class HighlightsViewModel: ObservableObject {
     @Published var highlights = [Highlight]()
 
     private let bookId: Book.Id
     private let repository: HighlightRepository
-
-    private lazy var loader: OutlineViewModelLoader<Highlight, HighlightsViewModel> = OutlineViewModelLoader(delegate: self)
+    private let loader = OutlineListLoader<Highlight>()
 
     init(bookId: Book.Id, repository: HighlightRepository) {
         self.bookId = bookId
         self.repository = repository
     }
 
-    func load() {
-        loader.load()
-    }
-
-    func loadIfNeeded() {
-        loader.loadIfNeeded()
-    }
+    func load() { loader.load(from: repository.all(for: bookId)) { [weak self] in self?.highlights = $0 } }
+    func loadIfNeeded() { loader.loadIfNeeded(from: repository.all(for: bookId)) { [weak self] in self?.highlights = $0 } }
 
     func delete(_ highlight: Highlight) {
         guard let id = highlight.id else { return }
-        Task {
-            try? await repository.remove(id)
-        }
-    }
-
-    var dataTask: AnyPublisher<[Highlight], Error> {
-        repository.all(for: bookId)
-    }
-
-    func setLoadedValues(_ values: [Highlight]) {
-        highlights = values
+        Task { try? await repository.remove(id) }
     }
 }
 
-// MARK: - Bookmarks
-
-final class BookmarksViewModel: ObservableObject, OutlineViewModelLoaderDelegate {
-    typealias T = Bookmark
+final class BookmarksViewModel: ObservableObject {
     @Published var bookmarks = [Bookmark]()
 
     private let bookId: Book.Id
     private let repository: BookmarkRepository
-
-    private lazy var loader: OutlineViewModelLoader<Bookmark, BookmarksViewModel> = OutlineViewModelLoader(delegate: self)
+    private let loader = OutlineListLoader<Bookmark>()
 
     init(bookId: Book.Id, repository: BookmarkRepository) {
         self.bookId = bookId
         self.repository = repository
     }
 
-    func load() {
-        loader.load()
-    }
-
-    func loadIfNeeded() {
-        loader.loadIfNeeded()
-    }
+    func load() { loader.load(from: repository.all(for: bookId)) { [weak self] in self?.bookmarks = $0 } }
+    func loadIfNeeded() { loader.loadIfNeeded(from: repository.all(for: bookId)) { [weak self] in self?.bookmarks = $0 } }
 
     func delete(_ bookmark: Bookmark) {
         guard let id = bookmark.id else { return }
-        Task {
-            try? await repository.remove(id)
-        }
-    }
-
-    var dataTask: AnyPublisher<[Bookmark], Error> {
-        repository.all(for: bookId)
-    }
-
-    func setLoadedValues(_ values: [Bookmark]) {
-        bookmarks = values
+        Task { try? await repository.remove(id) }
     }
 }
 
-// MARK: - Generic state management
-
-private protocol OutlineViewModelLoaderDelegate: AnyObject {
-    associatedtype T
-
-    var dataTask: AnyPublisher<[T], Error> { get }
-    func setLoadedValues(_ values: [T])
-}
-
-private final class OutlineViewModelLoader<T, Delegate: OutlineViewModelLoaderDelegate> {
-    weak var delegate: Delegate!
+private final class OutlineListLoader<Item> {
+    private enum State { case ready, loading(Combine.Cancellable), loaded, error(Error) }
     private var state = State.ready
 
-    enum State {
-        case ready
-        case loading(Combine.Cancellable)
-        case loaded
-        case error(Error)
-    }
-
-    init(delegate: Delegate) {
-        self.delegate = delegate
-    }
-
-    func load() {
+    func load(from publisher: AnyPublisher<[Item], Error>, assign: @escaping ([Item]) -> Void) {
         assert(Thread.isMainThread)
-        state = .loading(delegate.dataTask.sink(
-            receiveCompletion: { completion in
-                switch completion {
-                case .finished:
-                    break
-                case let .failure(error):
-                    self.state = .error(error)
-                }
-            },
+        state = .loading(publisher.sink(
+            receiveCompletion: { if case let .failure(error) = $0 { self.state = .error(error) } },
             receiveValue: { value in
                 self.state = .loaded
-                self.delegate.setLoadedValues(value)
+                assign(value)
             }
         ))
     }
 
-    func loadIfNeeded() {
+    func loadIfNeeded(from publisher: AnyPublisher<[Item], Error>, assign: @escaping ([Item]) -> Void) {
         assert(Thread.isMainThread)
         guard case .ready = state else { return }
-        load()
+        load(from: publisher, assign: assign)
     }
 }

@@ -13,30 +13,20 @@ import SwiftUI
 import UIKit
 
 enum HighlightColor: UInt8, Codable, SQLExpressible {
-    case red = 1
-    case green = 2
-    case blue = 3
-    case yellow = 4
+    case red = 1, green = 2, blue = 3, yellow = 4
 }
 
 extension HighlightColor {
-    /// Refined, paper-friendly highlighter ink used inside the WebView and note cards.
     var uiColor: UIColor {
         switch self {
-        case .red:
-            return UIColor(red: 239 / 255, green: 108 / 255, blue: 124 / 255, alpha: 1)
-        case .green:
-            return UIColor(red: 78 / 255, green: 194 / 255, blue: 139 / 255, alpha: 1)
-        case .blue:
-            return UIColor(red: 90 / 255, green: 156 / 255, blue: 245 / 255, alpha: 1)
-        case .yellow:
-            return UIColor(red: 245 / 255, green: 200 / 255, blue: 66 / 255, alpha: 1)
+        case .red: return UIColor(red: 239 / 255, green: 108 / 255, blue: 124 / 255, alpha: 1)
+        case .green: return UIColor(red: 78 / 255, green: 194 / 255, blue: 139 / 255, alpha: 1)
+        case .blue: return UIColor(red: 90 / 255, green: 156 / 255, blue: 245 / 255, alpha: 1)
+        case .yellow: return UIColor(red: 245 / 255, green: 200 / 255, blue: 66 / 255, alpha: 1)
         }
     }
 
-    var swiftUIColor: SwiftUI.Color {
-        SwiftUI.Color(uiColor: uiColor)
-    }
+    var swiftUIColor: SwiftUI.Color { SwiftUI.Color(uiColor: uiColor) }
 
     var accessibilityName: String {
         switch self {
@@ -52,23 +42,14 @@ struct Highlight: Codable {
     struct Id: EntityId { let rawValue: Int64 }
 
     let id: Id?
-    /// Foreign key to the publication.
     var bookId: Book.Id
-    /// Location in the publication.
     var locator: Locator
-    /// Color of the highlight.
     var color: HighlightColor
-    /// Date of creation.
     var created: Date = .init()
-    /// Total progression in the publication.
     var progression: Double?
-    /// Optional user note attached to this highlight.
     var note: String?
-    /// Stable cross-device identity.
     var syncID: String
-    /// Domain modification timestamp for conflict resolution.
     var updatedAt: Date
-    /// Durable local outbox bit.
     var needsSync: Bool
 
     init(
@@ -106,122 +87,70 @@ struct HighlightNotFoundError: Error {}
 final class HighlightRepository {
     private let db: Database
 
-    init(db: Database) {
-        self.db = db
-    }
+    init(db: Database) { self.db = db }
 
     func all(for bookId: Book.Id) -> AnyPublisher<[Highlight], Error> {
-        db.observe { db in
-            try Highlight
-                .filter(Highlight.Columns.bookId == bookId)
-                .order(Highlight.Columns.progression)
-                .fetchAll(db)
-        }
+        db.observe { try Highlight.filter(Highlight.Columns.bookId == bookId).order(Highlight.Columns.progression).fetchAll($0) }
     }
 
     func highlight(for highlightId: Highlight.Id) -> AnyPublisher<Highlight, Error> {
-        db.observe { db in
-            try Highlight
-                .filter(Highlight.Columns.id == highlightId)
-                .fetchOne(db)
-                .orThrow(HighlightNotFoundError())
-        }
+        db.observe { try Highlight.filter(Highlight.Columns.id == highlightId).fetchOne($0).orThrow(HighlightNotFoundError()) }
     }
 
     @discardableResult
     func add(_ highlight: Highlight) async throws -> Highlight.Id {
-        let id = try await db.write { db in
+        try await db.writeAndNotify { db in
             try highlight.insert(db)
             return Highlight.Id(rawValue: db.lastInsertedRowID)
         }
-        notifyCloudSync()
-        return id
     }
 
     func update(_ id: Highlight.Id, color: HighlightColor) async throws {
-        try await db.write { db in
-            let filtered = Highlight.filter(Highlight.Columns.id == id)
-            try filtered.updateAll(
-                db,
-                onConflict: nil,
-                Highlight.Columns.color.set(to: color),
-                Highlight.Columns.updatedAt.set(to: Date()),
-                Highlight.Columns.needsSync.set(to: true)
-            )
-        }
-        notifyCloudSync()
+        try await update(id, Highlight.Columns.color.set(to: color))
     }
 
     func update(_ id: Highlight.Id, note: String?) async throws {
-        try await db.write { db in
-            let filtered = Highlight.filter(Highlight.Columns.id == id)
-            try filtered.updateAll(
-                db,
-                onConflict: nil,
-                Highlight.Columns.note.set(to: note),
+        try await update(id, Highlight.Columns.note.set(to: note))
+    }
+
+    private func update(_ id: Highlight.Id, _ assignment: ColumnAssignment) async throws {
+        try await db.writeAndNotify { db in
+            try Highlight.filter(Highlight.Columns.id == id).updateAll(
+                db, onConflict: nil, assignment,
                 Highlight.Columns.updatedAt.set(to: Date()),
                 Highlight.Columns.needsSync.set(to: true)
             )
         }
-        notifyCloudSync()
     }
 
     func remove(_ id: Highlight.Id) async throws {
-        try await db.write { db in
+        try await db.writeAndNotify { db in
             guard let highlight = try Highlight.fetchOne(db, key: id) else { return }
-            if !highlight.syncID.isEmpty {
-                try SyncTombstone(
-                    recordType: CloudSyncRecordType.highlight.rawValue,
-                    syncID: highlight.syncID,
-                    deletedAt: Date()
-                ).save(db)
-            }
+            try db.recordSyncTombstone(.highlight, syncID: highlight.syncID)
             try Highlight.deleteOne(db, key: id)
         }
-        notifyCloudSync()
     }
 
     func distinctBookIds() async throws -> [Book.Id] {
-        try await db.read { db in
-            try Highlight
-                .select(Highlight.Columns.bookId, as: Book.Id.self)
-                .distinct()
-                .fetchAll(db)
-        }
+        try await db.read { try Highlight.select(Highlight.Columns.bookId, as: Book.Id.self).distinct().fetchAll($0) }
     }
 
     func count(for bookId: Book.Id) async throws -> Int {
-        try await db.read { db in
-            try Highlight
-                .filter(Highlight.Columns.bookId == bookId)
-                .fetchCount(db)
-        }
+        try await db.read { try Highlight.filter(Highlight.Columns.bookId == bookId).fetchCount($0) }
     }
 
     func allOnce(for bookId: Book.Id? = nil) async throws -> [Highlight] {
         try await db.read { db in
             if let bookId {
-                return try Highlight
-                    .filter(Highlight.Columns.bookId == bookId)
-                    .order(Highlight.Columns.progression)
-                    .fetchAll(db)
+                return try Highlight.filter(Highlight.Columns.bookId == bookId).order(Highlight.Columns.progression).fetchAll(db)
             }
-            return try Highlight
-                .order(Highlight.Columns.created.desc)
-                .fetchAll(db)
+            return try Highlight.order(Highlight.Columns.created.desc).fetchAll(db)
         }
     }
 
     func totalCount() async throws -> Int {
-        try await db.read { db in
-            try Highlight.fetchCount(db)
-        }
-    }
-
-    private func notifyCloudSync() {
-        NotificationCenter.default.post(name: .cloudSyncLocalDataDidChange, object: nil)
+        try await db.read { try Highlight.fetchCount($0) }
     }
 }
 
-/// for the default SwiftUI support
 extension Highlight: Hashable {}

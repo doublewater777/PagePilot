@@ -9,14 +9,13 @@ import UIKit
 
 enum PageTurnDevice: String, CaseIterable, Identifiable {
     case watch, keys, remote
-
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .watch: return "Apple Watch"
-        case .keys: return NSLocalizedString("turn_device_keys", comment: "")
-        case .remote: return NSLocalizedString("turn_device_remote", comment: "")
+        case .keys: return meL10n("turn_device_keys")
+        case .remote: return meL10n("turn_device_remote")
         }
     }
 
@@ -41,29 +40,25 @@ struct PageTurnDevices {
     func detail(for device: PageTurnDevice) -> String {
         switch device {
         case .watch:
-            if isReceiver { return NSLocalizedString("turn_device_watch_relay", comment: "") }
+            if isReceiver { return meL10n("turn_device_watch_relay") }
             switch watch {
-            case .checking: return NSLocalizedString("watch_checking_connection", comment: "")
-            case .connectionFailed: return NSLocalizedString("watch_connection_failed_title", comment: "")
-            case .ready: return NSLocalizedString("guide_watch_status_ready", comment: "")
-            case .unreachable: return NSLocalizedString("guide_watch_status_open_app", comment: "")
-            case .appNotInstalled: return NSLocalizedString("watch_status_app_missing", comment: "")
-            case .unpaired, .unsupported: return NSLocalizedString("watch_status_not_paired", comment: "")
+            case .checking: return meL10n("watch_checking_connection")
+            case .connectionFailed: return meL10n("watch_connection_failed_title")
+            case .ready: return meL10n("guide_watch_status_ready")
+            case .unreachable: return meL10n("guide_watch_status_open_app")
+            case .appNotInstalled: return meL10n("watch_status_app_missing")
+            case .unpaired, .unsupported: return meL10n("watch_status_not_paired")
             }
         case .keys:
-            // A key mapping preference is not proof that a physical clicker is connected.
-            return NSLocalizedString(keysEnabled ? "turn_device_test_keys" : "settings_status_off", comment: "")
+            return meL10n(keysEnabled ? "turn_device_test_keys" : "settings_status_off")
         case .remote:
-            if isReceiver { return NSLocalizedString(phoneLinked ? "ipad_page_turn_phone_linked" : "turn_device_receive", comment: "") }
-            return NSLocalizedString(phoneLinked ? "turn_device_remote_linked" : "turn_device_send", comment: "")
+            if isReceiver { return meL10n(phoneLinked ? "ipad_page_turn_phone_linked" : "turn_device_receive") }
+            return meL10n(phoneLinked ? "turn_device_remote_linked" : "turn_device_send")
         }
     }
 
     var summary: [String] {
-        var labels: [String] = []
-        if watchReady { labels.append(NSLocalizedString("home_watch_ready", comment: "")) }
-        if phoneLinked { labels.append(detail(for: .remote)) }
-        return labels
+        (watchReady ? [meL10n("home_watch_ready")] : []) + (phoneLinked ? [detail(for: .remote)] : [])
     }
 }
 
@@ -88,10 +83,7 @@ struct PageTurnDevicesButton: View {
 
     var body: some View {
         let summary = signals.current.summary
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
+        Button { meImpact(); action() } label: {
             Image(systemName: "dot.radiowaves.left.and.right")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(summary.isEmpty ? Color.primary : AppColors.accentBlue)
@@ -116,11 +108,10 @@ struct PageTurnDeviceList: View {
 
     var body: some View {
         let devices = signals.current
+        let cardShape = RoundedRectangle(cornerRadius: 19)
         VStack(spacing: 10) {
             ForEach(items) { device in
-                Button {
-                    select(device)
-                } label: {
+                Button { select(device) } label: {
                     HStack(spacing: 12) {
                         Image(device.image)
                             .resizable().scaledToFit()
@@ -131,21 +122,17 @@ struct PageTurnDeviceList: View {
                             Text(device == .remote && devices.isReceiver ? "iPhone" : device.title)
                                 .font(.system(.headline, design: .serif, weight: .bold))
                                 .foregroundStyle(AppColors.primaryText)
-                            Text(devices.detail(for: device))
-                                .font(.subheadline)
-                                .foregroundStyle(AppColors.accentBlue)
+                            Text(devices.detail(for: device)).font(.subheadline).foregroundStyle(AppColors.accentBlue)
                         }
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(AppColors.accentBlue)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AppColors.accentBlue)
                     }
                     .padding(8)
                     .padding(.trailing, 6)
-                    .background(AppColors.cardBackground.opacity(0.76), in: RoundedRectangle(cornerRadius: 19))
-                    .overlay(RoundedRectangle(cornerRadius: 19).stroke(Color.primary.opacity(0.09), lineWidth: 0.8))
+                    .background(AppColors.cardBackground.opacity(0.76), in: cardShape)
+                    .overlay(cardShape.stroke(Color.primary.opacity(0.09), lineWidth: 0.8))
                     .contentShape(Rectangle())
                     .shadow(color: Color.black.opacity(0.03), radius: 4, y: 2)
                 }
@@ -165,20 +152,17 @@ struct PageTurnDevicesSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    Text(NSLocalizedString("turn_devices_title", comment: ""))
+                    Text(meL10n("turn_devices_title"))
                         .font(.system(.largeTitle, design: .serif, weight: .bold))
                         .foregroundStyle(AppColors.accentBlue)
                         .accessibilityAddTraits(.isHeader)
-                    Text(NSLocalizedString("turn_devices_hint", comment: ""))
+                    Text(meL10n("turn_devices_hint"))
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     PageTurnDeviceList { device in
-                        if device == .remote && !PagePilotReaderHost.isSupported {
-                            showRemote = true
-                        } else {
-                            selected = device
-                        }
+                        if device == .remote && !PagePilotReaderHost.isSupported { showRemote = true }
+                        else { selected = device }
                     }
                     .padding(.top, 10)
                 }
@@ -192,28 +176,19 @@ struct PageTurnDevicesSheet: View {
             .navigationDestination(item: $selected) { device in
                 switch device {
                 case .watch:
-                    if PagePilotReaderHost.isSupported {
-                        IPadWatchConnectionView()
-                    } else {
-                        WatchSettingsView()
-                    }
+                    if PagePilotReaderHost.isSupported { IPadWatchConnectionView() }
+                    else { WatchSettingsView() }
                 case .keys: BluetoothRemoteSettingsView()
-                case .remote:
-                    IPadWatchConnectionView(titleKey: "turn_connect_iphone")
+                case .remote: IPadWatchConnectionView(titleKey: "turn_connect_iphone")
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss() } }
-            }
-            .onAppear {
-                WatchPageTurnService.shared.activate()
-            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss() } } }
+            .onAppear { WatchPageTurnService.shared.activate() }
         }
         .appSheetStyle(.content)
         .environment(\.locale, AppAppearancePreferences.locale)
         .fullScreenCover(isPresented: $showRemote) {
-            PhoneControlView()
-                .environment(\.locale, AppAppearancePreferences.locale)
+            PhoneControlView().environment(\.locale, AppAppearancePreferences.locale)
         }
     }
 }
@@ -225,35 +200,30 @@ final class RemoteHubPresentation: ObservableObject {
 }
 
 struct RemoteHubView: View {
+    private enum HubSheet: String, Identifiable {
+        case autoTurn, watchSettings, volumeSettings, volumeEducation, bluetoothKeys, paywall, settings, guide
+        var id: String { rawValue }
+    }
+
     @ObservedObject var presentation: RemoteHubPresentation
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ObservedObject private var watchService = WatchPageTurnService.shared
-    @State private var showAutoTurnSettings = false
     @AppStorage("page_turn_tab_control") private var control = TourControl.watch
     @AppStorage(VolumeKeyService.volumeKeyEnabledKey) private var volumeKeyEnabled = false
     @AppStorage(VolumeKeySettingsView.educationSeenKey) private var volumeEducationSeen = false
 
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
-    @State private var showRemote = false
     @State private var selectedNearbyTarget: PagePilotNearbyTarget? = PagePilotNearbySelectionStore.selectedTarget()
-    @State private var showWatchSettings = false
-    @State private var showVolumeSettings = false
-    @State private var showVolumeEducation = false
-    @State private var showBluetoothKeySettings = false
-    @State private var showPaywall = false
-    @State private var showSettingsSheet = false
-    @State private var showPageTurnGuide = false
-    @State private var guideInitialTopic: PageTurnGuideTopic = .watch
+    @State private var showRemote = false
+    @State private var activeSheet: HubSheet?
     @State private var pendingGuideAction: (() -> Void)?
 
-    private var isPhone: Bool {
-        UIDevice.current.userInterfaceIdiom == .phone
-    }
-
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
     private var platform: OnboardingFlow.Platform { isPhone ? .iPhone : .iPad }
+    private var isPhoneLinked: Bool { watchService.peerHostState.connectedPeerCount > 0 }
 
     var body: some View {
         VerticalBarAwareReader { hasVerticalBar in
@@ -262,16 +232,11 @@ struct RemoteHubView: View {
                     painting(layout)
                 } actions: {
                     if !hasVerticalBar {
-                        Button(action: showGuide) {
-                            RoundIcon(name: "questionmark", onPainting: !layout.isWide)
-                        }
-                        .accessibilityLabel(Text("guide_sheet_title"))
-
-                        Button(action: showSettings) {
-                            RoundIcon(name: "gearshape", onPainting: !layout.isWide)
-                        }
-                        .accessibilityLabel(Text("settings_title"))
-                        .padding(.trailing, -4)
+                        Button(action: showGuide) { RoundIcon(name: "questionmark", onPainting: !layout.isWide) }
+                            .accessibilityLabel(Text("guide_sheet_title"))
+                        Button(action: showSettings) { RoundIcon(name: "gearshape", onPainting: !layout.isWide) }
+                            .accessibilityLabel(Text("settings_title"))
+                            .padding(.trailing, -4)
                     }
                 } page: {
                     VStack(spacing: 18) {
@@ -281,142 +246,82 @@ struct RemoteHubView: View {
                         words(layout)
                         startButton
                         if !isPhone, control.proNote(for: platform) != nil { proNote }
+                        if isPhone, control == .phone || control == .watch {
+                            RemoteControlStyleCard(analyticsSource: "remote_hub").frame(maxWidth: 480)
+                        }
                         otherWays
                     }
                 }
             }
             .verticalBarActions(visible: hasVerticalBar) {
-                Button(NSLocalizedString("guide_sheet_title", comment: ""), systemImage: "questionmark", action: showGuide)
-                Button(NSLocalizedString("settings_title", comment: ""), systemImage: "gearshape", action: showSettings)
+                Button(meL10n("guide_sheet_title"), systemImage: "questionmark", action: showGuide)
+                Button(meL10n("settings_title"), systemImage: "gearshape", action: showSettings)
             }
         }
         .environment(\.locale, AppAppearancePreferences.locale)
         .id(localizationRefreshID)
         .onAppear {
             watchService.activate()
-            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
+            refreshTarget()
             PostHogAnalytics.shared.screen("remote_hub")
         }
         .onReceive(NotificationCenter.default.publisher(for: AppAppearancePreferences.languageDidChange)) { _ in
             localizationRefreshID = AppAppearancePreferences.language.rawValue
         }
-        .onChange(of: watchService.isIPadLinkConnected) { _, _ in
-            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
-        }
-        .sheet(isPresented: $presentation.picker, onDismiss: {
-            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
-        }) {
-            NearbyIPadSelectionView()
-        }
-        .fullScreenCover(isPresented: $showRemote, onDismiss: {
-            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
-        }) {
-            PhoneControlView()
-        }
-        .sheet(isPresented: $showAutoTurnSettings) {
-            AutoTurnSettingsSheet()
-        }
+        .onChange(of: watchService.isIPadLinkConnected) { _, _ in refreshTarget() }
+        .sheet(isPresented: $presentation.picker, onDismiss: refreshTarget) { NearbyIPadSelectionView() }
         .sheet(isPresented: $presentation.receiver) {
             IPadReceiverView(control: control == .phone ? .phone : .watch, chooseBook: chooseBook)
         }
-        .sheet(isPresented: $showWatchSettings, onDismiss: {
-            selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget()
-        }) {
-            NavigationStack {
-                WatchSettingsView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(NSLocalizedString("done_button", comment: "")) {
-                                showWatchSettings = false
-                            }
-                        }
-                    }
-            }
-            .appSheetStyle(.content)
-        }
-        .sheet(isPresented: $showVolumeSettings) {
-            NavigationStack {
-                VolumeKeySettingsView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(NSLocalizedString("done_button", comment: "")) {
-                                showVolumeSettings = false
-                            }
-                        }
-                    }
-            }
-            .appSheetStyle(.content)
-        }
-        .sheet(isPresented: $showVolumeEducation) {
-            VolumeKeyEducationView {
-                volumeEducationSeen = true
-                volumeKeyEnabled = true
-                showVolumeEducation = false
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            }
-        }
-        .sheet(isPresented: $showBluetoothKeySettings) {
-            NavigationStack {
-                BluetoothRemoteSettingsView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(NSLocalizedString("done_button", comment: "")) {
-                                showBluetoothKeySettings = false
-                            }
-                        }
-                    }
-            }
-            .appSheetStyle(.content)
-        }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .iPadWatchRelay, analyticsSource: "remote_hub_pro_card")
-        }
-        .sheet(isPresented: $showSettingsSheet) {
-            NavigationStack {
-                MeView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            SheetCloseButton { showSettingsSheet = false }
-                        }
-                    }
-            }
-            .appSheetStyle(.content)
-        }
-        .sheet(isPresented: $showPageTurnGuide, onDismiss: {
+        .fullScreenCover(isPresented: $showRemote, onDismiss: refreshTarget) { PhoneControlView() }
+        .sheet(item: $activeSheet, onDismiss: {
+            refreshTarget()
             let action = pendingGuideAction
             pendingGuideAction = nil
             action?()
-        }) {
+        }) { sheetContent(for: $0) }
+    }
+
+    @ViewBuilder
+    private func sheetContent(for sheet: HubSheet) -> some View {
+        switch sheet {
+        case .autoTurn: AutoTurnSettingsSheet()
+        case .watchSettings: DoneSheet { WatchSettingsView() }
+        case .volumeSettings: DoneSheet { VolumeKeySettingsView() }
+        case .bluetoothKeys: DoneSheet { BluetoothRemoteSettingsView() }
+        case .settings: DoneSheet(useCloseButton: true) { MeView() }
+        case .volumeEducation:
+            VolumeKeyEducationView {
+                volumeEducationSeen = true
+                volumeKeyEnabled = true
+                activeSheet = nil
+                meImpact()
+            }
+        case .paywall:
+            PaywallView(context: .iPadWatchRelay, analyticsSource: "remote_hub_pro_card")
+        case .guide:
             PageTurnGuideView(
-                initialTopic: guideInitialTopic,
+                initialTopic: .watch,
                 onOpenWatchSettings: {
-                    pendingGuideAction = { if isPhone { showWatchSettings = true } else { presentation.receiver = true } }
+                    pendingGuideAction = { if isPhone { activeSheet = .watchSettings } else { presentation.receiver = true } }
                 },
-                onOpenPhoneRemote: isPhone ? {
-                    pendingGuideAction = { showRemote = true }
-                } : nil
+                onOpenPhoneRemote: isPhone ? { pendingGuideAction = { showRemote = true } } : nil
             )
             .appSheetStyle(.content)
         }
     }
 
-    private func showGuide() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        guideInitialTopic = .watch
-        showPageTurnGuide = true
-    }
+    private func refreshTarget() { selectedNearbyTarget = PagePilotNearbySelectionStore.selectedTarget() }
+    private func showGuide() { meImpact(); activeSheet = .guide }
+    private func showSettings() { meImpact(); activeSheet = .settings }
+    private func chooseBook() { presentation.receiver = false; presentation.openLibrary?() }
 
-    private func showSettings() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        showSettingsSheet = true
-    }
-
-    // MARK: - The chosen way
+    // MARK: - Selected Control Presentation
 
     private func painting(_ layout: PaintedLayout) -> some View {
         ZStack {
-            // Two half-transparent paintings would let the paper shine through. Adding them up does not.
-            PaintedScene(name: control.painting(for: platform), scale: 1.16, point: UnitPoint(x: 0.5, y: layout.isWide ? 0.5 : 0.52),
+            PaintedScene(name: control.painting(for: platform), scale: 1.16,
+                         point: UnitPoint(x: 0.5, y: layout.isWide ? 0.5 : 0.52),
                          spot: UnitPoint(x: 0.5, y: layout.isWide ? 0.5 : 0.55)) { _ in }
                 .id(control)
                 .transition(.opacity)
@@ -429,10 +334,9 @@ struct RemoteHubView: View {
     }
 
     private func words(_ layout: PaintedLayout) -> some View {
-        // All of them keep their room, so choosing another way never moves the button.
         ZStack(alignment: .top) {
             ForEach(TourControl.options(for: platform).filter { !typeSize.isAccessibilitySize || $0 == control }, id: \.self) { option in
-                PaintedWords(title: NSLocalizedString(title(of: option), comment: ""), layout: layout) {
+                PaintedWords(title: meL10n(title(of: option)), layout: layout) {
                     PaintedText(line(for: option), font: layout.textFont)
                 }
                 .opacity(option == control ? 1 : 0)
@@ -448,7 +352,6 @@ struct RemoteHubView: View {
         "turn_\(option.rawValue)_title" + (option == .phone && PagePilotReaderHost.isMac ? "_mac" : "")
     }
 
-    /// Says what is still missing, or how to turn the page.
     private func line(for option: TourControl) -> String {
         switch option {
         case .watch where isPhoneLinked, .phone where isPhoneLinked: return "turn_linked_line"
@@ -466,14 +369,6 @@ struct RemoteHubView: View {
         }
     }
 
-    /// An iPad or Mac gets every turn of a watch or a phone from the iPhone.
-    private var isPhoneLinked: Bool { watchService.peerHostState.connectedPeerCount > 0 }
-
-    private func chooseBook() {
-        presentation.receiver = false
-        presentation.openLibrary?()
-    }
-
     private var startButton: some View {
         let labelKey: String
         let action: () -> Void
@@ -483,42 +378,31 @@ struct RemoteHubView: View {
             action = chooseBook
         case .watch where isPhone:
             labelKey = watchService.watchAvailability == .ready ? "turn_try_button" : "turn_connect_watch"
-            action = { showWatchSettings = true }
-        case .watch,
-             .phone where !isPhone:
+            action = { activeSheet = .watchSettings }
+        case .watch, .phone where !isPhone:
             labelKey = control == .watch ? "turn_connect_watch" : "turn_connect_iphone"
             action = { presentation.receiver = true }
         case .phone:
-            // The remote looks for an iPad first when it has none.
             labelKey = selectedNearbyTarget == nil ? "remote_hub_connect_ipad" : "turn_phone_start"
             action = { showRemote = true }
         case .volume:
             labelKey = volumeKeyEnabled ? "turn_volume_settings" : "turn_volume_on"
             action = {
-                if volumeKeyEnabled {
-                    showVolumeSettings = true
-                } else if volumeEducationSeen {
-                    volumeKeyEnabled = true
-                } else {
-                    showVolumeEducation = true
-                }
+                if volumeKeyEnabled { activeSheet = .volumeSettings }
+                else if volumeEducationSeen { volumeKeyEnabled = true }
+                else { activeSheet = .volumeEducation }
             }
         case .clicker:
             labelKey = "turn_clicker_try"
-            action = { showBluetoothKeySettings = true }
+            action = { activeSheet = .bluetoothKeys }
         }
-        return Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            Text(NSLocalizedString(labelKey, comment: ""))
-        }
-        .buttonStyle(PaintedButtonStyle())
-        .frame(maxWidth: 480)
-        .accessibilityIdentifier("pageTurn.start")
+        return Button { meImpact(); action() } label: { Text(meL10n(labelKey)) }
+            .buttonStyle(PaintedButtonStyle())
+            .frame(maxWidth: 480)
+            .accessibilityIdentifier("pageTurn.start")
     }
 
-    // MARK: - Other ways
+    // MARK: - Other Ways
 
     private var otherWays: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -528,10 +412,9 @@ struct RemoteHubView: View {
                     screenRow
                     Divider().padding(.leading, 56)
                 }
-                // The reader on the Mac has no button for it.
                 if !PagePilotReaderHost.isMac {
-                    TurnRow(icon: "play.circle", title: NSLocalizedString("reader_bar_auto_turn", comment: ""),
-                            detail: NSLocalizedString("turn_auto_line", comment: "")) { showAutoTurnSettings = true }
+                    TurnRow(icon: "play.circle", title: meL10n("reader_bar_auto_turn"),
+                            detail: meL10n("turn_auto_line")) { activeSheet = .autoTurn }
                 }
             }
             .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18))
@@ -544,56 +427,66 @@ struct RemoteHubView: View {
     private var screenRow: some View {
         let target = selectedNearbyTarget
         let isLinked = target != nil && watchService.isIPadLinkConnected
-        return TurnRow(icon: target?.systemImage ?? "ipad", title: target?.isMac == true ? "Mac" : "iPad",
-                       detail: isLinked ? String(format: NSLocalizedString("turn_linked_format", comment: ""), target?.name ?? "")
-                           : target?.name ?? NSLocalizedString("turn_nearby_line", comment: ""),
-                       label: isLinked ? "turn_change_button" : "turn_connect_button") { presentation.picker = true }
+        return TurnRow(
+            icon: target?.systemImage ?? "ipad",
+            title: target?.isMac == true ? "Mac" : "iPad",
+            detail: isLinked ? meL10n("turn_linked_format", target?.name ?? "") : (target?.name ?? meL10n("turn_nearby_line")),
+            label: isLinked ? "turn_change_button" : "turn_connect_button"
+        ) { presentation.picker = true }
     }
 
     private var proNote: some View {
-        ProNote(key: control.proNote(for: platform) ?? "phone_control_pro_banner") { showPaywall = true }
+        ProNote(key: control.proNote(for: platform) ?? "phone_control_pro_banner") { activeSheet = .paywall }
             .multilineTextAlignment(isPhone ? .leading : .center)
             .padding(.top, -6)
             .accessibilityIdentifier("remoteHub.proNotice")
     }
 }
 
-/// A row on a white card: what it is, how it stands, and a pill at the end.
+private struct DoneSheet<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    var useCloseButton = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if useCloseButton { SheetCloseButton { dismiss() } }
+                    else { Button(meL10n("done_button")) { dismiss() } }
+                }
+            }
+        }
+        .appSheetStyle(.content)
+    }
+}
+
 struct TurnRow: View {
     let icon: String
     let title: String
     let detail: String
-    /// Without one an arrow shows that a page comes next.
     var label: String?
     var isBusy = false
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // Very large text leaves no room for a pill beside it.
         let row = typeSize.isAccessibilitySize && label != nil
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))
         Button(action: action) {
             row {
                 HStack(spacing: 12) {
-                    Image(systemName: icon)
-                        .font(.system(size: 20))
-                        .foregroundStyle(AppColors.accentBlue)
-                        .frame(width: 28)
+                    Image(systemName: icon).font(.system(size: 20)).foregroundStyle(AppColors.accentBlue).frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(AppColors.secondaryText)
+                        Text(title).font(.body.weight(.semibold)).foregroundStyle(AppColors.primaryText)
+                        Text(detail).font(.footnote).foregroundStyle(AppColors.secondaryText)
                     }
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let label {
-                    Text(NSLocalizedString(label, comment: ""))
+                    Text(meL10n(label))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColors.accentBlue)
                         .fixedSize()
@@ -603,9 +496,7 @@ struct TurnRow: View {
                         .frame(minHeight: 34)
                         .background(AppColors.progressTrack, in: Capsule())
                 } else {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(AppColors.tertiaryText)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AppColors.tertiaryText)
                 }
             }
             .padding(.horizontal, 16)
@@ -617,7 +508,6 @@ struct TurnRow: View {
     }
 }
 
-/// A quiet line for people without Pro. It leads to the paywall.
 struct ProNote: View {
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     let key: String
@@ -627,7 +517,7 @@ struct ProNote: View {
         if !proPurchase.hasProAccess {
             Button(action: action) {
                 HStack(spacing: 6) {
-                    Text(NSLocalizedString(key, comment: ""))
+                    Text(meL10n(key))
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                 }
                 .font(.footnote)
@@ -650,37 +540,28 @@ private struct AutoTurnSettingsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle(NSLocalizedString("turn_auto_adaptive", comment: ""), isOn: $adaptive)
+                    Toggle(meL10n("turn_auto_adaptive"), isOn: $adaptive)
                         .tint(AppColors.actionFill)
                         .onChange(of: adaptive) { _, enabled in
-                            if enabled {
-                                UserDefaults.standard.removeObject(forKey: AutoPageTurnPreferences.intervalKey)
-                            } else {
-                                AutoPageTurnPreferences.savedIntervalSeconds = interval
-                            }
+                            if enabled { UserDefaults.standard.removeObject(forKey: AutoPageTurnPreferences.intervalKey) }
+                            else { AutoPageTurnPreferences.savedIntervalSeconds = interval }
                         }
                     if !adaptive {
-                        Stepper(String(format: NSLocalizedString("auto_turn_seconds_per_page_format", comment: ""), Int(interval)),
+                        Stepper(meL10n("auto_turn_seconds_per_page_format", Int(interval)),
                                 value: $interval, in: AutoPageTurnStateMachine.minInterval...AutoPageTurnStateMachine.maxInterval)
                             .onChange(of: interval) { _, value in AutoPageTurnPreferences.savedIntervalSeconds = value }
                     }
-                    Picker(NSLocalizedString("auto_turn_sleep_timer", comment: ""), selection: $timer) {
-                        ForEach(AutoPageTurnSleepTimer.allCases) { option in
-                            Text(option.localizedTitle).tag(option)
-                        }
+                    Picker(meL10n("auto_turn_sleep_timer"), selection: $timer) {
+                        ForEach(AutoPageTurnSleepTimer.allCases) { Text($0.localizedTitle).tag($0) }
                     }
                     .onChange(of: timer) { _, value in AutoPageTurnPreferences.savedSleepTimer = value }
-                } footer: {
-                    Text(NSLocalizedString("turn_auto_hint", comment: ""))
-                }
+                } footer: { Text(meL10n("turn_auto_hint")) }
             }
             .scrollContentBackground(.hidden)
             .background(AppColors.paper.ignoresSafeArea())
-            .navigationTitle(NSLocalizedString("reader_bar_auto_turn", comment: ""))
+            .navigationTitle(meL10n("reader_bar_auto_turn"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss() } }
-            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss() } } }
         }
         .environment(\.locale, AppAppearancePreferences.locale)
         .appSheetStyle(.content)

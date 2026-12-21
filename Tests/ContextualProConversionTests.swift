@@ -104,12 +104,10 @@ final class ContextualProConversionTests: XCTestCase {
     func testPaywallViewedIsOnlyLoggedInsidePaywallView() throws {
         let callerPaths = [
             "Sources/App/AppModule.swift",
-            "Sources/Library/LibraryViewController.swift",
             "Sources/Reader/Common/VisualReaderViewController.swift",
             "Sources/Home/ReadingStatsView.swift",
             "Sources/Home/JournalView.swift",
             "Sources/Me/MeView.swift",
-            "Sources/Me/MyNotesView.swift",
             "Sources/Me/CloudSyncSettingsView.swift",
             "Sources/Me/IPadWatchConnectionView.swift",
             "Sources/Me/WatchSettingsView.swift",

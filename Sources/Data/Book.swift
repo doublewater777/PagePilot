@@ -26,20 +26,13 @@ struct Book: Codable {
     var progression: Double
     var created: Date
     var preferencesJSON: String?
-
-    /// Stable identity shared by the Book record and all child records.
     var syncID: String
-    /// Timestamp for the lightweight ReadingProgress record.
     var updatedAt: Date
-    /// Dirty bit for ReadingProgress only.
     var needsSync: Bool
-    /// Dirty bit for the publication metadata/file/cover record. Reading
-    /// progress updates never flip this bit, avoiding repeated CKAsset uploads.
     var contentNeedsSync: Bool
 
-    var mediaType: MediaType {
-        MediaType(type) ?? .binary
-    }
+    var mediaType: MediaType { MediaType(type) ?? .binary }
+    var cover: FileURL? { coverPath.map { Paths.covers.appendingPath($0, isDirectory: false) } }
 
     init(
         id: Id? = nil,
@@ -78,48 +71,26 @@ struct Book: Codable {
 
     func queueDriveRemoval(in db: GRDB.Database) throws {
         if let driveFile {
-            try db.execute(sql: "INSERT OR IGNORE INTO pendingDriveRemoval (name, syncID) VALUES (?, ?)",
-                           arguments: [driveFile, syncID])
+            try db.execute(sql: "INSERT OR IGNORE INTO pendingDriveRemoval (name, syncID) VALUES (?, ?)", arguments: [driveFile, syncID])
         }
-    }
-
-    var cover: FileURL? {
-        coverPath.map { Paths.covers.appendingPath($0, isDirectory: false) }
     }
 
     func absoluteURL() throws -> AbsoluteURL {
-        guard let anyURL = AnyURL(string: url) else {
-            throw LibraryError.bookNotFound
-        }
-
+        guard let anyURL = AnyURL(string: url) else { throw LibraryError.bookNotFound }
         switch anyURL {
         case let .absolute(absURL):
-            // If the absolute file URL exists on disk, use it directly.
-            if let fileURL = absURL.fileURL, FileManager.default.fileExists(atPath: fileURL.path) {
-                return absURL
+            if let fileURL = absURL.fileURL {
+                if FileManager.default.fileExists(atPath: fileURL.path) { return absURL }
+                if let remapped = Self.remapToDocuments(fileURL: fileURL.url) { return remapped }
             }
-
-            // If it is a file URL pointing to a former container Documents/ folder,
-            // remap it to the current app container Documents/ directory.
-            if let fileURL = absURL.fileURL,
-               let remapped = Self.remapToDocuments(fileURL: fileURL.url)
-            {
-                return remapped
-            }
-
             return absURL
-
         case let .relative(relativeURL):
-            guard let url = Paths.documents.resolve(relativeURL) else {
-                throw LibraryError.bookNotFound
-            }
-            return url
+            guard let resolved = Paths.documents.resolve(relativeURL) else { throw LibraryError.bookNotFound }
+            return resolved
         }
     }
 
-    func absoluteFileURL() throws -> URL? {
-        try? absoluteURL().fileURL?.url
-    }
+    func absoluteFileURL() throws -> URL? { try? absoluteURL().fileURL?.url }
 
     static func isManagedPublication(_ url: URL) -> Bool {
         let root = Paths.documents.url.resolvingSymlinksInPath().standardizedFileURL.path
@@ -127,46 +98,33 @@ struct Book: Codable {
     }
 
     var fileIsAvailableLocally: Bool {
-        guard let file = try? absoluteFileURL() else { return false }
-        return FileManager.default.fileExists(atPath: file.path)
+        (try? absoluteFileURL()).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 
     func requireAvailablePublicationFile(
         fileExistsAtPath: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) throws {
         guard let fileURL = try absoluteFileURL() else { return }
-        guard fileExistsAtPath(fileURL.path) else {
-            throw LibraryError.bookNotFound
-        }
+        guard fileExistsAtPath(fileURL.path) else { throw LibraryError.bookNotFound }
     }
 
     static func remapToDocuments(fileURL: URL) -> AbsoluteURL? {
         let path = fileURL.path
         if let range = path.range(of: "/Documents/", options: .backwards) {
             let subpath = String(path[range.upperBound...])
-            if !subpath.isEmpty {
-                return Paths.documents.appendingPath(subpath, isDirectory: false)
-            }
+            if !subpath.isEmpty { return Paths.documents.appendingPath(subpath, isDirectory: false) }
         }
-
         let filename = fileURL.lastPathComponent
-        if !filename.isEmpty && filename != "/" {
-            return Paths.documents.appendingPath(filename, isDirectory: false)
-        }
-
-        return nil
+        return (!filename.isEmpty && filename != "/") ? Paths.documents.appendingPath(filename, isDirectory: false) : nil
     }
 
     func preferences<P: Decodable>() throws -> P? {
-        guard let data = preferencesJSON.flatMap({ $0.data(using: .utf8) }) else {
-            return nil
-        }
+        guard let data = preferencesJSON?.data(using: .utf8) else { return nil }
         return try JSONDecoder().decode(P.self, from: data)
     }
 
     mutating func setPreferences<P: Encodable>(_ preferences: P) throws {
-        let data = try JSONEncoder().encode(preferences)
-        preferencesJSON = String(data: data, encoding: .utf8)
+        preferencesJSON = String(data: try JSONEncoder().encode(preferences), encoding: .utf8)
     }
 }
 
@@ -180,69 +138,45 @@ extension Book: TableRecord, FetchableRecord, PersistableRecord {
 final class BookRepository {
     private let db: Database
 
-    init(db: Database) {
-        self.db = db
-    }
+    init(db: Database) { self.db = db }
 
     func get(_ id: Book.Id) async throws -> Book? {
-        try await db.read { db in
-            try Book.fetchOne(db, key: id)
-        }
+        try await db.read { try Book.fetchOne($0, key: id) }
     }
 
     func get(syncID: String) async throws -> Book? {
         guard !syncID.isEmpty else { return nil }
-        return try await db.read { db in
-            try Book
-                .filter(Book.Columns.syncID == syncID)
-                .fetchOne(db)
-        }
+        return try await db.read { try Book.filter(Book.Columns.syncID == syncID).fetchOne($0) }
     }
 
     func getByIdentifier(_ identifier: String) async throws -> Book? {
         guard !identifier.isEmpty else { return nil }
-        return try await db.read { db in
-            try Book
-                .filter(Book.Columns.identifier == identifier)
-                .fetchOne(db)
-        }
+        return try await db.read { try Book.filter(Book.Columns.identifier == identifier).fetchOne($0) }
     }
 
     func observe(_ id: Book.Id) -> AnyPublisher<Book?, Error> {
-        db.observe { db in
-            try Book.fetchOne(db, key: id)
-        }
+        db.observe { try Book.fetchOne($0, key: id) }
     }
 
     func all() -> AnyPublisher<[Book], Error> {
-        db.observe { db in
-            try Book.order(Book.Columns.created).fetchAll(db)
-        }
+        db.observe { try Book.order(Book.Columns.created).fetchAll($0) }
     }
 
     func allSync() throws -> [Book] {
-        try db.readSync { db in
-            try Book.order(Book.Columns.created).fetchAll(db)
-        }
+        try db.readSync { try Book.order(Book.Columns.created).fetchAll($0) }
     }
 
     func allOnce() async throws -> [Book] {
-        try await db.read { db in
-            try Book.order(Book.Columns.created).fetchAll(db)
-        }
+        try await db.read { try Book.order(Book.Columns.created).fetchAll($0) }
     }
 
     func count() async throws -> Int {
-        try await db.read { db in
-            try Book.fetchCount(db)
-        }
+        try await db.read { try Book.fetchCount($0) }
     }
 
     /// Counts user-owned books excluding the built-in onboarding sample publication.
     func userBookCount() async throws -> Int {
-        try await db.read { db in
-            try Self.fetchUserBookCount(in: db)
-        }
+        try await db.read(Self.fetchUserBookCount)
     }
 
     private static func fetchUserBookCount(in db: GRDB.Database) throws -> Int {
@@ -253,45 +187,32 @@ final class BookRepository {
 
     @discardableResult
     func add(_ book: Book) async throws -> Book.Id {
-        let id = try await db.write { db in
-            try book.insert(db)
-            return Book.Id(rawValue: db.lastInsertedRowID)
-        }
-        notifyCloudSync()
-        PagePilotShortcuts.updateAppShortcutParameters()
-        return id
+        try await insertBook(book)
     }
 
     @discardableResult
     func addIfWithinLimit(_ book: Book, limit: Int, hasProAccess: Bool) async throws -> Book.Id {
-        let id = try await db.write { db in
-            if !hasProAccess, !OnboardingSamplePublication.isSampleBook(book) {
-                let count = try Self.fetchUserBookCount(in: db)
-                guard count + 1 <= limit else {
-                    throw LibraryError.bookLimitReached
-                }
+        try await insertBook(book) { db in
+            if !hasProAccess, !OnboardingSamplePublication.isSampleBook(book),
+               try Self.fetchUserBookCount(in: db) + 1 > limit {
+                throw LibraryError.bookLimitReached
             }
+        }
+    }
+
+    private func insertBook(_ book: Book, validate: @escaping (GRDB.Database) throws -> Void = { _ in }) async throws -> Book.Id {
+        let id = try await db.writeAndNotify { db in
+            try validate(db)
             try book.insert(db)
             return Book.Id(rawValue: db.lastInsertedRowID)
         }
-        notifyCloudSync()
         PagePilotShortcuts.updateAppShortcutParameters()
         return id
     }
 
-    /// Updates a migrated sample publication's managed file URL, localized title, and cover
-    /// without altering `id`, `syncID`, `locator`, `progression`, `created`, `updatedAt`,
-    /// bookmarks, or highlights.
-    func updateMigratedSampleBook(
-        id: Book.Id,
-        title: String,
-        url: String,
-        coverPath: String?
-    ) async throws {
+    func updateMigratedSampleBook(id: Book.Id, title: String, url: String, coverPath: String?) async throws {
         try await db.write { db in
-            guard var current = try Book.fetchOne(db, key: id) else {
-                throw LibraryError.bookNotFound
-            }
+            guard var current = try Book.fetchOne(db, key: id) else { throw LibraryError.bookNotFound }
             current.title = title
             current.url = url
             current.coverPath = coverPath
@@ -311,7 +232,7 @@ final class BookRepository {
             try current.save(db)
             return current
         }
-        if result.contentNeedsSync { notifyCloudSync() }
+        if result.contentNeedsSync { Database.notifyCloudSync() }
         return result
     }
 
@@ -322,64 +243,36 @@ final class BookRepository {
                 arguments: [url, restoredFile, id.rawValue]
             )
         }
-        if restoredFile { notifyCloudSync() }
+        if restoredFile { Database.notifyCloudSync() }
     }
 
     func remove(_ id: Book.Id) async throws {
-        try await db.write { db in
+        try await db.writeAndNotify { db in
             guard let book = try Book.fetchOne(db, key: id) else { return }
-            let bookmarks = try Bookmark.filter(Bookmark.Columns.bookId == id).fetchAll(db)
-            let highlights = try Highlight.filter(Highlight.Columns.bookId == id).fetchAll(db)
-            let readingSessions = try ReadingSession
-                .filter(ReadingSession.Columns.bookId == id)
-                .fetchAll(db)
             let now = Date()
-
-            for bookmark in bookmarks where !bookmark.syncID.isEmpty {
-                try SyncTombstone(
-                    recordType: CloudSyncRecordType.bookmark.rawValue,
-                    syncID: bookmark.syncID,
-                    deletedAt: now
-                ).save(db)
+            for bookmark in try Bookmark.filter(Bookmark.Columns.bookId == id).fetchAll(db) {
+                try db.recordSyncTombstone(.bookmark, syncID: bookmark.syncID, at: now)
             }
-            for highlight in highlights where !highlight.syncID.isEmpty {
-                try SyncTombstone(
-                    recordType: CloudSyncRecordType.highlight.rawValue,
-                    syncID: highlight.syncID,
-                    deletedAt: now
-                ).save(db)
+            for highlight in try Highlight.filter(Highlight.Columns.bookId == id).fetchAll(db) {
+                try db.recordSyncTombstone(.highlight, syncID: highlight.syncID, at: now)
             }
-            for session in readingSessions where !session.sessionID.isEmpty {
-                try SyncTombstone(
-                    recordType: CloudSyncRecordType.readingSession.rawValue,
-                    syncID: CloudSyncIdentifier.readingSession(sessionID: session.sessionID),
-                    deletedAt: now
-                ).save(db)
+            for session in try ReadingSession.filter(ReadingSession.Columns.bookId == id).fetchAll(db) where !session.sessionID.isEmpty {
+                try db.recordSyncTombstone(.readingSession, syncID: CloudSyncIdentifier.readingSession(sessionID: session.sessionID), at: now)
             }
             if !book.syncID.isEmpty {
-                try SyncTombstone(
-                    recordType: CloudSyncRecordType.progress.rawValue,
-                    syncID: CloudSyncIdentifier.progress(forBookSyncID: book.syncID),
-                    deletedAt: now
-                ).save(db)
-                try SyncTombstone(
-                    recordType: CloudSyncRecordType.book.rawValue,
-                    syncID: book.syncID,
-                    deletedAt: now
-                ).save(db)
+                try db.recordSyncTombstone(.progress, syncID: CloudSyncIdentifier.progress(forBookSyncID: book.syncID), at: now)
+                try db.recordSyncTombstone(.book, syncID: book.syncID, at: now)
             }
             try book.queueDriveRemoval(in: db)
             try Book.deleteOne(db, key: id)
         }
-        notifyCloudSync()
         PagePilotShortcuts.updateAppShortcutParameters()
     }
 
     func saveProgress(for id: Book.Id, locator: Locator) async throws {
         let json = try locator.jsonString()
         let now = Date()
-
-        try await db.write { db in
+        try await db.writeAndNotify { db in
             try db.execute(literal: """
                 UPDATE book
                    SET locator = \(json),
@@ -389,21 +282,15 @@ final class BookRepository {
                  WHERE id = \(id)
             """)
         }
-        notifyCloudSync()
     }
 
     func savePreferences<Preferences: Encodable>(_ preferences: Preferences, of id: Book.Id) async throws {
-        try await db.write { db in
+        try await db.writeAndNotify { db in
             guard var book = try Book.fetchOne(db, key: id) else { return }
             try book.setPreferences(preferences)
             book.updatedAt = Date()
             book.needsSync = true
             try book.save(db)
         }
-        notifyCloudSync()
-    }
-
-    private func notifyCloudSync() {
-        NotificationCenter.default.post(name: .cloudSyncLocalDataDidChange, object: nil)
     }
 }

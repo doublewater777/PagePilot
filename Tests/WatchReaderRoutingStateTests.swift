@@ -389,4 +389,38 @@ final class WatchReaderRoutingStateTests: XCTestCase {
         XCTAssertEqual(WatchUnifiedReplyResolution.resolve(ignoredReply), .legacyIgnoredFanOutBoth)
         XCTAssertEqual(WatchUnifiedReplyResolution.resolve([:]), .legacyIgnoredFanOutBoth)
     }
+
+    @MainActor
+    func testWatchBlindTapClassifierDistinguishesSingleDoubleAndCancellation() {
+        var commands: [PageCommand] = []
+        var scheduled: (@MainActor () -> Void)?
+
+        let classifier = WatchBlindTapClassifier(
+            doubleTapWindow: 0.22,
+            scheduler: { _, action in
+                scheduled = action
+                return { scheduled = nil }
+            },
+            onCommand: { commands.append($0) }
+        )
+
+        // Single tap -> .next once window expires.
+        classifier.registerTap()
+        XCTAssertTrue(classifier.hasPendingSingleTap)
+        scheduled?()
+        XCTAssertEqual(commands, [.next])
+
+        // Double tap within window -> cancels single tap, fires .prev immediately.
+        classifier.registerTap()
+        classifier.registerTap()
+        XCTAssertFalse(classifier.hasPendingSingleTap)
+        scheduled?()
+        XCTAssertEqual(commands, [.next, .prev])
+
+        // Cancellation (swipe/long-press/scene inactive) drops pending tap.
+        classifier.registerTap()
+        classifier.cancelPendingTap()
+        scheduled?()
+        XCTAssertEqual(commands, [.next, .prev])
+    }
 }

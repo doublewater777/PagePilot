@@ -7,38 +7,50 @@
 import AVFoundation
 import SafariServices
 import SwiftUI
+import UIKit
 
 // MARK: - Root Me View
 
 struct MeView: View {
+    private enum ActiveSheet: Identifiable {
+        case paywall(PaywallContext, String)
+        case pageTurnGuide
+        case proStatus(String)
+        case share
+        case rescueOffer(ProResolvedOffer, String, clearOnSuccess: Bool)
+        #if DEBUG
+        case whatsNewPreview
+        #endif
+
+        var id: String {
+            switch self {
+            case .paywall(let ctx, let src): return "paywall-\(ctx)-\(src)"
+            case .pageTurnGuide: return "guide"
+            case .proStatus(let src): return "proStatus-\(src)"
+            case .share: return "share"
+            case .rescueOffer(let offer, let src, _): return "rescue-\(offer.id)-\(src)"
+            #if DEBUG
+            case .whatsNewPreview: return "whatsNew"
+            #endif
+            }
+        }
+    }
+
     @AppStorage(AppAppearancePreferences.Keys.theme) private var selectedTheme = AppTheme.system.rawValue
     @AppStorage(ReadingPreferences.Keys.dailyGoalMinutes) private var dailyGoalMinutes = ReadingPreferences.defaultDailyGoalMinutes
     @AppStorage(ReadingPreferences.Keys.reminderEnabled) private var reminderEnabled = ReadingPreferences.defaultReminderEnabled
     @AppStorage(ReadingPreferences.Keys.launchDirectlyToReader) private var launchDirectlyToReader = ReadingPreferences.defaultLaunchDirectlyToReader
-    @Environment(\.colorScheme) private var colorScheme
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
-    @State private var showPaywall = false
-    @State private var showPageTurnGuide = false
-    @State private var showManageSubscription = false
+    @State private var activeSheet: ActiveSheet?
     @State private var proactiveOffer: ProResolvedOffer?
-    @State private var presentingProactiveOffer: ProResolvedOffer?
-    #if DEBUG
-    @State private var debugRescuePreviewOffer: ProResolvedOffer?
-    @State private var showDebugRetentionPreview = false
-    #endif
-    @State private var paywallContext: PaywallContext = .general
-    @State private var paywallSource = "settings_upgrade_row"
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var intelligenceEngine = ReadingIntelligenceEngine.shared
     private static var hasAutoShownPaywall = false
 
     private var goalSummaryText: String {
-        let base = String(format: NSLocalizedString("home_minutes", comment: ""), dailyGoalMinutes)
-        if reminderEnabled {
-            let time = String(format: "%02d:%02d", ReadingPreferences.reminderHour, ReadingPreferences.reminderMinute)
-            return "\(base) · \(time)"
-        }
-        return base
+        let base = meL10n("home_minutes", dailyGoalMinutes)
+        guard reminderEnabled else { return base }
+        return "\(base) · \(String(format: "%02d:%02d", ReadingPreferences.reminderHour, ReadingPreferences.reminderMinute))"
     }
 
     private var ttsRateSummary: String {
@@ -48,71 +60,33 @@ struct MeView: View {
 
     private var nativeIntelligenceStatusText: String {
         switch intelligenceEngine.nativeAvailability {
-        case .available:
-            return NSLocalizedString("ai_status_native_available", comment: "")
-        case .simulated:
-            return NSLocalizedString("ai_badge_simulated_preview", comment: "")
-        case .unavailable(let reason):
-            return reason
+        case .available: return meL10n("ai_status_native_available")
+        case .simulated: return meL10n("ai_badge_simulated_preview")
+        case .unavailable(let reason): return reason
         }
     }
 
     var body: some View {
         List {
             proSection
-
             readingExperienceSection
             syncAndAppearanceSection
             supportAndAboutSection
             debugSection
             versionFooterSection
         }
-        .listStyle(.insetGrouped)
+        .meSettingsList()
         .listSectionSpacing(14)
-        .scrollContentBackground(.hidden)
         .contentMargins(.top, 6, for: .scrollContent)
         .contentMargins(.bottom, 28, for: .scrollContent)
-        .frame(maxWidth: 700)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppColors.background.ignoresSafeArea())
-        .navigationTitle(NSLocalizedString("settings_title", comment: ""))
+        .navigationTitle(meL10n("settings_title"))
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.locale, AppAppearancePreferences.locale)
         .id(localizationRefreshID)
         .onReceive(NotificationCenter.default.publisher(for: AppAppearancePreferences.languageDidChange)) { _ in
             localizationRefreshID = AppAppearancePreferences.language.rawValue
         }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: paywallContext, analyticsSource: paywallSource)
-        }
-        .sheet(isPresented: $showPageTurnGuide) {
-            PageTurnGuideView(initialTopic: .watch)
-                .appSheetStyle(.content)
-        }
-        .sheet(isPresented: $showManageSubscription) {
-            ProStatusView(source: "settings_pro_card")
-        }
-        .sheet(item: $presentingProactiveOffer) { offer in
-            AbandonedCheckoutRescueSheet(
-                offer: offer,
-                analyticsSource: "settings_winback",
-                onPurchaseSuccess: {
-                    proactiveOffer = nil
-                }
-            )
-        }
-        #if DEBUG
-        .sheet(item: $debugRescuePreviewOffer) { offer in
-            AbandonedCheckoutRescueSheet(
-                offer: offer,
-                analyticsSource: "debug_preview",
-                onPurchaseSuccess: {}
-            )
-        }
-        .sheet(isPresented: $showDebugRetentionPreview) {
-            ProStatusView(source: "debug_preview")
-        }
-        #endif
+        .sheet(item: $activeSheet) { sheetContent(for: $0) }
         .task {
             let status = await ProPurchaseManager.shared.refreshSubscriptionStatus(forceRefresh: false)
             if status.isCancelledPendingExpiry {
@@ -123,386 +97,274 @@ struct MeView: View {
                 proactiveOffer = nil
             }
         }
-        .onAppear {
-            let args = ProcessInfo.processInfo.arguments
-            if args.contains("-ShowPaywall") && !Self.hasAutoShownPaywall {
-                Self.hasAutoShownPaywall = true
-                showPaywall = true
+        .onAppear(perform: handleLaunchArguments)
+    }
+
+    @ViewBuilder
+    private func sheetContent(for sheet: ActiveSheet) -> some View {
+        switch sheet {
+        case .paywall(let context, let source):
+            PaywallView(context: context, analyticsSource: source)
+        case .pageTurnGuide:
+            PageTurnGuideView(initialTopic: .watch).appSheetStyle(.content)
+        case .proStatus(let source):
+            ProStatusView(source: source)
+        case .share:
+            ActivityViewController(activityItems: [meL10n("settings_share_app_message")])
+        case .rescueOffer(let offer, let source, let clearOnSuccess):
+            AbandonedCheckoutRescueSheet(offer: offer, analyticsSource: source) {
+                if clearOnSuccess { proactiveOffer = nil }
             }
-            #if DEBUG
-            if args.contains("-ShowRescueOfferPreview") && !Self.hasAutoShownPaywall {
-                Self.hasAutoShownPaywall = true
-                debugRescuePreviewOffer = ProOfferBuilder.debugPreviewOffer(kind: .abandonedCheckoutRescue)
-            } else if args.contains("-ShowManageSubscriptionPreview") && !Self.hasAutoShownPaywall {
-                Self.hasAutoShownPaywall = true
-                showDebugRetentionPreview = true
-            }
-            #endif
+        #if DEBUG
+        case .whatsNewPreview:
+            RemoteBlindTapWhatsNewSheet(isDebugPreview: true)
+        #endif
         }
+    }
+
+    private func handleLaunchArguments() {
+        guard !Self.hasAutoShownPaywall else { return }
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-ShowPaywall") {
+            activeSheet = .paywall(.general, "settings_upgrade_row")
+        }
+        #if DEBUG
+        if activeSheet == nil {
+            if args.contains("-ShowHalfDayNoTrialPaywall") {
+                proPurchase.setPaywallExperimentOverride(.halfDayNoTrial)
+                proPurchase.expireHalfDayPassNowForTesting()
+                activeSheet = .paywall(.halfDayPassEnded, "debug_preview")
+            } else if args.contains("-ShowRescueOfferPreview") {
+                activeSheet = .rescueOffer(ProOfferBuilder.debugPreviewOffer(kind: .abandonedCheckoutRescue), "debug_preview", clearOnSuccess: false)
+            } else if args.contains("-ShowManageSubscriptionPreview") {
+                activeSheet = .proStatus("debug_preview")
+            }
+        }
+        #endif
+        if activeSheet != nil { Self.hasAutoShownPaywall = true }
     }
 
     // MARK: - Sections
 
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
+    private func sectionHeader(_ key: String) -> some View {
+        Text(meL10n(key))
             .font(.system(size: 12.5, weight: .semibold))
             .foregroundStyle(AppColors.secondaryText)
             .textCase(nil)
     }
 
+    private func navRow<Destination: View>(
+        icon: String, color: Color, titleKey: String, trailing: String? = nil,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        NavigationLink {
+            LazyView(destination()).navigationBarTitleDisplayMode(.inline)
+        } label: {
+            MeRow(icon: icon, iconColor: color, title: meL10n(titleKey), trailingText: trailing)
+        }
+    }
+
     private var readingExperienceSection: some View {
         Section {
             Toggle(isOn: $launchDirectlyToReader) {
-                MeRow(
-                    icon: "bolt.fill",
-                    iconColor: AppColors.accentBlue,
-                    title: NSLocalizedString("settings_launch_to_reader", comment: ""),
-                    subtitle: NSLocalizedString("settings_launch_to_reader_subtitle", comment: "")
-                )
+                MeRow(icon: "bolt.fill", iconColor: AppColors.accentBlue,
+                      title: meL10n("settings_launch_to_reader"), subtitle: meL10n("settings_launch_to_reader_subtitle"))
             }
             .tint(AppColors.actionFill)
 
-            NavigationLink {
-                LazyView(ReadingGoalSettingsView())
-                    .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                MeRow(
-                    icon: "target",
-                    iconColor: AppColors.accentBlue,
-                    title: NSLocalizedString("settings_goal_reminder", comment: ""),
-                    trailingText: goalSummaryText
-                )
+            navRow(icon: "target", color: AppColors.accentBlue, titleKey: "settings_goal_reminder", trailing: goalSummaryText) {
+                ReadingGoalSettingsView()
             }
-
-            NavigationLink {
-                LazyView(TTSSettingsView())
-                    .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                MeRow(
-                    icon: "waveform",
-                    iconColor: .indigo,
-                    title: NSLocalizedString("settings_tts_voice", comment: ""),
-                    trailingText: ttsRateSummary
-                )
+            navRow(icon: "waveform", color: .indigo, titleKey: "settings_tts_voice", trailing: ttsRateSummary) {
+                TTSSettingsView()
             }
-
-            NavigationLink {
-                LazyView(ShortcutsGuideView())
-                    .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                MeRow(
-                    icon: "square.stack.3d.up.fill",
-                    iconColor: AppColors.accentBlue,
-                    title: NSLocalizedString("settings_shortcuts_title", comment: "")
-                )
+            navRow(icon: "square.stack.3d.up.fill", color: AppColors.accentBlue, titleKey: "settings_shortcuts_title") {
+                ShortcutsGuideView()
             }
-        } header: {
-            sectionHeader(NSLocalizedString("settings_reading_section", comment: ""))
-        }
+        } header: { sectionHeader("settings_reading_section") }
     }
 
     private var syncAndAppearanceSection: some View {
         Section {
             if proPurchase.hasProAccess {
                 NavigationLink {
-                    CloudSyncSettingsView(service: AppModule.shared?.cloudSync)
-                        .navigationBarTitleDisplayMode(.inline)
+                    CloudSyncSettingsView(service: AppModule.shared?.cloudSync).navigationBarTitleDisplayMode(.inline)
                 } label: {
-                    CloudSyncRow(
-                        showsChevron: false,
-                        showsProBadge: false,
-                        isEnabled: CloudSyncPreferences.isEnabled
-                    )
+                    CloudSyncRow(locked: false, isEnabled: CloudSyncPreferences.isEnabled)
                 }
             } else {
-                Button {
-                    paywallContext = .cloudSync
-                    paywallSource = "settings_cloud_sync"
-                    showPaywall = true
-                } label: {
-                    CloudSyncRow(
-                        showsChevron: true,
-                        showsProBadge: true,
-                        isEnabled: false
-                    )
+                Button { activeSheet = .paywall(.cloudSync, "settings_cloud_sync") } label: {
+                    CloudSyncRow(locked: true, isEnabled: false)
                 }
                 .buttonStyle(.plain)
             }
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    MeRow(
-                        icon: "globe",
-                        iconColor: AppColors.accentBlue,
-                        title: NSLocalizedString("settings_language", comment: ""),
-                        trailingText: AppAppearancePreferences.language.localizedName
-                    )
-                    Image(systemName: "arrow.up.forward")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
+            MeActionRow(
+                icon: "globe", iconColor: AppColors.accentBlue, title: meL10n("settings_language"),
+                trailingText: AppAppearancePreferences.language.localizedName,
+                disclosure: MeChevron(systemName: "arrow.up.forward", size: 12), spacing: 6
+            ) {
+                meImpact()
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
-            .buttonStyle(.plain)
 
             Picker(selection: themeBinding) {
-                ForEach(AppTheme.allCases) { theme in
-                    Text(theme.localizedName).tag(theme.rawValue)
-                }
+                ForEach(AppTheme.allCases) { Text($0.localizedName).tag($0.rawValue) }
             } label: {
-                MeRow(
-                    icon: "circle.lefthalf.filled",
-                    iconColor: .indigo,
-                    title: NSLocalizedString("settings_theme", comment: "")
-                )
+                MeRow(icon: "circle.lefthalf.filled", iconColor: .indigo, title: meL10n("settings_theme"))
             }
             .tint(AppColors.secondaryText)
-        } header: {
-            sectionHeader(NSLocalizedString("settings_sync_appearance_section", comment: ""))
-        }
+        } header: { sectionHeader("settings_sync_appearance_section") }
     }
 
-    /// Until when, while that is not settled
     private var proLine: String {
         let status = proPurchase.subscriptionStatus
         guard status.isAutoRenewingSubscription, status.isInTrial || !status.willRenew, let end = status.expirationDate else {
             return CloudSyncL10n.text("pro_settings_active_body")
         }
-        return String(format: NSLocalizedString(status.willRenew ? "pro_trial_until" : "pro_until", comment: ""), end.dayText)
+        return meL10n(status.willRenew ? "pro_trial_until" : "pro_until", end.dayText)
     }
 
-    /// The lower price for people whose Pro ends or has ended, while the store has one
     @ViewBuilder
     private var offerRow: some View {
         let status = proPurchase.subscriptionStatus
         if status.isCancelledPendingExpiry || status.isLapsedSubscriber, let offer = proactiveOffer {
-            Button { presentingProactiveOffer = offer } label: {
-                HStack {
-                    MeRow(
-                        icon: "tag.fill",
-                        iconColor: AppColors.accentBlue,
-                        title: NSLocalizedString("rescue_offer_title", comment: ""),
-                        trailingText: String(format: NSLocalizedString("rescue_offer_badge_format", comment: ""), offer.savingsPercent)
-                    )
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            MeActionRow(
+                icon: "tag.fill", iconColor: AppColors.accentBlue, title: meL10n("rescue_offer_title"),
+                trailingText: meL10n("rescue_offer_badge_format", offer.savingsPercent)
+            ) { activeSheet = .rescueOffer(offer, "settings_winback", clearOnSuccess: true) }
         }
+    }
+
+    private func proStudyBanner(title: String, line: String, showsChevron: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                ProStudyWords(title: title, line: line)
+                if showsChevron { MeChevron(tint: .white.opacity(0.8)) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(ProStudyBackground())
     }
 
     @ViewBuilder
     private var proSection: some View {
-        if proPurchase.hasProAccess {
+        if proPurchase.hasPaidProAccess {
             Section {
-                Button { showManageSubscription = true } label: {
-                    ProStudyWords(title: "paywall_success_title", line: proLine)
-                        .contentShape(Rectangle())
+                proStudyBanner(title: "paywall_success_title", line: proLine, showsChevron: false) {
+                    activeSheet = .proStatus("settings_pro_card")
                 }
-                .buttonStyle(.plain)
-                .listRowBackground(ProStudyBackground())
-
-                ProEntitlementCard(
-                    subscriptionStatus: proPurchase.subscriptionStatus,
-                    onManageSubscription: {
-                        showManageSubscription = true
-                    }
-                )
+                ProEntitlementCard(subscriptionStatus: proPurchase.subscriptionStatus) {
+                    activeSheet = .proStatus("settings_pro_card")
+                }
                 .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-
                 offerRow
+            }
+        } else if proPurchase.isHalfDayPassActive, let remaining = proPurchase.halfDayPassState.remainingTimeText() {
+            Section {
+                proStudyBanner(title: "half_day_settings_title", line: meL10n("half_day_settings_body", remaining), showsChevron: true) {
+                    activeSheet = .paywall(.halfDayPassActive, "settings_half_day_card")
+                }
             }
         } else {
             Section {
-                Button(action: {
-                    paywallContext = .general
-                    paywallSource = "settings_upgrade_row"
-                    showPaywall = true
-                }) {
-                    HStack(spacing: 14) {
-                        ProStudyWords(title: "paywall_title", line: CloudSyncL10n.text("pro_settings_upgrade_body"))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.8))
-                    }
-                    .contentShape(Rectangle())
+                proStudyBanner(title: "paywall_title", line: CloudSyncL10n.text("pro_settings_upgrade_body"), showsChevron: true) {
+                    activeSheet = .paywall(.general, "settings_upgrade_row")
                 }
-                .buttonStyle(.plain)
-                .listRowBackground(ProStudyBackground())
-
                 offerRow
             }
         }
+    }
+
+    private var paywallABDebugSummary: String {
+        let variantName = meL10n(proPurchase.paywallExperimentVariant == .halfDayNoTrial
+            ? "paywall_ab_override_half_day" : "paywall_ab_override_traditional")
+        return "\(variantName) · \(proPurchase.halfDayPassState.analyticsValue)"
     }
 
     @ViewBuilder
     private var debugSection: some View {
         if proPurchase.isDeveloperModeEnabled {
             Section {
-                Picker(
-                    selection: Binding(
-                        get: { proPurchase.overrideMode },
-                        set: { proPurchase.setOverrideMode($0) }
-                    )
-                ) {
-                    ForEach(ProAccessOverride.allCases) { mode in
-                        Text(mode.localizedTitle).tag(mode)
-                    }
+                Picker(selection: Binding(get: { proPurchase.overrideMode }, set: { proPurchase.setOverrideMode($0) })) {
+                    ForEach(ProAccessOverride.allCases) { Text($0.localizedTitle).tag($0) }
                 } label: {
-                    MeRow(
-                        icon: "wrench.and.screwdriver.fill",
-                        iconColor: .purple,
-                        title: NSLocalizedString("settings_pro_status_switch", comment: "")
-                    )
+                    MeRow(icon: "wrench.and.screwdriver.fill", iconColor: .purple, title: meL10n("settings_pro_status_switch"))
                 }
 
-                Button(action: {
-                    paywallContext = .general
-                    showPaywall = true
-                }) {
-                    HStack {
-                        MeRow(
-                            icon: "cart.fill",
-                            iconColor: AppColors.accentBlue,
-                            title: NSLocalizedString("settings_open_paywall", comment: "")
-                        )
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+                Picker(selection: Binding(get: { proPurchase.paywallExperimentOverride }, set: { proPurchase.setPaywallExperimentOverride($0) })) {
+                    ForEach(PaywallExperimentOverride.allCases) { Text($0.localizedTitle).tag($0) }
+                } label: {
+                    MeRow(icon: "flask.fill", iconColor: AppColors.accentTeal,
+                          title: meL10n("paywall_ab_settings_title"), subtitle: paywallABDebugSummary)
+                }
+
+                if proPurchase.isHalfDayPassActive {
+                    Button { proPurchase.expireHalfDayPassNowForTesting() } label: {
+                        MeRow(icon: "hourglass.bottomhalf.filled", iconColor: .orange, title: meL10n("settings_debug_expire_half_day"))
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                if proPurchase.paywallExperimentVariant == .halfDayNoTrial {
+                    Button { proPurchase.resetHalfDayPassForTesting() } label: {
+                        MeRow(icon: "clock.arrow.circlepath", iconColor: AppColors.accentBlue, title: meL10n("settings_debug_reset_half_day"))
+                    }
+                    .buttonStyle(.plain)
+                }
 
+                MeActionRow(icon: "cart.fill", iconColor: AppColors.accentBlue, title: meL10n("settings_open_paywall")) {
+                    activeSheet = .paywall(.general, "settings_upgrade_row")
+                }
                 #if DEBUG
-                Button(action: {
-                    debugRescuePreviewOffer = ProOfferBuilder.debugPreviewOffer(kind: .abandonedCheckoutRescue)
-                }) {
-                    HStack {
-                        MeRow(
-                            icon: "tag.fill",
-                            iconColor: AppColors.accentTeal,
-                            title: NSLocalizedString("settings_debug_preview_rescue", comment: "")
-                        )
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
+                MeActionRow(icon: "tag.fill", iconColor: AppColors.accentTeal, title: meL10n("settings_debug_preview_rescue")) {
+                    activeSheet = .rescueOffer(ProOfferBuilder.debugPreviewOffer(kind: .abandonedCheckoutRescue), "debug_preview", clearOnSuccess: false)
                 }
-                .buttonStyle(.plain)
-
-                Button(action: {
-                    showDebugRetentionPreview = true
-                }) {
-                    HStack {
-                        MeRow(
-                            icon: "arrow.triangle.2.circlepath",
-                            iconColor: .orange,
-                            title: NSLocalizedString("settings_debug_preview_retention", comment: "")
-                        )
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
+                MeActionRow(icon: "arrow.triangle.2.circlepath", iconColor: .orange, title: meL10n("settings_debug_preview_retention")) {
+                    activeSheet = .proStatus("debug_preview")
                 }
-                .buttonStyle(.plain)
+                MeActionRow(icon: "sparkles.rectangle.stack.fill", iconColor: AppColors.accentBlue, title: meL10n("settings_debug_preview_whats_new")) {
+                    activeSheet = .whatsNewPreview
+                }
                 #endif
 
-                Toggle(
-                    isOn: Binding(
-                        get: { intelligenceEngine.simulationEnabled },
-                        set: { intelligenceEngine.setSimulationEnabled($0) }
-                    )
-                ) {
-                    MeRow(
-                        icon: "sparkles",
-                        iconColor: AppColors.accentBlue,
-                        title: NSLocalizedString("settings_debug_simulate_ai", comment: ""),
-                        subtitle: nativeIntelligenceStatusText
-                    )
+                Toggle(isOn: Binding(get: { intelligenceEngine.simulationEnabled }, set: { intelligenceEngine.setSimulationEnabled($0) })) {
+                    MeRow(icon: "sparkles", iconColor: AppColors.accentBlue,
+                          title: meL10n("settings_debug_simulate_ai"), subtitle: nativeIntelligenceStatusText)
                 }
                 .tint(AppColors.actionFill)
 
-                Button(role: .destructive, action: {
-                    proPurchase.resetLocalPurchaseState()
-                }) {
-                    MeRow(
-                        icon: "arrow.counterclockwise",
-                        iconColor: .red,
-                        title: NSLocalizedString("settings_reset_purchase_cache", comment: "")
-                    )
+                Button(role: .destructive) { proPurchase.resetLocalPurchaseState() } label: {
+                    MeRow(icon: "arrow.counterclockwise", iconColor: .red, title: meL10n("settings_reset_purchase_cache"))
                 }
             } header: {
-                sectionHeader(NSLocalizedString("settings_developer_testing_section", comment: ""))
+                sectionHeader("settings_developer_testing_section")
             } footer: {
-                Text(NSLocalizedString("settings_developer_testing_footer", comment: ""))
+                Text(meL10n("settings_developer_testing_footer"))
             }
         }
     }
 
     private var supportAndAboutSection: some View {
         Section {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showPageTurnGuide = true
-            } label: {
-                HStack(spacing: 12) {
-                    MeRow(
-                        icon: "sparkles",
-                        iconColor: AppColors.accentBlue,
-                        title: NSLocalizedString("guide_sheet_title", comment: ""),
-                        subtitle: NSLocalizedString("guide_settings_row_subtitle", comment: "")
-                    )
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(AppColors.tertiaryText)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            NavigationLink {
-                FeedbackView()
-                    .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                MeRow(
-                    icon: "envelope.fill",
-                    iconColor: AppColors.accentBlue,
-                    title: NSLocalizedString("settings_feedback_section", comment: "")
-                )
+            MeActionRow(
+                icon: "sparkles", iconColor: AppColors.accentBlue,
+                title: meL10n("guide_sheet_title"), subtitle: meL10n("guide_settings_row_subtitle"),
+                disclosure: MeChevron(size: 12, tint: AppColors.tertiaryText), spacing: 12
+            ) {
+                meImpact()
+                activeSheet = .pageTurnGuide
             }
 
-            RateAppRow()
-            ShareAppRow()
-
-            NavigationLink {
-                AboutDetailView()
-                    .navigationTitle(NSLocalizedString("settings_about", comment: ""))
-                    .navigationBarTitleDisplayMode(.inline)
-            } label: {
-                MeRow(
-                    icon: "info.circle.fill",
-                    iconColor: .secondary,
-                    title: NSLocalizedString("settings_about", comment: "")
-                )
+            navRow(icon: "envelope.fill", color: AppColors.accentBlue, titleKey: "settings_feedback_section") { FeedbackView() }
+            MeActionRow(icon: "star.bubble.fill", iconColor: .orange, title: meL10n("settings_rate_app"), action: AppStoreReviewLink.open)
+            MeActionRow(icon: "square.and.arrow.up", iconColor: AppColors.accentBlue, title: meL10n("settings_share_app")) {
+                activeSheet = .share
             }
-        } header: {
-            sectionHeader(NSLocalizedString("settings_support_about_section", comment: ""))
-        }
+            navRow(icon: "info.circle.fill", color: .secondary, titleKey: "settings_about") {
+                AboutDetailView().navigationTitle(meL10n("settings_about"))
+            }
+        } header: { sectionHeader("settings_support_about_section") }
     }
 
     private var versionFooterSection: some View {
@@ -511,7 +373,7 @@ struct MeView: View {
                 Text("PagePilot \(Bundle.main.appVersion)")
                     .font(.system(size: 12.5, weight: .semibold, design: .serif))
                     .foregroundStyle(AppColors.secondaryText)
-                Text(NSLocalizedString("about_tagline", comment: ""))
+                Text(meL10n("about_tagline"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(AppColors.tertiaryText)
                     .multilineTextAlignment(.center)
@@ -526,15 +388,11 @@ struct MeView: View {
     }
 
     private var themeBinding: Binding<String> {
-        Binding(
-            get: { selectedTheme },
-            set: { newValue in
-                selectedTheme = newValue
-                AppAppearancePreferences.theme = AppTheme(rawValue: newValue) ?? .system
-            }
-        )
+        Binding(get: { selectedTheme }, set: {
+            selectedTheme = $0
+            AppAppearancePreferences.theme = AppTheme(rawValue: $0) ?? .system
+        })
     }
-
 }
 
 // MARK: - Reading Goal & Reminder
@@ -545,42 +403,36 @@ private struct ReadingGoalSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showNotificationDeniedAlert = false
 
-    private let quickPresets = [15, 30, 45, 60]
-
     var body: some View {
         List {
             Section {
                 VStack(spacing: 16) {
                     VStack(spacing: 4) {
-                        Text(String(format: NSLocalizedString("home_minutes", comment: ""), dailyGoalMinutes))
+                        Text(meL10n("home_minutes", dailyGoalMinutes))
                             .font(.system(size: 36, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(AppColors.primaryText)
-
-                        Text(NSLocalizedString("settings_daily_goal", comment: ""))
+                        Text(meL10n("settings_daily_goal"))
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(AppColors.secondaryText)
                     }
                     .padding(.top, 6)
 
                     HStack(spacing: 8) {
-                        ForEach(quickPresets, id: \.self) { preset in
+                        ForEach([15, 30, 45, 60], id: \.self) { preset in
                             let isSelected = dailyGoalMinutes == preset
                             Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                                    dailyGoalMinutes = preset
-                                }
+                                meImpact()
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { dailyGoalMinutes = preset }
                             } label: {
-                                Text(String(format: NSLocalizedString("home_minutes", comment: ""), preset))
+                                Text(meL10n("home_minutes", preset))
                                     .font(.system(size: 13, weight: isSelected ? .bold : .semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(isSelected ? AppColors.primaryButtonForeground : AppColors.primaryText)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 36)
                                     .background(
-                                        isSelected
-                                            ? AnyShapeStyle(AppColors.primaryButtonFill)
+                                        isSelected ? AnyShapeStyle(AppColors.primaryButtonFill)
                                             : AnyShapeStyle(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045)),
                                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     )
@@ -589,14 +441,8 @@ private struct ReadingGoalSettingsView: View {
                         }
                     }
 
-                    Stepper(
-                        value: $dailyGoalMinutes,
-                        in: ReadingPreferences.dailyGoalRange,
-                        step: 5
-                    ) {
-                        Text(NSLocalizedString("settings_goal_presets", comment: ""))
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(AppColors.secondaryText)
+                    Stepper(value: $dailyGoalMinutes, in: ReadingPreferences.dailyGoalRange, step: 5) {
+                        Text(meL10n("settings_goal_presets")).font(.system(size: 14, weight: .medium)).foregroundStyle(AppColors.secondaryText)
                     }
                 }
                 .padding(.vertical, 6)
@@ -604,191 +450,119 @@ private struct ReadingGoalSettingsView: View {
 
             Section {
                 Toggle(isOn: $reminderEnabled) {
-                    MeRow(
-                        icon: "bell.fill",
-                        iconColor: .orange,
-                        title: NSLocalizedString("settings_reminder", comment: "")
-                    )
+                    MeRow(icon: "bell.fill", iconColor: .orange, title: meL10n("settings_reminder"))
                 }
                 .tint(AppColors.actionFill)
-
                 if reminderEnabled {
-                    DatePicker(
-                        NSLocalizedString("settings_reminder_time", comment: ""),
-                        selection: reminderTimeBinding,
-                        displayedComponents: .hourAndMinute
-                    )
+                    DatePicker(meL10n("settings_reminder_time"), selection: reminderTimeBinding, displayedComponents: .hourAndMinute)
                 }
             } footer: {
-                if reminderEnabled {
-                    Text(NSLocalizedString("settings_reminder_footer", comment: ""))
-                }
+                if reminderEnabled { Text(meL10n("settings_reminder_footer")) }
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .frame(maxWidth: 700)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppColors.background.ignoresSafeArea())
-        .navigationTitle(NSLocalizedString("settings_goal_reminder", comment: ""))
-        .alert(
-            NSLocalizedString("settings_reminder_denied_title", comment: ""),
-            isPresented: $showNotificationDeniedAlert
-        ) {
-            Button(NSLocalizedString("cancel_button", comment: ""), role: .cancel) {}
-            Button(NSLocalizedString("settings_reminder_open_settings", comment: "")) {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
+        .meSettingsList()
+        .navigationTitle(meL10n("settings_goal_reminder"))
+        .alert(meL10n("settings_reminder_denied_title"), isPresented: $showNotificationDeniedAlert) {
+            Button(meL10n("cancel_button"), role: .cancel) {}
+            Button(meL10n("settings_reminder_open_settings")) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
-        } message: {
-            Text(NSLocalizedString("settings_reminder_denied_body", comment: ""))
-        }
+        } message: { Text(meL10n("settings_reminder_denied_body")) }
         .onChange(of: dailyGoalMinutes) { _, newValue in
             NotificationCenter.default.post(name: ReadingPreferences.dailyGoalDidChange, object: newValue)
         }
         .onChange(of: reminderEnabled) { _, newValue in
             Task {
                 if newValue {
-                    ensureReminderTimeDefaults()
-                    let granted = await ReadingReminderScheduler.shared.requestAuthorization(source: "settings")
-                    if granted {
-                        await ReadingReminderScheduler.shared.reschedule()
-                    } else {
-                        await MainActor.run {
-                            reminderEnabled = false
-                            showNotificationDeniedAlert = true
-                        }
+                    if UserDefaults.standard.object(forKey: ReadingPreferences.Keys.reminderHour) == nil {
+                        ReadingPreferences.reminderHour = ReadingPreferences.defaultReminderHour
                     }
-                } else {
-                    await ReadingReminderScheduler.shared.reschedule()
+                    if UserDefaults.standard.object(forKey: ReadingPreferences.Keys.reminderMinute) == nil {
+                        ReadingPreferences.reminderMinute = ReadingPreferences.defaultReminderMinute
+                    }
+                    guard await ReadingReminderScheduler.shared.requestAuthorization(source: "settings") else {
+                        await MainActor.run { reminderEnabled = false; showNotificationDeniedAlert = true }
+                        return
+                    }
                 }
+                await ReadingReminderScheduler.shared.reschedule()
             }
         }
     }
 
     private var reminderTimeBinding: Binding<Date> {
         Binding(
-            get: {
-                var components = DateComponents()
-                components.hour = ReadingPreferences.reminderHour
-                components.minute = ReadingPreferences.reminderMinute
-                return Calendar.current.date(from: components) ?? Date()
-            },
+            get: { Calendar.current.date(from: DateComponents(hour: ReadingPreferences.reminderHour, minute: ReadingPreferences.reminderMinute)) ?? Date() },
             set: { newValue in
-                let components = Calendar.current.dateComponents([.hour, .minute], from: newValue)
-                ReadingPreferences.reminderHour = components.hour ?? ReadingPreferences.defaultReminderHour
-                ReadingPreferences.reminderMinute = components.minute ?? ReadingPreferences.defaultReminderMinute
+                let c = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+                ReadingPreferences.reminderHour = c.hour ?? ReadingPreferences.defaultReminderHour
+                ReadingPreferences.reminderMinute = c.minute ?? ReadingPreferences.defaultReminderMinute
                 Task { await ReadingReminderScheduler.shared.reschedule() }
             }
         )
     }
-
-    private func ensureReminderTimeDefaults() {
-        if UserDefaults.standard.object(forKey: ReadingPreferences.Keys.reminderHour) == nil {
-            ReadingPreferences.reminderHour = ReadingPreferences.defaultReminderHour
-        }
-        if UserDefaults.standard.object(forKey: ReadingPreferences.Keys.reminderMinute) == nil {
-            ReadingPreferences.reminderMinute = ReadingPreferences.defaultReminderMinute
-        }
-    }
 }
 
 private struct CloudSyncRow: View {
-    let showsChevron: Bool
-    let showsProBadge: Bool
+    let locked: Bool
     let isEnabled: Bool
 
     var body: some View {
         HStack(spacing: 12) {
             MeRow(
-                icon: "icloud.fill",
-                iconColor: AppColors.accentBlue,
-                title: CloudSyncL10n.text("cloud_sync_section"),
-                trailingText: showsProBadge
-                    ? nil
-                    : NSLocalizedString(isEnabled ? "settings_status_on" : "settings_status_off", comment: ""),
-                trailingTint: (!showsProBadge && isEnabled) ? AppColors.accentTeal : nil
+                icon: "icloud.fill", iconColor: AppColors.accentBlue, title: CloudSyncL10n.text("cloud_sync_section"),
+                trailingText: locked ? nil : meL10n(isEnabled ? "settings_status_on" : "settings_status_off"),
+                trailingTint: (!locked && isEnabled) ? AppColors.accentTeal : nil
             )
-            if showsProBadge {
+            if locked {
                 Spacer(minLength: 8)
-                ProBadge()
-            }
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                Text("PRO")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(AppColors.horizontalGradient, in: Capsule())
+                MeChevron()
             }
         }
         .contentShape(Rectangle())
     }
 }
 
-private struct ProBadge: View {
-    var body: some View {
-        Text("PRO")
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(AppColors.horizontalGradient)
-            .clipShape(Capsule())
-    }
-}
-
 // MARK: - App Appearance Preferences
 
 enum AppLanguage: String, CaseIterable, Identifiable {
-    case english = "en"
-    case simplifiedChinese = "zh-Hans"
-    case spanish = "es"
-    case french = "fr"
-    case german = "de"
-
+    case english = "en", simplifiedChinese = "zh-Hans", spanish = "es", french = "fr", german = "de"
     var id: String { rawValue }
 
     var localizedName: String {
         switch self {
-        case .english:
-            return NSLocalizedString("settings_language_english", comment: "")
-        case .simplifiedChinese:
-            return NSLocalizedString("settings_language_chinese", comment: "")
-        case .spanish:
-            return NSLocalizedString("settings_language_spanish", comment: "")
-        case .french:
-            return NSLocalizedString("settings_language_french", comment: "")
-        case .german:
-            return NSLocalizedString("settings_language_german", comment: "")
+        case .english: return meL10n("settings_language_english")
+        case .simplifiedChinese: return meL10n("settings_language_chinese")
+        case .spanish: return meL10n("settings_language_spanish")
+        case .french: return meL10n("settings_language_french")
+        case .german: return meL10n("settings_language_german")
         }
     }
 }
 
 enum AppTheme: String, CaseIterable, Identifiable {
-    case system
-    case light
-    case dark
-
+    case system, light, dark
     var id: String { rawValue }
 
     var localizedName: String {
         switch self {
-        case .system:
-            return NSLocalizedString("settings_theme_system", comment: "")
-        case .light:
-            return NSLocalizedString("settings_theme_light", comment: "")
-        case .dark:
-            return NSLocalizedString("settings_theme_dark", comment: "")
+        case .system: return meL10n("settings_theme_system")
+        case .light: return meL10n("settings_theme_light")
+        case .dark: return meL10n("settings_theme_dark")
         }
     }
 
     var interfaceStyle: UIUserInterfaceStyle {
         switch self {
-        case .system:
-            return .unspecified
-        case .light:
-            return .light
-        case .dark:
-            return .dark
+        case .system: return .unspecified
+        case .light: return .light
+        case .dark: return .dark
         }
     }
 }
@@ -801,66 +575,34 @@ enum AppAppearancePreferences {
 
     static let languageDidChange = Notification.Name("AppAppearancePreferencesLanguageDidChange")
     static let themeDidChange = Notification.Name("AppAppearancePreferencesThemeDidChange")
+    private static let languagePrefixes: [(String, AppLanguage)] = [
+        ("zh", .simplifiedChinese), ("es", .spanish), ("fr", .french), ("de", .german), ("en", .english),
+    ]
 
-    /// Resolves the active app language from Apple's native per-app Preferred Language
-    /// (`Bundle.main.preferredLocalizations`), falling back to `Locale.preferredLanguages`.
     static func resolvedLanguage(
         preferredLocalizations: [String] = Bundle.main.preferredLocalizations,
         fallbackLanguages: [String] = Locale.preferredLanguages
     ) -> AppLanguage {
         for candidate in preferredLocalizations + fallbackLanguages {
             let normalized = candidate.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard !normalized.isEmpty else { continue }
-            if normalized.hasPrefix("zh") {
-                return .simplifiedChinese
-            }
-            if normalized.hasPrefix("es") {
-                return .spanish
-            }
-            if normalized.hasPrefix("fr") {
-                return .french
-            }
-            if normalized.hasPrefix("de") {
-                return .german
-            }
-            if normalized.hasPrefix("en") {
-                return .english
-            }
+            if let match = languagePrefixes.first(where: { normalized.hasPrefix($0.0) }) { return match.1 }
         }
         return .english
     }
 
-    static var language: AppLanguage {
-        resolvedLanguage()
-    }
+    static var language: AppLanguage { resolvedLanguage() }
 
     static var theme: AppTheme {
-        get {
-            if let raw = UserDefaults.standard.string(forKey: Keys.theme),
-               let theme = AppTheme(rawValue: raw) {
-                return theme
-            }
-            return .system
-        }
+        get { UserDefaults.standard.string(forKey: Keys.theme).flatMap(AppTheme.init(rawValue:)) ?? .system }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: Keys.theme)
             NotificationCenter.default.post(name: themeDidChange, object: newValue)
         }
     }
 
-    /// Cleans up legacy `app_language` overrides from v2.0.3 so iOS's native per-app
-    /// Preferred Language (`AppleLanguages`) is the single source of truth everywhere.
-    static func configureLocalization(defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: Keys.language)
-    }
-
-    static func applyTheme(to window: UIWindow?) {
-        window?.overrideUserInterfaceStyle = theme.interfaceStyle
-    }
-
-    static var locale: Locale {
-        Locale(identifier: language.rawValue)
-    }
+    static func configureLocalization(defaults: UserDefaults = .standard) { defaults.removeObject(forKey: Keys.language) }
+    static func applyTheme(to window: UIWindow?) { window?.overrideUserInterfaceStyle = theme.interfaceStyle }
+    static var locale: Locale { Locale(identifier: language.rawValue) }
 }
 
 // MARK: - Pro Entitlement Card
@@ -871,14 +613,9 @@ private struct ProStudyWords: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("settings_pro_unlocked")
-                .font(.system(.footnote, design: .serif, weight: .semibold))
-                .opacity(0.8)
-            Text(NSLocalizedString(title, comment: "").replacingOccurrences(of: "，", with: "，\n"))
-                .font(.serifTitle(size: 20))
-            Text(line.replacingOccurrences(of: "，", with: "，\n"))
-                .font(.footnote)
-                .opacity(0.8)
+            Text("settings_pro_unlocked").font(.system(.footnote, design: .serif, weight: .semibold)).opacity(0.8)
+            Text(meL10n(title).replacingOccurrences(of: "，", with: "，\n")).font(.serifTitle(size: 20))
+            Text(line.replacingOccurrences(of: "，", with: "，\n")).font(.footnote).opacity(0.8)
         }
         .foregroundStyle(.white)
         .multilineTextAlignment(.leading)
@@ -890,7 +627,6 @@ private struct ProStudyWords: View {
     }
 }
 
-/// The study of the paywall. It is dark where the words are.
 private struct ProStudyBackground: View {
     var body: some View {
         GeometryReader { proxy in
@@ -903,36 +639,28 @@ private struct ProStudyBackground: View {
     }
 }
 
-/// Presents owned Pro benefits as a reading perk block inside a normal Me-tab section
-/// (same width as other list rows — no nested card inset).
 private struct ProEntitlementCard: View {
     @Environment(\.colorScheme) private var colorScheme
-
     let subscriptionStatus: ProSubscriptionStatus
     let onManageSubscription: () -> Void
 
-    private var benefits: [(icon: String, title: String)] {
-        [
-            ("icloud.fill", CloudSyncL10n.text("cloud_sync_section")),
-            ("books.vertical.fill", NSLocalizedString("settings_pro_benefit_library", comment: "")),
-            ("highlighter", NSLocalizedString("settings_pro_benefit_notes", comment: "")),
-            ("ipad.and.iphone", NSLocalizedString("settings_pro_benefit_watch", comment: "")),
-        ]
-    }
-
     var body: some View {
+        let benefits: [(String, String)] = [
+            ("icloud.fill", CloudSyncL10n.text("cloud_sync_section")),
+            ("books.vertical.fill", meL10n("settings_pro_benefit_library")),
+            ("highlighter", meL10n("settings_pro_benefit_notes")),
+            ("ipad.and.iphone", meL10n("settings_pro_benefit_watch")),
+        ]
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(benefits.enumerated()), id: \.offset) { _, benefit in
                     VStack(spacing: 4) {
-                        Image(systemName: benefit.icon)
+                        Image(systemName: benefit.0)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundColor(AppColors.accentBlue)
                             .frame(width: 28, height: 28)
-                            .background(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.2 : 0.12))
-                            .clipShape(Circle())
-
-                        Text(benefit.title)
+                            .background(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.2 : 0.12), in: Circle())
+                        Text(benefit.1)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -945,23 +673,14 @@ private struct ProEntitlementCard: View {
 
             if !subscriptionStatus.isLifetime {
                 Divider()
-
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    onManageSubscription()
-                } label: {
+                Button { meImpact(); onManageSubscription() } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "creditcard")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(AppColors.secondaryText)
-                        Text(NSLocalizedString("manage_subscription_button", comment: ""))
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(AppColors.secondaryText)
+                        Image(systemName: "creditcard").font(.system(size: 12.5, weight: .semibold))
+                        Text(meL10n("manage_subscription_button")).font(.system(size: 13.5, weight: .medium))
                         Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(AppColors.tertiaryText)
+                        MeChevron(size: 11.5, tint: AppColors.tertiaryText)
                     }
+                    .foregroundStyle(AppColors.secondaryText)
                     .frame(minHeight: 30)
                     .contentShape(Rectangle())
                 }
@@ -972,7 +691,7 @@ private struct ProEntitlementCard: View {
     }
 }
 
-// MARK: - Reusable Row
+// MARK: - Reusable Rows & Actions
 
 private struct MeRow: View {
     let icon: String
@@ -984,43 +703,23 @@ private struct MeRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(iconColor.opacity(0.13))
-                    .frame(width: 30, height: 30)
-                Image(systemName: icon)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(iconColor)
-            }
-
+            MeIconBadge(icon: icon, tint: iconColor)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 15.5, weight: .medium))
-                    .foregroundStyle(.primary)
+                Text(title).font(.system(size: 15.5, weight: .medium)).foregroundStyle(.primary)
                 if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.88)
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.88)
                 }
             }
-
             if let trailingText {
                 Spacer(minLength: 8)
                 HStack(spacing: 5) {
-                    if let trailingTint {
-                        Circle()
-                            .fill(trailingTint)
-                            .frame(width: 6, height: 6)
-                    }
+                    if let trailingTint { Circle().fill(trailingTint).frame(width: 6, height: 6) }
                     Text(trailingText)
                         .font(.system(size: 14, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(trailingTint ?? .secondary)
                         .lineLimit(1)
                 }
-                // The name may take a second line, the value is never cut.
                 .layoutPriority(1)
             }
         }
@@ -1028,21 +727,22 @@ private struct MeRow: View {
     }
 }
 
-// MARK: - Rate App
+private struct MeActionRow: View {
+    let icon: String
+    let iconColor: Color
+    let title: String
+    var subtitle: String? = nil
+    var trailingText: String? = nil
+    var disclosure = MeChevron()
+    var spacing: CGFloat? = nil
+    let action: () -> Void
 
-private struct RateAppRow: View {
     var body: some View {
-        Button(action: AppStoreReviewLink.open) {
-            HStack {
-                MeRow(
-                    icon: "star.bubble.fill",
-                    iconColor: .orange,
-                    title: NSLocalizedString("settings_rate_app", comment: "")
-                )
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+        Button(action: action) {
+            HStack(spacing: spacing) {
+                MeRow(icon: icon, iconColor: iconColor, title: title, subtitle: subtitle, trailingText: trailingText)
+                if trailingText == nil { Spacer(minLength: 4) }
+                disclosure
             }
             .contentShape(Rectangle())
         }
@@ -1051,93 +751,31 @@ private struct RateAppRow: View {
 }
 
 private enum AppStoreReviewLink {
-    private static let nativeURL = URL(string: "itms-apps://apps.apple.com/app/id6760964443?action=write-review")
-    private static let webURL = URL(string: "https://apps.apple.com/app/id6760964443?action=write-review")
-
     static func open() {
-        guard let nativeURL else { return }
-
-        UIApplication.shared.open(nativeURL) { success in
-            guard !success, let webURL else { return }
-            UIApplication.shared.open(webURL)
-        }
-    }
-}
-
-// MARK: - Share App
-
-private struct ShareAppRow: View {
-    @State private var showShareSheet = false
-
-    var body: some View {
-        Button(action: { showShareSheet = true }) {
-            HStack {
-                MeRow(
-                    icon: "square.and.arrow.up",
-                    iconColor: AppColors.accentBlue,
-                    title: NSLocalizedString("settings_share_app", comment: "")
-                )
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+        guard let native = URL(string: "itms-apps://apps.apple.com/app/id6760964443?action=write-review") else { return }
+        UIApplication.shared.open(native) { success in
+            if !success, let web = URL(string: "https://apps.apple.com/app/id6760964443?action=write-review") {
+                UIApplication.shared.open(web)
             }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $showShareSheet) {
-            ActivityViewController(
-                activityItems: [
-                    NSLocalizedString("settings_share_app_message", comment: "")
-                ]
-            )
         }
     }
 }
 
 private struct ActivityViewController: UIViewControllerRepresentable {
     let activityItems: [Any]
-
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
     }
-
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
-// MARK: - Helpers
-
 private extension Bundle {
-    var appVersion: String {
-        infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-    }
-
-    var buildVersion: String {
-        infoDictionary?["CFBundleVersion"] as? String ?? "?"
-    }
+    var appVersion: String { infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
+    var buildVersion: String { infoDictionary?["CFBundleVersion"] as? String ?? "?" }
 }
 
-#Preview {
-    NavigationView {
-        MeView()
-    }
-    .navigationViewStyle(.stack)
-}
+// MARK: - About Detail Page
 
-// MARK: - LazyView Helper
-struct LazyView<Content: View>: View {
-    private let build: () -> Content
-    
-    init(_ build: @autoclosure @escaping () -> Content) {
-        self.build = build
-    }
-    
-    var body: Content {
-        build()
-    }
-}
-
-// MARK: - About Us Detail Page (二级页)
 private struct AboutDetailView: View {
     @State private var safariURL: IdentifiableURL?
     @State private var versionTapCount = 0
@@ -1148,21 +786,14 @@ private struct AboutDetailView: View {
         List {
             Section {
                 VStack(spacing: 10) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(AppColors.accentGradient)
-                            .frame(width: 68, height: 68)
-                            .shadow(color: AppColors.accentBlue.opacity(0.26), radius: 14, y: 6)
-                        Image(systemName: "book.pages.fill")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
-
-                    Text("PagePilot")
-                        .font(.system(size: 22, weight: .bold, design: .serif))
-                        .foregroundStyle(AppColors.primaryText)
-
-                    Text(NSLocalizedString("about_tagline", comment: ""))
+                    Image(systemName: "book.pages.fill")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 68, height: 68)
+                        .background(AppColors.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .shadow(color: AppColors.accentBlue.opacity(0.26), radius: 14, y: 6)
+                    Text("PagePilot").font(.system(size: 22, weight: .bold, design: .serif)).foregroundStyle(AppColors.primaryText)
+                    Text(meL10n("about_tagline"))
                         .font(.system(size: 13))
                         .foregroundStyle(AppColors.secondaryText)
                         .multilineTextAlignment(.center)
@@ -1174,114 +805,174 @@ private struct AboutDetailView: View {
             .listRowBackground(Color.clear)
 
             Section {
-                HStack {
-                    MeRow(
-                        icon: "number",
-                        iconColor: .secondary,
-                        title: NSLocalizedString("settings_version", comment: "")
-                    )
-                    Spacer()
-                    Text("\(Bundle.main.appVersion) (\(Bundle.main.buildVersion))")
-                        .font(.subheadline)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    versionTapCount += 1
-                    if versionTapCount >= 5 {
-                        versionTapCount = 0
-                        proPurchase.toggleDeveloperMode()
-                        showDeveloperModeAlert = true
+                infoRow(icon: "number", titleKey: "settings_version", value: "\(Bundle.main.appVersion) (\(Bundle.main.buildVersion))")
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        versionTapCount += 1
+                        if versionTapCount >= 5 {
+                            versionTapCount = 0
+                            proPurchase.toggleDeveloperMode()
+                            showDeveloperModeAlert = true
+                        }
                     }
-                }
-
-                HStack {
-                    MeRow(
-                        icon: "doc.text",
-                        iconColor: .secondary,
-                        title: NSLocalizedString("settings_icp_filing", comment: "")
-                    )
-                    Spacer()
-                    Text("浙ICP备2026041359号-1A")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                infoRow(icon: "doc.text", titleKey: "settings_icp_filing", value: "浙ICP备2026041359号-1A")
             }
 
             Section {
-                // 隐私政策
-                Button(action: {
+                MeActionRow(icon: "lock.shield", iconColor: AppColors.accentBlue, title: meL10n("paywall_privacy_policy")) {
                     safariURL = IdentifiableURL(url: URL(string: "https://pagepilot.doublewaterapps.com/privacy.html")!)
-                }) {
-                    HStack {
-                        MeRow(
-                            icon: "lock.shield",
-                            iconColor: AppColors.accentBlue,
-                            title: NSLocalizedString("paywall_privacy_policy", comment: "")
-                        )
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-
-                // 使用条款
-                Button(action: {
+                MeActionRow(icon: "doc.text", iconColor: AppColors.accentBlue, title: meL10n("paywall_terms_of_use")) {
                     safariURL = IdentifiableURL(url: URL(string: "https://pagepilot.doublewaterapps.com/terms.html")!)
-                }) {
-                    HStack {
-                        MeRow(
-                            icon: "doc.text",
-                            iconColor: AppColors.accentBlue,
-                            title: NSLocalizedString("paywall_terms_of_use", comment: "")
-                        )
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .frame(maxWidth: 700)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppColors.background.ignoresSafeArea())
-        .sheet(item: $safariURL) { identifiableURL in
-            SafariView(url: identifiableURL.url)
-        }
+        .meSettingsList()
+        .sheet(item: $safariURL) { SafariView(url: $0.url) }
         .alert(
-            proPurchase.isDeveloperModeEnabled
-                ? NSLocalizedString("settings_developer_mode_enabled_title", comment: "")
-                : NSLocalizedString("settings_developer_mode_disabled_title", comment: ""),
+            meL10n(proPurchase.isDeveloperModeEnabled ? "settings_developer_mode_enabled_title" : "settings_developer_mode_disabled_title"),
             isPresented: $showDeveloperModeAlert
-        ) {
-            Button(NSLocalizedString("ok_button", comment: ""), role: .cancel) {}
+        ) { Button(meL10n("ok_button"), role: .cancel) {} }
+    }
+
+    private func infoRow(icon: String, titleKey: String, value: String) -> some View {
+        HStack {
+            MeRow(icon: icon, iconColor: .secondary, title: meL10n(titleKey))
+            Spacer()
+            Text(value).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
         }
     }
 }
 
-// MARK: - Identifiable URL Wrapper
+// MARK: - Shared Wrappers & Me UI Primitives
+
+struct LazyView<Content: View>: View {
+    private let build: () -> Content
+    init(_ build: @autoclosure @escaping () -> Content) { self.build = build }
+    var body: Content { build() }
+}
+
 struct IdentifiableURL: Identifiable {
     let id = UUID()
     let url: URL
 }
 
-// MARK: - SFSafariViewController Wrapper
-
 struct SafariView: UIViewControllerRepresentable {
     let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
+}
 
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        SFSafariViewController(url: url)
+func meL10n(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+func meL10n(_ key: String, _ args: CVarArg...) -> String {
+    String(format: NSLocalizedString(key, comment: ""), arguments: args)
+}
+@MainActor func meImpact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+    UIImpactFeedbackGenerator(style: style).impactOccurred()
+}
+
+struct MeIconBadge: View {
+    let icon: String
+    let tint: Color
+    var foreground: Color? = nil
+    var size: CGFloat = 30
+    var iconSize: CGFloat = 13.5
+    var cornerRadius: CGFloat = 8
+    var fillOpacity: Double = 0.13
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: iconSize, weight: .semibold))
+            .foregroundStyle(foreground ?? tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(fillOpacity), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+struct MeSectionCaption: View {
+    let text: String
+    var fontSize: CGFloat = 13
+    var horizontalPadding: CGFloat = 4
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: fontSize, weight: .semibold))
+            .foregroundStyle(AppColors.secondaryText)
+            .padding(.horizontal, horizontalPadding)
+    }
+}
+
+struct MeChevron: View {
+    var systemName: String = "chevron.right"
+    var size: CGFloat = 13
+    var tint: Color? = nil
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tertiary))
+    }
+}
+
+private struct MeElevatedCardModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let cornerRadius: CGFloat
+    let alignment: Alignment
+    let highlight: Color?
+    let padding: EdgeInsets?
+    let hasShadow: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let stroke = highlight?.opacity(colorScheme == .dark ? 0.42 : 0.28)
+            ?? Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.055)
+        content
+            .padding(padding ?? EdgeInsets())
+            .frame(maxWidth: .infinity, alignment: alignment)
+            .background(AppColors.cardBackground, in: shape)
+            .overlay(shape.stroke(stroke, lineWidth: highlight != nil ? 1.15 : 0.75))
+            .shadow(color: Color.black.opacity(hasShadow && colorScheme != .dark ? 0.045 : 0), radius: hasShadow ? 12 : 0, y: hasShadow ? 4 : 0)
+    }
+}
+
+extension View {
+    func meElevatedCard(
+        cornerRadius: CGFloat = 20,
+        alignment: Alignment = .leading,
+        highlight: Color? = nil,
+        padding: EdgeInsets? = EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16),
+        shadow: Bool = true
+    ) -> some View {
+        modifier(MeElevatedCardModifier(cornerRadius: cornerRadius, alignment: alignment, highlight: highlight, padding: padding, hasShadow: shadow))
     }
 
-    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
+    func meSettingsList(maxWidth: CGFloat? = 700) -> some View {
+        listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .frame(maxWidth: maxWidth ?? .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(AppColors.background.ignoresSafeArea())
+    }
+}
+
+struct MeCardScrollPage<Content: View>: View {
+    let titleKey: String
+    var maxWidth: CGFloat = 680
+    var spacing: CGFloat = 16
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: spacing) { content }
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+                .padding(.bottom, 32)
+                .frame(maxWidth: maxWidth)
+                .frame(maxWidth: .infinity)
+        }
+        .background(AppColors.background.ignoresSafeArea())
+        .navigationTitle(meL10n(titleKey))
+        .navigationBarTitleDisplayMode(.inline)
+        .environment(\.locale, AppAppearancePreferences.locale)
+    }
 }

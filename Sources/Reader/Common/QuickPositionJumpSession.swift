@@ -1,11 +1,5 @@
 struct QuickPositionJumpSession {
-    enum State: Equatable {
-        case idle
-        case preparing
-        case previewing
-        case cancellationArmed
-        case committing
-    }
+    enum State: Equatable { case idle, preparing, previewing, cancellationArmed, committing }
 
     private(set) var state: State = .idle
     private(set) var generation = 0
@@ -39,9 +33,7 @@ struct QuickPositionJumpSession {
         state = .idle
     }
 
-    func acceptsCompletion(for token: Int) -> Bool {
-        state == .committing && generation == token
-    }
+    func acceptsCompletion(for token: Int) -> Bool { state == .committing && generation == token }
 
     mutating func reset() {
         generation &+= 1

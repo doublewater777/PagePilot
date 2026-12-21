@@ -35,4 +35,14 @@ final class FeedbackSupportTests: XCTestCase {
             XCTAssertEqual(service.endpoint.path, direct.path)
         }
     }
+
+    func testFeedbackEmailBuildsValidMailtoURLWithMessageAndDeviceInfo() throws {
+        let url = try XCTUnwrap(FeedbackEmail.mailtoURL(message: "  Attachment test  "))
+        XCTAssertEqual(url.scheme, "mailto")
+        XCTAssertTrue(url.absoluteString.contains(FeedbackEmail.address))
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let body = components.queryItems?.first(where: { $0.name == "body" })?.value ?? ""
+        XCTAssertTrue(body.contains("Attachment test"))
+        XCTAssertTrue(body.contains("PagePilot"))
+    }
 }
