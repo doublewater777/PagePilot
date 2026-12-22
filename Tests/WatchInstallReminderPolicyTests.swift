@@ -402,7 +402,7 @@ final class WatchInstallReminderPolicyTests: XCTestCase {
     }
 
     func testGuideTopicsAndLocalizationKeysExistAcrossAllLocales() {
-        XCTAssertEqual(PageTurnGuideTopic.allCases, [.watch, .remoteControl, .readerGestures])
+        XCTAssertEqual(PageTurnGuideTopic.allCases, [.watch, .remoteControl, .accessories, .readerGestures])
         let requiredKeys = [
             "done_button",
             "settings_status_off",
@@ -416,10 +416,16 @@ final class WatchInstallReminderPolicyTests: XCTestCase {
             "guide_sheet_title",
             "guide_tab_watch",
             "guide_tab_remote",
+            "guide_tab_accessories",
             "guide_tab_gestures",
             "guide_settings_row_subtitle",
             "guide_remote_step3_title",
             "guide_remote_step3_detail",
+            "guide_accessories_title",
+            "guide_accessories_subtitle",
+            "guide_accessories_step1_title",
+            "guide_accessories_step2_title",
+            "guide_accessories_step3_title",
             "guide_gestures_excerpt_3",
             "guide_gestures_step3_detail",
         ]

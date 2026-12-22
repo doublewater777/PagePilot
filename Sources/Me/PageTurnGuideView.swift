@@ -8,13 +8,14 @@ import SwiftUI
 import UIKit
 
 enum PageTurnGuideTopic: Int, CaseIterable, Identifiable {
-    case watch = 0, remoteControl = 1, readerGestures = 2
+    case watch = 0, remoteControl = 1, accessories = 2, readerGestures = 3
     var id: Int { rawValue }
 
     var shortTitleKey: String {
         switch self {
         case .watch: return "guide_tab_watch"
         case .remoteControl: return "guide_tab_remote"
+        case .accessories: return "guide_tab_accessories"
         case .readerGestures: return "guide_tab_gestures"
         }
     }
@@ -23,6 +24,7 @@ enum PageTurnGuideTopic: Int, CaseIterable, Identifiable {
         switch self {
         case .watch: return "applewatch"
         case .remoteControl: return "ipad.and.iphone"
+        case .accessories: return "keyboard"
         case .readerGestures: return "hand.tap"
         }
     }
@@ -55,6 +57,9 @@ struct PageTurnGuideView: View {
         self.onOpenPhoneRemote = onOpenPhoneRemote
     }
 
+    private static let darkroomAmber = Color(red: 187 / 255, green: 149 / 255, blue: 107 / 255)
+    private static let darkroomWarmInk = Color(red: 184 / 255, green: 174 / 255, blue: 160 / 255)
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -63,7 +68,7 @@ struct PageTurnGuideView: View {
                     guidePage(
                         tint: AppColors.accentBlue, titleKey: "guide_watch_title", subtitleKey: "guide_watch_subtitle",
                         steps: [
-                            ("square.and.arrow.down.on.square", "guide_watch_step1_title", "guide_watch_step1_detail"),
+                            ("hand.tap.fill", "guide_watch_step1_title", "guide_watch_step1_detail"),
                             ("digitalcrown.arrow.clockwise", "guide_watch_step2_title", "guide_watch_step2_detail"),
                             ("ipad.and.iphone", "guide_watch_step3_title", "guide_watch_step3_detail"),
                         ],
@@ -75,7 +80,7 @@ struct PageTurnGuideView: View {
                         tint: .indigo, titleKey: "guide_remote_title", subtitleKey: "guide_remote_subtitle",
                         steps: [
                             ("ipad.landscape", "guide_remote_step1_title", "guide_remote_step1_detail"),
-                            ("iphone.radiowaves.left.and.right", "guide_remote_step2_title", "guide_remote_step2_detail"),
+                            ("moon.fill", "guide_remote_step2_title", "guide_remote_step2_detail"),
                             ("hand.draw", "guide_remote_step3_title", "guide_remote_step3_detail"),
                         ],
                         cta: onOpenPhoneRemote.map { (icon: "ipad.and.iphone", titleKey: "guide_remote_cta", action: $0) }
@@ -83,9 +88,20 @@ struct PageTurnGuideView: View {
                     .tag(PageTurnGuideTopic.remoteControl)
 
                     guidePage(
+                        tint: AppColors.accentTeal, titleKey: "guide_accessories_title", subtitleKey: "guide_accessories_subtitle",
+                        steps: [
+                            ("speaker.wave.2", "guide_accessories_step1_title", "guide_accessories_step1_detail"),
+                            ("keyboard", "guide_accessories_step2_title", "guide_accessories_step2_detail"),
+                            ("play.circle", "guide_accessories_step3_title", "guide_accessories_step3_detail"),
+                        ],
+                        cta: nil
+                    ) { accessoriesVisualStage }
+                    .tag(PageTurnGuideTopic.accessories)
+
+                    guidePage(
                         tint: AppColors.accentBlue, titleKey: "guide_gestures_title", subtitleKey: "guide_gestures_subtitle",
                         steps: [
-                            ("hand.tap", "guide_gestures_step1_title", "guide_gestures_step1_detail"),
+                            ("book.pages", "guide_gestures_step1_title", "guide_gestures_step1_detail"),
                             ("slider.horizontal.below.rectangle", "guide_gestures_step2_title", "guide_gestures_step2_detail"),
                             ("moon.stars", "guide_gestures_step3_title", "guide_gestures_step3_detail"),
                         ],
@@ -165,29 +181,35 @@ struct PageTurnGuideView: View {
             VStack(spacing: 14) {
                 HStack(spacing: 24) {
                     ZStack(alignment: .trailing) {
-                        bodyShape.fill(Color(uiColor: .systemGray6).opacity(colorScheme == .dark ? 0.45 : 0.95))
+                        bodyShape.fill(Color(red: 28 / 255, green: 28 / 255, blue: 32 / 255))
                             .frame(width: 92, height: 112)
-                            .overlay(bodyShape.stroke(Color.primary.opacity(0.16), lineWidth: 2))
+                            .overlay(bodyShape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.16), lineWidth: 2))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 19, style: .continuous)
-                                    .fill(Color(red: 16 / 255, green: 21 / 255, blue: 33 / 255))
+                                    .fill(Color.black)
                                     .padding(6)
                                     .overlay {
-                                        VStack(spacing: 6) {
-                                            ZStack {
-                                                Circle().fill(AppColors.accentBlue.opacity(stagePhase ? 0.34 : 0.14))
-                                                    .frame(width: stagePhase ? 46 : 36, height: stagePhase ? 46 : 36)
-                                                Circle().fill(AppColors.accentGradient).frame(width: 34, height: 34)
-                                                Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold))
-                                                    .foregroundStyle(.white).offset(x: stagePhase ? 2 : 0)
-                                            }
-                                            Text(meL10n("guide_watch_next_label"))
-                                                .font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.white.opacity(0.84))
+                                        VStack(spacing: 0) {
+                                            Capsule()
+                                                .fill(Self.darkroomWarmInk.opacity(0.35))
+                                                .frame(width: 28, height: 2.5)
+                                                .padding(.top, 10)
+                                            Spacer()
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 22, weight: .regular))
+                                                .foregroundStyle(Self.darkroomAmber.opacity(stagePhase ? 0.96 : 0.45))
+                                                .scaleEffect(stagePhase ? 1.08 : 1.0)
+                                                .offset(x: stagePhase ? 2.5 : 0)
+                                            Spacer()
+                                            Text("↓")
+                                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                                .foregroundStyle(Self.darkroomWarmInk.opacity(0.45))
+                                                .padding(.bottom, 8)
                                         }
                                     }
                             }
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(AppColors.actionFill)
+                            .fill(Self.darkroomAmber.opacity(stagePhase ? 0.95 : 0.65))
                             .frame(width: 6, height: 22)
                             .offset(x: 4, y: -18)
                             .scaleEffect(y: stagePhase ? 1.08 : 0.96)
@@ -197,10 +219,10 @@ struct PageTurnGuideView: View {
                         HStack(spacing: 4) {
                             ForEach(0..<3, id: \.self) { index in
                                 Circle()
-                                    .fill(AppColors.accentBlue.opacity(stagePhase ? (0.35 + Double(index) * 0.25) : (0.75 - Double(index) * 0.2)))
+                                    .fill(Self.darkroomAmber.opacity(stagePhase ? (0.35 + Double(index) * 0.25) : (0.75 - Double(index) * 0.2)))
                                     .frame(width: 6, height: 6)
                             }
-                            Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(AppColors.accentBlue)
+                            Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Self.darkroomAmber)
                         }
                         HStack(spacing: 8) {
                             ForEach(Array([("iphone", "iPhone"), ("ipad", "iPad"), ("laptopcomputer", "Mac")].enumerated()), id: \.offset) { _, item in
@@ -237,33 +259,46 @@ struct PageTurnGuideView: View {
 
     private var remoteVisualStage: some View {
         let phoneShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let padShape = RoundedRectangle(cornerRadius: 11, style: .continuous)
         let readerShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return stageCard(tint: .indigo) {
             HStack(spacing: 18) {
-                phoneShape.fill(AppColors.cardBackground)
-                    .frame(width: 68, height: 108)
-                    .overlay(phoneShape.stroke(Color.indigo.opacity(0.35), lineWidth: 1.5))
+                phoneShape.fill(Color.black)
+                    .frame(width: 68, height: 112)
+                    .overlay(phoneShape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.18), lineWidth: 1.5))
                     .overlay {
-                        VStack(spacing: 8) {
-                            Capsule().fill(Color.primary.opacity(0.15)).frame(width: 20, height: 3)
-                            Spacer()
-                            ZStack {
-                                Circle().fill(Color.indigo.opacity(stagePhase ? 0.28 : 0.10))
-                                    .frame(width: stagePhase ? 34 : 22, height: stagePhase ? 34 : 22)
-                                Image(systemName: "hand.point.up.left.fill").font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(.indigo).offset(y: stagePhase ? -3 : 3)
+                        VStack(spacing: 6) {
+                            HStack(spacing: 4) {
+                                Circle().fill(Self.darkroomWarmInk.opacity(0.45)).frame(width: 3.5, height: 3.5)
+                                Spacer()
+                                Image(systemName: "moon.fill")
+                                    .font(.system(size: 6.5))
+                                    .foregroundStyle(Self.darkroomAmber.opacity(0.82))
                             }
-                            Spacer()
+                            .padding(.horizontal, 8)
+                            .padding(.top, 7)
+
+                            padShape
+                                .strokeBorder(Self.darkroomAmber.opacity(stagePhase ? 0.42 : 0.18), lineWidth: 0.9)
+                                .background(Color.black, in: padShape)
+                                .overlay {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 18, weight: .regular))
+                                        .foregroundStyle(Self.darkroomAmber.opacity(stagePhase ? 0.95 : 0.45))
+                                        .scaleEffect(stagePhase ? 1.08 : 1.0)
+                                        .offset(x: stagePhase ? 2 : 0)
+                                }
+                                .padding(.horizontal, 5)
+                                .padding(.bottom, 6)
                         }
-                        .padding(.vertical, 8)
                     }
 
                 Image(systemName: "wave.3.right").font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.indigo.opacity(stagePhase ? 0.9 : 0.35))
+                    .foregroundStyle(Self.darkroomAmber.opacity(stagePhase ? 0.92 : 0.38))
 
-                readerShape.fill(AppColors.cardBackground)
+                readerShape.fill(AppColors.paper)
                     .frame(width: 132, height: 96)
-                    .overlay(readerShape.stroke(Color.primary.opacity(0.12), lineWidth: 1.2))
+                    .overlay(readerShape.stroke(Color.primary.opacity(0.14), lineWidth: 1.2))
                     .overlay {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 4) {
@@ -273,17 +308,53 @@ struct PageTurnGuideView: View {
                             }
                             Divider()
                             VStack(alignment: .leading, spacing: 5) {
-                                RoundedRectangle(cornerRadius: 2).fill(Color.indigo.opacity(0.28)).frame(width: 78, height: 6)
+                                RoundedRectangle(cornerRadius: 2).fill(Self.darkroomAmber.opacity(0.45)).frame(width: 78, height: 6)
                                 ForEach(Array(([102, 94, 84] as [CGFloat]).enumerated()), id: \.offset) { _, width in
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.primary.opacity(width == 84 ? 0.09 : 0.12)).frame(width: width, height: 4)
+                                    RoundedRectangle(cornerRadius: 2).fill(Color.primary.opacity(width == 84 ? 0.09 : 0.14)).frame(width: width, height: 4)
                                 }
                             }
-                            .offset(y: stagePhase ? -4 : 2)
+                            .offset(x: stagePhase ? -3 : 2)
                             Spacer(minLength: 0)
                         }
                         .padding(10)
                     }
                     .clipped()
+            }
+        }
+    }
+
+    private var accessoriesVisualStage: some View {
+        let items: [(icon: String, labelKey: String, tint: Color)] = [
+            ("speaker.wave.2", "tour_control_label_volume", AppColors.accentBlue),
+            ("keyboard", "tour_control_label_clicker", AppColors.accentTeal),
+            ("play.circle", "reader_bar_auto_turn", Self.darkroomAmber),
+        ]
+        return stageCard(tint: AppColors.accentTeal) {
+            HStack(spacing: 12) {
+                ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
+                    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    VStack(spacing: 8) {
+                        ZStack {
+                            Circle()
+                                .fill(item.tint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                                .frame(width: 46, height: 46)
+                                .scaleEffect(stagePhase && idx == 1 ? 1.06 : 1.0)
+                            Image(systemName: item.icon)
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(item.tint)
+                        }
+                        Text(meL10n(item.labelKey))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(AppColors.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .padding(.horizontal, 6)
+                    .background(AppColors.cardBackground.opacity(0.92), in: shape)
+                    .overlay(shape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06), lineWidth: 0.8))
+                }
             }
         }
     }
