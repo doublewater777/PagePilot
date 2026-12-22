@@ -390,13 +390,18 @@ struct PublicLibraryView: View {
 
     // MARK: - Inline Apple Intelligence 「✦ 为你挑」 (Native Wooden Shelf Style)
 
+    private func forYouCoverWidth(_ layout: PaintedLayout) -> CGFloat {
+        if typeSize.isAccessibilitySize { return 96 }
+        return layout.isWide ? 126 : 114
+    }
+
     private func forYouSection(_ layout: PaintedLayout) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             forYouMoodStrip
             if recommender.isLoading && recommender.currentPick == nil {
-                forYouLoadingRow
+                forYouLoadingRow(layout)
             } else if let pick = recommender.currentPick {
-                forYouPickRow(pick)
+                forYouPickRow(pick, layout: layout)
             } else {
                 emptyRetryView(
                     text: Text(recommender.errorMessage ?? "public_library_ai_empty".localized).font(.subheadline),
@@ -440,30 +445,41 @@ struct PublicLibraryView: View {
         .padding(.horizontal, -24).padding(.vertical, -4)
     }
 
-    private var forYouLoadingRow: some View {
-        let coverWidth: CGFloat = typeSize.isAccessibilitySize ? 92 : 104
+    private func forYouLoadingRow(_ layout: PaintedLayout) -> some View {
+        let coverWidth = forYouCoverWidth(layout)
         let coverHeight = coverWidth * 1.5
+        let placeholderFill = Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06)
         return VStack(spacing: 0) {
             HStack(alignment: .bottom, spacing: 18) {
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06))
+                    .fill(placeholderFill)
                     .frame(width: coverWidth, height: coverHeight)
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small).tint(AppColors.secondaryText)
                         Text("public_library_ai_picking").font(.subheadline).foregroundStyle(AppColors.secondaryText)
                     }
-                    ForEach(0..<2, id: \.self) { row in
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(placeholderFill)
+                        .frame(width: 96, height: 11)
+                    VStack(alignment: .leading, spacing: 7) {
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05))
-                            .frame(height: 12).frame(maxWidth: row == 1 ? 150 : .infinity)
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045))
+                            .frame(height: 11).frame(maxWidth: .infinity)
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045))
+                            .frame(height: 11).frame(maxWidth: 148)
                     }
-                    Spacer(minLength: 8)
+                    .padding(.top, 4)
                 }
-                .frame(maxWidth: .infinity, minHeight: coverHeight, alignment: .topLeading)
+                .padding(.bottom, 6)
+                .frame(maxWidth: .infinity, minHeight: coverHeight, maxHeight: coverHeight, alignment: .leading)
             }
             forYouShelfPlank
         }
+        .frame(maxWidth: layout.isWide ? 540 : .infinity)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
         .padding(.bottom, 24)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("public_library_ai_picking"))
@@ -476,18 +492,26 @@ struct PublicLibraryView: View {
             .padding(.horizontal, -10)
     }
 
-    private func forYouPickRow(_ pick: BookRecommendationResult) -> some View {
-        let coverWidth: CGFloat = typeSize.isAccessibilitySize ? 96 : 104
+    private func forYouPickRow(_ pick: BookRecommendationResult, layout: PaintedLayout) -> some View {
+        let coverWidth = forYouCoverWidth(layout)
         let coverHeight = coverWidth * 1.5
         let catalogBook = pick.candidate.catalogBook
         let existingLocal = pick.candidate.localBook ?? catalogBook.flatMap(viewModel.existingLocalBook(for:))
         let isBusy = isImportingRecommendation || catalogBook.map { viewModel.downloadingIDs.contains($0.id) } == true
 
+        let coverArt = Group {
+            if let local = pick.candidate.localBook {
+                DeskBookCoverView(bookId: local.id, title: local.title, author: local.authors, coverPath: local.coverPath, maxPixelSize: 420)
+            } else {
+                DeskBookJacket(title: pick.candidate.title, author: pick.candidate.author)
+            }
+        }
+
         let coverButton = Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             if let catalogBook { selectedBook = catalogBook } else if let local = pick.candidate.localBook { onOpenBook(local) }
         } label: {
-            DeskBookJacket(title: pick.candidate.title, author: pick.candidate.author)
+            coverArt
                 .frame(width: coverWidth, height: coverHeight)
                 .boundCover()
                 .overlay(alignment: .bottomTrailing) {
@@ -498,18 +522,28 @@ struct PublicLibraryView: View {
         .accessibilityLabel(Text([pick.candidate.title, pick.candidate.author].compactMap { $0 }.joined(separator: ", ")))
 
         let textAlignment: HorizontalAlignment = typeSize.isAccessibilitySize ? .center : .leading
-        let bookTextBlock = VStack(alignment: textAlignment, spacing: 6) {
+        let bookTextBlock = VStack(alignment: textAlignment, spacing: 0) {
             Text(pick.candidate.title)
                 .font(.system(.title3, design: .serif, weight: .bold))
                 .foregroundStyle(AppColors.primaryText)
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2)
+                .minimumScaleFactor(0.88)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let author = pick.candidate.author, !author.isEmpty {
-                Text(author).font(.subheadline).foregroundStyle(AppColors.secondaryText).lineLimit(1)
+                Text(author)
+                    .font(.subheadline)
+                    .foregroundStyle(AppColors.secondaryText)
+                    .lineLimit(1)
+                    .padding(.top, 3)
             }
             Text(pick.reason)
-                .font(.subheadline).foregroundStyle(AppColors.primaryText.opacity(0.84))
-                .lineSpacing(4).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                .font(.subheadline)
+                .foregroundStyle(AppColors.primaryText.opacity(0.82))
+                .lineSpacing(3)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
         }
         .multilineTextAlignment(typeSize.isAccessibilitySize ? .center : .leading)
         .frame(maxWidth: .infinity, alignment: typeSize.isAccessibilitySize ? .center : .leading)
@@ -549,11 +583,14 @@ struct PublicLibraryView: View {
                 VStack(spacing: 0) {
                     HStack(alignment: .bottom, spacing: 18) {
                         coverButton
-                        bookTextBlock.padding(.bottom, 6).frame(minHeight: coverHeight, alignment: .topLeading)
+                        bookTextBlock
+                            .padding(.bottom, 6)
+                            .frame(maxWidth: .infinity, minHeight: coverHeight, maxHeight: coverHeight, alignment: .leading)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     forYouShelfPlank
                 }
+                .frame(maxWidth: layout.isWide ? 540 : .infinity)
             }
 
             if let error = recommendationActionError {
@@ -575,7 +612,7 @@ struct PublicLibraryView: View {
                     .buttonStyle(PaintedButtonStyle()).disabled(isBusy || recommender.isLoading)
                 }
             }
-            .frame(maxWidth: 440).padding(.top, 16)
+            .frame(maxWidth: 440).padding(.top, 18)
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 28) { addOnlyButton; pickAnotherButton }
@@ -596,6 +633,7 @@ struct PublicLibraryView: View {
             }
             .font(.caption).foregroundStyle(AppColors.tertiaryText).multilineTextAlignment(.center).padding(.top, 4)
         }
+        .padding(.top, 4)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: pick.candidate.id)
     }
 

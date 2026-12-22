@@ -1325,7 +1325,7 @@ extension View {
     }
 }
 
-private struct DeskBookCoverView: View {
+struct DeskBookCoverView: View {
     let bookId: Book.Id?
     let title: String
     let author: String?

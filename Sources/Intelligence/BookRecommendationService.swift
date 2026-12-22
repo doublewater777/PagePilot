@@ -265,7 +265,7 @@ private struct BookPickDecisionOutput {
     @Guide(description: "1-based index number of the single best book from the numbered candidate list.")
     var pickedNumber: Int
 
-    @Guide(description: "Two calm, warm literary sentences in the reader's language explaining why this exact book fits them right now. Plain text only, no hashtags, no markdown, no bullet points.")
+    @Guide(description: "One concise, warm literary sentence (around 18-28 Chinese characters or 14-22 English words) in the reader's language explaining why this exact book fits tonight. Plain text only, no hashtags, no markdown, no bullet points.")
     var reason: String
 }
 #endif
@@ -417,7 +417,7 @@ actor BookRecommendationService {
             Real candidate books available right now:
             \(numberedList)
 
-            Pick exactly ONE book from the numbered list above by returning its 1-based `pickedNumber`, and write `reason` in \(ReadingIntelligencePromptBuilder.languageDisplayName(language)): two calm, warm, literary sentences explaining why this book is worth opening tonight (reference their reading history only when history is provided above). Keep it concise and unhurried.
+            Pick exactly ONE book from the numbered list above by returning its 1-based `pickedNumber`, and write `reason` in \(ReadingIntelligencePromptBuilder.languageDisplayName(language)): ONE crisp, warm literary sentence (about 18-28 Chinese characters or 14-22 English words) explaining why this book fits tonight (reference their reading history only when history is provided above). Keep it brief so it fits cleanly in 2-3 short lines beside the book cover.
             """
             do {
                 let response = try await LanguageModelSession(model: .default, instructions: ReadingIntelligencePromptBuilder.systemInstructions(for: language))
