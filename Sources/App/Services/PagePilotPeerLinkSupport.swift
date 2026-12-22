@@ -84,6 +84,11 @@ enum PagePilotNearbySelectionStore {
         defaults.set(data, forKey: key)
     }
 
+    static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: legacyAssociatedTargetKey)
+    }
+
     private static func migrateLegacyAssociation(defaults: UserDefaults) {
         guard let legacy = defaults.string(forKey: legacyAssociatedTargetKey) else { return }
         defaults.removeObject(forKey: legacyAssociatedTargetKey)

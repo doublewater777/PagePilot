@@ -951,8 +951,8 @@
 "page_turn_outcome_turned" = "Pasada";
 "page_turn_outcome_not_turned" = "Sin cambio";
 "page_turn_outcome_reader_not_ready" = "Ningún libro abierto";
-"page_turn_outcome_ipad_not_found" = "iPad no encontrado";
-"page_turn_outcome_unreachable" = "iPad inaccesible";
+"page_turn_outcome_ipad_not_found" = "No encontrado";
+"page_turn_outcome_unreachable" = "Inaccesible";
 "page_turn_outcome_pro_required" = "Requiere Pro";
 "page_turn_just_now" = "Ahora mismo";
 "page_turn_chain_watch" = "Watch";
@@ -1741,3 +1741,11 @@
 "remote_peripheral_slumber" = "Mando en modo protección";
 "remote_peripheral_end" = "Final del libro";
 "remote_peripheral_start" = "Inicio del libro";
+"turn_offline_format" = "%@ · Sin conexión";
+"remote_forget_device_format" = "Desconectar y olvidar %@";
+"remote_connecting_format" = "Conectando con %@";
+"remote_lost_format" = "%@ no está conectado";
+"remote_book_format" = "Abre un libro en %@";
+"remote_restore_format" = "%@ aún no tiene Pro";
+"remote_restore_line_format" = "En %@, abre los ajustes de PagePilot, toca Pro y luego «Restaurar compras».";
+"ipad_page_turn_pro_upgrade_detail" = "Mejora a Pro para pasar páginas a distancia";

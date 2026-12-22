@@ -273,7 +273,7 @@ struct ContentView: View {
                 .minimumScaleFactor(0.75)
 
         case .connectedIdle:
-            Text(LocalizedStringKey(connectivityManager.isRelayConnected ? "watch.hint.openBookIPad" : "watch.hint.openBookIPhone"))
+            Text(LocalizedStringKey(connectivityManager.prefersIPadIdleHint ? "watch.hint.openBookIPad" : "watch.hint.openBookIPhone"))
                 .font(.system(size: 11.5, weight: .regular, design: .rounded))
                 .foregroundStyle(quietInk)
                 .multilineTextAlignment(.center)
@@ -281,13 +281,19 @@ struct ContentView: View {
                 .minimumScaleFactor(0.75)
 
         case .multiReader:
-            Image(systemName: "ipad.and.iphone")
-                .font(.caption)
-                .foregroundStyle(quietInk)
-                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                Image(systemName: "ipad.and.iphone")
+                    .font(.system(size: 11, weight: .medium))
+                    .accessibilityHidden(true)
+                Text(connectivityManager.bookTitle.isEmpty ? "iPhone · iPad" : connectivityManager.bookTitle)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .foregroundStyle(quietInk)
 
         case .crownHint, .empty:
-            Text(connectivityManager.isRelayConnected ? "iPad" : "iPhone")
+            Text(connectivityManager.prefersIPadIdleHint ? "iPad" : "iPhone")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(quietInk.opacity(0.72))
         }
@@ -385,7 +391,7 @@ struct ContentView: View {
                 .minimumScaleFactor(0.75)
 
         case .connectedIdle:
-            Text(LocalizedStringKey(connectivityManager.isRelayConnected ? "watch.hint.openBookIPad" : "watch.hint.openBookIPhone"))
+            Text(LocalizedStringKey(connectivityManager.prefersIPadIdleHint ? "watch.hint.openBookIPad" : "watch.hint.openBookIPhone"))
                 .font(.caption2)
                 .foregroundStyle(quietInk)
                 .multilineTextAlignment(.center)
@@ -393,10 +399,19 @@ struct ContentView: View {
                 .minimumScaleFactor(0.75)
 
         case .multiReader:
-            Image(systemName: "ipad.and.iphone")
-                .font(.body)
-                .foregroundStyle(quietInk)
-                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                Image(systemName: "ipad.and.iphone")
+                    .font(.caption)
+                    .accessibilityHidden(true)
+                if !connectivityManager.bookTitle.isEmpty {
+                    Text(connectivityManager.bookTitle)
+                        .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(WatchDarkroomPalette.warmInk.opacity(isLuminanceReduced ? 0.38 : 0.88))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .foregroundStyle(quietInk)
 
         case .crownHint, .empty:
             Color.clear.frame(height: 24)

@@ -215,6 +215,9 @@ final class PagePilotPeerLinkTests: XCTestCase {
         let target = PagePilotNearbyTarget(id: secondID, name: "Living Room iPad", bookTitle: "Dune")
         PagePilotNearbySelectionStore.remember(target, defaults: defaults)
         XCTAssertEqual(PagePilotNearbySelectionStore.selectedTarget(defaults: defaults), target)
+
+        PagePilotNearbySelectionStore.clear(defaults: defaults)
+        XCTAssertNil(PagePilotNearbySelectionStore.selectedTarget(defaults: defaults))
     }
 
     func testInvalidLegacyLANAssociationIsNotMigrated() throws {

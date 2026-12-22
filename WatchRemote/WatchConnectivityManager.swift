@@ -23,6 +23,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
     var shouldShowCrownHint: Bool { watchPageTurnCount < 3 }
     var isRelayConnected: Bool { relayReachable || hasRecentRelaySuccess }
+    var prefersIPadIdleHint: Bool { isRelayConnected && !routingState.iPhoneAppActive }
 
     private struct UnifiedCommandRequest {
         let message: [String: Any]
@@ -744,6 +745,10 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                 // User is actively reading on iPhone: clear stale iPad relay state so exiting the book never flashes an iPad warning.
                 hasConnectedIPadThisSession = false
                 routingState.iPadError = ""
+                if !routingState.iPadReady {
+                    relayReachable = false
+                    lastStatusOK = nil
+                }
             }
             _ = applyReadingSessionContext(json)
         case .iPad:

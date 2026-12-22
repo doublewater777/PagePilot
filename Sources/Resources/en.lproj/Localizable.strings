@@ -951,8 +951,8 @@
 "page_turn_outcome_turned" = "Turned";
 "page_turn_outcome_not_turned" = "Didn’t move";
 "page_turn_outcome_reader_not_ready" = "No book open";
-"page_turn_outcome_ipad_not_found" = "iPad not found";
-"page_turn_outcome_unreachable" = "Can’t reach iPad";
+"page_turn_outcome_ipad_not_found" = "Not found";
+"page_turn_outcome_unreachable" = "Unreachable";
 "page_turn_outcome_pro_required" = "Pro required";
 "page_turn_just_now" = "Just now";
 "page_turn_chain_watch" = "Watch";
@@ -1741,3 +1741,11 @@
 "remote_peripheral_slumber" = "Remote in bookmark guard";
 "remote_peripheral_end" = "End of book";
 "remote_peripheral_start" = "Start of book";
+"turn_offline_format" = "%@ · Not connected";
+"remote_forget_device_format" = "Disconnect and forget %@";
+"remote_connecting_format" = "Connecting to %@";
+"remote_lost_format" = "%@ isn’t connected";
+"remote_book_format" = "Open a book on %@";
+"remote_restore_format" = "%@ has no Pro yet";
+"remote_restore_line_format" = "On %@, open PagePilot’s settings, tap Pro, then “Restore Purchases”.";
+"ipad_page_turn_pro_upgrade_detail" = "Upgrade to Pro to turn pages remotely";

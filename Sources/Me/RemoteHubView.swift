@@ -427,10 +427,14 @@ struct RemoteHubView: View {
     private var screenRow: some View {
         let target = selectedNearbyTarget
         let isLinked = target != nil && watchService.isIPadLinkConnected
+        let detail: String = {
+            guard let target else { return meL10n("turn_nearby_line") }
+            return meL10n(isLinked ? "turn_linked_format" : "turn_offline_format", target.name)
+        }()
         return TurnRow(
             icon: target?.systemImage ?? "ipad",
             title: target?.isMac == true ? "Mac" : "iPad",
-            detail: isLinked ? meL10n("turn_linked_format", target?.name ?? "") : (target?.name ?? meL10n("turn_nearby_line")),
+            detail: detail,
             label: isLinked ? "turn_change_button" : "turn_connect_button"
         ) { presentation.picker = true }
     }

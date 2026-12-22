@@ -951,8 +951,8 @@
 "page_turn_outcome_turned" = "Umgeblättert";
 "page_turn_outcome_not_turned" = "Nicht bewegt";
 "page_turn_outcome_reader_not_ready" = "Kein Buch offen";
-"page_turn_outcome_ipad_not_found" = "iPad nicht gefunden";
-"page_turn_outcome_unreachable" = "iPad nicht erreichbar";
+"page_turn_outcome_ipad_not_found" = "Nicht gefunden";
+"page_turn_outcome_unreachable" = "Nicht erreichbar";
 "page_turn_outcome_pro_required" = "Pro erforderlich";
 "page_turn_just_now" = "Gerade eben";
 "page_turn_chain_watch" = "Watch";
@@ -1741,3 +1741,11 @@
 "remote_peripheral_slumber" = "Fernbedienung im Leseschutz";
 "remote_peripheral_end" = "Buch-Ende";
 "remote_peripheral_start" = "Buch-Anfang";
+"turn_offline_format" = "%@ · Nicht verbunden";
+"remote_forget_device_format" = "%@ trennen und vergessen";
+"remote_connecting_format" = "Verbinde mit %@";
+"remote_lost_format" = "%@ nicht verbunden";
+"remote_book_format" = "Öffne ein Buch auf %@";
+"remote_restore_format" = "Auf %@ fehlt Pro";
+"remote_restore_line_format" = "Öffne auf %@ die Einstellungen von PagePilot, tippe auf Pro und dann auf „Käufe wiederherstellen“.";
+"ipad_page_turn_pro_upgrade_detail" = "Mit Pro kannst du aus der Ferne umblättern";

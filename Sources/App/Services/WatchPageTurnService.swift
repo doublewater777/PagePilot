@@ -189,7 +189,6 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     private let commandDedupWindow: TimeInterval = 8.0
     private var recentCommandIDs: [String: Date] = [:]
     private var positionIdempotencyGate = ServerPositionIdempotencyGate()
-    private var previousPeerCount = 0
     private var lastPrewarmAt: Date = .distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var progressBroadcastWorkItem: DispatchWorkItem?
@@ -201,23 +200,7 @@ final class WatchPageTurnService: NSObject, ObservableObject {
     private override init() {
         super.init()
         PagePilotPeerHost.shared.onStateChange = { [weak self] newState in
-            guard let self else { return }
-            let oldCount = self.previousPeerCount
-            self.previousPeerCount = newState.connectedPeerCount
-            self.peerHostState = newState
-            if oldCount == 0, newState.connectedPeerCount > 0, self.isReaderReady {
-                self.postPeripheralNotice(
-                    messageKey: "remote_peripheral_connected",
-                    icon: "iphone.radiowaves.left.and.right",
-                    isAlert: false
-                )
-            } else if oldCount > 0, newState.connectedPeerCount == 0, self.isReaderReady {
-                self.postPeripheralNotice(
-                    messageKey: "remote_peripheral_disconnected",
-                    icon: "wifi.slash",
-                    isAlert: true
-                )
-            }
+            self?.peerHostState = newState
         }
         PagePilotPeerHost.shared.onPeerReady = { [weak self] in
             DispatchQueue.main.async { self?.broadcastLocalReaderState() }
@@ -467,12 +450,23 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         case .status:
             reply(localStatusPayload(route: WatchPageTurnRoute.direct))
         case .notice:
-            if request.noticeCode == "slumber_armed", isReaderReady {
-                postPeripheralNotice(
-                    messageKey: "remote_peripheral_slumber",
-                    icon: "bookmark.fill",
-                    isAlert: false
-                )
+            if isReaderReady {
+                switch request.noticeCode {
+                case "slumber_armed":
+                    postPeripheralNotice(
+                        messageKey: "remote_peripheral_slumber",
+                        icon: "bookmark.fill",
+                        isAlert: false
+                    )
+                case "remote_ready":
+                    postPeripheralNotice(
+                        messageKey: "remote_peripheral_connected",
+                        icon: "iphone.radiowaves.left.and.right",
+                        isAlert: false
+                    )
+                default:
+                    break
+                }
             }
             reply(["ok": true])
         case .command:
@@ -565,6 +559,14 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         guard isPhone else { return }
         PagePilotPeerClient.shared.cancelDiscovery()
         PagePilotPeerClient.shared.connect(to: nil)
+    }
+
+    func forgetSelectedNearbyIPad() {
+        guard isPhone else { return }
+        PagePilotNearbySelectionStore.clear()
+        PagePilotPeerClient.shared.reset()
+        isIPadLinkConnected = false
+        latestIPadSnapshot = nil
     }
 
     func prepareIPadRelay() {

@@ -371,6 +371,7 @@ struct NearbyIPadList: View {
     @State private var connectingID: String?
     @State private var couldNotConnect = false
     @State private var showPaywall = false
+    @State private var rememberedTarget = PagePilotNearbySelectionStore.selectedTarget()
 
     private var title: String {
         !targets.isEmpty ? "remote_found_title" : (hasSearched ? "remote_none_title" : "remote_find_title")
@@ -404,6 +405,21 @@ struct NearbyIPadList: View {
                     .foregroundStyle(AppColors.accentBlue)
                     .frame(minHeight: 48)
                     .disabled(isSearching || connectingID != nil)
+            }
+            if let rememberedTarget {
+                Button {
+                    meImpact()
+                    watchService.forgetSelectedNearbyIPad()
+                    self.rememberedTarget = nil
+                } label: {
+                    Text(meL10n("remote_forget_device_format", rememberedTarget.name))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
             }
             ProNote(key: "phone_control_pro_banner") { showPaywall = true }
         }
@@ -472,6 +488,7 @@ struct NearbyIPadList: View {
             guard connectingID == target.id else { return }
             connectingID = nil
             if connected {
+                rememberedTarget = target
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 onConnected()
             } else {

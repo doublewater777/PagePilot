@@ -160,6 +160,7 @@ struct PhoneControlView: View {
     @State private var lastPressedDirection: PageCommand?
     @State private var isSwipeBackArmed = false
     @State private var isVisualSettled = false
+    @State private var isInitialConnectGrace = false
     @State private var flashTask: Task<Void, Never>?
     @AppStorage(RemoteTurnControlStyle.userDefaultsKey)
     private var controlStyleRaw: String = RemoteTurnControlStyle.blindTap.rawValue
@@ -180,6 +181,12 @@ struct PhoneControlView: View {
 
     private var readerState: RemoteReaderState {
         RemoteReaderState.resolve(hasTarget: selectedTarget != nil, connected: watchService.isIPadLinkConnected, snapshot: readerSnapshot)
+    }
+    private var displayedReaderState: RemoteReaderState {
+        (readerState == .disconnected && isInitialConnectGrace) ? .checking : readerState
+    }
+    private var targetDeviceKindLabel: String {
+        selectedTarget?.isMac == true ? "Mac" : "iPad"
     }
     private var isSending: Bool { inFlightTurns > 0 }
     private var isReady: Bool { readerState == .ready && !isChoosing }
@@ -232,6 +239,13 @@ struct PhoneControlView: View {
                 isVisualSettled = true
             }
         }
+        .task(id: sessionEpoch) {
+            guard selectedTarget != nil else { isInitialConnectGrace = false; return }
+            isInitialConnectGrace = true
+            do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+            guard !Task.isCancelled else { return }
+            isInitialConnectGrace = false
+        }
         .task(id: keepsAsking) {
             while keepsAsking {
                 do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
@@ -261,8 +275,13 @@ struct PhoneControlView: View {
             readerSnapshot = pushed
             idempotentTracker.acknowledge(newPositionKey: currentPositionKey)
         }
-        .onChange(of: isReady) { _, ready in
-            if ready { wakeFromSlumber(haptic: false) }
+        .onChange(of: isReady) { wasReady, ready in
+            if ready {
+                wakeFromSlumber(haptic: false)
+                if !wasReady {
+                    watchService.sendRemoteNoticeToSelectedIPad("remote_ready")
+                }
+            }
             syncVolumeBridge(restoreBrightnessIf: !ready)
         }
         .onChange(of: showPaywall) { _, showing in syncVolumeBridge(restoreBrightnessIf: showing) }
@@ -763,15 +782,19 @@ struct PhoneControlView: View {
 
     @ViewBuilder
     private func notice(_ layout: PaintedLayout) -> some View {
-        PaintedWords(title: meL10n(noticeKey + "_title"), layout: layout) {
-            if readerState == .checking {
-                PaintedText(text: selectedTarget?.name ?? "iPad", font: layout.textFont)
+        let state = displayedReaderState
+        let deviceKind = targetDeviceKindLabel
+        PaintedWords(title: noticeTitle(for: state, deviceKind: deviceKind), layout: layout) {
+            if state == .checking {
+                PaintedText(text: selectedTarget?.name ?? deviceKind, font: layout.textFont)
+            } else if state == .proRequired {
+                PaintedText(text: meL10n("remote_restore_line_format", deviceKind), font: layout.textFont)
             } else {
-                PaintedText(noticeKey + "_line", font: layout.textFont)
+                PaintedText(noticeLineKey(for: state), font: layout.textFont)
             }
         }
         Group {
-            if readerState == .proRequired {
+            if state == .proRequired {
                 Button(meL10n("webdav_retry_button"), action: refreshSelectedDeviceAndStatus)
                     .buttonStyle(PaintedButtonStyle())
             } else {
@@ -788,12 +811,19 @@ struct PhoneControlView: View {
         .padding(.top, 6)
     }
 
-    private var noticeKey: String {
-        switch readerState {
-        case .checking: return "remote_connecting"
-        case .waitingForBook: return "remote_book"
-        case .proRequired: return "remote_restore"
-        case .unselected, .disconnected, .ready: return "remote_lost"
+    private func noticeTitle(for state: RemoteReaderState, deviceKind: String) -> String {
+        switch state {
+        case .checking: return meL10n("remote_connecting_format", deviceKind)
+        case .waitingForBook: return meL10n("remote_book_format", deviceKind)
+        case .proRequired: return meL10n("remote_restore_format", deviceKind)
+        case .unselected, .disconnected, .ready: return meL10n("remote_lost_format", deviceKind)
+        }
+    }
+
+    private func noticeLineKey(for state: RemoteReaderState) -> String {
+        switch state {
+        case .waitingForBook: return "remote_book_line"
+        case .checking, .proRequired, .unselected, .disconnected, .ready: return "remote_lost_line"
         }
     }
 

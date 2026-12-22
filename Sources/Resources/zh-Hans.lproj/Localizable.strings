@@ -951,8 +951,8 @@
 "page_turn_outcome_turned" = "已翻页";
 "page_turn_outcome_not_turned" = "未翻动";
 "page_turn_outcome_reader_not_ready" = "未打开书";
-"page_turn_outcome_ipad_not_found" = "找不到 iPad";
-"page_turn_outcome_unreachable" = "连不上 iPad";
+"page_turn_outcome_ipad_not_found" = "未找到";
+"page_turn_outcome_unreachable" = "无法连接";
 "page_turn_outcome_pro_required" = "需要 Pro";
 "page_turn_just_now" = "刚刚";
 "page_turn_chain_watch" = "手表";
@@ -1741,3 +1741,11 @@
 "remote_peripheral_slumber" = "遥控已进入护签保护";
 "remote_peripheral_end" = "已到书末";
 "remote_peripheral_start" = "已到书首";
+"turn_offline_format" = "%@ · 未连接";
+"remote_forget_device_format" = "断开并取消记住 %@";
+"remote_connecting_format" = "正在连上 %@";
+"remote_lost_format" = "%@ 没连上";
+"remote_book_format" = "在 %@ 上翻开一本书";
+"remote_restore_format" = "%@ 上还没有 Pro";
+"remote_restore_line_format" = "在 %@ 上打开 PagePilot 的设置，点 Pro，再点「恢复购买」。";
+"ipad_page_turn_pro_upgrade_detail" = "升级 Pro 后即可遥控翻页";

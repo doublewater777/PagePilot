@@ -21,7 +21,7 @@ struct IPadReceiverView: View {
                     title: meL10n(isLinked ? "ipad_page_turn_phone_linked" : (control == .watch ? "turn_connect_watch" : "turn_connect_iphone")),
                     layout: layout
                 ) {
-                    PaintedText(isLinked ? "turn_\(control.rawValue)_line" : control.hint(for: .iPad), font: layout.textFont)
+                    PaintedText(isLinked ? "turn_linked_line" : control.hint(for: .iPad), font: layout.textFont)
                 }
                 Group {
                     if isLinked {
@@ -79,15 +79,23 @@ struct IPadWatchConnectionView: View {
     private var statusCard: some View {
         let canReceive = proPurchase.hasProAccess
         let tint = isPhoneLinked ? AppColors.accentTeal : AppColors.accentBlue
+        let cardTitleKey: String = {
+            if canReceive { return statusTitle }
+            return isPhoneLinked ? "ipad_page_turn_phone_linked" : "ipad_page_turn_not_receiving"
+        }()
+        let cardDetailKey: String = {
+            if canReceive { return statusDetail }
+            return isPhoneLinked ? "ipad_page_turn_pro_upgrade_detail" : "ipad_page_turn_phone_waiting"
+        }()
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 MeIconBadge(icon: statusIcon, tint: tint, size: 46, iconSize: 22, cornerRadius: 14,
                             fillOpacity: colorScheme == .dark ? 0.20 : 0.11)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(meL10n(canReceive ? statusTitle : "ipad_page_turn_not_receiving"))
+                    Text(meL10n(cardTitleKey))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(AppColors.primaryText)
-                    Text(meL10n(statusDetail)).font(.system(size: 13)).foregroundStyle(AppColors.secondaryText)
+                    Text(meL10n(cardDetailKey)).font(.system(size: 13)).foregroundStyle(AppColors.secondaryText)
                 }
                 Spacer(minLength: 0)
             }

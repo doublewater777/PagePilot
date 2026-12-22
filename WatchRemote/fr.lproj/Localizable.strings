@@ -13,7 +13,7 @@
 "watch.hint.openBookIPhone" = "Ouvrez un livre sur l’iPhone";
 "watch.hint.openBookIPad" = "Ouvrez un livre sur l’iPad / Mac";
 "watch.error.sendFailed" = "Envoi impossible. Réessayez.";
-"watch.error.ipadNotFound" = "Ouvrez PagePilot sur l’iPad / Mac et gardez les deux appareils sur le même réseau Wi‑Fi.";
+"watch.error.ipadNotFound" = "Ouvrez PagePilot sur l’iPad / Mac et gardez le Wi‑Fi activé à proximité.";
 "watch.error.ipadTimeout" = "Impossible de joindre l’iPad / Mac. Vérifiez le Wi‑Fi et gardez PagePilot ouvert.";
 "watch.error.openIPhone" = "Ouvrez PagePilot sur l’iPhone";
 "watch.error.generic" = "Impossible de tourner la page. Réessayez.";
