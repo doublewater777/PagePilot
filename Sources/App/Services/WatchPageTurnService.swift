@@ -82,11 +82,15 @@ enum WatchUnifiedRelayPolicy {
         hasSelectedTarget: Bool,
         hasProAccess: Bool,
         localReaderReady: Bool,
-        isIPadLinkConnected: Bool
+        isIPadLinkConnected: Bool,
+        localAppActive: Bool = false
     ) -> WatchUnifiedRelayDecision {
         guard hasSelectedTarget else { return .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotSelected) }
         if localReaderReady {
             return isIPadLinkConnected ? .useCachedSnapshotOrSkip : .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
+        }
+        if localAppActive && !isIPadLinkConnected {
+            return .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
         }
         return .relayWithDeadline(isIPadLinkConnected ? 0.45 : 0.55)
     }
@@ -96,7 +100,8 @@ enum WatchUnifiedRelayPolicy {
         hasProAccess: Bool,
         localReaderReady: Bool,
         isIPadLinkConnected: Bool,
-        iPadReaderReady: Bool = true
+        iPadReaderReady: Bool = true,
+        localAppActive: Bool = false
     ) -> WatchUnifiedRelayDecision {
         guard hasSelectedTarget else { return .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotSelected) }
         guard hasProAccess else { return .skipImmediate(errorCode: WatchPageTurnErrorCode.proRequired) }
@@ -104,6 +109,9 @@ enum WatchUnifiedRelayPolicy {
             guard isIPadLinkConnected else { return .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound) }
             guard iPadReaderReady else { return .skipImmediate(errorCode: WatchPageTurnErrorCode.navigatorNotReady) }
             return .relayWithDeadline(0.25)
+        }
+        if localAppActive && !isIPadLinkConnected {
+            return .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
         }
         return .relayWithDeadline(2.40)
     }
@@ -837,7 +845,8 @@ final class WatchPageTurnService: NSObject, ObservableObject {
         [
             "status": "ok", "ok": true, "route": route,
             "target": PagePilotReaderHost.isMac ? "mac" : (PagePilotReaderHost.isSupported ? "ipad" : "iphone"),
-            "readerReady": isReaderReady, "bookTitle": currentBookTitle, "bookProgress": currentBookProgress,
+            "readerReady": isReaderReady, "appActive": readerApplicationIsActive,
+            "bookTitle": currentBookTitle, "bookProgress": currentBookProgress,
             "crownSensitivity": WatchPageTurnSettings().crownSensitivity
         ]
     }
@@ -1007,7 +1016,8 @@ extension WatchPageTurnService: WCSessionDelegate {
                 hasSelectedTarget: PagePilotNearbySelectionStore.selectedTarget() != nil,
                 hasProAccess: ProPurchaseManager.shared.hasProAccess,
                 localReaderReady: isReaderReady,
-                isIPadLinkConnected: isIPadLinkConnected
+                isIPadLinkConnected: isIPadLinkConnected,
+                localAppActive: readerApplicationIsActive
             )
             switch decision {
             case .skipImmediate(let code):
@@ -1049,7 +1059,8 @@ extension WatchPageTurnService: WCSessionDelegate {
                 hasProAccess: ProPurchaseManager.shared.hasProAccess,
                 localReaderReady: isReaderReady,
                 isIPadLinkConnected: isIPadLinkConnected,
-                iPadReaderReady: latestIPadSnapshot?.readerReady == true
+                iPadReaderReady: latestIPadSnapshot?.readerReady == true,
+                localAppActive: readerApplicationIsActive
             )
             switch turnDecision {
             case .skipImmediate(let code):

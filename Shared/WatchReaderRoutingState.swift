@@ -27,12 +27,20 @@ enum WatchUnifiedReplyResolution: Equatable, Sendable {
 struct WatchReaderRoutingState: Equatable, Sendable {
     var iPhoneReady: Bool
     var iPadReady: Bool
+    var iPhoneAppActive: Bool
     var iPhoneError: String
     var iPadError: String
 
-    init(iPhoneReady: Bool = false, iPadReady: Bool = false, iPhoneError: String = "", iPadError: String = "") {
+    init(
+        iPhoneReady: Bool = false,
+        iPadReady: Bool = false,
+        iPhoneAppActive: Bool = false,
+        iPhoneError: String = "",
+        iPadError: String = ""
+    ) {
         self.iPhoneReady = iPhoneReady
         self.iPadReady = iPadReady
+        self.iPhoneAppActive = iPhoneAppActive
         self.iPhoneError = iPhoneError
         self.iPadError = iPadError
     }
@@ -46,17 +54,28 @@ struct WatchReaderRoutingState: Equatable, Sendable {
         }
     }
 
+    /// Only surface iPad relay disconnect/timeout warnings when an active iPad session actually drops
+    /// while iPhone is NOT actively open in the foreground — never nag iPhone readers about a sleeping iPad.
+    static func shouldSurfaceIPadRelayError(
+        iPhoneAppActive: Bool,
+        hasConnectedIPadThisSession: Bool
+    ) -> Bool {
+        !iPhoneAppActive && hasConnectedIPadThisSession
+    }
+
     var activeReaderCount: Int { (iPhoneReady ? 1 : 0) + (iPadReady ? 1 : 0) }
     var readerReady: Bool { activeReaderCount > 0 }
 
     var visibleError: String {
         guard !readerReady else { return "" }
-        return !iPhoneError.isEmpty ? iPhoneError : iPadError
+        if !iPhoneError.isEmpty { return iPhoneError }
+        return iPhoneAppActive ? "" : iPadError
     }
 
     mutating func invalidateForTransportFailure(error: String) {
         iPhoneReady = false
         iPadReady = false
+        iPhoneAppActive = false
         iPhoneError = error
         iPadError = ""
     }

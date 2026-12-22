@@ -423,4 +423,57 @@ final class WatchReaderRoutingStateTests: XCTestCase {
         scheduled?()
         XCTAssertEqual(commands, [.next, .prev])
     }
+
+    func testActiveIPhoneSuppressesStaleIPadRelayErrorsOnWatch() {
+        // When iPhone PagePilot is actively open in foreground (even before opening a book),
+        // an offline previously-paired iPad must never show a disconnect error on Watch.
+        let activeIPhoneState = WatchReaderRoutingState(
+            iPhoneReady: false,
+            iPadReady: false,
+            iPhoneAppActive: true,
+            iPadError: "iPad timeout"
+        )
+        XCTAssertEqual(activeIPhoneState.visibleError, "")
+
+        XCTAssertFalse(
+            WatchReaderRoutingState.shouldSurfaceIPadRelayError(
+                iPhoneAppActive: true,
+                hasConnectedIPadThisSession: true
+            )
+        )
+        XCTAssertFalse(
+            WatchReaderRoutingState.shouldSurfaceIPadRelayError(
+                iPhoneAppActive: false,
+                hasConnectedIPadThisSession: false
+            )
+        )
+        XCTAssertTrue(
+            WatchReaderRoutingState.shouldSurfaceIPadRelayError(
+                iPhoneAppActive: false,
+                hasConnectedIPadThisSession: true
+            )
+        )
+
+        // When iPhone is in foreground and iPad isn't linked, status & turn skip waiting on offline iPad immediately.
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.statusDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: false,
+                isIPadLinkConnected: false,
+                localAppActive: true
+            ),
+            .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
+        )
+        XCTAssertEqual(
+            WatchUnifiedRelayPolicy.turnDecision(
+                hasSelectedTarget: true,
+                hasProAccess: true,
+                localReaderReady: false,
+                isIPadLinkConnected: false,
+                localAppActive: true
+            ),
+            .skipImmediate(errorCode: WatchPageTurnErrorCode.iPadNotFound)
+        )
+    }
 }

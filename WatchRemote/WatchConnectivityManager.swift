@@ -54,6 +54,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     private var responseEpoch = WatchResponseEpoch()
     private var commandOutcomeState = WatchCommandOutcomeState()
     private var routingState = WatchReaderRoutingState()
+    private var hasConnectedIPadThisSession = false
     private var bookMetadata: [WatchReaderDestination: (title: String, progress: Double)] = [:]
 
     private lazy var commandQueue = ThrottledCommandQueue(interval: 0.035, queue: .main) { [weak self] command, completion in
@@ -431,6 +432,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         cancelWork(&statusPollResetWorkItem)
         inFlightCommandCount = 0
         routingState.invalidateForTransportFailure(error: error)
+        hasConnectedIPadThisSession = false
         isReachable = false
         hasReceivedStatus = false
         relayReachable = false
@@ -595,11 +597,17 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     private func handleCommandReply(_ reply: [String: Any], from destination: WatchReaderDestination, commandID: String) {
         if let error = reply["error"] as? String {
             let errorCode = reply["errorCode"] as? String
+            let shouldSuppressIPadError = destination == .iPad
+                && isRelayConnectivityError(errorCode)
+                && !WatchReaderRoutingState.shouldSurfaceIPadRelayError(
+                    iPhoneAppActive: routingState.iPhoneAppActive,
+                    hasConnectedIPadThisSession: hasConnectedIPadThisSession
+                )
             commandOutcomeState.recordFailure(
                 commandID: commandID,
                 destination: destination,
-                error: errorMessage(code: errorCode, error: error),
-                code: errorCode
+                error: shouldSuppressIPadError ? "" : errorMessage(code: errorCode, error: error),
+                code: shouldSuppressIPadError ? "NAVIGATOR_NOT_READY" : errorCode
             )
             switch (destination, errorCode) {
             case (.iPhone, "NAVIGATOR_NOT_READY"):
@@ -614,6 +622,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                 recomputeAggregateReaderState()
             case (.iPad, "IPAD_NOT_SELECTED"):
                 routingState.iPadReady = false
+                hasConnectedIPadThisSession = false
                 lastStatusOK = nil
                 relayReachable = false
                 routingState.iPadError = ""
@@ -625,6 +634,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                 recomputeAggregateReaderState()
             case (.iPad, _) where isRelayConnectivityError(errorCode):
                 routingState.iPadReady = false
+                if shouldSuppressIPadError { routingState.iPadError = "" }
                 markRelayFailure()
                 recomputeAggregateReaderState()
             case (.iPad, _):
@@ -657,6 +667,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                 markRelaySuccess()
             case (.iPad, "IPAD_NOT_SELECTED"):
                 routingState.iPadReady = false
+                hasConnectedIPadThisSession = false
                 lastStatusOK = nil
                 relayReachable = false
                 routingState.iPadError = ""
@@ -666,7 +677,11 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                 markRelayFailure()
             case (.iPad, _) where isRelayConnectivityError(errorCode):
                 routingState.iPadReady = false
-                routingState.iPadError = errorMessage(code: errorCode, error: error)
+                let shouldShow = WatchReaderRoutingState.shouldSurfaceIPadRelayError(
+                    iPhoneAppActive: routingState.iPhoneAppActive,
+                    hasConnectedIPadThisSession: hasConnectedIPadThisSession
+                )
+                routingState.iPadError = shouldShow ? errorMessage(code: errorCode, error: error) : ""
                 markRelayFailure()
             case (.iPad, _):
                 routingState.iPadReady = false
@@ -689,6 +704,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
     private func markRelaySuccess(clearError: Bool = true) {
         relayReachable = true
+        hasConnectedIPadThisSession = true
         lastStatusOK = Date()
         if clearError { routingState.iPadError = "" }
     }
@@ -717,9 +733,25 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         switch destination {
         case .iPhone:
             routingState.iPhoneReady = ready
+            if let appActive = json["appActive"] as? Bool {
+                routingState.iPhoneAppActive = appActive
+                if appActive {
+                    routingState.iPadError = ""
+                    if commandOutcomeState.allRoutesFailed { commandOutcomeState.reset() }
+                }
+            }
+            if ready {
+                // User is actively reading on iPhone: clear stale iPad relay state so exiting the book never flashes an iPad warning.
+                hasConnectedIPadThisSession = false
+                routingState.iPadError = ""
+            }
             _ = applyReadingSessionContext(json)
         case .iPad:
             routingState.iPadReady = ready
+        }
+        if routingState.readerReady {
+            // Once any reader is ready, clear latched failure from an earlier idle tap so the book header shows immediately.
+            commandOutcomeState.reset()
         }
         if let title = json["bookTitle"] as? String { bookMetadata[destination, default: ("", 0.0)].title = title }
         if let progress = json["bookProgress"] as? Double { bookMetadata[destination, default: ("", 0.0)].progress = progress }
