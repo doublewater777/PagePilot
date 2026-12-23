@@ -30,8 +30,10 @@ enum TourControl: String, CaseIterable {
         }
     }
 
-    func painting(for platform: OnboardingFlow.Platform) -> String {
-        "TourTurn" + rawValue.capitalized + (platform == .iPad && self != .phone ? "Pad" : "")
+    func painting(for platform: OnboardingFlow.Platform, style: RemoteTurnControlStyle = .blindTap) -> String {
+        let base = "TourTurn" + rawValue.capitalized + (platform == .iPad && self != .phone ? "Pad" : "")
+        guard style == .blindTap, self == .watch || self == .phone else { return base }
+        return base + "Blind"
     }
 
     var icon: String {
@@ -104,21 +106,28 @@ struct TourControlPicker: View {
 
 /// The painting of one tour page.
 struct OnboardingStage: View {
+    @AppStorage(RemoteTurnControlStyle.userDefaultsKey)
+    private var controlStyleRaw: String = RemoteTurnControlStyle.blindTap.rawValue
     let page: Int
     let control: TourControl
     let platform: OnboardingFlow.Platform
     let layout: PaintedLayout
 
+    private var remoteStyle: RemoteTurnControlStyle {
+        RemoteTurnControlStyle(rawValue: controlStyleRaw) ?? .blindTap
+    }
+
     var body: some View {
         let tall = layout.size.height / layout.size.width >= 1.6
         let focus = UnitPoint(x: layout.isWide ? 0.46 : (tall ? 0.44 : 0.5), y: page == 2 ? 0.5 : 0.6)
+        let paintingName = control.painting(for: platform, style: remoteStyle)
         ZStack {
             switch page {
             case 0:
                 Painting(name: platform == .iPad ? "TourBedPad" : "TourBed", focus: focus)
             case 1:
-                Painting(name: control.painting(for: platform), focus: focus)
-                    .id(control)
+                Painting(name: paintingName, focus: focus)
+                    .id(paintingName)
                     .transition(.opacity)
                     .blendMode(.plusLighter)
             default:

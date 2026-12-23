@@ -133,7 +133,7 @@ final class PhoneControlBlindModeTests: XCTestCase {
         XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
     }
 
-    func testExistingUpgraderKeepsClassicButtonsWithoutModalPopup() {
+    func testExistingUpgraderKeepsClassicButtonsAndShowsWatchWhatsNewOnce() {
         let suite = "WhatsNewUpgrader.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -144,15 +144,32 @@ final class PhoneControlBlindModeTests: XCTestCase {
         let style = RemoteControlWhatsNewPolicy.bootstrapIfNeeded(defaults: defaults)
         XCTAssertEqual(style, .classicButtons)
         XCTAssertEqual(defaults.string(forKey: RemoteTurnControlStyle.userDefaultsKey), RemoteTurnControlStyle.classicButtons.rawValue)
-        XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
+        XCTAssertTrue(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
 
-        // User switches via inline remote switcher or settings; choice persists across launches.
+        // User chooses blindTap from the animated Watch What's New sheet; choice persists and sheet won't repeat.
         RemoteControlWhatsNewPolicy.applyChoice(.blindTap, defaults: defaults, syncToWatch: false)
         XCTAssertEqual(defaults.string(forKey: RemoteTurnControlStyle.userDefaultsKey), RemoteTurnControlStyle.blindTap.rawValue)
         XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
 
-        // Subsequent launches stay on the user's chosen style and never show a modal popup.
+        // Subsequent launches stay on the user's chosen style and do not re-show What's New.
         XCTAssertEqual(RemoteControlWhatsNewPolicy.bootstrapIfNeeded(defaults: defaults), .blindTap)
+        XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
+    }
+
+    func testPriorBootstrappedUserOnOlderReleaseSeesWatchWhatsNewOnceWithoutLosingStyle() {
+        let suite = "WhatsNewV1Upgrade.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defaults.set(true, forKey: RemoteControlWhatsNewPolicy.Keys.bootstrapped)
+        defaults.set("blind_tap_v1", forKey: RemoteControlWhatsNewPolicy.Keys.seenReleaseID)
+        defaults.set(RemoteTurnControlStyle.blindTap.rawValue, forKey: RemoteTurnControlStyle.userDefaultsKey)
+
+        let style = RemoteControlWhatsNewPolicy.bootstrapIfNeeded(defaults: defaults)
+        XCTAssertEqual(style, .blindTap)
+        XCTAssertTrue(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
+
+        RemoteControlWhatsNewPolicy.markWhatsNewSeen(defaults: defaults)
         XCTAssertFalse(RemoteControlWhatsNewPolicy.shouldShowWhatsNew(defaults: defaults))
     }
 
@@ -270,5 +287,29 @@ final class PhoneControlBlindModeTests: XCTestCase {
         XCTAssertTrue(gate.shouldExecute(direction: .next, originPositionKey: page1, currentPositionKey: page2, at: t0.addingTimeInterval(2.5)))
         // Missing originPositionKey stays backwards-compatible and always executes.
         XCTAssertTrue(gate.shouldExecute(direction: .next, originPositionKey: nil, currentPositionKey: page2, at: t0.addingTimeInterval(2.6)))
+    }
+
+    func testTourControlPaintingsSwitchBetweenBlindTapAndClassicAndAllAssetsLoad() {
+        XCTAssertEqual(TourControl.watch.painting(for: .iPhone, style: .blindTap), "TourTurnWatchBlind")
+        XCTAssertEqual(TourControl.watch.painting(for: .iPhone, style: .classicButtons), "TourTurnWatch")
+        XCTAssertEqual(TourControl.watch.painting(for: .iPad, style: .blindTap), "TourTurnWatchPadBlind")
+        XCTAssertEqual(TourControl.watch.painting(for: .iPad, style: .classicButtons), "TourTurnWatchPad")
+        XCTAssertEqual(TourControl.phone.painting(for: .iPhone, style: .blindTap), "TourTurnPhoneBlind")
+        XCTAssertEqual(TourControl.phone.painting(for: .iPhone, style: .classicButtons), "TourTurnPhone")
+        XCTAssertEqual(TourControl.phone.painting(for: .iPad, style: .blindTap), "TourTurnPhoneBlind")
+        XCTAssertEqual(TourControl.phone.painting(for: .iPad, style: .classicButtons), "TourTurnPhone")
+        XCTAssertEqual(TourControl.volume.painting(for: .iPhone, style: .blindTap), "TourTurnVolume")
+        XCTAssertEqual(TourControl.volume.painting(for: .iPad, style: .blindTap), "TourTurnVolumePad")
+        XCTAssertEqual(TourControl.clicker.painting(for: .iPhone, style: .blindTap), "TourTurnClicker")
+        XCTAssertEqual(TourControl.clicker.painting(for: .iPad, style: .blindTap), "TourTurnClickerPad")
+
+        for platform in [OnboardingFlow.Platform.iPhone, .iPad] {
+            for control in TourControl.allCases {
+                for style in RemoteTurnControlStyle.allCases {
+                    let assetName = control.painting(for: platform, style: style)
+                    XCTAssertNotNil(UIImage(named: assetName), "Missing painting asset in bundle: \(assetName)")
+                }
+            }
+        }
     }
 }

@@ -212,6 +212,7 @@ struct RemoteHubView: View {
 
     @ObservedObject private var watchService = WatchPageTurnService.shared
     @AppStorage("page_turn_tab_control") private var control = TourControl.watch
+    @AppStorage(RemoteTurnControlStyle.userDefaultsKey) private var remoteStyleRaw = RemoteTurnControlStyle.blindTap.rawValue
     @AppStorage(VolumeKeyService.volumeKeyEnabledKey) private var volumeKeyEnabled = false
     @AppStorage(VolumeKeySettingsView.educationSeenKey) private var volumeEducationSeen = false
 
@@ -223,6 +224,7 @@ struct RemoteHubView: View {
 
     private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
     private var platform: OnboardingFlow.Platform { isPhone ? .iPhone : .iPad }
+    private var remoteStyle: RemoteTurnControlStyle { RemoteTurnControlStyle(rawValue: remoteStyleRaw) ?? .blindTap }
     private var isPhoneLinked: Bool { watchService.peerHostState.connectedPeerCount > 0 }
 
     var body: some View {
@@ -319,15 +321,16 @@ struct RemoteHubView: View {
     // MARK: - Selected Control Presentation
 
     private func painting(_ layout: PaintedLayout) -> some View {
-        ZStack {
-            PaintedScene(name: control.painting(for: platform), scale: 1.16,
+        let paintingName = control.painting(for: platform, style: remoteStyle)
+        return ZStack {
+            PaintedScene(name: paintingName, scale: 1.16,
                          point: UnitPoint(x: 0.5, y: layout.isWide ? 0.5 : 0.52),
                          spot: UnitPoint(x: 0.5, y: layout.isWide ? 0.5 : 0.55)) { _ in }
-                .id(control)
+                .id(paintingName)
                 .transition(.opacity)
                 .blendMode(.plusLighter)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: control)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: paintingName)
         .compositingGroup()
         .paintedEdges(layout)
         .accessibilityHidden(true)

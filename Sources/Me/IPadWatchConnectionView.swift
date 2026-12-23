@@ -15,7 +15,7 @@ struct IPadReceiverView: View {
 
     var body: some View {
         let isLinked = service.peerHostState.connectedPeerCount > 0
-        RemoteSheet(turns: service.activityLog.entries.first?.id.hashValue ?? 0) { layout in
+        RemoteSheet(control: control, turns: service.activityLog.entries.first?.id.hashValue ?? 0) { layout in
             RemoteNotice {
                 PaintedWords(
                     title: meL10n(isLinked ? "ipad_page_turn_phone_linked" : (control == .watch ? "turn_connect_watch" : "turn_connect_iphone")),

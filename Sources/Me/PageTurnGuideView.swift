@@ -30,7 +30,8 @@ enum PageTurnGuideTopic: Int, CaseIterable, Identifiable {
     }
 }
 
-/// Interactive visual playbook teaching Apple Watch, Phone-to-iPad/Mac Remote, and Reader gestures.
+/// Visual-first animated playbook demonstrating Apple Watch, Phone-to-iPad/Mac Remote,
+/// Accessories/Auto-Turn, and Reader gestures with minimal text.
 struct PageTurnGuideView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -39,7 +40,6 @@ struct PageTurnGuideView: View {
 
     @State private var selectedTopic: PageTurnGuideTopic
     @Namespace private var topicNamespace
-    @State private var stagePhase = false
     @State private var interactiveDemoPage = 1
     @State private var demoDirection = 1
     @State private var showDemoToolbar = false
@@ -66,44 +66,48 @@ struct PageTurnGuideView: View {
                 topicSelectorBar.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
                 TabView(selection: $selectedTopic) {
                     guidePage(
-                        tint: AppColors.accentBlue, titleKey: "guide_watch_title", subtitleKey: "guide_watch_subtitle",
-                        steps: [
-                            ("hand.tap.fill", "guide_watch_step1_title", "guide_watch_step1_detail"),
-                            ("digitalcrown.arrow.clockwise", "guide_watch_step2_title", "guide_watch_step2_detail"),
-                            ("ipad.and.iphone", "guide_watch_step3_title", "guide_watch_step3_detail"),
+                        tint: AppColors.accentBlue,
+                        titleKey: "guide_watch_title",
+                        chips: [
+                            ("hand.tap.fill", false, "whats_new_chip_next_action", "whats_new_chip_next_result"),
+                            ("arrow.down", true, "whats_new_chip_prev_action", "whats_new_chip_prev_result"),
+                            ("digitalcrown.arrow.clockwise", false, "whats_new_chip_crown_action", "whats_new_chip_crown_result"),
                         ],
                         cta: onOpenWatchSettings.map { (icon: "applewatch", titleKey: "guide_watch_cta", action: $0) }
                     ) { watchVisualStage }
                     .tag(PageTurnGuideTopic.watch)
 
                     guidePage(
-                        tint: .indigo, titleKey: "guide_remote_title", subtitleKey: "guide_remote_subtitle",
-                        steps: [
-                            ("ipad.landscape", "guide_remote_step1_title", "guide_remote_step1_detail"),
-                            ("moon.fill", "guide_remote_step2_title", "guide_remote_step2_detail"),
-                            ("hand.draw", "guide_remote_step3_title", "guide_remote_step3_detail"),
+                        tint: .indigo,
+                        titleKey: "guide_remote_title",
+                        chips: [
+                            ("hand.tap.fill", false, "whats_new_chip_next_action", "whats_new_chip_next_result"),
+                            ("arrow.down", true, "whats_new_chip_prev_action", "whats_new_chip_prev_result"),
+                            ("moon.fill", false, "guide_chip_dim_action", "guide_chip_dim_result"),
                         ],
                         cta: onOpenPhoneRemote.map { (icon: "ipad.and.iphone", titleKey: "guide_remote_cta", action: $0) }
-                    ) { remoteVisualStage }
+                    ) { PhoneRemoteGestureShowcase() }
                     .tag(PageTurnGuideTopic.remoteControl)
 
                     guidePage(
-                        tint: AppColors.accentTeal, titleKey: "guide_accessories_title", subtitleKey: "guide_accessories_subtitle",
-                        steps: [
-                            ("speaker.wave.2", "guide_accessories_step1_title", "guide_accessories_step1_detail"),
-                            ("keyboard", "guide_accessories_step2_title", "guide_accessories_step2_detail"),
-                            ("play.circle", "guide_accessories_step3_title", "guide_accessories_step3_detail"),
+                        tint: AppColors.accentTeal,
+                        titleKey: "guide_accessories_title",
+                        chips: [
+                            ("speaker.wave.2", false, "tour_control_label_volume", "guide_chip_volume_result"),
+                            ("keyboard", false, "tour_control_label_clicker", "guide_chip_clicker_result"),
+                            ("play.circle", true, "reader_bar_auto_turn", "guide_chip_auto_result"),
                         ],
                         cta: nil
-                    ) { accessoriesVisualStage }
+                    ) { AccessoriesVisualShowcase() }
                     .tag(PageTurnGuideTopic.accessories)
 
                     guidePage(
-                        tint: AppColors.accentBlue, titleKey: "guide_gestures_title", subtitleKey: "guide_gestures_subtitle",
-                        steps: [
-                            ("book.pages", "guide_gestures_step1_title", "guide_gestures_step1_detail"),
-                            ("slider.horizontal.below.rectangle", "guide_gestures_step2_title", "guide_gestures_step2_detail"),
-                            ("moon.stars", "guide_gestures_step3_title", "guide_gestures_step3_detail"),
+                        tint: AppColors.accentBlue,
+                        titleKey: "guide_gestures_title",
+                        chips: [
+                            ("hand.tap", false, "guide_chip_tap_sides_action", "guide_chip_tap_sides_result"),
+                            ("menubar.rectangle", false, "guide_chip_tap_center_action", "guide_chip_tap_center_result"),
+                            ("lock.shield", true, "guide_chip_touch_lock_action", "guide_chip_touch_lock_result"),
                         ],
                         cta: nil
                     ) { interactiveReaderStage }
@@ -118,12 +122,7 @@ struct PageTurnGuideView: View {
             .environment(\.locale, AppAppearancePreferences.locale)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(meL10n("done_button")) { dismiss() } } }
-            .onAppear {
-                watchService.activate()
-                if !reduceMotion {
-                    withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { stagePhase = true }
-                }
-            }
+            .onAppear { watchService.activate() }
         }
     }
 
@@ -168,7 +167,7 @@ struct PageTurnGuideView: View {
         }
     }
 
-    // MARK: - Visual Stages
+    // MARK: - Watch Stage
 
     private var watchVisualStage: some View {
         let isReceiver = PagePilotReaderHost.isSupported
@@ -176,71 +175,10 @@ struct PageTurnGuideView: View {
             ? watchService.peerHostState.connectedPeerCount > 0
             : watchService.watchAvailability == .ready
         let statusDotColor: Color = isReady ? .green : (isReceiver ? AppColors.accentBlue : .orange)
-        let bodyShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return stageCard(tint: AppColors.accentBlue) {
-            VStack(spacing: 14) {
-                HStack(spacing: 24) {
-                    ZStack(alignment: .trailing) {
-                        bodyShape.fill(Color(red: 28 / 255, green: 28 / 255, blue: 32 / 255))
-                            .frame(width: 92, height: 112)
-                            .overlay(bodyShape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.16), lineWidth: 2))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 19, style: .continuous)
-                                    .fill(Color.black)
-                                    .padding(6)
-                                    .overlay {
-                                        VStack(spacing: 0) {
-                                            Capsule()
-                                                .fill(Self.darkroomWarmInk.opacity(0.35))
-                                                .frame(width: 28, height: 2.5)
-                                                .padding(.top, 10)
-                                            Spacer()
-                                            Image(systemName: "chevron.right")
-                                                .font(.system(size: 22, weight: .regular))
-                                                .foregroundStyle(Self.darkroomAmber.opacity(stagePhase ? 0.96 : 0.45))
-                                                .scaleEffect(stagePhase ? 1.08 : 1.0)
-                                                .offset(x: stagePhase ? 2.5 : 0)
-                                            Spacer()
-                                            Text("↓")
-                                                .font(.system(size: 10, weight: .medium, design: .rounded))
-                                                .foregroundStyle(Self.darkroomWarmInk.opacity(0.45))
-                                                .padding(.bottom, 8)
-                                        }
-                                    }
-                            }
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(Self.darkroomAmber.opacity(stagePhase ? 0.95 : 0.65))
-                            .frame(width: 6, height: 22)
-                            .offset(x: 4, y: -18)
-                            .scaleEffect(y: stagePhase ? 1.08 : 0.96)
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 4) {
-                            ForEach(0..<3, id: \.self) { index in
-                                Circle()
-                                    .fill(Self.darkroomAmber.opacity(stagePhase ? (0.35 + Double(index) * 0.25) : (0.75 - Double(index) * 0.2)))
-                                    .frame(width: 6, height: 6)
-                            }
-                            Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Self.darkroomAmber)
-                        }
-                        HStack(spacing: 8) {
-                            ForEach(Array([("iphone", "iPhone"), ("ipad", "iPad"), ("laptopcomputer", "Mac")].enumerated()), id: \.offset) { _, item in
-                                miniTargetChip(icon: item.0, label: item.1)
-                            }
-                        }
-                    }
-                }
-
-                HStack(spacing: 6) {
-                    Circle().fill(statusDotColor).frame(width: 7, height: 7)
-                    Text(watchStatusSummary).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppColors.secondaryText)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(AppColors.cardBackground.opacity(0.9), in: Capsule())
-            }
-        }
+        return WatchBlindTapGestureShowcase(
+            initialStep: .prevSwipe,
+            statusBadge: (dotColor: statusDotColor, text: watchStatusSummary)
+        )
     }
 
     private var watchStatusSummary: String {
@@ -257,169 +195,84 @@ struct PageTurnGuideView: View {
         }
     }
 
-    private var remoteVisualStage: some View {
-        let phoneShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let padShape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        let readerShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        return stageCard(tint: .indigo) {
-            HStack(spacing: 18) {
-                phoneShape.fill(Color.black)
-                    .frame(width: 68, height: 112)
-                    .overlay(phoneShape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.28 : 0.18), lineWidth: 1.5))
-                    .overlay {
-                        VStack(spacing: 6) {
-                            HStack(spacing: 4) {
-                                Circle().fill(Self.darkroomWarmInk.opacity(0.45)).frame(width: 3.5, height: 3.5)
-                                Spacer()
-                                Image(systemName: "moon.fill")
-                                    .font(.system(size: 6.5))
-                                    .foregroundStyle(Self.darkroomAmber.opacity(0.82))
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.top, 7)
-
-                            padShape
-                                .strokeBorder(Self.darkroomAmber.opacity(stagePhase ? 0.42 : 0.18), lineWidth: 0.9)
-                                .background(Color.black, in: padShape)
-                                .overlay {
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 18, weight: .regular))
-                                        .foregroundStyle(Self.darkroomAmber.opacity(stagePhase ? 0.95 : 0.45))
-                                        .scaleEffect(stagePhase ? 1.08 : 1.0)
-                                        .offset(x: stagePhase ? 2 : 0)
-                                }
-                                .padding(.horizontal, 5)
-                                .padding(.bottom, 6)
-                        }
-                    }
-
-                Image(systemName: "wave.3.right").font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Self.darkroomAmber.opacity(stagePhase ? 0.92 : 0.38))
-
-                readerShape.fill(AppColors.paper)
-                    .frame(width: 132, height: 96)
-                    .overlay(readerShape.stroke(Color.primary.opacity(0.14), lineWidth: 1.2))
-                    .overlay {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 4) {
-                                ForEach([Color.red, .orange, .green], id: \.self) { Circle().fill($0.opacity(0.55)).frame(width: 5, height: 5) }
-                                Spacer()
-                                Text("iPad · Mac").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(AppColors.tertiaryText)
-                            }
-                            Divider()
-                            VStack(alignment: .leading, spacing: 5) {
-                                RoundedRectangle(cornerRadius: 2).fill(Self.darkroomAmber.opacity(0.45)).frame(width: 78, height: 6)
-                                ForEach(Array(([102, 94, 84] as [CGFloat]).enumerated()), id: \.offset) { _, width in
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.primary.opacity(width == 84 ? 0.09 : 0.14)).frame(width: width, height: 4)
-                                }
-                            }
-                            .offset(x: stagePhase ? -3 : 2)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(10)
-                    }
-                    .clipped()
-            }
-        }
-    }
-
-    private var accessoriesVisualStage: some View {
-        let items: [(icon: String, labelKey: String, tint: Color)] = [
-            ("speaker.wave.2", "tour_control_label_volume", AppColors.accentBlue),
-            ("keyboard", "tour_control_label_clicker", AppColors.accentTeal),
-            ("play.circle", "reader_bar_auto_turn", Self.darkroomAmber),
-        ]
-        return stageCard(tint: AppColors.accentTeal) {
-            HStack(spacing: 12) {
-                ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
-                    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    VStack(spacing: 8) {
-                        ZStack {
-                            Circle()
-                                .fill(item.tint.opacity(colorScheme == .dark ? 0.22 : 0.12))
-                                .frame(width: 46, height: 46)
-                                .scaleEffect(stagePhase && idx == 1 ? 1.06 : 1.0)
-                            Image(systemName: item.icon)
-                                .font(.system(size: 19, weight: .semibold))
-                                .foregroundStyle(item.tint)
-                        }
-                        Text(meL10n(item.labelKey))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .padding(.horizontal, 6)
-                    .background(AppColors.cardBackground.opacity(0.92), in: shape)
-                    .overlay(shape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06), lineWidth: 0.8))
-                }
-            }
-        }
-    }
+    // MARK: - Interactive Reader Stage
 
     private var interactiveReaderStage: some View {
-        let pageShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return stageCard(tint: AppColors.accentBlue) {
-            VStack(spacing: 10) {
-                ZStack {
-                    pageShape.fill(AppColors.cardBackground).overlay(pageShape.stroke(Color.primary.opacity(0.10), lineWidth: 1))
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(meL10n("guide_gestures_demo_page", interactiveDemoPage))
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(AppColors.accentBlue)
-                                .contentTransition(.numericText())
-                            Spacer()
-                            if showDemoToolbar {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "list.bullet")
-                                    Image(systemName: "textformat.size")
-                                    Image(systemName: "moon.stars")
-                                }
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(AppColors.accentBlue)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(AppColors.accentBlue.opacity(0.12), in: Capsule())
-                                .transition(.scale.combined(with: .opacity))
+        let pageShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return VStack(spacing: 12) {
+            ZStack {
+                pageShape
+                    .fill(colorScheme == .dark ? Color(red: 28 / 255, green: 27 / 255, blue: 25 / 255) : Color(red: 251 / 255, green: 248 / 255, blue: 241 / 255))
+                    .overlay(pageShape.stroke(Color.primary.opacity(0.12), lineWidth: 1))
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(meL10n("guide_gestures_demo_page", interactiveDemoPage))
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(AppColors.accentBlue)
+                            .contentTransition(.numericText())
+                        Spacer()
+                        if showDemoToolbar {
+                            HStack(spacing: 8) {
+                                Image(systemName: "list.bullet")
+                                Image(systemName: "textformat.size")
+                                Image(systemName: "moon.stars")
                             }
-                        }
-
-                        Text(demoPageExcerpt(interactiveDemoPage))
-                            .font(.system(size: 12.5, design: .serif))
-                            .foregroundStyle(AppColors.primaryText)
-                            .lineSpacing(3)
-                            .id(interactiveDemoPage)
-                            .transition(.asymmetric(
-                                insertion: .move(edge: demoDirection >= 0 ? .trailing : .leading).combined(with: .opacity),
-                                removal: .move(edge: demoDirection >= 0 ? .leading : .trailing).combined(with: .opacity)
-                            ))
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
-                    HStack(spacing: 0) {
-                        tapZoneButton(icon: "chevron.left", titleKey: "guide_gestures_zone_prev", alignment: .bottomLeading, tintOpacity: 0.05) {
-                            triggerDemoTurn(delta: -1)
-                        }
-                        tapZoneButton(icon: "menubar.rectangle", titleKey: "guide_gestures_zone_menu", alignment: .bottom, tintOpacity: 0) {
-                            meImpact()
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { showDemoToolbar.toggle() }
-                        }
-                        tapZoneButton(icon: "chevron.right", titleKey: "guide_gestures_zone_next", alignment: .bottomTrailing, tintOpacity: 0.06) {
-                            triggerDemoTurn(delta: 1)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(AppColors.accentBlue)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(AppColors.accentBlue.opacity(0.14), in: Capsule())
+                            .transition(.scale.combined(with: .opacity))
                         }
                     }
-                    .clipShape(pageShape)
+
+                    Text(demoPageExcerpt(interactiveDemoPage))
+                        .font(.system(size: 14, design: .serif))
+                        .foregroundStyle(AppColors.primaryText)
+                        .lineSpacing(4)
+                        .id(interactiveDemoPage)
+                        .transition(.asymmetric(
+                            insertion: .move(edge: demoDirection >= 0 ? .trailing : .leading).combined(with: .opacity),
+                            removal: .move(edge: demoDirection >= 0 ? .leading : .trailing).combined(with: .opacity)
+                        ))
+
+                    Spacer(minLength: 0)
                 }
-                .frame(height: 128)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-                Text(meL10n("guide_gestures_try_hint")).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(AppColors.accentBlue)
+                HStack(spacing: 0) {
+                    tapZoneButton(icon: "chevron.left", titleKey: "guide_gestures_zone_prev", alignment: .bottomLeading, tintOpacity: 0.06) {
+                        triggerDemoTurn(delta: -1)
+                    }
+                    tapZoneButton(icon: "menubar.rectangle", titleKey: "guide_gestures_zone_menu", alignment: .bottom, tintOpacity: 0) {
+                        meImpact()
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { showDemoToolbar.toggle() }
+                    }
+                    tapZoneButton(icon: "chevron.right", titleKey: "guide_gestures_zone_next", alignment: .bottomTrailing, tintOpacity: 0.08) {
+                        triggerDemoTurn(delta: 1)
+                    }
+                }
+                .clipShape(pageShape)
             }
+            .frame(height: 196)
+            .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
+
+            Text(meL10n("guide_gestures_try_hint"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppColors.accentBlue)
         }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.14 : 0.07))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.24 : 0.14), lineWidth: 0.9)
+        )
     }
 
     private func tapZoneButton(
@@ -427,15 +280,15 @@ struct PageTurnGuideView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 9.5, weight: .bold))
-                Text(meL10n(titleKey)).font(.system(size: 10, weight: .bold))
+                Image(systemName: icon).font(.system(size: 10, weight: .bold))
+                Text(meL10n(titleKey)).font(.system(size: 10.5, weight: .bold))
             }
             .foregroundStyle(AppColors.secondaryText)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .background(.ultraThinMaterial, in: Capsule())
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-            .padding(8)
+            .padding(10)
             .background(tintOpacity > 0 ? AppColors.accentBlue.opacity(tintOpacity) : .clear)
         }
         .buttonStyle(.plain)
@@ -490,22 +343,53 @@ struct PageTurnGuideView: View {
         }
     }
 
-    // MARK: - Shared Building Blocks
+    // MARK: - Shared Compact Visual Page Layout
 
     private func guidePage<Stage: View>(
-        tint: Color, titleKey: String, subtitleKey: String,
-        steps: [(icon: String, titleKey: String, detailKey: String)],
+        tint: Color,
+        titleKey: String,
+        chips: [(icon: String, tintAmber: Bool, labelKey: String, sublabelKey: String)],
         cta: (icon: String, titleKey: String, action: () -> Void)?,
         @ViewBuilder stage: () -> Stage
     ) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 stage()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(meL10n(titleKey)).font(.system(size: 21, weight: .bold, design: .serif)).foregroundStyle(AppColors.primaryText)
-                    Text(meL10n(subtitleKey)).font(.system(size: 13.5, weight: .medium)).foregroundStyle(AppColors.secondaryText).lineSpacing(2)
+
+                Text(meL10n(titleKey))
+                    .font(.system(size: 20, weight: .bold, design: .serif))
+                    .foregroundStyle(AppColors.primaryText)
+                    .padding(.horizontal, 2)
+
+                HStack(spacing: 10) {
+                    ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in
+                        let chipTint = chip.tintAmber ? Self.darkroomAmber : tint
+                        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        VStack(spacing: 6) {
+                            Image(systemName: chip.icon)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(chipTint)
+                                .frame(width: 34, height: 34)
+                                .background(chipTint.opacity(colorScheme == .dark ? 0.22 : 0.12), in: Circle())
+                            Text(meL10n(chip.labelKey))
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(AppColors.primaryText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                            Text(meL10n(chip.sublabelKey))
+                                .font(.caption2)
+                                .foregroundStyle(chip.tintAmber ? Self.darkroomAmber : AppColors.secondaryText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 6)
+                        .background(AppColors.cardBackground, in: shape)
+                        .overlay(shape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06), lineWidth: 0.75))
+                    }
                 }
-                stepsCard(tint: tint, steps: steps)
+
                 if let cta {
                     secondaryActionButton(icon: cta.icon, title: meL10n(cta.titleKey), tint: tint) { cta.action(); dismiss() }
                 }
@@ -514,57 +398,6 @@ struct PageTurnGuideView: View {
             .padding(.top, 4)
             .padding(.bottom, 16)
         }
-    }
-
-    private func stageCard<Content: View>(tint: Color, @ViewBuilder content: () -> Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return ZStack {
-            shape.fill(LinearGradient(
-                colors: [tint.opacity(colorScheme == .dark ? 0.22 : 0.10), AppColors.cardBackground],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            ))
-            content().padding(.horizontal, 16).padding(.vertical, 18)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: 168)
-        .overlay(shape.stroke(tint.opacity(colorScheme == .dark ? 0.25 : 0.14), lineWidth: 0.9))
-    }
-
-    private func stepsCard(tint: Color, steps: [(icon: String, titleKey: String, detailKey: String)]) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return VStack(spacing: 0) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                HStack(alignment: .top, spacing: 12) {
-                    MeIconBadge(icon: step.icon, tint: tint, size: 34, iconSize: 14.5, cornerRadius: 10,
-                                fillOpacity: colorScheme == .dark ? 0.20 : 0.11)
-                    VStack(alignment: .leading, spacing: 2.5) {
-                        Text(meL10n(step.titleKey)).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(AppColors.primaryText)
-                        Text(meL10n(step.detailKey))
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .lineSpacing(1.5)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                if index < steps.count - 1 { Divider().padding(.leading, 60) }
-            }
-        }
-        .background(AppColors.cardBackground, in: shape)
-        .overlay(shape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05), lineWidth: 0.75))
-    }
-
-    private func miniTargetChip(icon: String, label: String) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return VStack(spacing: 4) {
-            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(AppColors.accentBlue)
-            Text(label).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(AppColors.secondaryText)
-        }
-        .frame(width: 48, height: 48)
-        .background(AppColors.cardBackground, in: shape)
-        .overlay(shape.stroke(Color.primary.opacity(0.08), lineWidth: 0.75))
     }
 
     private func secondaryActionButton(icon: String, title: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -583,5 +416,485 @@ struct PageTurnGuideView: View {
             .overlay(shape.stroke(tint.opacity(0.22), lineWidth: 0.8))
         }
         .buttonStyle(PremiumButtonStyle())
+    }
+}
+
+// MARK: - Animated Phone Remote -> iPad/Mac Showcase
+
+private struct PhoneRemoteGestureShowcase: View {
+    enum Step: Int, CaseIterable, Identifiable {
+        case nextTap = 0
+        case prevSwipe = 1
+        case dimScreen = 2
+        var id: Int { rawValue }
+
+        var pillKey: String {
+            switch self {
+            case .nextTap: return "whats_new_demo_pill_next"
+            case .prevSwipe: return "whats_new_demo_pill_prev"
+            case .dimScreen: return "guide_remote_demo_pill_dim"
+            }
+        }
+
+        var captionKey: String {
+            switch self {
+            case .nextTap: return "guide_remote_demo_caption_next"
+            case .prevSwipe: return "guide_remote_demo_caption_prev"
+            case .dimScreen: return "guide_remote_demo_caption_dim"
+            }
+        }
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var pillNamespace
+
+    @State private var activeStep: Step = .prevSwipe
+    @State private var cycleToken = UUID()
+    @State private var gestureProgress: CGFloat = 0
+    @State private var isGestureActive = false
+    @State private var displayedPage = 42
+    @State private var pageTurnDelta = 0
+    @State private var isScreenDimmed = false
+
+    private static let amber = Color(red: 187 / 255, green: 149 / 255, blue: 107 / 255)
+    private static let warmInk = Color(red: 184 / 255, green: 174 / 255, blue: 160 / 255)
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 18) {
+                phoneMockup
+                syncArrow
+                tabletBookMockup
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+
+            Text(meL10n(activeStep.captionKey))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(activeStep == .prevSwipe ? Self.amber : AppColors.primaryText)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 12)
+
+            HStack(spacing: 6) {
+                ForEach(Step.allCases) { step in
+                    let isSelected = activeStep == step
+                    Button {
+                        meImpact()
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { activeStep = step }
+                        cycleToken = UUID()
+                    } label: {
+                        Text(meL10n(step.pillKey))
+                            .font(.caption2.weight(isSelected ? .bold : .medium))
+                            .foregroundStyle(isSelected ? Color.black : AppColors.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity)
+                            .background {
+                                if isSelected {
+                                    Capsule().fill(Self.amber)
+                                        .matchedGeometryEffect(id: "phoneDemoPill", in: pillNamespace)
+                                } else {
+                                    Capsule().fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05))
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(colorScheme == .dark ? Color(red: 22 / 255, green: 21 / 255, blue: 24 / 255) : Color(red: 243 / 255, green: 241 / 255, blue: 246 / 255))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Self.amber.opacity(colorScheme == .dark ? 0.28 : 0.24), lineWidth: 1)
+        )
+        .task(id: cycleToken) { await runLoop() }
+    }
+
+    private var phoneMockup: some View {
+        let frameShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let padShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return ZStack {
+            frameShape
+                .fill(Color.black)
+                .frame(width: 78, height: 132)
+                .overlay(frameShape.strokeBorder(Color.white.opacity(0.22), lineWidth: 1.4))
+                .overlay {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 4) {
+                            Capsule().fill(Self.warmInk.opacity(isScreenDimmed ? 0.25 : 0.55)).frame(width: 14, height: 3)
+                            Spacer()
+                            Image(systemName: "moon.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(activeStep == .dimScreen ? Self.amber : Self.warmInk.opacity(0.65))
+                                .scaleEffect(activeStep == .dimScreen && isGestureActive ? 1.35 : 1.0)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.top, 9)
+
+                        ZStack {
+                            padShape
+                                .fill(Color.black)
+                                .overlay(padShape.strokeBorder(Self.amber.opacity(isScreenDimmed ? 0.14 : 0.36), lineWidth: 0.8))
+
+                            phoneGestureOverlay
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, 7)
+                    }
+                }
+                .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var phoneGestureOverlay: some View {
+        switch activeStep {
+        case .nextTap:
+            ZStack {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(isGestureActive ? Self.amber : Self.warmInk.opacity(0.45))
+                    .scaleEffect(isGestureActive ? 1.12 : 1.0)
+                Circle()
+                    .stroke(Self.amber.opacity(isGestureActive ? 0.0 : 0.72), lineWidth: 1.6)
+                    .frame(width: isGestureActive ? 46 : 16, height: isGestureActive ? 46 : 16)
+                    .opacity(reduceMotion ? 0.5 : (gestureProgress > 0.05 ? 1 : 0))
+                Circle()
+                    .fill(Self.amber.opacity(isGestureActive ? 0.52 : 0.22))
+                    .frame(width: 16, height: 16)
+                    .offset(y: 12)
+            }
+
+        case .prevSwipe:
+            ZStack {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Self.amber.opacity(isGestureActive || reduceMotion ? 0.95 : 0.35))
+                let topY: CGFloat = -24
+                let bottomY: CGFloat = 24
+                let currentY = reduceMotion ? 14 : (topY + (bottomY - topY) * gestureProgress)
+                let trailHeight = max(8, currentY - topY)
+                VStack(spacing: 0) {
+                    Capsule()
+                        .fill(LinearGradient(colors: [Self.amber.opacity(0.05), Self.amber.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 3.5, height: trailHeight)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Self.amber)
+                        .offset(y: -2)
+                }
+                .offset(y: topY + trailHeight / 2)
+                .opacity(reduceMotion ? 0.9 : (gestureProgress > 0.02 ? 1 : 0))
+
+                Circle()
+                    .fill(Self.amber.opacity(0.9))
+                    .frame(width: 13, height: 13)
+                    .offset(y: currentY)
+                    .opacity(reduceMotion ? 0.9 : (gestureProgress > 0.01 ? 1 : 0))
+            }
+
+        case .dimScreen:
+            VStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(Self.warmInk.opacity(isScreenDimmed ? 0.22 : 0.65))
+                Image(systemName: "moon.stars.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Self.amber.opacity(isScreenDimmed ? 0.85 : 0.35))
+            }
+        }
+    }
+
+    private var syncArrow: some View {
+        VStack(spacing: 4) {
+            Image(systemName: activeStep == .dimScreen ? "moon.fill" : (pageTurnDelta < 0 ? "arrow.uturn.backward" : "arrow.right"))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Self.amber)
+            if activeStep != .dimScreen {
+                Text(pageTurnDelta < 0 ? "-1" : "+1")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Self.amber.opacity(0.9))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var tabletBookMockup: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return shape
+            .fill(Color(red: 251 / 255, green: 248 / 255, blue: 241 / 255))
+            .frame(width: 124, height: 96)
+            .overlay(shape.strokeBorder(Color.black.opacity(0.16), lineWidth: 1.4))
+            .overlay {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("iPad · Mac").font(.system(size: 8.5, weight: .bold)).foregroundStyle(Color.black.opacity(0.45))
+                        Spacer()
+                        Text("p.\(displayedPage)")
+                            .font(.system(size: 9.5, weight: .bold, design: .serif))
+                            .monospacedDigit()
+                            .foregroundStyle(Self.amber)
+                    }
+                    Divider().opacity(0.4)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Capsule().fill(Color.black.opacity(0.25)).frame(width: 72, height: 4)
+                        Capsule().fill(Color.black.opacity(0.14)).frame(width: 96, height: 3)
+                        Capsule().fill(Color.black.opacity(0.14)).frame(width: 88, height: 3)
+                        Capsule().fill(Color.black.opacity(0.12)).frame(width: 64, height: 3)
+                    }
+                    .id(displayedPage)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: pageTurnDelta < 0 ? .leading : .trailing).combined(with: .opacity),
+                        removal: .move(edge: pageTurnDelta < 0 ? .trailing : .leading).combined(with: .opacity)
+                    ))
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+            }
+            .clipped()
+            .shadow(color: .black.opacity(0.10), radius: 5, y: 3)
+            .accessibilityHidden(true)
+    }
+
+    @MainActor
+    private func runLoop() async {
+        if reduceMotion {
+            gestureProgress = 1
+            isGestureActive = true
+            isScreenDimmed = activeStep == .dimScreen
+            pageTurnDelta = activeStep == .prevSwipe ? -1 : 1
+            displayedPage = activeStep == .prevSwipe ? 42 : 43
+            return
+        }
+
+        while !Task.isCancelled {
+            isGestureActive = false
+            gestureProgress = 0
+            isScreenDimmed = false
+
+            switch activeStep {
+            case .nextTap:
+                pageTurnDelta = 1
+                displayedPage = 42
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.42)) { isGestureActive = true; gestureProgress = 1 }
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { displayedPage = 43 }
+                try? await Task.sleep(for: .milliseconds(1050))
+
+            case .prevSwipe:
+                pageTurnDelta = -1
+                displayedPage = 43
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.72)) { gestureProgress = 1; isGestureActive = true }
+                try? await Task.sleep(for: .milliseconds(420))
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { displayedPage = 42 }
+                try? await Task.sleep(for: .milliseconds(950))
+
+            case .dimScreen:
+                try? await Task.sleep(for: .milliseconds(260))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.55)) { isGestureActive = true; isScreenDimmed = true }
+                try? await Task.sleep(for: .milliseconds(1300))
+            }
+
+            guard !Task.isCancelled else { return }
+            let nextRaw = (activeStep.rawValue + 1) % Step.allCases.count
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                activeStep = Step(rawValue: nextRaw) ?? .nextTap
+            }
+        }
+    }
+}
+
+// MARK: - Visual Accessories & Auto-Turn Showcase (Real Paintings + Live Sweep)
+
+private struct AccessoriesVisualShowcase: View {
+    enum Mode: Int, CaseIterable, Identifiable {
+        case volume = 0
+        case clicker = 1
+        case autoTurn = 2
+        var id: Int { rawValue }
+
+        var pillKey: String {
+            switch self {
+            case .volume: return "tour_control_label_volume"
+            case .clicker: return "tour_control_label_clicker"
+            case .autoTurn: return "reader_bar_auto_turn"
+            }
+        }
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var pillNamespace
+
+    @State private var mode: Mode = .volume
+    @State private var autoProgress: CGFloat = 0
+    @State private var autoPage = 42
+
+    private static let amber = Color(red: 187 / 255, green: 149 / 255, blue: 107 / 255)
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom != .phone }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ZStack(alignment: .bottom) {
+                switch mode {
+                case .volume:
+                    paintingPreview(name: isPad ? "TourTurnVolumePad" : "TourTurnVolume", badgeIcon: "speaker.wave.2", badgeKey: "guide_chip_volume_result")
+                case .clicker:
+                    paintingPreview(name: isPad ? "TourTurnClickerPad" : "TourTurnClicker", badgeIcon: "keyboard", badgeKey: "guide_chip_clicker_result")
+                case .autoTurn:
+                    autoTurnPreview
+                }
+            }
+            .frame(height: 186)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+
+            HStack(spacing: 6) {
+                ForEach(Mode.allCases) { item in
+                    let isSelected = mode == item
+                    Button {
+                        meImpact()
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { mode = item }
+                    } label: {
+                        Text(meL10n(item.pillKey))
+                            .font(.caption2.weight(isSelected ? .bold : .medium))
+                            .foregroundStyle(isSelected ? Color.white : AppColors.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity)
+                            .background {
+                                if isSelected {
+                                    Capsule().fill(AppColors.accentTeal)
+                                        .matchedGeometryEffect(id: "accDemoPill", in: pillNamespace)
+                                } else {
+                                    Capsule().fill(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05))
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(AppColors.cardBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(AppColors.accentTeal.opacity(colorScheme == .dark ? 0.26 : 0.18), lineWidth: 1)
+        )
+        .task(id: mode) {
+            guard mode == .autoTurn else { return }
+            if reduceMotion {
+                autoProgress = 0.65
+                return
+            }
+            while !Task.isCancelled {
+                autoProgress = 0
+                withAnimation(.linear(duration: 2.0)) { autoProgress = 1 }
+                try? await Task.sleep(for: .milliseconds(2050))
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                    autoPage = autoPage >= 44 ? 42 : autoPage + 1
+                }
+            }
+        }
+    }
+
+    private func paintingPreview(name: String, badgeIcon: String, badgeKey: String) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            Image(name)
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+
+            LinearGradient(colors: [.clear, Color.black.opacity(0.45)], startPoint: .center, endPoint: .bottom)
+
+            HStack(spacing: 6) {
+                Image(systemName: badgeIcon).font(.caption.weight(.bold))
+                Text(meL10n(badgeKey)).font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .padding(10)
+        }
+    }
+
+    private var autoTurnPreview: some View {
+        let pageShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return ZStack {
+            LinearGradient(
+                colors: [Self.amber.opacity(colorScheme == .dark ? 0.18 : 0.14), AppColors.paper],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            VStack(spacing: 12) {
+                pageShape
+                    .fill(Color(red: 251 / 255, green: 248 / 255, blue: 241 / 255))
+                    .frame(width: 146, height: 112)
+                    .overlay(pageShape.strokeBorder(Color.black.opacity(0.12), lineWidth: 1))
+                    .overlay {
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack {
+                                Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(Self.amber)
+                                Spacer()
+                                Text("p.\(autoPage)")
+                                    .font(.system(size: 10, weight: .bold, design: .serif))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Self.amber)
+                            }
+                            ForEach(0..<4, id: \.self) { row in
+                                Capsule()
+                                    .fill(Color.black.opacity(row == 0 ? 0.24 : 0.13))
+                                    .frame(width: row == 3 ? 72 : 112, height: row == 0 ? 4.5 : 3.5)
+                            }
+                            Spacer(minLength: 0)
+                            GeometryReader { bar in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.black.opacity(0.08))
+                                    Capsule().fill(Self.amber).frame(width: bar.size.width * autoProgress)
+                                }
+                            }
+                            .frame(height: 3)
+                        }
+                        .padding(12)
+                        .id(autoPage)
+                        .transition(.asymmetric(
+                            insertion: .move(edge: .trailing).combined(with: .opacity),
+                            removal: .move(edge: .leading).combined(with: .opacity)
+                        ))
+                    }
+                    .clipped()
+                    .shadow(color: .black.opacity(0.10), radius: 6, y: 3)
+
+                HStack(spacing: 5) {
+                    Image(systemName: "moon.zzz.fill").font(.caption2).foregroundStyle(Self.amber)
+                    Text(meL10n("guide_chip_auto_result")).font(.caption.weight(.semibold)).foregroundStyle(AppColors.secondaryText)
+                }
+            }
+        }
     }
 }

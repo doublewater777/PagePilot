@@ -46,23 +46,52 @@ extension View {
 
 struct RemoteStage<Paper: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(RemoteTurnControlStyle.userDefaultsKey)
+    private var controlStyleRaw: String = RemoteTurnControlStyle.blindTap.rawValue
     let layout: PaintedLayout
+    var control: TourControl = .phone
     var turns = 0
     @ViewBuilder let paper: Paper
 
+    private var remoteStyle: RemoteTurnControlStyle {
+        RemoteTurnControlStyle(rawValue: controlStyleRaw) ?? .blindTap
+    }
+
     var body: some View {
         let stack = layout.isWide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        let isWatchPad = control == .watch
+        let paintingName = control.painting(for: isWatchPad ? .iPad : .iPhone, style: remoteStyle)
         stack {
-            PaintedScene(name: "TourTurnPhone", scale: 2.09, point: UnitPoint(x: 0.586, y: 0), spot: UnitPoint(x: 0.5, y: 0)) { side in
-                PaintedScreen()
-                    .fill(.white)
-                    .blur(radius: side * 0.004)
-                    .frame(width: side, height: side)
+            ZStack {
+                if isWatchPad {
+                    PaintedScene(
+                        name: paintingName,
+                        scale: 1.16,
+                        point: UnitPoint(x: 0.5, y: layout.isWide ? 0.5 : 0.52),
+                        spot: UnitPoint(x: 0.5, y: layout.isWide ? 0.5 : 0.55)
+                    ) { _ in }
+                        .id(paintingName)
+                        .transition(.opacity)
+                        .blendMode(.plusLighter)
+                } else {
+                    PaintedScene(name: paintingName, scale: 2.09, point: UnitPoint(x: 0.586, y: 0), spot: UnitPoint(x: 0.5, y: 0)) { side in
+                        PaintedScreen()
+                            .fill(.white)
+                            .blur(radius: side * 0.004)
+                            .frame(width: side, height: side)
+                            .blendMode(.plusLighter)
+                            .phaseAnimator([0, 0.24], trigger: turns) { screen, light in
+                                screen.opacity(light)
+                            } animation: { .easeOut(duration: $0 == 0 ? 0.6 : 0.1) }
+                    }
+                    .id(paintingName)
+                    .transition(.opacity)
                     .blendMode(.plusLighter)
-                    .phaseAnimator([0, 0.24], trigger: turns) { screen, light in
-                        screen.opacity(light)
-                    } animation: { .easeOut(duration: $0 == 0 ? 0.6 : 0.1) }
+                }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: paintingName)
+            .compositingGroup()
             .paintedEdges(layout)
             .overWords(layout)
             .accessibilityHidden(true)
@@ -98,12 +127,13 @@ struct RemoteNotice<Content: View>: View {
 
 struct RemoteSheet<Paper: View>: View {
     @Environment(\.dismiss) private var dismiss
+    var control: TourControl = .phone
     var turns = 0
     @ViewBuilder let paper: (PaintedLayout) -> Paper
 
     var body: some View {
         PaintedReader { layout in
-            RemoteStage(layout: layout, turns: turns) { paper(layout) }
+            RemoteStage(layout: layout, control: control, turns: turns) { paper(layout) }
                 .overlay(alignment: .top) {
                     HStack {
                         Spacer()
