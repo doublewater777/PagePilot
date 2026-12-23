@@ -112,7 +112,7 @@ enum WebArticleToEPUBConverter {
     }
 
     enum AppDeepLink: Equatable {
-        case importWeb(URL), tab(MainAppTab), continueReading, settings, unhandledAppScheme
+        case importWeb(URL), importInbox(batchID: String?), tab(MainAppTab), continueReading, settings, unhandledAppScheme
     }
 
     static func parseAppDeepLink(_ url: URL) -> AppDeepLink? {
@@ -121,6 +121,11 @@ enum WebArticleToEPUBConverter {
         let host = (url.host ?? "").lowercased()
         let target = host.isEmpty ? (url.pathComponents.first(where: { $0 != "/" })?.lowercased() ?? "") : host
         switch target {
+        case ShareInboxStore.importInboxHost:
+            let batchID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "batch" })?.value
+                .flatMap(ShareInboxStore.sanitizeBatchID)
+            return .importInbox(batchID: batchID)
         case "", "desk", "home", "books", "study": return .tab(.desk)
         case "library", "public-library", "catalog": return .tab(.publicLibrary)
         case "remote", "pageturn", "page-turn", "watch": return .tab(.remote)

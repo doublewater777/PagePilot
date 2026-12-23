@@ -1,0 +1,7 @@
+/* Localizable.strings - Simplified Chinese */
+"import_action_importing" = "正在导入到 PagePilot…";
+"import_action_saved_title" = "已保存到 PagePilot";
+"import_action_saved_subtitle" = "打开 PagePilot 即可开始阅读。";
+"import_action_failed_title" = "无法导入";
+"import_action_failed_unsupported" = "PagePilot 暂不支持此文件格式。";
+"import_action_done" = "完成";

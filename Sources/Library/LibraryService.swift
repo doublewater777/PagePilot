@@ -124,9 +124,8 @@ final class LibraryService: Loggable {
     func importPublications(from sourceURLs: [URL], sender: UIViewController) async throws {
         var failures: [(name: String, error: Error)] = []
         for url in sourceURLs {
-            guard let source = url.anyURL.absoluteURL else { continue }
             do {
-                try await importPublication(from: source, sender: sender, progress: { _ in })
+                try await importExternalURL(url, sender: sender, progress: { _ in })
             } catch LibraryError.bookLimitReached {
                 throw LibraryError.bookLimitReached
             } catch {
@@ -135,6 +134,79 @@ final class LibraryService: Loggable {
         }
         if sourceURLs.count == 1, let failure = failures.first { throw failure.error }
         if !failures.isEmpty { throw LibraryError.importsFailed(failures.map(\.name)) }
+    }
+
+    /// Imports an incoming URL (such as Files "Open With", Share Sheet, or UIDocumentPicker)
+    /// while holding security-scoped access on the original Foundation URL and coordinating
+    /// reads so evicted iCloud Drive files download reliably before Readium opens them.
+    @discardableResult
+    func importExternalURL(
+        _ rawURL: URL,
+        sender: UIViewController? = nil,
+        keepsCover: Bool = true,
+        progress: @escaping (Double) -> Void = { _ in }
+    ) async throws -> Book {
+        guard rawURL.isFileURL else {
+            guard let absolute = rawURL.anyURL.absoluteURL else {
+                throw LibraryError.importFailed(URLError(.badURL))
+            }
+            return try await importPublication(from: absolute, sender: sender, keepsCover: keepsCover, progress: progress)
+        }
+
+        let homePath = Paths.home.url.standardizedFileURL.path
+        if rawURL.standardizedFileURL.path.hasPrefix(homePath + "/") {
+            guard let absolute = rawURL.anyURL.absoluteURL else {
+                throw LibraryError.importFailed(URLError(.badURL))
+            }
+            return try await importPublication(from: absolute, sender: sender, keepsCover: keepsCover, progress: progress)
+        }
+
+        let (stagedFile, stagingDir) = try await Self.stageExternalFileCopy(from: rawURL)
+        defer { try? FileManager.default.removeItem(at: stagingDir) }
+        guard let absolute = stagedFile.anyURL.absoluteURL else {
+            throw LibraryError.importFailed(URLError(.badURL))
+        }
+        return try await importPublication(from: absolute, sender: sender, keepsCover: keepsCover, progress: progress)
+    }
+
+    private static func stageExternalFileCopy(from rawURL: URL) async throws -> (fileURL: URL, stagingDirectory: URL) {
+        try await Task.detached(priority: .userInitiated) {
+            let didAccess = rawURL.startAccessingSecurityScopedResource()
+            defer { if didAccess { rawURL.stopAccessingSecurityScopedResource() } }
+
+            let stagingDir = Paths.makeTemporaryURL().url
+            try FileManager.default.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+            var succeeded = false
+            defer { if !succeeded { try? FileManager.default.removeItem(at: stagingDir) } }
+
+            let filename = ShareInboxStore.sanitizeFilename(rawURL.lastPathComponent, fallbackExtension: rawURL.pathExtension)
+            let destinationURL = stagingDir.appendingPathComponent(filename, isDirectory: false)
+
+            var coordinationError: NSError?
+            var copyError: Error?
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            coordinator.coordinate(readingItemAt: rawURL, options: [], error: &coordinationError) { coordinatedURL in
+                do {
+                    try FileManager.default.copyItem(at: coordinatedURL, to: destinationURL)
+                } catch {
+                    copyError = error
+                }
+            }
+
+            if coordinationError != nil || copyError != nil {
+                if FileManager.default.fileExists(atPath: destinationURL.path) {
+                    try? FileManager.default.removeItem(at: destinationURL)
+                }
+                do {
+                    try FileManager.default.copyItem(at: rawURL, to: destinationURL)
+                } catch {
+                    throw LibraryError.importFailed(copyError ?? coordinationError ?? error)
+                }
+            }
+
+            succeeded = true
+            return (destinationURL, stagingDir)
+        }.value
     }
 
     @discardableResult

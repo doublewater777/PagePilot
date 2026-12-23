@@ -7,8 +7,48 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>epub</string>
+			</array>
+			<key>CFBundleTypeMIMETypes</key>
+			<array>
+				<string>application/epub+zip</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>EPUB Publication</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.idpf.epub-container</string>
+				<string>com.apple.ibooks.epub</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>pdf</string>
+			</array>
+			<key>CFBundleTypeMIMETypes</key>
+			<array>
+				<string>application/pdf</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>PDF Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>txt</string>
-				<string>TXT</string>
 			</array>
 			<key>CFBundleTypeName</key>
 			<string>Plain Text</string>
@@ -25,9 +65,11 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>md</string>
-				<string>MD</string>
 				<string>markdown</string>
-				<string>MARKDOWN</string>
+			</array>
+			<key>CFBundleTypeMIMETypes</key>
+			<array>
+				<string>text/markdown</string>
 			</array>
 			<key>CFBundleTypeName</key>
 			<string>Markdown</string>
@@ -43,83 +85,35 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>epub</string>
-				<string>EPUB</string>
-			</array>
-			<key>CFBundleTypeIconFiles</key>
-			<array/>
-			<key>CFBundleTypeName</key>
-			<string>Epub Document</string>
-			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
-			<key>LSHandlerRank</key>
-			<string>Owner</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>org.idpf.epub-container</string>
-			</array>
-		</dict>
-		<dict>
-			<key>CFBundleTypeExtensions</key>
-			<array>
 				<string>cbz</string>
-				<string>CBZ</string>
 			</array>
-			<key>CFBundleTypeIconFile</key>
-			<string>cbz</string>
-			<key>CFBundleTypeIconFiles</key>
-			<array/>
 			<key>CFBundleTypeName</key>
 			<string>Comic ZIP</string>
 			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
+			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.macitbetter.cbz-archive</string>
-				<string>public.cbz-archive</string>
 				<string>cx.c3.cbz-archive</string>
+				<string>public.cbz-archive</string>
+				<string>com.macitbetter.cbz-archive</string>
 				<string>com.milke.cbz-archive</string>
 				<string>com.bitcartel.comicbooklover.cbz</string>
 				<string>public.archive.cbz</string>
-			</array>
-			<key>LSTypeIsPackage</key>
-			<false/>
-			<key>NSPersistentStoreTypeKey</key>
-			<string>Binary</string>
-		</dict>
-		<dict>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>pdf</string>
-				<string>PDF</string>
-			</array>
-			<key>CFBundleTypeName</key>
-			<string>PDF</string>
-			<key>CFBundleTypeRole</key>
-			<string>Viewer</string>
-			<key>LSHandlerRank</key>
-			<string>Owner</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>com.adobe.pdf</string>
 			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>lcpdf</string>
-				<string>LCPDF</string>
 			</array>
-			<key>CFBundleTypeIconFiles</key>
-			<array/>
 			<key>CFBundleTypeName</key>
 			<string>LCP for PDF Package</string>
 			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
+			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.readium.lcpdf</string>
@@ -129,57 +123,29 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>webpub</string>
-				<string>WEBPUB</string>
 			</array>
-			<key>CFBundleTypeIconFiles</key>
-			<array/>
 			<key>CFBundleTypeName</key>
 			<string>Readium Web Publication</string>
 			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
+			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.readium.webpub</string>
 			</array>
 		</dict>
 		<dict>
-			<key>CFBundleTypeIconFiles</key>
-			<array/>
-			<key>CFBundleTypeName</key>
-			<string>directory</string>
-			<key>CFBundleTypeOSTypes</key>
-			<array>
-				<string>fold</string>
-			</array>
-			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
-			<key>LSHandlerRank</key>
-			<string>Owner</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>public.directory</string>
-			</array>
-			<key>LSTypeIsPackage</key>
-			<false/>
-			<key>NSPersistentStoreTypeKey</key>
-			<string>Binary</string>
-		</dict>
-		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>zip</string>
-				<string>ZIP</string>
 			</array>
-			<key>CFBundleTypeIconFile</key>
-			<string>zip</string>
 			<key>CFBundleTypeMIMETypes</key>
 			<array>
 				<string>application/zip</string>
 			</array>
 			<key>CFBundleTypeName</key>
-			<string>ZIP archive</string>
+			<string>ZIP Archive</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -188,25 +154,18 @@
 			<array>
 				<string>public.zip-archive</string>
 			</array>
-			<key>LSTypeIsPackage</key>
-			<false/>
-			<key>NSPersistentStoreTypeKey</key>
-			<string>Binary</string>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>lcpl</string>
-				<string>LCPL</string>
 			</array>
-			<key>CFBundleTypeIconFiles</key>
-			<array/>
 			<key>CFBundleTypeName</key>
 			<string>Lightweight Content Protection License</string>
 			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
+			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>org.readium.lcpl</string>
@@ -297,6 +256,19 @@
 		<string>_pagepilot-peer._tcp</string>
 		<string>_pagepilot-transfer._tcp</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.panyang.PagePilot</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>pagepilot</string>
+			</array>
+		</dict>
+	</array>
 	<key>RevenueCatAPIKey</key>
 	<string>$(REVENUECAT_API_KEY)</string>
 	<key>UIAppFonts</key>
@@ -332,13 +304,81 @@
 		<key>UIColorName</key>
 		<string>AppLaunchBackground</string>
 	</dict>
-	<key>UTExportedTypeDeclarations</key>
+	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>
-				<string>public.data </string>
-				<string>public.archive </string>
+				<string>public.data</string>
+				<string>public.composite-content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>EPUB Publication</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.idpf.epub-container</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>epub</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/epub+zip</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>org.idpf.epub-container</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Apple Books EPUB Publication</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.apple.ibooks.epub</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>epub</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/epub+zip</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Markdown Document</string>
+			<key>UTTypeIdentifier</key>
+			<string>net.daringfireball.markdown</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>md</string>
+					<string>markdown</string>
+					<string>mdown</string>
+					<string>mkd</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>text/markdown</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
 				<string>public.zip-archive</string>
 			</array>
 			<key>UTTypeDescription</key>
@@ -347,19 +387,42 @@
 			<string>cx.c3.cbz-archive</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
-				<key>com.apple.ostype</key>
-				<array>
-					<string>CBZ</string>
-				</array>
 				<key>public.filename-extension</key>
 				<array>
 					<string>cbz</string>
-					<string>CBZ</string>
 				</array>
 				<key>public.mime-type</key>
-				<string>application/vnd.comicbook+zip</string>
+				<array>
+					<string>application/vnd.comicbook+zip</string>
+				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Comic Book Zip Archive</string>
+			<key>UTTypeIdentifier</key>
+			<string>public.cbz-archive</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cbz</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.comicbook+zip</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>
@@ -368,8 +431,6 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>Lightweight Content Protection License</string>
-			<key>UTTypeIconFiles</key>
-			<array/>
 			<key>UTTypeIdentifier</key>
 			<string>org.readium.lcpl</string>
 			<key>UTTypeReferenceURL</key>
@@ -379,10 +440,11 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>lcpl</string>
-					<string>LCPL</string>
 				</array>
 				<key>public.mime-type</key>
-				<string>application/vnd.readium.lcp.license.v1.0+json</string>
+				<array>
+					<string>application/vnd.readium.lcp.license.v1.0+json</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
@@ -394,8 +456,6 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>LCP for PDF Package</string>
-			<key>UTTypeIconFiles</key>
-			<array/>
 			<key>UTTypeIdentifier</key>
 			<string>org.readium.lcpdf</string>
 			<key>UTTypeReferenceURL</key>
@@ -405,10 +465,11 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>lcpdf</string>
-					<string>LCPDF</string>
 				</array>
 				<key>public.mime-type</key>
-				<string>application/pdf+lcp</string>
+				<array>
+					<string>application/pdf+lcp</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
@@ -420,8 +481,6 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>Readium Web Publication</string>
-			<key>UTTypeIconFiles</key>
-			<array/>
 			<key>UTTypeIdentifier</key>
 			<string>org.readium.webpub</string>
 			<key>UTTypeReferenceURL</key>
@@ -431,10 +490,11 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>webpub</string>
-					<string>WEBPUB</string>
 				</array>
 				<key>public.mime-type</key>
-				<string>application/webpub+zip</string>
+				<array>
+					<string>application/webpub+zip</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
@@ -444,6 +504,8 @@
 				<string>public.archive</string>
 				<string>public.zip-archive</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Readium Audiobook</string>
 			<key>UTTypeIdentifier</key>
 			<string>org.readium.audiobook</string>
 			<key>UTTypeTagSpecification</key>
@@ -451,10 +513,11 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>audiobook</string>
-					<string>AUDIOBOOK</string>
 				</array>
 				<key>public.mime-type</key>
-				<string>application/audiobook+zip</string>
+				<array>
+					<string>application/audiobook+zip</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
@@ -463,12 +526,16 @@
 				<string>public.data</string>
 				<string>public.content</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Readium Audiobook Manifest</string>
 			<key>UTTypeIdentifier</key>
 			<string>org.readium.audiobook.manifest</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.mime-type</key>
-				<string>application/audiobook+json</string>
+				<array>
+					<string>application/audiobook+json</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
@@ -478,6 +545,8 @@
 				<string>public.archive</string>
 				<string>public.zip-archive</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>LCP Protected Audiobook</string>
 			<key>UTTypeIdentifier</key>
 			<string>org.readium.lcpa</string>
 			<key>UTTypeTagSpecification</key>
@@ -485,10 +554,34 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>lcpa</string>
-					<string>LCPA</string>
 				</array>
 				<key>public.mime-type</key>
-				<string>application/audiobook+lcp</string>
+				<array>
+					<string>application/audiobook+lcp</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Zipped Audiobook</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.readium.zab</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zab</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x.readium.zab+zip</string>
+				</array>
 			</dict>
 		</dict>
 	</array>

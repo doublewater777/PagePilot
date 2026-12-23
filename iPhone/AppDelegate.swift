@@ -382,24 +382,73 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
     }
 
     func application(_ application: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        guard let url = url.anyURL.absoluteURL, let vc = activeRootViewController else { return false }
+        guard let vc = activeRootViewController else { return false }
         if !hasSeenOnboarding {
-            NotificationCenter.default.post(name: .onboardingImportURLRequested, object: url.url)
+            NotificationCenter.default.post(name: .onboardingImportURLRequested, object: url)
             return true
         }
         importPublication(from: url, sender: vc)
         return true
     }
 
-    func importPublication(from url: AbsoluteURL, sender vc: UIViewController) {
+    func importPublication(from url: URL, sender vc: UIViewController, source: String = "open_in") {
         guard app != nil else { return }
         Task {
             do {
-                let book = try await app.library.importPublication(from: url, sender: vc, progress: { _ in })
+                let book = try await app.library.service.importExternalURL(url, sender: vc, progress: { _ in })
+                PostHogAnalytics.shared.capture("book_imported", properties: ["count": 1, "source": source])
                 await openBookOnDesk(book)
+            } catch LibraryError.bookLimitReached {
+                await MainActor.run {
+                    let controller = UIHostingController(rootView: PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"))
+                    controller.modalPresentationStyle = .formSheet
+                    vc.present(controller, animated: true)
+                }
             } catch {
                 await MainActor.run { presentErrorIfPossible(error, from: vc) }
             }
+        }
+    }
+
+    func importShareInboxFiles(_ files: [URL], sender vc: UIViewController) async {
+        guard app != nil, !files.isEmpty else { return }
+        if files.count == 1, let singleFile = files.first {
+            defer { ShareInboxStore.shared.removeStagedFile(at: singleFile) }
+            do {
+                let book = try await app.library.service.importExternalURL(singleFile, sender: vc, progress: { _ in })
+                PostHogAnalytics.shared.capture("book_imported", properties: ["count": 1, "source": "share_extension"])
+                await openBookOnDesk(book)
+            } catch LibraryError.bookLimitReached {
+                await MainActor.run {
+                    let controller = UIHostingController(rootView: PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"))
+                    controller.modalPresentationStyle = .formSheet
+                    vc.present(controller, animated: true)
+                }
+            } catch {
+                await MainActor.run { presentErrorIfPossible(error, from: vc) }
+            }
+            return
+        }
+
+        await MainActor.run {
+            app.selectTab(.desk)
+            NotificationCenter.default.post(name: .deskImportDidChange, object: true)
+        }
+        defer {
+            files.forEach { ShareInboxStore.shared.removeStagedFile(at: $0) }
+            Task { @MainActor in NotificationCenter.default.post(name: .deskImportDidChange, object: false) }
+        }
+        do {
+            try await app.library.service.importPublications(from: files, sender: app.home.rootViewController)
+            PostHogAnalytics.shared.capture("book_imported", properties: ["count": files.count, "source": "share_extension"])
+        } catch LibraryError.bookLimitReached {
+            await MainActor.run {
+                let controller = UIHostingController(rootView: PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"))
+                controller.modalPresentationStyle = .formSheet
+                app.home.rootViewController.present(controller, animated: true)
+            }
+        } catch {
+            await MainActor.run { presentErrorIfPossible(error, from: app.home.rootViewController) }
         }
     }
 
@@ -411,17 +460,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
             .rootViewController
     }
 
-    func launchController(in window: UIWindow, main: UIViewController, initialURL: AbsoluteURL?) -> UIViewController {
+    func launchController(in window: UIWindow, main: UIViewController, initialURL: URL?) -> UIViewController {
         guard app != nil, !hasSeenOnboarding else { return main }
         let platform: OnboardingFlow.Platform = PagePilotReaderHost.isSupported ? .iPad : .iPhone
         let progressStore = OnboardingProgressStore()
         let onboardingView = OnboardingView(
             flow: progressStore.load(platform: platform),
             importPublication: { [weak self, weak window] url in
-                guard let self, let presenter = window?.rootViewController, let absoluteURL = url.anyURL.absoluteURL else {
+                guard let self, let presenter = window?.rootViewController else {
                     throw LibraryError.importFailed(URLError(.badURL))
                 }
-                let book = try await self.app.library.importPublication(from: absoluteURL, sender: presenter)
+                defer { ShareInboxStore.shared.removeStagedFile(at: url) }
+                let book = try await self.app.library.service.importExternalURL(url, sender: presenter)
                 guard let bookID = book.id?.rawValue else { throw LibraryError.importFailed(URLError(.cannotCreateFile)) }
                 return OnboardingPublicationPresentation(bookID: bookID, title: book.title, coverURL: book.cover?.url)
             },
@@ -445,7 +495,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
                     UIView.performWithoutAnimation { window.rootViewController = main }
                 }
             },
-            initialURL: initialURL?.url
+            initialURL: initialURL
         )
         return PaintedHostingController(rootView: onboardingView)
     }
@@ -474,6 +524,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private static var hasConsumedLaunchToReader = false
+    private var isDrainingShareInbox = false
     private var appDelegate: AppDelegate { UIApplication.shared.delegate as! AppDelegate }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
@@ -492,16 +543,25 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         windowScene.titlebar?.titleVisibility = .hidden
         #endif
 
-        let rawInitialURL = connectionOptions.urlContexts.first?.url
+        let incomingURLs = connectionOptions.urlContexts.map(\.url)
+        let rawInitialURL = incomingURLs.first
         let appDeepLink = rawInitialURL.flatMap(WebArticleToEPUBConverter.parseAppDeepLink)
-        let initialURL = appDeepLink == nil ? rawInitialURL?.anyURL.absoluteURL : nil
+        let externalFileURLs = appDeepLink == nil ? incomingURLs : []
         let hasSeenOnboarding = appDelegate.hasSeenOnboarding
+        let onboardingInitialURL: URL? = {
+            if let fileURL = externalFileURLs.first { return fileURL }
+            if !hasSeenOnboarding, case .importInbox(let batchID) = appDeepLink {
+                return ShareInboxStore.shared.pendingFiles(batchID: batchID).first
+            }
+            return nil
+        }()
+        let initialURL = externalFileURLs.first
         let rootViewController = appDelegate.makeRootViewController()
 
         let window = UIWindow(windowScene: windowScene)
         window.tintColor = AppColors.uiAccentBlue
         self.window = window
-        window.rootViewController = appDelegate.launchController(in: window, main: rootViewController, initialURL: initialURL)
+        window.rootViewController = appDelegate.launchController(in: window, main: rootViewController, initialURL: onboardingInitialURL)
         AppAppearancePreferences.applyTheme(to: window)
         window.makeKeyAndVisible()
 
@@ -521,18 +581,28 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         let coordinator = AppIntentNavigationCoordinator.shared
         let hasPendingIntent = coordinator.hasPendingDestination || coordinator.hasClaimedExplicitNavigation
+        let hasPendingInbox = hasSeenOnboarding && !ShareInboxStore.shared.pendingFiles().isEmpty
         if let appDeepLink {
             coordinator.cancelAutoResume()
-            handleAppDeepLink(appDeepLink, from: rootViewController, delayIfModal: true)
+            if !(onboardingInitialURL != nil && !hasSeenOnboarding) {
+                handleAppDeepLink(appDeepLink, from: rootViewController, delayIfModal: true)
+            }
+        } else if hasSeenOnboarding, externalFileURLs.count > 1 {
+            coordinator.cancelAutoResume()
+            appDelegate.app?.selectTab(.desk)
+            appDelegate.app?.importFiles(externalFileURLs)
         } else if hasSeenOnboarding, let url = initialURL {
             coordinator.cancelAutoResume()
             appDelegate.importPublication(from: url, sender: rootViewController)
+        } else if hasPendingInbox {
+            coordinator.cancelAutoResume()
+            drainShareInbox(batchID: nil, from: rootViewController)
         } else if hasSeenOnboarding, coordinator.hasPendingDestination {
             DispatchQueue.main.async { coordinator.consumePendingIfReady() }
         } else if LaunchToReaderPolicy.shouldAutoOpenLastReadBook(
             hasSeenOnboarding: hasSeenOnboarding,
             launchDirectlyEnabled: ReadingPreferences.launchDirectlyToReader,
-            hasIncomingURL: initialURL != nil || appDeepLink != nil || connectionOptions.notificationResponse != nil,
+            hasIncomingURL: initialURL != nil || appDeepLink != nil || hasPendingInbox || connectionOptions.notificationResponse != nil,
             hasDebugTabOverride: wantsSettings || debugTab != nil,
             alreadyConsumedThisLaunch: Self.hasConsumedLaunchToReader,
             hasPendingIntent: hasPendingIntent
@@ -547,6 +617,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         ReadingReminderScheduler.shared.removeDelivered()
+        if appDelegate.hasSeenOnboarding {
+            drainShareInbox(batchID: nil, from: window?.rootViewController)
+        }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
@@ -582,11 +655,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             appDelegate.app?.importFiles(URLContexts.map(\.url))
             return
         }
-        guard let url = rawURL.anyURL.absoluteURL, let rootViewController = window?.rootViewController else { return }
+        guard let rootViewController = window?.rootViewController else { return }
         if appDelegate.hasSeenOnboarding {
-            appDelegate.importPublication(from: url, sender: rootViewController)
+            appDelegate.importPublication(from: rawURL, sender: rootViewController)
         } else {
-            NotificationCenter.default.post(name: .onboardingImportURLRequested, object: url.url)
+            NotificationCenter.default.post(name: .onboardingImportURLRequested, object: rawURL)
         }
     }
 
@@ -599,6 +672,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             runModal { [weak self] in
                 self?.appDelegate.app?.homeDidRequestWebArticleImport(initialURL: webURL.absoluteString, autoStart: true)
             }
+        case .importInbox(let batchID):
+            drainShareInbox(batchID: batchID, from: presenter ?? window?.rootViewController)
         case .tab(let tab):
             let resolved: MainAppTab = (tab == .publicLibrary && !PublicLibraryAvailabilityService.shared.isAvailable) ? .desk : tab
             appDelegate.selectMainTab(resolved)
@@ -615,6 +690,32 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
         case .unhandledAppScheme:
             appDelegate.selectMainTab(.desk)
+        }
+    }
+
+    private func drainShareInbox(batchID: String?, from presenter: UIViewController?) {
+        guard !isDrainingShareInbox, appDelegate.app != nil else { return }
+        let files = ShareInboxStore.shared.pendingFiles(batchID: batchID)
+        guard !files.isEmpty else {
+            ShareInboxStore.shared.cleanupStaleBatches()
+            return
+        }
+        if !appDelegate.hasSeenOnboarding {
+            if let first = files.first {
+                NotificationCenter.default.post(name: .onboardingImportURLRequested, object: first)
+            }
+            return
+        }
+        guard let presenter else { return }
+        isDrainingShareInbox = true
+        AppIntentNavigationCoordinator.shared.cancelAutoResume()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.isDrainingShareInbox = false
+                ShareInboxStore.shared.cleanupStaleBatches()
+            }
+            await self.appDelegate.importShareInboxFiles(files, sender: presenter)
         }
     }
 }

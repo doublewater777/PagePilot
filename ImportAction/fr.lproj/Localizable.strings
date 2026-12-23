@@ -1,0 +1,7 @@
+/* Localizable.strings - French */
+"import_action_importing" = "Importation dans PagePilot…";
+"import_action_saved_title" = "Enregistré pour PagePilot";
+"import_action_saved_subtitle" = "Ouvrez PagePilot pour commencer la lecture.";
+"import_action_failed_title" = "Importation impossible";
+"import_action_failed_unsupported" = "Ce format de fichier n'est pas pris en charge par PagePilot.";
+"import_action_done" = "Terminé";

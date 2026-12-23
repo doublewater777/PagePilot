@@ -100,9 +100,11 @@ def main() -> int:
     errors.extend(check_strings("WatchRemote/{locale}.lproj/Localizable.strings", "Base", bundle_locales))
     errors.extend(check_strings("iPhone/{locale}.lproj/InfoPlist.strings", "Base", bundle_locales))
     errors.extend(check_strings("WatchRemote/{locale}.lproj/InfoPlist.strings", "Base", bundle_locales))
+    errors.extend(check_strings("ImportAction/{locale}.lproj/InfoPlist.strings", "Base", bundle_locales))
+    errors.extend(check_strings("ImportAction/{locale}.lproj/Localizable.strings", "Base", bundle_locales))
     errors.extend(check_strings("Sources/Library/{locale}.lproj/PublicationMenuViewController.strings", "en", ("en", "es", "fr", "de")))
     errors.extend(check_metadata())
-    for plist in (ROOT / "iPhone/Info.plist", ROOT / "WatchRemote/Info.plist"):
+    for plist in (ROOT / "iPhone/Info.plist", ROOT / "WatchRemote/Info.plist", ROOT / "ImportAction/Info.plist"):
         with plist.open("rb") as stream:
             data = plistlib.load(stream)
         declared = set(data.get("CFBundleLocalizations", []))
