@@ -101,6 +101,9 @@ struct Painting: View {
             Image(decorative: name)
                 .resizable()
                 .frame(width: side, height: side)
+                .overlay(alignment: .topLeading) {
+                    BlindPaintingScreenOverlay(paintingName: name, side: side)
+                }
                 .offset(x: (proxy.size.width - side) * focus.x, y: (proxy.size.height - side) * focus.y)
         }
         .clipped()
@@ -120,6 +123,9 @@ struct PaintedScene<Things: View>: View {
             Image(decorative: name)
                 .resizable()
                 .frame(width: side, height: side)
+                .overlay(alignment: .topLeading) {
+                    BlindPaintingScreenOverlay(paintingName: name, side: side)
+                }
                 .overlay(alignment: .topLeading) { things(side) }
                 .offset(x: offset(side, in: proxy.size.width, point.x, spot.x),
                         y: offset(side, in: proxy.size.height, point.y, spot.y))
@@ -129,6 +135,199 @@ struct PaintedScene<Things: View>: View {
 
     private func offset(_ side: CGFloat, in length: CGFloat, _ point: CGFloat, _ spot: CGFloat) -> CGFloat {
         min(0, max(length - side, length * spot - side * point))
+    }
+}
+
+/// Renders a crisp, perspective-aligned darkroom OLED cue inside the painted Watch/iPhone glass:
+/// a warm-ivory right chevron (`>`) for next page and a downward motion-trail swipe arrow for previous page.
+private struct BlindPaintingScreenOverlay: View {
+    enum Surface {
+        case watch, watchPad, phone
+
+        init?(paintingName: String) {
+            switch paintingName {
+            case "TourTurnWatchBlind": self = .watch
+            case "TourTurnWatchPadBlind": self = .watchPad
+            case "TourTurnPhoneBlind": self = .phone
+            default: return nil
+            }
+        }
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let paintingName: String
+    let side: CGFloat
+
+    private let warmIvory = Color(red: 0.95, green: 0.91, blue: 0.84)
+    private let warmAmber = Color(red: 0.87, green: 0.70, blue: 0.48)
+
+    var body: some View {
+        if let surface = Surface(paintingName: paintingName), side > 0 {
+            Group {
+                if reduceMotion {
+                    content(for: surface, phase: 0.55)
+                } else {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                        let period = 2.4
+                        let t = context.date.timeIntervalSinceReferenceDate
+                            .truncatingRemainder(dividingBy: period) / period
+                        content(for: surface, phase: t)
+                    }
+                }
+            }
+            .frame(width: side, height: side, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func content(for surface: Surface, phase: Double) -> some View {
+        switch surface {
+        case .watch:
+            watchScreen(cx: 0.488, cy: 0.574, widthRatio: 0.162, heightRatio: 0.160, angle: -4.3, phase: phase)
+        case .watchPad:
+            watchScreen(cx: 0.491, cy: 0.492, widthRatio: 0.166, heightRatio: 0.164, angle: -5.3, phase: phase)
+        case .phone:
+            phoneScreen(phase: phase)
+        }
+    }
+
+    private func watchScreen(
+        cx: CGFloat,
+        cy: CGFloat,
+        widthRatio: CGFloat,
+        heightRatio: CGFloat,
+        angle: Double,
+        phase: Double
+    ) -> some View {
+        let boxW = side * widthRatio
+        let boxH = side * heightRatio
+        return VStack(spacing: 0) {
+            Spacer(minLength: 0)
+
+            nextChevron(size: side * 0.044, stroke: max(1.6, side * 0.0050))
+                .padding(.top, side * 0.004)
+
+            Spacer(minLength: side * 0.012)
+
+            swipeDownMotionArrow(
+                width: side * 0.036,
+                height: side * 0.056,
+                stroke: max(1.3, side * 0.0038),
+                phase: phase
+            )
+
+            Spacer(minLength: 0)
+        }
+        .frame(width: boxW, height: boxH)
+        .rotationEffect(.degrees(angle))
+        .position(x: side * cx, y: side * cy)
+    }
+
+    private func phoneScreen(phase: Double) -> some View {
+        ZStack {
+            // Upper OLED zone cleanly above the tapping thumb
+            nextChevron(size: side * 0.042, stroke: max(1.6, side * 0.0048))
+                .position(x: side * 0.487, y: side * 0.568)
+
+            // Lower OLED zone cleanly below the tapping thumb
+            swipeDownMotionArrow(
+                width: side * 0.032,
+                height: side * 0.048,
+                stroke: max(1.25, side * 0.0036),
+                phase: phase
+            )
+            .position(x: side * 0.488, y: side * 0.741)
+        }
+    }
+
+    private func nextChevron(size: CGFloat, stroke: CGFloat) -> some View {
+        ZStack {
+            RightChevronShape()
+                .stroke(warmIvory.opacity(0.22), style: StrokeStyle(lineWidth: stroke * 2.1, lineCap: .round, lineJoin: .round))
+                .blur(radius: stroke * 1.1)
+
+            RightChevronShape()
+                .stroke(warmIvory.opacity(0.95), style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: size * 0.56, height: size)
+    }
+
+    private func swipeDownMotionArrow(width: CGFloat, height: CGFloat, stroke: CGFloat, phase: Double) -> some View {
+        // Smooth eased downward glide in [0, 1] with a brief rest between loops
+        let active = min(max((phase - 0.12) / 0.68, 0), 1)
+        let eased = active * active * (3 - 2 * active)
+        let travel = CGFloat(eased - 0.5) * height * 0.16
+        let trailPulse = 0.72 + 0.28 * sin(active * .pi)
+        let headPulse = 0.78 + 0.22 * sin(active * .pi)
+        let chevronH = width * 0.46
+
+        return ZStack {
+            // Soft fading downward swipe trail (comet streak)
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            warmAmber.opacity(0.0),
+                            warmAmber.opacity(0.26 * trailPulse),
+                            warmAmber.opacity(0.84 * trailPulse)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: stroke * 0.92, height: height * 0.66)
+                .offset(y: -height * 0.14 + travel * 0.75)
+
+            // Faint trailing echo chevron conveying downward velocity even in still frames
+            DownChevronShape()
+                .stroke(
+                    warmAmber.opacity(0.28 * trailPulse),
+                    style: StrokeStyle(lineWidth: stroke * 0.85, lineCap: .round, lineJoin: .round)
+                )
+                .frame(width: width * 0.76, height: chevronH * 0.76)
+                .offset(y: -height * 0.04 + travel * 0.55)
+
+            // Primary crisp downward arrowhead with soft warm OLED halo
+            DownChevronShape()
+                .stroke(
+                    warmAmber.opacity(0.24 * headPulse),
+                    style: StrokeStyle(lineWidth: stroke * 2.0, lineCap: .round, lineJoin: .round)
+                )
+                .blur(radius: stroke * 1.0)
+                .frame(width: width, height: chevronH)
+                .offset(y: height * 0.24 + travel)
+
+            DownChevronShape()
+                .stroke(
+                    warmAmber.opacity(0.92 * headPulse),
+                    style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round)
+                )
+                .frame(width: width, height: chevronH)
+                .offset(y: height * 0.24 + travel)
+        }
+        .frame(width: width, height: height)
+    }
+}
+
+private struct RightChevronShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        }
+    }
+}
+
+private struct DownChevronShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        }
     }
 }
 
