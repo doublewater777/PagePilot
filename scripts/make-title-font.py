@@ -69,6 +69,8 @@ TITLE_KEYS = (
     "paywall_ended_title",
     "paywall_success_title",
     "rescue_offer_title",
+    "welcome_offer_title",
+    "paywall_ai_picker_title",
     "add_content_sheet_title",
 )
 # The numbers in some titles, the months on the calendar and the parts of a day

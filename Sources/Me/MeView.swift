@@ -175,10 +175,14 @@ struct MeView: View {
         }
         #if DEBUG
         if activeSheet == nil {
-            if args.contains("-ShowHalfDayNoTrialPaywall") {
-                proPurchase.setPaywallExperimentOverride(.halfDayNoTrial)
-                proPurchase.expireHalfDayPassNowForTesting()
-                activeSheet = .paywall(.halfDayPassEnded, "debug_preview")
+            if args.contains("-ShowWelcomeSpecialOfferPreview") {
+                proPurchase.setPaywallExperimentOverride(.welcomeSpecialOffer)
+                _ = proPurchase.activateWelcomeSpecialOfferIfEligible()
+                activeSheet = .rescueOffer(
+                    ProOfferBuilder.debugPreviewOffer(kind: .welcomeSpecialOffer, expiresAt: proPurchase.welcomeOfferState.expiresAt),
+                    "debug_welcome_preview",
+                    clearOnSuccess: false
+                )
             } else if args.contains("-ShowRescueOfferPreview") {
                 activeSheet = .rescueOffer(ProOfferBuilder.debugPreviewOffer(kind: .abandonedCheckoutRescue), "debug_preview", clearOnSuccess: false)
             } else if args.contains("-ShowManageSubscriptionPreview") {
@@ -325,10 +329,16 @@ struct MeView: View {
                 .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
                 offerRow
             }
-        } else if proPurchase.isHalfDayPassActive, let remaining = proPurchase.halfDayPassState.remainingTimeText() {
+        } else if proPurchase.isWelcomeOfferActive, let remaining = proPurchase.welcomeOfferState.remainingTimeText() {
             Section {
-                proStudyBanner(title: "half_day_settings_title", line: meL10n("half_day_settings_body", remaining), showsChevron: true) {
-                    activeSheet = .paywall(.halfDayPassActive, "settings_half_day_card")
+                proStudyBanner(title: "welcome_offer_settings_title", line: meL10n("welcome_offer_settings_body", remaining), showsChevron: true) {
+                    Task { @MainActor in
+                        if let offer = await proPurchase.resolveWelcomeSpecialOffer(activateIfEligible: false) {
+                            activeSheet = .rescueOffer(offer, "settings_welcome_offer_card", clearOnSuccess: true)
+                        } else {
+                            activeSheet = .paywall(.general, "settings_welcome_offer_card")
+                        }
+                    }
                 }
             }
         } else {
@@ -342,9 +352,9 @@ struct MeView: View {
     }
 
     private var paywallABDebugSummary: String {
-        let variantName = meL10n(proPurchase.paywallExperimentVariant == .halfDayNoTrial
-            ? "paywall_ab_override_half_day" : "paywall_ab_override_traditional")
-        return "\(variantName) · \(proPurchase.halfDayPassState.analyticsValue)"
+        let variantName = meL10n(proPurchase.paywallExperimentVariant == .welcomeSpecialOffer
+            ? "paywall_ab_override_welcome_offer" : "paywall_ab_override_traditional")
+        return "\(variantName) · \(proPurchase.welcomeOfferState.analyticsValue)"
     }
 
     @ViewBuilder
@@ -364,15 +374,15 @@ struct MeView: View {
                           title: meL10n("paywall_ab_settings_title"), subtitle: paywallABDebugSummary)
                 }
 
-                if proPurchase.isHalfDayPassActive {
-                    Button { proPurchase.expireHalfDayPassNowForTesting() } label: {
-                        MeRow(icon: "hourglass.bottomhalf.filled", iconColor: .orange, title: meL10n("settings_debug_expire_half_day"))
+                if proPurchase.isWelcomeOfferActive {
+                    Button { proPurchase.expireWelcomeOfferNowForTesting() } label: {
+                        MeRow(icon: "hourglass.bottomhalf.filled", iconColor: .orange, title: meL10n("settings_debug_expire_welcome_offer"))
                     }
                     .buttonStyle(.plain)
                 }
-                if proPurchase.paywallExperimentVariant == .halfDayNoTrial {
-                    Button { proPurchase.resetHalfDayPassForTesting() } label: {
-                        MeRow(icon: "clock.arrow.circlepath", iconColor: AppColors.accentBlue, title: meL10n("settings_debug_reset_half_day"))
+                if proPurchase.paywallExperimentVariant == .welcomeSpecialOffer {
+                    Button { proPurchase.resetWelcomeOfferForTesting() } label: {
+                        MeRow(icon: "clock.arrow.circlepath", iconColor: AppColors.accentBlue, title: meL10n("settings_debug_reset_welcome_offer"))
                     }
                     .buttonStyle(.plain)
                 }
@@ -381,6 +391,9 @@ struct MeView: View {
                     activeSheet = .paywall(.general, "settings_upgrade_row")
                 }
                 #if DEBUG
+                MeActionRow(icon: "sparkles", iconColor: .orange, title: meL10n("settings_debug_preview_welcome_offer")) {
+                    activeSheet = .rescueOffer(ProOfferBuilder.debugPreviewOffer(kind: .welcomeSpecialOffer), "debug_welcome_preview", clearOnSuccess: false)
+                }
                 MeActionRow(icon: "tag.fill", iconColor: AppColors.accentTeal, title: meL10n("settings_debug_preview_rescue")) {
                     activeSheet = .rescueOffer(ProOfferBuilder.debugPreviewOffer(kind: .abandonedCheckoutRescue), "debug_preview", clearOnSuccess: false)
                 }

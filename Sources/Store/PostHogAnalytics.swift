@@ -243,17 +243,17 @@ public final class PostHogAnalytics {
         let persisted = userDefaults.string(forKey: keys.assignedVariant).flatMap(PaywallExperimentVariant.init(rawValue:))
         if let variant = override.forcedVariant ?? remote ?? persisted {
             let storedDuration = userDefaults.double(forKey: keys.remoteDurationSeconds)
-            let passState = PaywallExperimentPolicy.evaluatePassState(
+            let offerState = PaywallExperimentPolicy.evaluateOfferState(
                 variant: variant,
                 hasPaidPro: userDefaults.bool(forKey: "entitlements_isPro"),
                 hasPriorSubscription: false,
-                isMarkedIneligible: userDefaults.bool(forKey: keys.passIneligible),
-                startedAt: userDefaults.object(forKey: keys.passStartedAt) as? Date,
-                duration: storedDuration >= 60 ? storedDuration : PaywallExperimentPolicy.defaultHalfDayPassDuration
+                isMarkedIneligible: userDefaults.bool(forKey: keys.offerIneligible),
+                startedAt: userDefaults.object(forKey: keys.offerStartedAt) as? Date,
+                duration: storedDuration >= 60 ? storedDuration : PaywallExperimentPolicy.defaultSpecialOfferDuration
             )
             props["paywall_experiment_id"] = PaywallExperimentPolicy.experimentID
             props["paywall_ab_variant"] = variant.rawValue
-            props["half_day_pass_state"] = passState.analyticsValue
+            props["welcome_offer_state"] = offerState.analyticsValue
         }
         return props
     }

@@ -72,7 +72,8 @@ final class OnboardingFlowTests: XCTestCase {
             "journal_habit_under_minute", "stats_hours_minutes", "stats_minutes", "stats_hour_sentence", "stats_locked_title", "stats_empty_title",
             "paywall_title", "paywall_ipad_watch_title", "paywall_cloud_sync_title", "paywall_book_limit_title",
             "paywall_notes_limit_title", "paywall_post_reading_title", "paywall_finished_title", "paywall_days_title",
-            "paywall_ended_title", "paywall_success_title", "rescue_offer_title", "add_content_sheet_title",
+            "paywall_ended_title", "paywall_success_title", "rescue_offer_title", "welcome_offer_title",
+            "paywall_ai_picker_title", "add_content_sheet_title",
         ].map { bundle.localizedString(forKey: $0, value: nil, table: nil) }
         for title in titles + ["0123456789一二三四五六七八九十月凌清晨早上中下午晚点"] {
             var glyphs = [CGGlyph](repeating: 0, count: title.utf16.count)

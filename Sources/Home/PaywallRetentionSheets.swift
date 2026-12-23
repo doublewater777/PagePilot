@@ -13,16 +13,31 @@ import UIKit
 struct AbandonedCheckoutRescueSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let offer: ProResolvedOffer
     let analyticsSource: String
-    var decline: LocalizedStringKey = "rescue_offer_decline"
+    var decline: LocalizedStringKey? = nil
     var onDecline: () -> Void = {}
     let onPurchaseSuccess: () -> Void
 
     @State private var isPurchasing = false
     @State private var errorMessage: String?
     @State private var didAccept = false
+
+    private var isWelcomeSpecial: Bool { offer.kind == .welcomeSpecialOffer }
+
+    private var titleKey: String {
+        isWelcomeSpecial ? "welcome_offer_title" : "rescue_offer_title"
+    }
+
+    private var subtitleKey: String {
+        isWelcomeSpecial ? "welcome_offer_subtitle" : "rescue_offer_subtitle"
+    }
+
+    private var effectiveDeclineKey: LocalizedStringKey {
+        decline ?? (isWelcomeSpecial ? "welcome_offer_decline" : "rescue_offer_decline")
+    }
 
     private var planTitle: String {
         if offer.isFirstYear { return homeL10n("rescue_offer_one_year") }
@@ -38,11 +53,15 @@ struct AbandonedCheckoutRescueSheet: View {
             PaintedTab(layout: layout, title: nil, artHeight: layout.size.height * 0.24...layout.size.height * 0.6, overlap: 16) {
                 PaywallStudy(layout: layout, scale: 1.5)
             } actions: {
-                HomePaintedCloseBar(layout: layout, isDisabled: isPurchasing) { dismiss() }
+                HomePaintedCloseBar(layout: layout, brandTitle: isWelcomeSpecial ? "PagePilot Pro" : nil, isDisabled: isPurchasing) { dismiss() }
             } page: {
                 VStack(spacing: 0) {
-                    PaintedWords(title: homeL10n("rescue_offer_title"), layout: layout) {
-                        PaintedText("rescue_offer_subtitle", font: layout.textFont)
+                    if isWelcomeSpecial, let expiresAt = offer.expiresAt {
+                        welcomeCountdownBadge(until: expiresAt)
+                            .padding(.bottom, 12)
+                    }
+                    PaintedWords(title: homeL10n(titleKey), layout: layout) {
+                        PaintedText(text: homeL10n(subtitleKey), font: layout.textFont)
                     }
                     priceCard.padding(.vertical, 22)
                     if let errorMessage {
@@ -52,7 +71,10 @@ struct AbandonedCheckoutRescueSheet: View {
                         if isPurchasing {
                             ProgressView().tint(AppColors.primaryButtonForeground)
                         } else {
-                            let ctaKey = offer.kind == .cancelRetention && offer.isFirstYear ? "rescue_offer_cta_renew" : "rescue_offer_cta_format"
+                            let ctaKey: String = {
+                                if isWelcomeSpecial { return "welcome_offer_cta_format" }
+                                return offer.kind == .cancelRetention && offer.isFirstYear ? "rescue_offer_cta_renew" : "rescue_offer_cta_format"
+                            }()
                             Text(homeL10n(ctaKey, offer.offerDisplayPrice))
                         }
                     }
@@ -62,7 +84,7 @@ struct AbandonedCheckoutRescueSheet: View {
                         dismiss()
                         onDecline()
                     } label: {
-                        Text(decline).frame(minHeight: 44).contentShape(Rectangle())
+                        Text(effectiveDeclineKey).frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .font(.subheadline).foregroundStyle(AppColors.secondaryText)
                 }
@@ -75,17 +97,60 @@ struct AbandonedCheckoutRescueSheet: View {
         .appSheetStyle(.painted)
         .onDisappear {
             guard !didAccept else { return }
-            Analytics.shared.log(.rescueOfferDismissed(productID: offer.targetProductID, source: analyticsSource))
+            if isWelcomeSpecial {
+                Analytics.shared.log(.welcomeSpecialOfferDismissed(productID: offer.targetProductID, source: analyticsSource))
+            } else {
+                Analytics.shared.log(.rescueOfferDismissed(productID: offer.targetProductID, source: analyticsSource))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func welcomeCountdownBadge(until expiresAt: Date) -> some View {
+        TimelineView(.periodic(from: .now, by: reduceMotion ? 30 : 1)) { context in
+            let now = context.date
+            let isExpired = expiresAt <= now
+            let clock = WelcomeSpecialOfferState.countdownClockText(until: expiresAt, now: now)
+            HStack(spacing: 6) {
+                Image(systemName: "clock")
+                    .font(.caption.weight(.semibold))
+                Text(homeL10n("welcome_offer_countdown_pill", clock))
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(AppColors.accentBlue)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.18 : 0.10), in: Capsule())
+            .overlay(Capsule().stroke(AppColors.accentBlue.opacity(0.24), lineWidth: 0.75))
+            .onChange(of: isExpired) { _, expired in
+                if expired, !isPurchasing {
+                    ProPurchaseManager.shared.checkWelcomeOfferExpiration()
+                    dismiss()
+                }
+            }
         }
     }
 
     private var priceCard: some View {
-        let plan = VStack(alignment: .leading, spacing: 2) {
-            Text(planTitle).font(.headline).foregroundStyle(AppColors.primaryText)
-            Text(homeL10n("rescue_offer_badge_format", offer.savingsPercent)).font(.subheadline.weight(.semibold)).foregroundStyle(AppColors.accentBlue)
+        let plan = VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(planTitle).font(.headline).foregroundStyle(AppColors.primaryText)
+                Text(homeL10n("rescue_offer_badge_format", offer.savingsPercent))
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(AppColors.primaryButtonForeground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2.5)
+                    .background(AppColors.primaryButtonFill, in: Capsule())
+            }
+            if isWelcomeSpecial {
+                Text("welcome_offer_price_note")
+                    .font(.caption)
+                    .foregroundStyle(AppColors.secondaryText)
+            }
         }
-        let prices = HStack(spacing: 12) {
-            Text(offer.referenceDisplayPrice).strikethrough().foregroundStyle(AppColors.secondaryText)
+        let prices = HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(offer.referenceDisplayPrice).font(.subheadline).strikethrough().foregroundStyle(AppColors.secondaryText)
             Text(offer.offerDisplayPrice).font(.system(.title, design: .serif, weight: .bold)).foregroundStyle(AppColors.primaryText)
         }
         return ViewThatFits(in: .horizontal) {
@@ -93,12 +158,22 @@ struct AbandonedCheckoutRescueSheet: View {
             VStack(alignment: .leading, spacing: 8) { plan; prices }.frame(maxWidth: .infinity, alignment: .leading)
         }
         .lineLimit(1).minimumScaleFactor(0.6).padding(16)
-        .homeRimCard(cornerRadius: 16, colorScheme: colorScheme)
+        .homeRimCard(
+            cornerRadius: 16,
+            colorScheme: colorScheme,
+            border: isWelcomeSpecial ? AppColors.accentBlue.opacity(0.55) : nil,
+            lineWidth: isWelcomeSpecial ? 1.4 : 0.75
+        )
         .accessibilityElement(children: .combine)
     }
 
     private func acceptOffer() {
         guard !isPurchasing else { return }
+        if isWelcomeSpecial, let expiresAt = offer.expiresAt, expiresAt <= Date() {
+            ProPurchaseManager.shared.checkWelcomeOfferExpiration()
+            dismiss()
+            return
+        }
         homeImpact(.medium)
         if offer.isDebugPreview {
             didAccept = true
@@ -109,7 +184,8 @@ struct AbandonedCheckoutRescueSheet: View {
         errorMessage = nil
         Task {
             do {
-                try await ProPurchaseManager.shared.purchaseOffer(offer, source: "\(analyticsSource)_rescue")
+                let sourceTag = isWelcomeSpecial ? "\(analyticsSource)_welcome_offer" : "\(analyticsSource)_rescue"
+                try await ProPurchaseManager.shared.purchaseOffer(offer, source: sourceTag)
                 didAccept = true
                 dismiss()
                 onPurchaseSuccess()

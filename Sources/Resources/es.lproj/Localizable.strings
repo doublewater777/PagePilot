@@ -1662,26 +1662,38 @@
 "settings_debug_preview_rescue" = "Vista previa: oferta de rescate";
 "settings_debug_preview_retention" = "Vista previa: suscripción y retención";
 
-/* Paywall A/B & 12-Hour Free Pro Pass */
+/* Paywall A/B & 24-Hour Welcome Special Offer */
 "paywall_ab_settings_title" = "Variante A/B del muro";
 "paywall_ab_override_auto" = "Automático (50/50)";
 "paywall_ab_override_traditional" = "Grupo A · Muro con prueba de 7 días";
-"paywall_ab_override_half_day" = "Grupo B · Pase 12 h + muro sin prueba";
-"settings_debug_expire_half_day" = "Finalizar pase Pro de 12 h ahora";
-"settings_debug_reset_half_day" = "Restablecer pase Pro de 12 h";
-"half_day_remaining_hour_singular" = "%d h";
-"half_day_remaining_hours" = "%d h";
-"half_day_remaining_minute_singular" = "%d min";
-"half_day_remaining_minutes" = "%d min";
-"desk_half_day_pass_active" = "Pase Pro · %@";
-"desk_half_day_pass_upgrade" = "Seguir con Pro";
-"half_day_settings_title" = "Pase Pro gratis";
-"half_day_settings_body" = "Quedan %@ · Termina solo, sin cobro";
-"paywall_half_day_active_title" = "Pase Pro activo";
-"paywall_half_day_active_line" = "Quedan %@. Termina solo sin cobro.";
-"paywall_half_day_ended_title" = "Tu pase terminó";
-"paywall_half_day_ended_line" = "Tus libros y notas siguen aquí.";
-"paywall_half_day_ended_reading_line" = "Leíste %@. Tus libros y notas siguen aquí.";
+"paywall_ab_override_welcome_offer" = "Grupo B · Oferta de bienvenida 24 h";
+"settings_debug_expire_welcome_offer" = "Finalizar oferta 24 h ahora";
+"settings_debug_reset_welcome_offer" = "Restablecer oferta 24 h";
+"settings_debug_preview_welcome_offer" = "Vista previa: Oferta 24 h Grupo B";
+"welcome_offer_remaining_hour_singular" = "%d h";
+"welcome_offer_remaining_hours" = "%d h";
+"welcome_offer_remaining_minute_singular" = "%d min";
+"welcome_offer_remaining_minutes" = "%d min";
+"welcome_offer_title" = "Oferta de bienvenida";
+"welcome_offer_subtitle" = "Disponible solo durante 24 horas; después vuelve al precio habitual. Incluye todo Pro.";
+"welcome_offer_countdown_pill" = "Oferta limitada · Quedan %@";
+"welcome_offer_price_note" = "Precio de bienvenida · Se mantiene al renovar";
+"welcome_offer_cta_format" = "Desbloquear por %@";
+"welcome_offer_decline" = "Quizá después";
+"welcome_offer_paywall_banner" = "Oferta activa · Quedan %@";
+"desk_welcome_offer_active" = "Oferta de bienvenida · %@";
+"desk_welcome_offer_cta" = "Ver";
+"welcome_offer_settings_title" = "Oferta de bienvenida activa";
+"welcome_offer_settings_body" = "Quedan %@ · Precio especial";
+
+/* Public Library AI Recommendation Pro Gate */
+"paywall_ai_picker_title" = "Deja que la biblioteca elija por ti";
+"paywall_ai_picker_subtitle" = "Según lo que has leído y tu ánimo de hoy, entre clásicos públicos y tus libros sin leer.";
+"paywall_point_ai_picker" = "Recomendaciones «Para ti» en la biblioteca";
+"public_library_ai_pro_title" = "Elige el libro perfecto para esta noche";
+"public_library_ai_pro_subtitle" = "Combina tu historial de lectura y tu ánimo para recomendarte un libro de la biblioteca o tu escritorio.";
+"public_library_ai_pro_cta" = "Hazte Pro para activar «Para ti»";
+"public_library_ai_pro_footnote" = "Selección en el dispositivo · Incluye todo Pro";
 
 /* Email Feedback */
 "settings_feedback_mail_error_title" = "No se puede enviar el correo";

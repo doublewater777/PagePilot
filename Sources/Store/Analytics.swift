@@ -30,8 +30,11 @@ enum AnalyticsEvent {
     case trialActivated(productID: String = "", source: String = "paywall_sheet", reminderEnabled: Bool = false, offeringID: String = "")
     case trialExpired
     case paywallExperimentAssigned(variant: String, experimentID: String = PaywallExperimentPolicy.experimentID)
-    case halfDayPassStarted(durationHours: Int)
-    case halfDayPassExpired
+    case welcomeSpecialOfferStarted(durationHours: Int)
+    case welcomeSpecialOfferExpired
+    case welcomeSpecialOfferShown(productID: String, referenceProductID: String, savingsPercent: Int, source: String)
+    case welcomeSpecialOfferAccepted(productID: String, savingsPercent: Int, source: String)
+    case welcomeSpecialOfferDismissed(productID: String, source: String)
     case whatsNewShown(releaseID: String)
     case whatsNewRemoteModeChosen(choice: String, releaseID: String)
     case remoteControlStyleChanged(style: String, source: String)
@@ -99,10 +102,16 @@ enum AnalyticsEvent {
             return ("trial_expired", [:])
         case let .paywallExperimentAssigned(variant, experimentID):
             return ("paywall_experiment_assigned", ["experiment_id": experimentID, "variant": variant])
-        case .halfDayPassStarted(let durationHours):
-            return ("half_day_pass_started", ["duration_hours": String(durationHours)])
-        case .halfDayPassExpired:
-            return ("half_day_pass_expired", [:])
+        case .welcomeSpecialOfferStarted(let durationHours):
+            return ("welcome_special_offer_started", ["duration_hours": String(durationHours)])
+        case .welcomeSpecialOfferExpired:
+            return ("welcome_special_offer_expired", [:])
+        case let .welcomeSpecialOfferShown(productID, referenceProductID, savingsPercent, source):
+            return ("welcome_special_offer_shown", ["product_id": productID, "reference_product_id": referenceProductID, "savings_percent": String(savingsPercent), "source": source])
+        case let .welcomeSpecialOfferAccepted(productID, savingsPercent, source):
+            return ("welcome_special_offer_accepted", ["product_id": productID, "savings_percent": String(savingsPercent), "source": source])
+        case let .welcomeSpecialOfferDismissed(productID, source):
+            return ("welcome_special_offer_dismissed", ["product_id": productID, "source": source])
         case .whatsNewShown(let releaseID):
             return ("whats_new_shown", ["release_id": releaseID])
         case let .whatsNewRemoteModeChosen(choice, releaseID):

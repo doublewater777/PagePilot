@@ -1662,26 +1662,38 @@
 "settings_debug_preview_rescue" = "预览：弃单低价开通弹窗";
 "settings_debug_preview_retention" = "预览：订阅管理与续约挽留";
 
-/* Paywall A/B & 12-Hour Free Pro Pass */
+/* Paywall A/B & 24-Hour Welcome Special Offer */
 "paywall_ab_settings_title" = "付费墙 A/B 分组";
 "paywall_ab_override_auto" = "自动分流（50/50）";
 "paywall_ab_override_traditional" = "A 组 · 传统付费墙（含 7 天试用）";
-"paywall_ab_override_half_day" = "B 组 · 半天体验 + 无试用付费墙";
-"settings_debug_expire_half_day" = "立即结束半天 Pro 体验";
-"settings_debug_reset_half_day" = "重置半天 Pro 体验";
-"half_day_remaining_hour_singular" = "%d 小时";
-"half_day_remaining_hours" = "%d 小时";
-"half_day_remaining_minute_singular" = "%d 分钟";
-"half_day_remaining_minutes" = "%d 分钟";
-"desk_half_day_pass_active" = "Pro 体验中 · 剩 %@";
-"desk_half_day_pass_upgrade" = "留下 Pro";
-"half_day_settings_title" = "Pro 免费体验中";
-"half_day_settings_body" = "剩 %@ · 到期自动结束，不扣费";
-"paywall_half_day_active_title" = "Pro 免费体验中";
-"paywall_half_day_active_line" = "还剩 %@，到期自动结束，不扣费。";
-"paywall_half_day_ended_title" = "体验已结束";
-"paywall_half_day_ended_line" = "书和印记都还在。";
-"paywall_half_day_ended_reading_line" = "这半天读了 %@，书和印记都还在。";
+"paywall_ab_override_welcome_offer" = "B 组 · 两段式 24h 新人特惠";
+"settings_debug_expire_welcome_offer" = "立即过期 24h 迎新特惠";
+"settings_debug_reset_welcome_offer" = "重置 24h 迎新特惠";
+"settings_debug_preview_welcome_offer" = "预览：B 组 24h 迎新特惠";
+"welcome_offer_remaining_hour_singular" = "%d 小时";
+"welcome_offer_remaining_hours" = "%d 小时";
+"welcome_offer_remaining_minute_singular" = "%d 分钟";
+"welcome_offer_remaining_minutes" = "%d 分钟";
+"welcome_offer_title" = "这 24 小时，便宜一点";
+"welcome_offer_subtitle" = "仅限首日解锁，到期即恢复原价。Pro 的每一项都在。";
+"welcome_offer_countdown_pill" = "限时礼遇 · 剩 %@";
+"welcome_offer_price_note" = "新人专享价 · 续订保留此优惠";
+"welcome_offer_cta_format" = "以 %@ 限时开通";
+"welcome_offer_decline" = "先再想想";
+"welcome_offer_paywall_banner" = "迎新礼遇进行中 · 剩 %@";
+"desk_welcome_offer_active" = "书房迎新礼遇 · 剩 %@";
+"desk_welcome_offer_cta" = "去看看";
+"welcome_offer_settings_title" = "书房迎新礼遇进行中";
+"welcome_offer_settings_body" = "剩 %@ · 享新人限时特惠";
+
+/* Public Library AI Recommendation Pro Gate */
+"paywall_ai_picker_title" = "下一本，书库替你挑";
+"paywall_ai_picker_subtitle" = "结合阅读记录与今晚心情，从公版书库与未读书架里为你精挑一本。";
+"paywall_point_ai_picker" = "书库「为你挑」智能荐书";
+"public_library_ai_pro_title" = "为你挑一本今晚刚好想读的书";
+"public_library_ai_pro_subtitle" = "结合你的阅读历史与当下心情，从公版书库与未读书架里为你精挑一本。";
+"public_library_ai_pro_cta" = "升级 Pro，开启「为你挑」";
+"public_library_ai_pro_footnote" = "端侧智能推荐 · 解锁全部 Pro 权益";
 
 /* Email Feedback */
 "settings_feedback_mail_error_title" = "无法发送邮件";

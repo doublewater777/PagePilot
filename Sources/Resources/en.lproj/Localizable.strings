@@ -1662,26 +1662,38 @@
 "settings_debug_preview_rescue" = "Preview: Checkout Rescue Offer";
 "settings_debug_preview_retention" = "Preview: Subscription & Retention";
 
-/* Paywall A/B & 12-Hour Free Pro Pass */
+/* Paywall A/B & 24-Hour Welcome Special Offer */
 "paywall_ab_settings_title" = "Paywall A/B Variant";
 "paywall_ab_override_auto" = "Automatic (50/50)";
 "paywall_ab_override_traditional" = "Group A · 7-Day Trial Paywall";
-"paywall_ab_override_half_day" = "Group B · 12h Pass + No-Trial Paywall";
-"settings_debug_expire_half_day" = "Expire 12h Pro Pass Now";
-"settings_debug_reset_half_day" = "Reset 12h Pro Pass";
-"half_day_remaining_hour_singular" = "%d hr";
-"half_day_remaining_hours" = "%d hrs";
-"half_day_remaining_minute_singular" = "%d min";
-"half_day_remaining_minutes" = "%d min";
-"desk_half_day_pass_active" = "Pro pass · %@ left";
-"desk_half_day_pass_upgrade" = "Keep Pro";
-"half_day_settings_title" = "Free Pro Pass";
-"half_day_settings_body" = "%@ left · Ends automatically, no charge";
-"paywall_half_day_active_title" = "Pro Pass Active";
-"paywall_half_day_active_line" = "%@ left. Ends automatically with no charge.";
-"paywall_half_day_ended_title" = "Your pass ended";
-"paywall_half_day_ended_line" = "Your books and highlights are safe.";
-"paywall_half_day_ended_reading_line" = "You read %@. Your books and notes are safe.";
+"paywall_ab_override_welcome_offer" = "Group B · 2-Step 24h Welcome Offer";
+"settings_debug_expire_welcome_offer" = "Expire 24h Welcome Offer Now";
+"settings_debug_reset_welcome_offer" = "Reset 24h Welcome Offer";
+"settings_debug_preview_welcome_offer" = "Preview: Group B 24h Welcome Offer";
+"welcome_offer_remaining_hour_singular" = "%d hr";
+"welcome_offer_remaining_hours" = "%d hrs";
+"welcome_offer_remaining_minute_singular" = "%d min";
+"welcome_offer_remaining_minutes" = "%d min";
+"welcome_offer_title" = "A Welcome Offer for Your Study";
+"welcome_offer_subtitle" = "Available for 24 hours only, then returns to standard pricing. Every Pro feature included.";
+"welcome_offer_countdown_pill" = "Limited offer · %@ left";
+"welcome_offer_price_note" = "Welcome rate · Keeps this price on renewal";
+"welcome_offer_cta_format" = "Unlock for %@";
+"welcome_offer_decline" = "Maybe later";
+"welcome_offer_paywall_banner" = "Welcome offer active · %@ left";
+"desk_welcome_offer_active" = "Welcome offer · %@ left";
+"desk_welcome_offer_cta" = "View";
+"welcome_offer_settings_title" = "Welcome Offer Active";
+"welcome_offer_settings_body" = "%@ left · Special welcome pricing";
+
+/* Public Library AI Recommendation Pro Gate */
+"paywall_ai_picker_title" = "Let the Library Pick Your Next Book";
+"paywall_ai_picker_subtitle" = "Tailored to your reading history and tonight’s mood, from public classics and your unread desk.";
+"paywall_point_ai_picker" = "Smart “For You” book picks in Library";
+"public_library_ai_pro_title" = "Pick the right book for tonight";
+"public_library_ai_pro_subtitle" = "Draws from your reading history and mood to pick a single book from public classics or your unread shelf.";
+"public_library_ai_pro_cta" = "Upgrade to Pro for “For You”";
+"public_library_ai_pro_footnote" = "On-device curation · Unlocks all Pro features";
 
 /* Email Feedback */
 "settings_feedback_mail_error_title" = "Cannot Send Email";

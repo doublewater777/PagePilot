@@ -420,7 +420,7 @@ struct HomeView: View {
     }
 
     private var browsingAll: Bool { !isEditingShelf && !isSearchVisible && viewModel.shelfFilter == .all }
-    private var hasBottomStatusBar: Bool { viewModel.pendingDeletionCount > 0 || proPurchase.shouldShowHalfDayDeskBar }
+    private var hasBottomStatusBar: Bool { viewModel.pendingDeletionCount > 0 || proPurchase.shouldShowWelcomeOfferDeskBar }
     private func bottomControlPadding(_ layout: PaintedLayout) -> CGFloat {
         (layout.isWide ? 0 : max(layout.insets.bottom + 8, 56)) + (hasBottomStatusBar ? 68 : 0)
     }
@@ -552,8 +552,8 @@ struct HomeView: View {
         else if viewModel.pendingDeletionCount > 0 { undoBar }
         else if showImportProgress { importBar.transition(.opacity) }
         else if let proEnd { proBar(proEnd).transition(.opacity) }
-        else if proPurchase.shouldShowHalfDayDeskBar, let halfDayRemaining = proPurchase.halfDayPassState.remainingTimeText() {
-            halfDayPassBar(halfDayRemaining).transition(.opacity)
+        else if proPurchase.shouldShowWelcomeOfferDeskBar, let offerRemaining = proPurchase.welcomeOfferState.remainingTimeText() {
+            welcomeOfferBar(offerRemaining).transition(.opacity)
         } else if let suggestedTime { reminderBar(suggestedTime).transition(.opacity) }
         else if offeredLink != nil, !viewModel.isEmpty { linkBar.transition(.opacity) }
     }
@@ -774,10 +774,25 @@ struct HomeView: View {
         }
     }
 
-    private func halfDayPassBar(_ remaining: String) -> some View {
-        questionBar(homeL10n("desk_half_day_pass_active", remaining), yes: "desk_pro_look") { wantsUpgrade in
-            withAnimation(.easeOut(duration: 0.2)) { proPurchase.dismissHalfDayDeskBar() }
-            if wantsUpgrade { offerPro(.halfDayPassActive, source: "desk_half_day_bar") }
+    private func welcomeOfferBar(_ remaining: String) -> some View {
+        questionBar(homeL10n("desk_welcome_offer_active", remaining), yes: "desk_welcome_offer_cta") { wantsOffer in
+            if wantsOffer {
+                Task { @MainActor in
+                    if let offer = await proPurchase.resolveWelcomeSpecialOffer(activateIfEligible: false) {
+                        Analytics.shared.log(.welcomeSpecialOfferShown(
+                            productID: offer.targetProductID,
+                            referenceProductID: offer.referenceDisplayPrice,
+                            savingsPercent: offer.savingsPercent,
+                            source: "desk_welcome_offer_bar"
+                        ))
+                        proOffer = offer
+                    } else {
+                        offerPro(.general, source: "desk_welcome_offer_bar")
+                    }
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) { proPurchase.dismissWelcomeOfferDeskBar() }
+            }
         }
     }
 
@@ -820,7 +835,7 @@ struct HomeView: View {
                 showWhatsNewSheet = true
                 return
             }
-            proPurchase.checkHalfDayPassExpiration()
+            proPurchase.checkWelcomeOfferExpiration()
             let status = proPurchase.subscriptionStatus
             let notice = ProDeskNotice.notice(for: status, wantsTrialReminder: ReadingReminderScheduler.shared.wantsTrialReminder,
                                               lastNoticed: ProDeskNotice.lastNoticed())
@@ -836,9 +851,6 @@ struct HomeView: View {
                 ProDeskNotice.markNoticed(.ended, end: end)
                 if status.isInTrial { Analytics.shared.log(.trialExpired) }
                 if let offer { showOffer(offer) } else { offerPro(.ended, source: "desk_pro_ended") }
-            } else if proPurchase.shouldPresentHalfDayExpiredPaywall {
-                proPurchase.markHalfDayExpiredPaywallShown()
-                offerPro(.halfDayPassEnded, source: "half_day_pass_ended")
             } else if case let .endsSoon(end) = notice {
                 withAnimation(.easeOut(duration: 0.2)) { proEnd = end }
             } else if let moment = offerMoment {

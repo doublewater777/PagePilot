@@ -138,6 +138,7 @@ struct ProPurchasableProduct: Identifiable {
 
 enum ProOfferKind: String, Equatable {
     case abandonedCheckoutRescue = "abandoned_checkout_rescue"
+    case welcomeSpecialOffer = "welcome_special_offer"
     case cancelRetention = "cancel_retention"
     case winBack = "win_back"
 }
@@ -154,6 +155,7 @@ struct ProResolvedOffer: Identifiable {
     let renewalDisclosure: String
     var isFirstYear = false
     var isTrial = false
+    var expiresAt: Date? = nil
     let isDebugPreview: Bool
 
     var targetProductID: String { targetProduct?.id ?? id }
@@ -210,7 +212,7 @@ struct ProOfferSelectionDecision: Equatable {
 }
 
 enum ProOfferSelectionPolicy {
-    static let rescueOfferingIDs: Set<String> = ["rescue_offer", "checkout_rescue", "exit_offer"]
+    static let rescueOfferingIDs: Set<String> = ["welcome_offer", "special_offer", "rescue_offer", "checkout_rescue", "exit_offer"]
     static let retentionOfferingIDs: Set<String> = ["retention_offer", "cancel_retention", "winback_offer"]
     static let minimumSavingsPercent = 10
     static let neverOfferedIDs: Set<String> = [
@@ -398,6 +400,7 @@ enum ProOfferBuilder {
         kind: ProOfferKind,
         products: [ProPurchasableProduct],
         isTrialEligible: Bool = false,
+        expiresAt: Date? = nil,
         bundle: Bundle = .main
     ) -> ProResolvedOffer? {
         guard let target = products.first(where: { $0.id == decision.productID && $0.offeringIdentifier == decision.offeringIdentifier })
@@ -422,21 +425,27 @@ enum ProOfferBuilder {
             kind: kind, targetProduct: target, promotionalDiscount: promoDiscount, planKind: target.planKind,
             referenceDisplayPrice: decision.referenceDisplayPrice, offerDisplayPrice: decision.offerDisplayPrice,
             savingsPercent: decision.savingsPercent, renewalDisclosure: disclosure,
-            isFirstYear: promoDiscount != nil, isTrial: isTrial, isDebugPreview: false
+            isFirstYear: promoDiscount != nil, isTrial: isTrial, expiresAt: expiresAt, isDebugPreview: false
         )
     }
 
     #if DEBUG
-    static func debugPreviewOffer(kind: ProOfferKind) -> ProResolvedOffer {
+    static func debugPreviewOffer(kind: ProOfferKind, expiresAt: Date? = nil) -> ProResolvedOffer {
         let isChinese = AppAppearancePreferences.language == .simplifiedChinese
+        let isWelcome = kind == .welcomeSpecialOffer
+        let offerPrice = isWelcome ? (isChinese ? "¥58" : "$8.99") : (isChinese ? "¥68" : "$9.99")
+        let referencePrice = isChinese ? "¥88" : "$12.99"
+        let savings = isWelcome ? (isChinese ? 34 : 31) : 23
         let disclosure = String(
             format: NSLocalizedString("paywall_purchase_disclosure_paid", comment: ""),
-            isChinese ? "¥68 / 年" : "$9.99 / year"
+            isChinese ? "\(offerPrice) / 年" : "\(offerPrice) / year"
         )
+        let resolvedExpiry = isWelcome ? (expiresAt ?? Date().addingTimeInterval(PaywallExperimentPolicy.defaultSpecialOfferDuration)) : expiresAt
         return ProResolvedOffer(
             id: "debug:\(kind.rawValue)", kind: kind, targetProduct: nil, promotionalDiscount: nil, planKind: .yearly,
-            referenceDisplayPrice: isChinese ? "¥88" : "$12.99", offerDisplayPrice: isChinese ? "¥68" : "$9.99",
-            savingsPercent: 23, renewalDisclosure: disclosure, isDebugPreview: true
+            referenceDisplayPrice: referencePrice, offerDisplayPrice: offerPrice,
+            savingsPercent: savings, renewalDisclosure: disclosure,
+            expiresAt: resolvedExpiry, isDebugPreview: true
         )
     }
     #endif

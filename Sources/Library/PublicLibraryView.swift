@@ -181,9 +181,27 @@ struct PublicLibraryView: View {
     @StateObject private var recommender: BookRecommendationViewModel
     @ObservedObject private var availability = PublicLibraryAvailabilityService.shared
     @ObservedObject private var intelligenceEngine = ReadingIntelligenceEngine.shared
+    @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum LibraryPaywall: String, Identifiable {
+        case bookLimit, aiBookPicker
+        var id: String { rawValue }
+        var context: PaywallContext {
+            switch self {
+            case .bookLimit: return .bookLimit
+            case .aiBookPicker: return .aiBookPicker
+            }
+        }
+        var analyticsSource: String {
+            switch self {
+            case .bookLimit: return "public_library_book_limit"
+            case .aiBookPicker: return "public_library_for_you_pro"
+            }
+        }
+    }
 
     @State private var isForYouSelected = false
     @State private var isImportingRecommendation = false
@@ -191,7 +209,7 @@ struct PublicLibraryView: View {
     @State private var selectedBook: PublicCatalogBook?
     @State private var showAttributionInfo = false
     @State private var showSettingsSheet = false
-    @State private var showBookLimitPaywall = false
+    @State private var activePaywall: LibraryPaywall?
     @FocusState private var searchFocused: Bool
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @Namespace private var categoryPillNamespace
@@ -219,11 +237,19 @@ struct PublicLibraryView: View {
             if !preferred.contains(viewModel.selectedCategory), let first = preferred.first {
                 viewModel.selectCategory(first)
             }
-            recommender.handleLanguageChange(reloadIfActive: showsForYouInline)
+            recommender.handleLanguageChange(reloadIfActive: showsForYouInline && proPurchase.hasProAccess)
+        }
+        .onChange(of: proPurchase.hasProAccess) { _, hasPro in
+            if hasPro, showsForYouInline {
+                intelligenceEngine.refreshAvailability(prewarm: true)
+                recommender.loadInitialIfNeeded()
+            }
         }
         .onAppear {
             viewModel.loadInitialIfNeeded()
-            intelligenceEngine.refreshAvailability(prewarm: true)
+            if proPurchase.hasProAccess {
+                intelligenceEngine.refreshAvailability(prewarm: true)
+            }
         }
         .sheet(item: $selectedBook) { book in
             PublicBookDetailSheet(
@@ -241,8 +267,8 @@ struct PublicLibraryView: View {
             .presentationDragIndicator(.visible)
         }
         .settingsSheet(isPresented: $showSettingsSheet)
-        .sheet(isPresented: $showBookLimitPaywall) {
-            PaywallView(context: .bookLimit, analyticsSource: "public_library_book_limit")
+        .sheet(item: $activePaywall) { paywall in
+            PaywallView(context: paywall.context, analyticsSource: paywall.analyticsSource)
         }
         .alert("public_library_source_title".localized, isPresented: $showAttributionInfo) {
             Button("ok_button".localized, role: .cancel) {}
@@ -340,12 +366,20 @@ struct PublicLibraryView: View {
                     viewModel.clearSearch()
                     recommendationActionError = nil
                     isForYouSelected = true
-                    intelligenceEngine.refreshAvailability(prewarm: true)
-                    recommender.loadInitialIfNeeded()
+                    if proPurchase.hasProAccess {
+                        intelligenceEngine.refreshAvailability(prewarm: true)
+                        recommender.loadInitialIfNeeded()
+                    }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "sparkle").font(.caption.weight(.bold)).accessibilityHidden(true)
                         Text("public_library_for_you_pill")
+                        if !proPurchase.hasProAccess {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .opacity(showsForYouInline ? 0.82 : 0.62)
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
                 ForEach(viewModel.categories) { category in
@@ -398,7 +432,9 @@ struct PublicLibraryView: View {
     private func forYouSection(_ layout: PaintedLayout) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             forYouMoodStrip
-            if recommender.isLoading && recommender.currentPick == nil {
+            if !proPurchase.hasProAccess {
+                forYouProLockedRow(layout)
+            } else if recommender.isLoading && recommender.currentPick == nil {
                 forYouLoadingRow(layout)
             } else if let pick = recommender.currentPick {
                 forYouPickRow(pick, layout: layout)
@@ -424,7 +460,11 @@ struct PublicLibraryView: View {
                     Button {
                         UISelectionFeedbackGenerator().selectionChanged()
                         recommendationActionError = nil
-                        recommender.selectMood(mood)
+                        if proPurchase.hasProAccess {
+                            recommender.selectMood(mood)
+                        } else {
+                            recommender.selectedMood = mood
+                        }
                     } label: {
                         Text(mood.localizedTitle)
                             .font(.subheadline.weight(isSelected ? .semibold : .regular))
@@ -443,6 +483,98 @@ struct PublicLibraryView: View {
         }
         .contentMargins(.horizontal, 24, for: .scrollContent)
         .padding(.horizontal, -24).padding(.vertical, -4)
+    }
+
+    private func forYouProLockedRow(_ layout: PaintedLayout) -> some View {
+        let coverWidth = forYouCoverWidth(layout)
+        let coverHeight = coverWidth * 1.5
+        let mysteryCover = ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.16, green: 0.21, blue: 0.30),
+                    Color(red: 0.10, green: 0.13, blue: 0.19)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            RoundedRectangle(cornerRadius: 2)
+                .stroke(Color(red: 0.87, green: 0.72, blue: 0.49).opacity(0.32), lineWidth: 0.85)
+                .padding(8)
+            VStack(spacing: 10) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: coverWidth * 0.26, weight: .regular))
+                    .foregroundStyle(Color(red: 0.92, green: 0.78, blue: 0.56))
+                Text("PRO")
+                    .font(.system(size: 10, weight: .bold, design: .serif))
+                    .tracking(2.2)
+                    .foregroundStyle(Color(red: 0.92, green: 0.78, blue: 0.56).opacity(0.82))
+            }
+        }
+        .frame(width: coverWidth, height: coverHeight)
+        .boundCover()
+        .accessibilityHidden(true)
+
+        let textAlignment: HorizontalAlignment = typeSize.isAccessibilitySize ? .center : .leading
+        let copyBlock = VStack(alignment: textAlignment, spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: "sparkle")
+                    .font(.caption2.weight(.bold))
+                Text("PagePilot Pro")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(AppColors.accentBlue)
+            .padding(.bottom, 6)
+
+            Text("public_library_ai_pro_title")
+                .font(.system(.title3, design: .serif, weight: .bold))
+                .foregroundStyle(AppColors.primaryText)
+                .lineLimit(2)
+                .minimumScaleFactor(0.88)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("public_library_ai_pro_subtitle")
+                .font(.subheadline)
+                .foregroundStyle(AppColors.primaryText.opacity(0.78))
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+        }
+        .multilineTextAlignment(typeSize.isAccessibilitySize ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: typeSize.isAccessibilitySize ? .center : .leading)
+
+        return VStack(spacing: 0) {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 0) { mysteryCover; forYouShelfPlank }
+                copyBlock.padding(.top, 16)
+            } else {
+                VStack(spacing: 0) {
+                    HStack(alignment: .bottom, spacing: 18) {
+                        mysteryCover
+                        copyBlock
+                            .padding(.bottom, 8)
+                            .frame(maxWidth: .infinity, minHeight: coverHeight, alignment: .leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    forYouShelfPlank
+                }
+                .frame(maxWidth: layout.isWide ? 540 : .infinity)
+            }
+
+            Button("public_library_ai_pro_cta") {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                activePaywall = .aiBookPicker
+            }
+            .buttonStyle(PaintedButtonStyle())
+            .frame(maxWidth: 440)
+            .padding(.top, 20)
+
+            Text("public_library_ai_pro_footnote")
+                .font(.caption)
+                .foregroundStyle(AppColors.tertiaryText)
+                .multilineTextAlignment(.center)
+                .padding(.top, 8)
+        }
+        .padding(.top, 4)
     }
 
     private func forYouLoadingRow(_ layout: PaintedLayout) -> some View {
@@ -737,7 +869,7 @@ struct PublicLibraryView: View {
         } catch LibraryError.bookLimitReached {
             selectedBook = nil
             try? await Task.sleep(for: .milliseconds(200))
-            showBookLimitPaywall = true
+            activePaywall = .bookLimit
         }
     }
 }

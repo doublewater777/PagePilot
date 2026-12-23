@@ -8,9 +8,9 @@ import SafariServices
 import SwiftUI
 
 enum PaywallContext: Equatable {
-    case general, iPadWatchRelay, cloudSync, bookLimit, notesLimit, readingStats
+    case general, iPadWatchRelay, cloudSync, bookLimit, notesLimit, readingStats, aiBookPicker
     case postReadingOffer(PostReadingTrialOfferPolicy.Moment)
-    case ended, halfDayPassActive, halfDayPassEnded
+    case ended
 }
 
 /// The study with a wall of books, and what it costs.
@@ -18,7 +18,10 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .callout) private var iconWidth: CGFloat = 26
+    @ObservedObject private var proPurchase = ProPurchaseManager.shared
+    @ObservedObject private var publicLibraryAvailability = PublicLibraryAvailabilityService.shared
 
     @State private var isPurchasing = false
     @State private var purchaseError: Error?
@@ -63,6 +66,7 @@ struct PaywallView: View {
         case .bookLimit: return (homeL10n("paywall_book_limit_title"), homeL10n("paywall_book_limit_subtitle", ProPurchaseManager.freeBookLimit))
         case .notesLimit: return (homeL10n("paywall_notes_limit_title"), homeL10n("paywall_notes_limit_subtitle", ProPurchaseManager.freeHighlightLimit))
         case .readingStats: return (homeL10n("stats_locked_title"), homeL10n("stats_locked_line"))
+        case .aiBookPicker: return (homeL10n("paywall_ai_picker_title"), homeL10n("paywall_ai_picker_subtitle"))
         case .postReadingOffer(.firstReading):
             let anchor = PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: OnboardingProgressStore().load(platform: .iPhone).isWatchSetupComplete)
             return (homeL10n("paywall_post_reading_title"), homeL10n(anchor.subtitleKey))
@@ -73,25 +77,20 @@ struct PaywallView: View {
             let line = status.hasBillingIssue ? homeL10n("paywall_ended_payment_line")
                 : readingLine(since: status.startDate, fallbackKey: "paywall_ended_line", readingKey: "paywall_ended_reading_line")
             return (homeL10n("paywall_ended_title"), line)
-        case .halfDayPassActive:
-            let remaining = ProPurchaseManager.shared.halfDayPassState.remainingTimeText()
-            return (homeL10n("paywall_half_day_active_title"),
-                    remaining.map { homeL10n("paywall_half_day_active_line", $0) } ?? homeL10n("paywall_half_day_ended_line"))
-        case .halfDayPassEnded:
-            return (homeL10n("paywall_half_day_ended_title"),
-                    readingLine(since: ProPurchaseManager.shared.halfDayPassState.startedAt,
-                                fallbackKey: "paywall_half_day_ended_line", readingKey: "paywall_half_day_ended_reading_line"))
         }
     }
 
     private var points: [(icon: String, key: String)] {
         let books = ("books.vertical", "paywall_point_books"), sync = ("icloud", "paywall_cloud_sync_title")
         let remote = ("ipad.and.iphone", "paywall_point_watch"), notes = ("highlighter", "paywall_point_notes")
+        let aiPicker = ("sparkle", "paywall_point_ai_picker")
+        let includeLibraryAI = publicLibraryAvailability.isAvailable
         switch context {
-        case .iPadWatchRelay: return [books, sync, notes]
-        case .cloudSync: return [books, notes, remote]
-        case .notesLimit: return [notes, books, sync]
-        default: return [books, remote, sync]
+        case .aiBookPicker: return [aiPicker, books, sync]
+        case .iPadWatchRelay: return includeLibraryAI ? [books, sync, notes, aiPicker] : [books, sync, notes]
+        case .cloudSync: return includeLibraryAI ? [books, notes, remote, aiPicker] : [books, notes, remote]
+        case .notesLimit: return includeLibraryAI ? [notes, books, sync, aiPicker] : [notes, books, sync]
+        default: return includeLibraryAI ? [books, remote, sync, aiPicker] : [books, remote, sync]
         }
     }
 
@@ -153,6 +152,7 @@ struct PaywallView: View {
                 }
                 .font(.callout).foregroundStyle(AppColors.primaryText)
                 .padding(.top, 18).padding(.bottom, 20)
+                activeWelcomeOfferBanner
                 planCards(layout)
                 trialReminder
                 buyButton
@@ -377,8 +377,53 @@ struct PaywallView: View {
         }
     }
 
+    @ViewBuilder
+    private var activeWelcomeOfferBanner: some View {
+        if case .active(_, let expiresAt) = proPurchase.welcomeOfferState, expiresAt > Date() {
+            TimelineView(.periodic(from: .now, by: reduceMotion ? 30 : 1)) { context in
+                let clock = WelcomeSpecialOfferState.countdownClockText(until: expiresAt, now: context.date)
+                Button {
+                    homeImpact()
+                    Task {
+                        isLeaving = false
+                        _ = await offerWelcomeSpecial(activateIfEligible: false)
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock")
+                            .font(.caption.weight(.semibold))
+                        Text(homeL10n("welcome_offer_paywall_banner", clock))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(AppColors.accentBlue)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.16 : 0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColors.accentBlue.opacity(0.24), lineWidth: 0.75))
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 18)
+            }
+        }
+    }
+
     private func leave() {
-        guard context != .ended, UserDefaults.standard.integer(forKey: ProRescueCooldownPolicy.closedCountKey) > 0,
+        guard context != .ended else { return dismiss() }
+        if proPurchase.paywallExperimentVariant.supportsWelcomeSpecialOffer {
+            guard proPurchase.welcomeOfferState.isEligible, !hasOfferedRescueInSession else { return dismiss() }
+            Task {
+                isLeaving = true
+                if await !offerWelcomeSpecial(activateIfEligible: true) { dismiss() }
+            }
+            return
+        }
+        guard UserDefaults.standard.integer(forKey: ProRescueCooldownPolicy.closedCountKey) > 0,
               !ProPurchaseManager.shared.offerProducts.isEmpty else { return dismiss() }
         Task {
             isLeaving = true
@@ -387,7 +432,31 @@ struct PaywallView: View {
     }
 
     @discardableResult
+    private func offerWelcomeSpecial(activateIfEligible: Bool) async -> Bool {
+        if activateIfEligible, hasOfferedRescueInSession { return false }
+        let reference: ProStoreProduct? = {
+            guard let selectedProduct else { return products.first { $0.planKind == .yearly } ?? products.first }
+            return selectedProduct.planKind == .monthly ? (products.first { $0.planKind == .yearly } ?? selectedProduct) : selectedProduct
+        }()
+        guard let resolved = await ProPurchaseManager.shared.resolveWelcomeSpecialOffer(
+            for: reference, activateIfEligible: activateIfEligible
+        ) else { return false }
+        hasOfferedRescueInSession = true
+        Analytics.shared.log(.welcomeSpecialOfferShown(
+            productID: resolved.targetProductID,
+            referenceProductID: reference?.id ?? resolved.referenceDisplayPrice,
+            savingsPercent: resolved.savingsPercent,
+            source: analyticsSource
+        ))
+        rescueOffer = resolved
+        return true
+    }
+
+    @discardableResult
     private func offerLowerPrice() async -> Bool {
+        guard !proPurchase.paywallExperimentVariant.supportsWelcomeSpecialOffer else {
+            return await offerWelcomeSpecial(activateIfEligible: true)
+        }
         guard ProRescueCooldownPolicy.canPresent(alreadyShownInSession: hasOfferedRescueInSession), let selectedProduct else { return false }
         let reference = selectedProduct.planKind == .monthly ? products.first { $0.planKind == .yearly } ?? selectedProduct : selectedProduct
         guard let resolved = await ProPurchaseManager.shared.resolveAbandonedCheckoutRescue(for: reference) else { return false }

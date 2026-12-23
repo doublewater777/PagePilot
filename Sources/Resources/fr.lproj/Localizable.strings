@@ -1662,26 +1662,38 @@
 "settings_debug_preview_rescue" = "Aperçu : offre abandon panier";
 "settings_debug_preview_retention" = "Aperçu : gestion & rétention";
 
-/* Paywall A/B & 12-Hour Free Pro Pass */
+/* Paywall A/B & 24-Hour Welcome Special Offer */
 "paywall_ab_settings_title" = "Variante A/B du paywall";
 "paywall_ab_override_auto" = "Automatique (50/50)";
 "paywall_ab_override_traditional" = "Groupe A · Paywall essai 7 jours";
-"paywall_ab_override_half_day" = "Groupe B · Pass 12 h + paywall sans essai";
-"settings_debug_expire_half_day" = "Terminer le pass Pro 12 h maintenant";
-"settings_debug_reset_half_day" = "Réinitialiser le pass Pro 12 h";
-"half_day_remaining_hour_singular" = "%d h";
-"half_day_remaining_hours" = "%d h";
-"half_day_remaining_minute_singular" = "%d min";
-"half_day_remaining_minutes" = "%d min";
-"desk_half_day_pass_active" = "Pass Pro · %@";
-"desk_half_day_pass_upgrade" = "Garder Pro";
-"half_day_settings_title" = "Pass Pro offert";
-"half_day_settings_body" = "%@ restant · Sans frais, arrêt auto";
-"paywall_half_day_active_title" = "Pass Pro actif";
-"paywall_half_day_active_line" = "%@ restant. S'arrête seul sans frais.";
-"paywall_half_day_ended_title" = "Votre pass est terminé";
-"paywall_half_day_ended_line" = "Vos livres et notes restent ici.";
-"paywall_half_day_ended_reading_line" = "Vous avez lu %@. Vos livres et notes restent ici.";
+"paywall_ab_override_welcome_offer" = "Groupe B · Offre bienvenue 24 h";
+"settings_debug_expire_welcome_offer" = "Terminer l’offre 24 h maintenant";
+"settings_debug_reset_welcome_offer" = "Réinitialiser l’offre 24 h";
+"settings_debug_preview_welcome_offer" = "Aperçu : Offre bienvenue 24 h (B)";
+"welcome_offer_remaining_hour_singular" = "%d h";
+"welcome_offer_remaining_hours" = "%d h";
+"welcome_offer_remaining_minute_singular" = "%d min";
+"welcome_offer_remaining_minutes" = "%d min";
+"welcome_offer_title" = "Offre de bienvenue";
+"welcome_offer_subtitle" = "Valable 24 heures seulement, puis retour au tarif normal. Tout Pro inclus.";
+"welcome_offer_countdown_pill" = "Offre limitée · %@ restant";
+"welcome_offer_price_note" = "Tarif de bienvenue · Conservé au renouvellement";
+"welcome_offer_cta_format" = "Débloquer pour %@";
+"welcome_offer_decline" = "Plus tard";
+"welcome_offer_paywall_banner" = "Offre active · %@ restant";
+"desk_welcome_offer_active" = "Offre bienvenue · %@";
+"desk_welcome_offer_cta" = "Voir";
+"welcome_offer_settings_title" = "Offre de bienvenue active";
+"welcome_offer_settings_body" = "%@ restant · Tarif spécial";
+
+/* Public Library AI Recommendation Pro Gate */
+"paywall_ai_picker_title" = "Laissez la bibliothèque choisir";
+"paywall_ai_picker_subtitle" = "Selon vos lectures et votre envie du soir, parmi les classiques et vos livres non lus.";
+"paywall_point_ai_picker" = "Recommandations « Pour vous »";
+"public_library_ai_pro_title" = "Le bon livre pour ce soir";
+"public_library_ai_pro_subtitle" = "S’appuie sur vos lectures et votre envie du moment pour choisir un livre de la bibliothèque ou de votre bureau.";
+"public_library_ai_pro_cta" = "Passer à Pro pour « Pour vous »";
+"public_library_ai_pro_footnote" = "Sélection sur l’appareil · Tout Pro inclus";
 
 /* Email Feedback */
 "settings_feedback_mail_error_title" = "Impossible d’envoyer l’e-mail";

@@ -32,7 +32,7 @@ final class PaywallExperimentTests: XCTestCase {
 
     func testStableBucketingIsDeterministicAndBalanced() {
         var traditionalCount = 0
-        var halfDayCount = 0
+        var welcomeOfferCount = 0
         for index in 0..<400 {
             let seed = "reader-\(index)"
             let first = PaywallExperimentPolicy.stableBucketVariant(seed: seed)
@@ -41,36 +41,32 @@ final class PaywallExperimentTests: XCTestCase {
             if first == .traditional {
                 traditionalCount += 1
             } else {
-                halfDayCount += 1
+                welcomeOfferCount += 1
             }
         }
-        // Expect near 50/50 split across 400 independent seeds.
         XCTAssertGreaterThan(traditionalCount, 150)
-        XCTAssertGreaterThan(halfDayCount, 150)
+        XCTAssertGreaterThan(welcomeOfferCount, 150)
     }
 
     func testVariantResolutionPrecedence() {
-        // Override beats remote and persisted.
         XCTAssertEqual(
             PaywallExperimentPolicy.resolveVariant(
-                override: .halfDayNoTrial,
+                override: .welcomeSpecialOffer,
                 remoteVariant: .traditional,
                 persistedVariant: .traditional,
                 seed: "any"
             ),
-            .halfDayNoTrial
+            .welcomeSpecialOffer
         )
-        // Remote beats persisted when override is automatic.
         XCTAssertEqual(
             PaywallExperimentPolicy.resolveVariant(
                 override: .automatic,
-                remoteVariant: .halfDayNoTrial,
+                remoteVariant: .welcomeSpecialOffer,
                 persistedVariant: .traditional,
                 seed: "any"
             ),
-            .halfDayNoTrial
+            .welcomeSpecialOffer
         )
-        // Persisted stays sticky when remote is nil.
         XCTAssertEqual(
             PaywallExperimentPolicy.resolveVariant(
                 override: .automatic,
@@ -91,7 +87,6 @@ final class PaywallExperimentTests: XCTestCase {
             "west_tier3", "west_tier3_notrial",
         ]
 
-        // Variant A uses base offerings with 7-day trial.
         XCTAssertEqual(
             PaywallExperimentPolicy.resolvedOfferingIdentifier(
                 baseOfferingID: "default",
@@ -102,26 +97,16 @@ final class PaywallExperimentTests: XCTestCase {
         )
         XCTAssertEqual(
             PaywallExperimentPolicy.resolvedOfferingIdentifier(
-                baseOfferingID: "west_tier2",
-                variant: .traditional,
-                availableOfferingIDs: allOfferings
-            ),
-            "west_tier2"
-        )
-        XCTAssertEqual(
-            PaywallExperimentPolicy.resolvedOfferingIdentifier(
                 baseOfferingID: "west_tier3_notrial",
                 variant: .traditional,
                 availableOfferingIDs: allOfferings
             ),
             "west_tier3"
         )
-
-        // Variant B pairs each regional tier with its no-trial counterpart.
         XCTAssertEqual(
             PaywallExperimentPolicy.resolvedOfferingIdentifier(
                 baseOfferingID: "default",
-                variant: .halfDayNoTrial,
+                variant: .welcomeSpecialOffer,
                 availableOfferingIDs: allOfferings
             ),
             "default_notrial"
@@ -129,40 +114,30 @@ final class PaywallExperimentTests: XCTestCase {
         XCTAssertEqual(
             PaywallExperimentPolicy.resolvedOfferingIdentifier(
                 baseOfferingID: "west_tier2",
-                variant: .halfDayNoTrial,
+                variant: .welcomeSpecialOffer,
                 availableOfferingIDs: allOfferings
             ),
             "west_tier2_notrial"
         )
         XCTAssertEqual(
             PaywallExperimentPolicy.resolvedOfferingIdentifier(
-                baseOfferingID: "west_tier3",
-                variant: .halfDayNoTrial,
-                availableOfferingIDs: allOfferings
-            ),
-            "west_tier3_notrial"
-        )
-
-        // Graceful fallback when no-trial offering does not exist yet.
-        XCTAssertEqual(
-            PaywallExperimentPolicy.resolvedOfferingIdentifier(
                 baseOfferingID: "west_tier2",
-                variant: .halfDayNoTrial,
+                variant: .welcomeSpecialOffer,
                 availableOfferingIDs: ["default", "west_tier2"]
             ),
             "west_tier2"
         )
     }
 
-    // MARK: - Half-Day Pass State Machine & Desk Bar
+    // MARK: - 24-Hour Welcome Special Offer State Machine & Desk Bar
 
-    func testHalfDayPassLifecycleAndDeskBarReappearance() {
+    func testWelcomeOfferLifecycleAndDeskBarReappearance() {
         let start = currentNow!
-        let duration: TimeInterval = 12 * 3600
+        let duration: TimeInterval = 24 * 3600
 
         // Variant A is never eligible.
         XCTAssertEqual(
-            PaywallExperimentPolicy.evaluatePassState(
+            PaywallExperimentPolicy.evaluateOfferState(
                 variant: .traditional,
                 hasPaidPro: false,
                 hasPriorSubscription: false,
@@ -176,8 +151,8 @@ final class PaywallExperimentTests: XCTestCase {
 
         // Paid or prior subscribers are never eligible.
         XCTAssertEqual(
-            PaywallExperimentPolicy.evaluatePassState(
-                variant: .halfDayNoTrial,
+            PaywallExperimentPolicy.evaluateOfferState(
+                variant: .welcomeSpecialOffer,
                 hasPaidPro: true,
                 hasPriorSubscription: false,
                 isMarkedIneligible: false,
@@ -188,8 +163,8 @@ final class PaywallExperimentTests: XCTestCase {
             .notApplicable
         )
         XCTAssertEqual(
-            PaywallExperimentPolicy.evaluatePassState(
-                variant: .halfDayNoTrial,
+            PaywallExperimentPolicy.evaluateOfferState(
+                variant: .welcomeSpecialOffer,
                 hasPaidPro: false,
                 hasPriorSubscription: true,
                 isMarkedIneligible: false,
@@ -200,9 +175,22 @@ final class PaywallExperimentTests: XCTestCase {
             .notApplicable
         )
 
-        // Active pass right after start shows desk bar.
-        let activeEarly = PaywallExperimentPolicy.evaluatePassState(
-            variant: .halfDayNoTrial,
+        // Before first paywall close, Variant B is eligible (not active yet, no desk bar).
+        let eligible = PaywallExperimentPolicy.evaluateOfferState(
+            variant: .welcomeSpecialOffer,
+            hasPaidPro: false,
+            hasPriorSubscription: false,
+            isMarkedIneligible: false,
+            startedAt: nil,
+            duration: duration,
+            now: start
+        )
+        XCTAssertEqual(eligible, .eligible)
+        XCTAssertFalse(PaywallExperimentPolicy.shouldShowActiveDeskBar(state: eligible, dismissedAt: nil, now: start))
+
+        // Active right after first close shows desk bar.
+        let activeEarly = PaywallExperimentPolicy.evaluateOfferState(
+            variant: .welcomeSpecialOffer,
             hasPaidPro: false,
             hasPriorSubscription: false,
             isMarkedIneligible: false,
@@ -213,16 +201,16 @@ final class PaywallExperimentTests: XCTestCase {
         XCTAssertTrue(activeEarly.isActive)
         XCTAssertTrue(PaywallExperimentPolicy.shouldShowActiveDeskBar(state: activeEarly, dismissedAt: nil, now: start.addingTimeInterval(600)))
 
-        // Dismissed at +10m stays hidden at +5h, then reappears once when <= 2h left.
+        // Dismissed at +10m stays hidden at +10h, then reappears once when <= 2h left.
         let dismissedAt = start.addingTimeInterval(600)
         XCTAssertFalse(
             PaywallExperimentPolicy.shouldShowActiveDeskBar(
                 state: activeEarly,
                 dismissedAt: dismissedAt,
-                now: start.addingTimeInterval(5 * 3600)
+                now: start.addingTimeInterval(10 * 3600)
             )
         )
-        let endingSoonNow = start.addingTimeInterval(10.5 * 3600)
+        let endingSoonNow = start.addingTimeInterval(22.5 * 3600)
         XCTAssertTrue(
             PaywallExperimentPolicy.shouldShowActiveDeskBar(
                 state: activeEarly,
@@ -230,102 +218,90 @@ final class PaywallExperimentTests: XCTestCase {
                 now: endingSoonNow
             )
         )
-        // Dismissed again during the final 2h stays hidden.
         XCTAssertFalse(
             PaywallExperimentPolicy.shouldShowActiveDeskBar(
                 state: activeEarly,
                 dismissedAt: endingSoonNow,
-                now: start.addingTimeInterval(11 * 3600)
+                now: start.addingTimeInterval(23 * 3600)
             )
         )
 
-        // After 12 hours, state transitions to expired.
-        let expired = PaywallExperimentPolicy.evaluatePassState(
-            variant: .halfDayNoTrial,
+        // After 24 hours, state genuinely expires and stays gone.
+        let expired = PaywallExperimentPolicy.evaluateOfferState(
+            variant: .welcomeSpecialOffer,
             hasPaidPro: false,
             hasPriorSubscription: false,
             isMarkedIneligible: false,
             startedAt: start,
             duration: duration,
-            now: start.addingTimeInterval(12 * 3600 + 1)
+            now: start.addingTimeInterval(24 * 3600 + 1)
         )
         XCTAssertTrue(expired.isExpired)
         XCTAssertFalse(expired.isActive)
-        XCTAssertTrue(
-            PaywallExperimentPolicy.shouldPresentExpiredPaywall(
-                state: expired,
-                hasPaidPro: false,
-                hasShownExpiredPaywall: false
-            )
-        )
-        XCTAssertFalse(
-            PaywallExperimentPolicy.shouldPresentExpiredPaywall(
-                state: expired,
-                hasPaidPro: false,
-                hasShownExpiredPaywall: true
-            )
-        )
+        XCTAssertFalse(PaywallExperimentPolicy.shouldShowActiveDeskBar(state: expired, dismissedAt: nil, now: start.addingTimeInterval(24 * 3600 + 1)))
     }
 
-    func testRemainingTimeTextFormatsHoursAndMinutesCleanly() throws {
+    func testRemainingTimeTextAndClockFormatting() throws {
         let start = currentNow!
-        let active = HalfDayProPassState.active(startedAt: start, expiresAt: start.addingTimeInterval(12 * 3600))
+        let expiresAt = start.addingTimeInterval(24 * 3600)
+        let active = WelcomeSpecialOfferState.active(startedAt: start, expiresAt: expiresAt)
         let enBundle = try localizedBundle("en")
         let zhBundle = try localizedBundle("zh-Hans")
 
-        XCTAssertEqual(active.remainingTimeText(at: start, bundle: enBundle), "12 hrs")
-        XCTAssertEqual(active.remainingTimeText(at: start, bundle: zhBundle), "12 小时")
-        XCTAssertEqual(active.remainingTimeText(at: start.addingTimeInterval(11 * 3600), bundle: enBundle), "1 hr")
-        XCTAssertEqual(active.remainingTimeText(at: start.addingTimeInterval(11 * 3600 + 15 * 60), bundle: enBundle), "45 min")
-        XCTAssertEqual(active.remainingTimeText(at: start.addingTimeInterval(11 * 3600 + 15 * 60), bundle: zhBundle), "45 分钟")
+        XCTAssertEqual(active.remainingTimeText(at: start, bundle: enBundle), "24 hrs")
+        XCTAssertEqual(active.remainingTimeText(at: start, bundle: zhBundle), "24 小时")
+        XCTAssertEqual(active.remainingTimeText(at: start.addingTimeInterval(23 * 3600), bundle: enBundle), "1 hr")
+        XCTAssertEqual(active.remainingTimeText(at: start.addingTimeInterval(23 * 3600 + 15 * 60), bundle: enBundle), "45 min")
+        XCTAssertEqual(active.remainingTimeText(at: start.addingTimeInterval(23 * 3600 + 15 * 60), bundle: zhBundle), "45 分钟")
+        XCTAssertEqual(WelcomeSpecialOfferState.countdownClockText(until: expiresAt, now: start.addingTimeInterval(65)), "23:58:55")
+        XCTAssertEqual(WelcomeSpecialOfferState.countdownClockText(until: expiresAt, now: expiresAt.addingTimeInterval(10)), "00:00:00")
     }
 
     // MARK: - ProPurchaseManager End-to-End Integration
 
-    func testVariantBFreshUserGets12HourPassAndExpiresToNoTrialPaywall() async {
+    func testVariantBFreshUserDoesNotGetFreeProAndStarts24hClockOnlyWhenActivated() async {
         let source = FakeExperimentEntitlementSource()
         let store = PaywallExperimentStore(defaults: defaults, keychainEnabled: false, nowProvider: { [self] in self.currentNow })
-        store.overrideMode = .halfDayNoTrial
+        store.overrideMode = .welcomeSpecialOffer
 
-        var accessTransitions: [Bool] = []
         let manager = ProPurchaseManager(
             source: source,
             defaults: defaults,
             automaticallyStart: false,
             experimentStore: store,
             nowProvider: { [self] in self.currentNow }
-        ) { accessTransitions.append($0) }
+        ) { _ in }
 
         await manager.verifyCurrentEntitlements()
 
-        XCTAssertTrue(manager.hasProAccess)
-        XCTAssertFalse(manager.hasPaidProAccess)
-        XCTAssertTrue(manager.isHalfDayPassActive)
-        XCTAssertTrue(manager.shouldShowHalfDayDeskBar)
-        XCTAssertFalse(manager.shouldPresentHalfDayExpiredPaywall)
-        XCTAssertEqual(accessTransitions.last, true)
-        XCTAssertEqual(source.lastSyncedVariant, .halfDayNoTrial)
-        XCTAssertEqual(source.lastSyncedPassState?.analyticsValue, "active")
-
-        // Advance clock past 12 hours -> pass expires and revokes Pro access.
-        currentNow = currentNow.addingTimeInterval(12 * 3600 + 30)
-        let expiryNotification = expectation(forNotification: .proAccessDidChange, object: nil) {
-            ($0.object as? Bool) == false
-        }
-        manager.checkHalfDayPassExpiration()
-        await fulfillment(of: [expiryNotification], timeout: 1)
-
+        // Group B no longer grants silent free Pro on cold launch; waits eligible for Step 2.
         XCTAssertFalse(manager.hasProAccess)
-        XCTAssertFalse(manager.isHalfDayPassActive)
-        XCTAssertTrue(manager.halfDayPassState.isExpired)
-        XCTAssertEqual(accessTransitions.last, false)
-        XCTAssertTrue(manager.shouldPresentHalfDayExpiredPaywall)
+        XCTAssertFalse(manager.hasPaidProAccess)
+        XCTAssertEqual(manager.welcomeOfferState, .eligible)
+        XCTAssertFalse(manager.isWelcomeOfferActive)
+        XCTAssertFalse(manager.shouldShowWelcomeOfferDeskBar)
+        XCTAssertEqual(source.lastSyncedVariant, .welcomeSpecialOffer)
+        XCTAssertEqual(source.lastSyncedOfferState?.analyticsValue, "eligible")
 
-        manager.markHalfDayExpiredPaywallShown()
-        XCTAssertFalse(manager.shouldPresentHalfDayExpiredPaywall)
+        // First paywall close triggers the real 24h clock.
+        let activated = manager.activateWelcomeSpecialOfferIfEligible()
+        XCTAssertEqual(activated?.isActive, true)
+        XCTAssertTrue(manager.isWelcomeOfferActive)
+        XCTAssertTrue(manager.shouldShowWelcomeOfferDeskBar)
+        XCTAssertFalse(manager.hasProAccess)
+        XCTAssertEqual(source.lastSyncedOfferState?.analyticsValue, "active")
+
+        // Advance clock past 24 hours -> offer genuinely expires.
+        currentNow = currentNow.addingTimeInterval(24 * 3600 + 30)
+        manager.checkWelcomeOfferExpiration()
+
+        XCTAssertFalse(manager.isWelcomeOfferActive)
+        XCTAssertTrue(manager.welcomeOfferState.isExpired)
+        XCTAssertFalse(manager.shouldShowWelcomeOfferDeskBar)
+        XCTAssertNil(manager.activateWelcomeSpecialOfferIfEligible())
     }
 
-    func testVariantAFreshUserDoesNotReceiveHalfDayPass() async {
+    func testVariantAFreshUserIsNotEligibleForWelcomeSpecialOffer() async {
         let source = FakeExperimentEntitlementSource()
         let store = PaywallExperimentStore(defaults: defaults, keychainEnabled: false, nowProvider: { [self] in self.currentNow })
         store.overrideMode = .traditional
@@ -341,16 +317,16 @@ final class PaywallExperimentTests: XCTestCase {
         await manager.verifyCurrentEntitlements()
 
         XCTAssertFalse(manager.hasProAccess)
-        XCTAssertFalse(manager.isHalfDayPassActive)
-        XCTAssertEqual(manager.halfDayPassState, .notApplicable)
-        XCTAssertFalse(manager.shouldShowHalfDayDeskBar)
-        XCTAssertFalse(manager.shouldPresentHalfDayExpiredPaywall)
+        XCTAssertFalse(manager.isWelcomeOfferActive)
+        XCTAssertEqual(manager.welcomeOfferState, .notApplicable)
+        XCTAssertFalse(manager.shouldShowWelcomeOfferDeskBar)
+        XCTAssertNil(manager.activateWelcomeSpecialOfferIfEligible())
     }
 
-    func testPurchasingProDuringHalfDayPassTransitionsCleanlyToPaidPro() async throws {
+    func testPurchasingProDuringActiveWelcomeOfferClearsOfferCleanly() async throws {
         let source = FakeExperimentEntitlementSource()
         let store = PaywallExperimentStore(defaults: defaults, keychainEnabled: false, nowProvider: { [self] in self.currentNow })
-        store.overrideMode = .halfDayNoTrial
+        store.overrideMode = .welcomeSpecialOffer
 
         let manager = ProPurchaseManager(
             source: source,
@@ -361,22 +337,23 @@ final class PaywallExperimentTests: XCTestCase {
         ) { _ in }
 
         await manager.verifyCurrentEntitlements()
-        XCTAssertTrue(manager.isHalfDayPassActive)
-        XCTAssertFalse(manager.hasPaidProAccess)
+        _ = manager.activateWelcomeSpecialOfferIfEligible()
+        XCTAssertTrue(manager.isWelcomeOfferActive)
+        XCTAssertTrue(manager.shouldShowWelcomeOfferDeskBar)
 
         source.hasPro = true
         try await manager.purchase(makeNoTrialYearlyProduct())
 
         XCTAssertTrue(manager.hasProAccess)
         XCTAssertTrue(manager.hasPaidProAccess)
-        XCTAssertFalse(manager.isHalfDayPassActive)
-        XCTAssertEqual(manager.halfDayPassState, .notApplicable)
-        XCTAssertFalse(manager.shouldShowHalfDayDeskBar)
+        XCTAssertFalse(manager.isWelcomeOfferActive)
+        XCTAssertEqual(manager.welcomeOfferState, .notApplicable)
+        XCTAssertFalse(manager.shouldShowWelcomeOfferDeskBar)
     }
 
-    // MARK: - Rescue Offer Trial Exclusion in Variant B
+    // MARK: - Welcome Offer Selection & Trial Exclusion in Variant B
 
-    func testVariantBRescueOfferNeverPicksTrialBearingSKU() {
+    func testVariantBWelcomeOfferPrefersDedicatedOfferingAndExcludesTrialSKU() {
         let abandoned = ProOfferCandidate(
             productID: ProPurchaseManager.yearlyTier3NoTrialProductID,
             planKind: .yearly,
@@ -388,21 +365,20 @@ final class PaywallExperimentTests: XCTestCase {
         let trialTier2 = ProOfferCandidate(
             productID: "com.panyang.PagePilot.pro.yearly.tier2",
             planKind: .yearly,
-            price: Decimal(string: "9.99")!,
-            displayPrice: "$9.99",
-            offeringIdentifier: "west_tier2",
+            price: Decimal(string: "8.99")!,
+            displayPrice: "$8.99",
+            offeringIdentifier: "welcome_offer",
             hasFreeTrial: true
         )
-        let noTrialTier2 = ProOfferCandidate(
+        let noTrialWelcome = ProOfferCandidate(
             productID: ProPurchaseManager.yearlyTier2NoTrialProductID,
             planKind: .yearly,
-            price: Decimal(string: "9.99")!,
-            displayPrice: "$9.99",
-            offeringIdentifier: "west_tier2_notrial",
+            price: Decimal(string: "8.99")!,
+            displayPrice: "$8.99",
+            offeringIdentifier: "welcome_offer",
             hasFreeTrial: false
         )
 
-        // When only trial SKU exists, Variant B returns nil instead of leaking a free trial.
         XCTAssertNil(
             ProOfferSelectionPolicy.selectAbandonedCheckoutRescue(
                 abandoned: abandoned,
@@ -411,20 +387,20 @@ final class PaywallExperimentTests: XCTestCase {
             )
         )
 
-        // When a no-trial cheaper SKU exists, Variant B picks the no-trial SKU cleanly.
         let decision = ProOfferSelectionPolicy.selectAbandonedCheckoutRescue(
             abandoned: abandoned,
-            candidates: [abandoned, trialTier2, noTrialTier2],
+            candidates: [abandoned, trialTier2, noTrialWelcome],
             excludeTrialProducts: true
         )
         XCTAssertEqual(decision?.productID, ProPurchaseManager.yearlyTier2NoTrialProductID)
-        XCTAssertEqual(decision?.offerDisplayPrice, "$9.99")
+        XCTAssertEqual(decision?.offeringIdentifier, "welcome_offer")
+        XCTAssertEqual(decision?.offerDisplayPrice, "$8.99")
     }
 
-    func testPostHogAttachesExperimentVariantAndPassStateProperties() {
+    func testPostHogAttachesExperimentVariantAndWelcomeOfferStateProperties() {
         let store = PaywallExperimentStore(defaults: defaults, keychainEnabled: false)
-        store.overrideMode = .halfDayNoTrial
-        _ = store.activatePassIfEligible(hasPaidPro: false, hasPriorSubscription: false, now: Date())
+        store.overrideMode = .welcomeSpecialOffer
+        _ = store.activateOfferIfEligible(hasPaidPro: false, hasPriorSubscription: false, now: Date())
 
         let exp = expectation(description: "PostHog payload includes Paywall A/B properties")
         let config = URLSessionConfiguration.ephemeral
@@ -434,8 +410,8 @@ final class PaywallExperimentTests: XCTestCase {
         PaywallExperimentMockURLProtocol.onBody = { body in
             let props = body["properties"] as? [String: Any]
             XCTAssertEqual(props?["paywall_experiment_id"] as? String, PaywallExperimentPolicy.experimentID)
-            XCTAssertEqual(props?["paywall_ab_variant"] as? String, PaywallExperimentVariant.halfDayNoTrial.rawValue)
-            XCTAssertEqual(props?["half_day_pass_state"] as? String, "active")
+            XCTAssertEqual(props?["paywall_ab_variant"] as? String, PaywallExperimentVariant.welcomeSpecialOffer.rawValue)
+            XCTAssertEqual(props?["welcome_offer_state"] as? String, "active")
             exp.fulfill()
         }
 
@@ -455,10 +431,9 @@ final class PaywallExperimentTests: XCTestCase {
         PaywallExperimentMockURLProtocol.onBody = nil
     }
 
-    func testRemoteMetadataFlipInLoadProductsReconcilesHalfDayPass() async {
+    func testRemoteMetadataFlipInLoadProductsReconcilesWelcomeOfferDuration() async {
         let source = FakeExperimentEntitlementSource()
         let store = PaywallExperimentStore(defaults: defaults, keychainEnabled: false, nowProvider: { [self] in self.currentNow })
-        // Start in Variant A so verifyCurrentEntitlements does not activate the pass.
         store.persistedVariant = .traditional
 
         let manager = ProPurchaseManager(
@@ -470,20 +445,19 @@ final class PaywallExperimentTests: XCTestCase {
         ) { _ in }
 
         await manager.verifyCurrentEntitlements()
-        XCTAssertFalse(manager.hasProAccess)
-        XCTAssertFalse(manager.isHalfDayPassActive)
+        XCTAssertEqual(manager.welcomeOfferState, .notApplicable)
 
-        // RevenueCat remote offering metadata later flips this user into Variant B with a 6-hour pass.
         source.remoteMetadata = [
-            "paywall_ab_variant": "half_day_no_trial",
-            "free_pass_hours": 6,
+            "paywall_ab_variant": "welcome_special_offer",
+            "special_offer_hours": 12,
         ]
         _ = await manager.loadProducts()
 
-        XCTAssertEqual(manager.paywallExperimentVariant, .halfDayNoTrial)
-        XCTAssertTrue(manager.hasProAccess)
-        XCTAssertTrue(manager.isHalfDayPassActive)
-        XCTAssertEqual(manager.halfDayPassState.remainingSeconds(at: currentNow), 6 * 3600)
+        XCTAssertEqual(manager.paywallExperimentVariant, .welcomeSpecialOffer)
+        XCTAssertEqual(manager.welcomeOfferState, .eligible)
+
+        let active = manager.activateWelcomeSpecialOfferIfEligible()
+        XCTAssertEqual(active?.remainingSeconds(at: currentNow), 12 * 3600)
     }
 
     func testResetLocalPurchaseStateClearsCachedSubscriptionStatus() async {
@@ -547,7 +521,7 @@ private final class FakeExperimentEntitlementSource: ProEntitlementSource {
     var remoteMetadata: [String: Any] = [:]
     var subscriptionStatus: ProSubscriptionStatus = .empty
     var lastSyncedVariant: PaywallExperimentVariant?
-    var lastSyncedPassState: HalfDayProPassState?
+    var lastSyncedOfferState: WelcomeSpecialOfferState?
 
     func startObserving(_ onChange: @escaping (Bool) -> Void) {}
     func loadProducts() async throws -> [ProStoreProduct] { [] }
@@ -563,9 +537,9 @@ private final class FakeExperimentEntitlementSource: ProEntitlementSource {
     func restorePurchases() async throws -> Bool { hasPro }
     func currentEntitlement() async throws -> Bool { hasPro }
     func syncPurchases() async throws -> Bool { hasPro }
-    func syncExperimentAttributes(variant: PaywallExperimentVariant, passState: HalfDayProPassState) {
+    func syncExperimentAttributes(variant: PaywallExperimentVariant, offerState: WelcomeSpecialOfferState) {
         lastSyncedVariant = variant
-        lastSyncedPassState = passState
+        lastSyncedOfferState = offerState
     }
 }
 

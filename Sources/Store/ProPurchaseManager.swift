@@ -68,7 +68,7 @@ final class ProPurchaseManager: ObservableObject {
     private(set) var offerProducts: [ProPurchasableProduct] = []
     @Published private(set) var subscriptionStatus: ProSubscriptionStatus = .empty
     @MainActor private var entitlementRefreshTask: Task<Bool, Never>?
-    @MainActor private var halfDayExpiryTask: Task<Void, Never>?
+    @MainActor private var welcomeOfferExpiryTask: Task<Void, Never>?
     @MainActor private var hasCompletedEntitlementSync = false
     @MainActor private var isProcessingPurchase = false
 
@@ -108,7 +108,7 @@ final class ProPurchaseManager: ObservableObject {
     @MainActor
     func resetLocalPurchaseState() {
         [proKey, Self.migrationKey, overrideKey].forEach(defaults.removeObject(forKey:))
-        cancelHalfDayExpiryTask()
+        cancelWelcomeOfferExpiryTask()
         hasCompletedEntitlementSync = false
         products = []
         loadedProductsVariant = nil
@@ -126,7 +126,7 @@ final class ProPurchaseManager: ObservableObject {
         accessDidChange(currentAccess)
     }
 
-    /// Paid or debug-forced Pro access (excludes temporary 12-hour half-day Pro pass).
+    /// Paid or debug-forced Pro access.
     var hasPaidProAccess: Bool {
         switch overrideMode {
         case .forcedPro: return true
@@ -137,104 +137,86 @@ final class ProPurchaseManager: ObservableObject {
 
     var paywallExperimentVariant: PaywallExperimentVariant { experimentStore.currentVariant }
     var paywallExperimentOverride: PaywallExperimentOverride { experimentStore.overrideMode }
-    var isHalfDayPassActive: Bool { halfDayPassState.isActive }
+    var isWelcomeOfferActive: Bool { welcomeOfferState.isActive }
 
-    var halfDayPassState: HalfDayProPassState {
-        guard overrideMode == .automatic else { return .notApplicable }
-        return experimentStore.passState(
-            hasPaidPro: defaults.bool(forKey: proKey),
+    var welcomeOfferState: WelcomeSpecialOfferState {
+        guard overrideMode != .forcedPro else { return .notApplicable }
+        return experimentStore.offerState(
+            hasPaidPro: hasPaidProAccess,
             hasPriorSubscription: subscriptionStatus.hasPriorSubscription,
             now: nowProvider()
         )
     }
 
-    var shouldShowHalfDayDeskBar: Bool {
+    var shouldShowWelcomeOfferDeskBar: Bool {
         PaywallExperimentPolicy.shouldShowActiveDeskBar(
-            state: halfDayPassState, dismissedAt: experimentStore.deskBarDismissedAt, now: nowProvider()
+            state: welcomeOfferState, dismissedAt: experimentStore.deskBarDismissedAt, now: nowProvider()
         )
     }
 
-    var shouldPresentHalfDayExpiredPaywall: Bool {
-        PaywallExperimentPolicy.shouldPresentExpiredPaywall(
-            state: halfDayPassState, hasPaidPro: hasPaidProAccess, hasShownExpiredPaywall: experimentStore.hasShownExpiredPaywall
-        )
-    }
+    var hasProAccess: Bool { hasPaidProAccess }
 
-    /// Paid Pro OR active 12-hour half-day Pro pass.
-    var hasProAccess: Bool {
-        hasPaidProAccess || (overrideMode == .automatic && halfDayPassState.isActive)
-    }
-
-    // MARK: - Paywall A/B & Half-Day Pass Controls
+    // MARK: - Paywall A/B & 24h Welcome Special Offer Controls
 
     @MainActor
-    func dismissHalfDayDeskBar() {
+    func dismissWelcomeOfferDeskBar() {
         experimentStore.markDeskBarDismissed(now: nowProvider())
         objectWillChange.send()
     }
 
     @MainActor
-    func markHalfDayExpiredPaywallShown() {
-        experimentStore.markExpiredPaywallShown()
-        objectWillChange.send()
-    }
-
-    @MainActor
     func setPaywallExperimentOverride(_ mode: PaywallExperimentOverride) {
-        let previousAccess = hasProAccess
         experimentStore.overrideMode = mode
         products = []
         loadedProductsVariant = nil
-        if mode != .halfDayNoTrial || activateHalfDayPassIfEligible() == nil {
-            scheduleHalfDayPassExpiration(for: halfDayPassState)
-        }
-        finishPassTransition(previousAccess: previousAccess)
+        scheduleWelcomeOfferExpiration(for: welcomeOfferState)
+        syncExperimentAttributes()
+        objectWillChange.send()
         Task { @MainActor [weak self] in await self?.loadProducts() }
     }
 
     @MainActor
-    func expireHalfDayPassNowForTesting() {
-        let previousAccess = hasProAccess
-        cancelHalfDayExpiryTask()
-        experimentStore.expirePassImmediatelyForTesting(now: nowProvider())
-        if experimentStore.consumeExpiredAnalyticsEventIfNeeded(state: halfDayPassState) {
-            Analytics.shared.log(.halfDayPassExpired)
+    func expireWelcomeOfferNowForTesting() {
+        cancelWelcomeOfferExpiryTask()
+        experimentStore.expireOfferImmediatelyForTesting(now: nowProvider())
+        if experimentStore.consumeExpiredAnalyticsEventIfNeeded(state: welcomeOfferState) {
+            Analytics.shared.log(.welcomeSpecialOfferExpired)
         }
-        finishPassTransition(previousAccess: previousAccess)
+        syncExperimentAttributes()
+        objectWillChange.send()
     }
 
     @MainActor
-    func resetHalfDayPassForTesting() {
-        let previousAccess = hasProAccess
-        cancelHalfDayExpiryTask()
-        experimentStore.resetPassForTesting()
-        _ = activateHalfDayPassIfEligible()
-        finishPassTransition(previousAccess: previousAccess)
+    func resetWelcomeOfferForTesting() {
+        cancelWelcomeOfferExpiryTask()
+        experimentStore.resetOfferForTesting()
+        syncExperimentAttributes()
+        objectWillChange.send()
     }
 
     @MainActor
-    func checkHalfDayPassExpiration() {
-        let state = halfDayPassState
-        if !handleExpiredPassIfNeeded(state: state) {
-            scheduleHalfDayPassExpiration(for: state)
+    func checkWelcomeOfferExpiration() {
+        let state = welcomeOfferState
+        if !handleExpiredOfferIfNeeded(state: state) {
+            scheduleWelcomeOfferExpiration(for: state)
         }
     }
 
     @MainActor
-    private func handleExpiredPassIfNeeded(state: HalfDayProPassState) -> Bool {
+    private func handleExpiredOfferIfNeeded(state: WelcomeSpecialOfferState) -> Bool {
         guard experimentStore.consumeExpiredAnalyticsEventIfNeeded(state: state) else { return false }
-        cancelHalfDayExpiryTask()
-        Analytics.shared.log(.halfDayPassExpired)
+        cancelWelcomeOfferExpiryTask()
+        Analytics.shared.log(.welcomeSpecialOfferExpired)
         syncExperimentAttributes(state: state)
-        notifyAccessChange()
+        objectWillChange.send()
         return true
     }
 
     @MainActor
-    private func reconcilePaywallExperimentAndPass(hadPriorPaidPro: Bool) {
+    private func reconcilePaywallExperiment(hadPriorPaidPro: Bool) {
         if defaults.bool(forKey: proKey) || hadPriorPaidPro || subscriptionStatus.hasPriorSubscription {
-            experimentStore.markIneligibleForHalfDayPass()
-            cancelHalfDayExpiryTask()
+            experimentStore.markIneligibleForWelcomeOffer()
+            cancelWelcomeOfferExpiryTask()
             syncExperimentAttributes()
             return
         }
@@ -242,58 +224,51 @@ final class ProPurchaseManager: ObservableObject {
         if assignment.shouldLogAssignment {
             Analytics.shared.log(.paywallExperimentAssigned(variant: assignment.variant.rawValue))
         }
-        let previousAccess = hasProAccess
-        if activateHalfDayPassIfEligible() != nil {
-            finishPassTransition(previousAccess: previousAccess)
-            return
-        }
-        let state = halfDayPassState
-        if handleExpiredPassIfNeeded(state: state) { return }
-        scheduleHalfDayPassExpiration(for: state)
+        let state = welcomeOfferState
+        if handleExpiredOfferIfNeeded(state: state) { return }
+        scheduleWelcomeOfferExpiration(for: state)
         syncExperimentAttributes(state: state)
     }
 
+    /// Starts the real, Keychain-persisted 24-hour Welcome Special Offer countdown when Group B first exits/cancels checkout.
     @MainActor
-    private func activateHalfDayPassIfEligible() -> HalfDayProPassState? {
-        guard overrideMode == .automatic, !hasPaidProAccess, !subscriptionStatus.hasPriorSubscription,
-              let newlyActive = experimentStore.activatePassIfEligible(
+    @discardableResult
+    func activateWelcomeSpecialOfferIfEligible() -> WelcomeSpecialOfferState? {
+        guard !hasPaidProAccess, !subscriptionStatus.hasPriorSubscription,
+              let newlyActive = experimentStore.activateOfferIfEligible(
                   hasPaidPro: false, hasPriorSubscription: false, now: nowProvider()
               ) else { return nil }
-        scheduleHalfDayPassExpiration(for: newlyActive)
-        Analytics.shared.log(.halfDayPassStarted(
-            durationHours: max(1, Int(round(experimentStore.effectivePassDuration / 3600)))
+        scheduleWelcomeOfferExpiration(for: newlyActive)
+        Analytics.shared.log(.welcomeSpecialOfferStarted(
+            durationHours: max(1, Int(round(experimentStore.effectiveOfferDuration / 3600)))
         ))
+        syncExperimentAttributes(state: newlyActive)
+        objectWillChange.send()
         return newlyActive
     }
 
     @MainActor
-    private func finishPassTransition(previousAccess: Bool) {
-        syncExperimentAttributes()
-        if previousAccess != hasProAccess { notifyAccessChange() } else { objectWillChange.send() }
+    private func syncExperimentAttributes(variant: PaywallExperimentVariant? = nil, state: WelcomeSpecialOfferState? = nil) {
+        source.syncExperimentAttributes(variant: variant ?? paywallExperimentVariant, offerState: state ?? welcomeOfferState)
     }
 
     @MainActor
-    private func syncExperimentAttributes(variant: PaywallExperimentVariant? = nil, state: HalfDayProPassState? = nil) {
-        source.syncExperimentAttributes(variant: variant ?? paywallExperimentVariant, passState: state ?? halfDayPassState)
+    private func cancelWelcomeOfferExpiryTask() {
+        welcomeOfferExpiryTask?.cancel()
+        welcomeOfferExpiryTask = nil
     }
 
     @MainActor
-    private func cancelHalfDayExpiryTask() {
-        halfDayExpiryTask?.cancel()
-        halfDayExpiryTask = nil
-    }
-
-    @MainActor
-    private func scheduleHalfDayPassExpiration(for state: HalfDayProPassState) {
-        cancelHalfDayExpiryTask()
+    private func scheduleWelcomeOfferExpiration(for state: WelcomeSpecialOfferState) {
+        cancelWelcomeOfferExpiryTask()
         guard case .active(_, let expiresAt) = state else { return }
         let remaining = expiresAt.timeIntervalSince(nowProvider())
-        guard remaining > 0 else { checkHalfDayPassExpiration(); return }
-        let delaySeconds = min(remaining + 0.5, 24 * 60 * 60)
-        halfDayExpiryTask = Task { @MainActor [weak self] in
+        guard remaining > 0 else { checkWelcomeOfferExpiration(); return }
+        let delaySeconds = min(remaining + 0.5, 24 * 60 * 60 + 60)
+        welcomeOfferExpiryTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delaySeconds))
             guard !Task.isCancelled else { return }
-            self?.checkHalfDayPassExpiration()
+            self?.checkWelcomeOfferExpiration()
         }
     }
 
@@ -319,7 +294,7 @@ final class ProPurchaseManager: ObservableObject {
         self.accessDidChange = accessDidChange
 
         if defaults.bool(forKey: proKey) {
-            self.experimentStore.markIneligibleForHalfDayPass()
+            self.experimentStore.markIneligibleForWelcomeOffer()
         }
 
         guard automaticallyStart else { return }
@@ -334,7 +309,7 @@ final class ProPurchaseManager: ObservableObject {
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.checkHalfDayPassExpiration()
+                self?.checkWelcomeOfferExpiration()
                 await self?.verifyCurrentEntitlements()
             }
         }
@@ -343,7 +318,7 @@ final class ProPurchaseManager: ObservableObject {
             Task { @MainActor in accessDidChange(true) }
         }
         Task { @MainActor in
-            self.scheduleHalfDayPassExpiration(for: self.halfDayPassState)
+            self.scheduleWelcomeOfferExpiration(for: self.welcomeOfferState)
             await self.loadProducts()
         }
     }
@@ -359,7 +334,7 @@ final class ProPurchaseManager: ObservableObject {
     func loadProducts() async -> [ProStoreProduct] {
         do {
             let previousVariant = paywallExperimentVariant
-            let previousDuration = experimentStore.effectivePassDuration
+            let previousDuration = experimentStore.effectiveOfferDuration
             var resolvedVariant = previousVariant
             let fetchedProducts = try await source.loadProducts { [weak self] metadata in
                 guard let self else { return .traditional }
@@ -378,8 +353,8 @@ final class ProPurchaseManager: ObservableObject {
             }
             loadedProductsVariant = resolvedVariant
             if hasCompletedEntitlementSync,
-               resolvedVariant != previousVariant || experimentStore.effectivePassDuration != previousDuration {
-                reconcilePaywallExperimentAndPass(hadPriorPaidPro: false)
+               resolvedVariant != previousVariant || experimentStore.effectiveOfferDuration != previousDuration {
+                reconcilePaywallExperiment(hadPriorPaidPro: false)
             } else {
                 syncExperimentAttributes(variant: resolvedVariant)
             }
@@ -441,6 +416,66 @@ final class ProPurchaseManager: ObservableObject {
         return ProOfferBuilder.materialize(decision: decision, kind: .abandonedCheckoutRescue, products: available, isTrialEligible: isTrialEligible)
     }
 
+    /// Resolves Group B's 24-hour limited-time Welcome Special Offer against the standard anchor product.
+    /// Starts the real 24h Keychain-persisted clock on first eligible presentation (never burns eligibility if no offer exists).
+    @MainActor
+    func resolveWelcomeSpecialOffer(
+        for referenceProduct: ProStoreProduct? = nil,
+        activateIfEligible: Bool = true
+    ) async -> ProResolvedOffer? {
+        let currentState = welcomeOfferState
+        guard currentState.isEligible || currentState.isActive else { return nil }
+        if currentState.isEligible && !activateIfEligible { return nil }
+
+        let standard = products.isEmpty ? await loadProducts() : products
+        let anchor: ProStoreProduct? = {
+            if let referenceProduct {
+                if referenceProduct.planKind == .monthly {
+                    return standard.first { $0.planKind == .yearly } ?? referenceProduct
+                }
+                return referenceProduct
+            }
+            return standard.first { $0.planKind == .yearly } ?? standard.first
+        }()
+        let available = await loadOfferProducts()
+        guard let anchor, !available.isEmpty else {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-ForceShowWelcomeOffer") {
+                let effectiveState = currentState.isEligible ? (activateWelcomeSpecialOfferIfEligible() ?? welcomeOfferState) : currentState
+                guard case .active(_, let expiresAt) = effectiveState else { return nil }
+                return ProOfferBuilder.debugPreviewOffer(kind: .welcomeSpecialOffer, expiresAt: expiresAt)
+            }
+            #endif
+            return nil
+        }
+
+        let anchorCandidate = ProOfferBuilder.candidate(from: ProPurchasableProduct(proStoreProduct: anchor))
+        guard let decision = ProOfferSelectionPolicy.selectAbandonedCheckoutRescue(
+            abandoned: anchorCandidate,
+            candidates: available.map(ProOfferBuilder.candidate(from:)),
+            excludeTrialProducts: true
+        ) else {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-ForceShowWelcomeOffer") {
+                let effectiveState = currentState.isEligible ? (activateWelcomeSpecialOfferIfEligible() ?? welcomeOfferState) : currentState
+                guard case .active(_, let expiresAt) = effectiveState else { return nil }
+                return ProOfferBuilder.debugPreviewOffer(kind: .welcomeSpecialOffer, expiresAt: expiresAt)
+            }
+            #endif
+            return nil
+        }
+
+        let effectiveState = currentState.isEligible ? (activateWelcomeSpecialOfferIfEligible() ?? welcomeOfferState) : currentState
+        guard case .active(_, let expiresAt) = effectiveState else { return nil }
+        return ProOfferBuilder.materialize(
+            decision: decision,
+            kind: .welcomeSpecialOffer,
+            products: available,
+            isTrialEligible: false,
+            expiresAt: expiresAt
+        )
+    }
+
     @MainActor
     func resolveCancelRetentionOffer(forceRefresh: Bool = false) async -> ProResolvedOffer? {
         let status = await refreshSubscriptionStatus(forceRefresh: forceRefresh)
@@ -479,6 +514,8 @@ final class ProPurchaseManager: ObservableObject {
         switch offer.kind {
         case .abandonedCheckoutRescue:
             Analytics.shared.log(.rescueOfferAccepted(productID: offer.targetProductID, savingsPercent: offer.savingsPercent, source: analyticsSource))
+        case .welcomeSpecialOffer:
+            Analytics.shared.log(.welcomeSpecialOfferAccepted(productID: offer.targetProductID, savingsPercent: offer.savingsPercent, source: analyticsSource))
         case .cancelRetention, .winBack:
             Analytics.shared.log(.retentionOfferAccepted(productID: offer.targetProductID, kind: offer.kind.rawValue, savingsPercent: offer.savingsPercent))
         }
@@ -565,12 +602,12 @@ final class ProPurchaseManager: ObservableObject {
                 await updateProAccess(hasPro)
                 _ = await refreshSubscriptionStatus(forceRefresh: false)
                 hasCompletedEntitlementSync = true
-                reconcilePaywallExperimentAndPass(hadPriorPaidPro: hadCachedPaidPro)
+                reconcilePaywallExperiment(hadPriorPaidPro: hadCachedPaidPro)
                 return hasProAccess
             } catch {
                 print("Entitlement sync failed (keeping current Pro state \(hasProAccess)): \(error)")
                 if debugProEnabled { await updateProAccess(true) }
-                checkHalfDayPassExpiration()
+                checkWelcomeOfferExpiration()
                 return hasProAccess
             }
         }
@@ -595,8 +632,8 @@ final class ProPurchaseManager: ObservableObject {
         let previous = hasProAccess
         let actualAccess = hasAccess || debugProEnabled
         if actualAccess {
-            experimentStore.markIneligibleForHalfDayPass()
-            cancelHalfDayExpiryTask()
+            experimentStore.markIneligibleForWelcomeOffer()
+            cancelWelcomeOfferExpiryTask()
         }
         defaults.set(actualAccess, forKey: proKey)
         let currentPaid = hasPaidProAccess

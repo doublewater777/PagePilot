@@ -11,16 +11,17 @@ import Security
 
 enum PaywallExperimentVariant: String, CaseIterable, Identifiable, Codable, Sendable {
     case traditional = "traditional"
-    case halfDayNoTrial = "half_day_no_trial"
+    case welcomeSpecialOffer = "welcome_special_offer"
 
     var id: String { rawValue }
-    var prefersNoTrialPaywall: Bool { self == .halfDayNoTrial }
-    var grantsHalfDayPass: Bool { self == .halfDayNoTrial }
+    var prefersNoTrialPaywall: Bool { self == .welcomeSpecialOffer }
+    var supportsWelcomeSpecialOffer: Bool { self == .welcomeSpecialOffer }
 
     static func from(metadataValue: Any?) -> PaywallExperimentVariant? {
         switch (metadataValue as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "traditional", "control", "trial", "standard": return .traditional
-        case "half_day_no_trial", "half_day", "halfday", "no_trial": return .halfDayNoTrial
+        case "welcome_special_offer", "special_offer", "welcome_offer", "half_day_no_trial", "half_day", "no_trial":
+            return .welcomeSpecialOffer
         default: return nil
         }
     }
@@ -29,7 +30,7 @@ enum PaywallExperimentVariant: String, CaseIterable, Identifiable, Codable, Send
 enum PaywallExperimentOverride: String, CaseIterable, Identifiable, Sendable {
     case automatic = "auto"
     case traditional = "traditional"
-    case halfDayNoTrial = "half_day_no_trial"
+    case welcomeSpecialOffer = "welcome_special_offer"
 
     var id: String { rawValue }
 
@@ -37,7 +38,7 @@ enum PaywallExperimentOverride: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .automatic: return nil
         case .traditional: return .traditional
-        case .halfDayNoTrial: return .halfDayNoTrial
+        case .welcomeSpecialOffer: return .welcomeSpecialOffer
         }
     }
 
@@ -45,14 +46,14 @@ enum PaywallExperimentOverride: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .automatic: return NSLocalizedString("paywall_ab_override_auto", comment: "")
         case .traditional: return NSLocalizedString("paywall_ab_override_traditional", comment: "")
-        case .halfDayNoTrial: return NSLocalizedString("paywall_ab_override_half_day", comment: "")
+        case .welcomeSpecialOffer: return NSLocalizedString("paywall_ab_override_welcome_offer", comment: "")
         }
     }
 }
 
-// MARK: - 12-Hour Free Pro Pass State
+// MARK: - 24-Hour Limited-Time Welcome Special Offer State
 
-enum HalfDayProPassState: Equatable, Sendable {
+enum WelcomeSpecialOfferState: Equatable, Sendable {
     case notApplicable, eligible
     case active(startedAt: Date, expiresAt: Date)
     case expired(startedAt: Date, endedAt: Date)
@@ -101,16 +102,24 @@ enum HalfDayProPassState: Equatable, Sendable {
         let (value, unit) = seconds >= 3600
             ? (max(1, (seconds + 1800) / 3600), "hour")
             : (max(1, (seconds + 59) / 60), "minute")
-        let key = "half_day_remaining_\(unit)\(value == 1 ? "_singular" : "s")"
+        let key = "welcome_offer_remaining_\(unit)\(value == 1 ? "_singular" : "s")"
         return String(format: bundle.localizedString(forKey: key, value: nil, table: nil), value)
+    }
+
+    static func countdownClockText(until expiresAt: Date, now: Date = Date()) -> String {
+        let total = max(0, Int(ceil(expiresAt.timeIntervalSince(now))))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+        return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
     }
 }
 
-// MARK: - Pure Experiment & Pass Policy
+// MARK: - Pure Experiment & Welcome Offer Policy
 
 enum PaywallExperimentPolicy {
-    static let experimentID = "paywall_ab_half_day_v1"
-    static let defaultHalfDayPassDuration: TimeInterval = 12 * 60 * 60
+    static let experimentID = "paywall_ab_welcome_offer_v2"
+    static let defaultSpecialOfferDuration: TimeInterval = 24 * 60 * 60
     static let endingSoonThreshold: TimeInterval = 2 * 60 * 60
     static let noTrialOfferingSuffix = "_notrial"
     static let defaultNoTrialOfferingID = "default_notrial"
@@ -119,7 +128,7 @@ enum PaywallExperimentPolicy {
     static func stableBucketVariant(seed: String, experimentID: String = experimentID) -> PaywallExperimentVariant {
         var hash: UInt64 = 14_695_981_039_346_656_037
         for byte in "\(experimentID):\(seed)".utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
-        return (hash & 1) == 0 ? .traditional : .halfDayNoTrial
+        return (hash & 1) == 0 ? .traditional : .welcomeSpecialOffer
     }
 
     static func resolveVariant(
@@ -144,7 +153,7 @@ enum PaywallExperimentPolicy {
                 if !stripped.isEmpty, availableOfferingIDs.contains(stripped) { return stripped }
             }
             return base
-        case .halfDayNoTrial:
+        case .welcomeSpecialOffer:
             if let base, !base.isEmpty {
                 if base.hasSuffix(noTrialOfferingSuffix), availableOfferingIDs.contains(base) { return base }
                 let paired = base + noTrialOfferingSuffix
@@ -154,33 +163,31 @@ enum PaywallExperimentPolicy {
         }
     }
 
-    static func evaluatePassState(
+    static func evaluateOfferState(
         variant: PaywallExperimentVariant,
         hasPaidPro: Bool,
         hasPriorSubscription: Bool,
         isMarkedIneligible: Bool,
         startedAt: Date?,
-        duration: TimeInterval = defaultHalfDayPassDuration,
+        duration: TimeInterval = defaultSpecialOfferDuration,
         now: Date = Date()
-    ) -> HalfDayProPassState {
-        guard variant.grantsHalfDayPass, !hasPaidPro, !hasPriorSubscription, !isMarkedIneligible else { return .notApplicable }
+    ) -> WelcomeSpecialOfferState {
+        guard variant.supportsWelcomeSpecialOffer, !hasPaidPro, !hasPriorSubscription, !isMarkedIneligible else {
+            return .notApplicable
+        }
         guard let startedAt else { return .eligible }
         let expiresAt = startedAt.addingTimeInterval(max(60, duration))
         return now < expiresAt ? .active(startedAt: startedAt, expiresAt: expiresAt) : .expired(startedAt: startedAt, endedAt: expiresAt)
     }
 
-    static func shouldShowActiveDeskBar(state: HalfDayProPassState, dismissedAt: Date?, now: Date = Date()) -> Bool {
+    static func shouldShowActiveDeskBar(state: WelcomeSpecialOfferState, dismissedAt: Date?, now: Date = Date()) -> Bool {
         guard case .active(_, let expiresAt) = state, expiresAt > now else { return false }
         guard let dismissedAt else { return true }
         return expiresAt.timeIntervalSince(dismissedAt) > endingSoonThreshold && expiresAt.timeIntervalSince(now) <= endingSoonThreshold
     }
 
-    static func shouldPresentExpiredPaywall(state: HalfDayProPassState, hasPaidPro: Bool, hasShownExpiredPaywall: Bool) -> Bool {
-        state.isExpired && !hasPaidPro && !hasShownExpiredPaywall
-    }
-
-    static func remotePassDuration(from metadata: [String: Any]) -> TimeInterval? {
-        let raw = metadata["free_pass_hours"]
+    static func remoteOfferDuration(from metadata: [String: Any]) -> TimeInterval? {
+        let raw = metadata["special_offer_hours"] ?? metadata["welcome_offer_hours"] ?? metadata["free_pass_hours"]
         let hours = (raw as? Double)
             ?? (raw as? Int).map(Double.init)
             ?? (raw as? String).flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
@@ -193,7 +200,7 @@ enum PaywallExperimentPolicy {
 private struct PaywallExperimentKeychainRecord: Codable, Equatable {
     var bucketSeed: String
     var assignedVariant: String?
-    var passStartedAtEpoch: TimeInterval?
+    var offerStartedAtEpoch: TimeInterval?
     var isIneligible: Bool
 }
 
@@ -201,7 +208,7 @@ private enum PaywallExperimentKeychainBridge {
     private static func baseQuery(synchronizable: Bool) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.panyang.PagePilot.paywall_ab_v1",
+            kSecAttrService as String: "com.panyang.PagePilot.paywall_ab_v2",
             kSecAttrAccount as String: "experiment_state",
             kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!,
         ]
@@ -236,24 +243,23 @@ private enum PaywallExperimentKeychainBridge {
     }
 }
 
-// MARK: - Stateful Experiment & Half-Day Pass Store
+// MARK: - Stateful Experiment & Welcome Special Offer Store
 
 final class PaywallExperimentStore {
     enum Keys {
-        static let bucketSeed = "pagepilot_paywall_ab_seed_v1"
-        static let assignedVariant = "pagepilot_paywall_ab_variant_v1"
-        static let overrideMode = "pagepilot_paywall_ab_override_v1"
-        static let remoteVariant = "pagepilot_paywall_ab_remote_variant_v1"
-        static let remoteDurationSeconds = "pagepilot_paywall_ab_remote_pass_seconds_v1"
-        static let passStartedAt = "pagepilot_half_day_pass_started_at_v1"
-        static let passIneligible = "pagepilot_half_day_pass_ineligible_v1"
-        static let deskBarDismissedAt = "pagepilot_half_day_bar_dismissed_at_v1"
-        static let expiredPaywallShown = "pagepilot_half_day_expired_paywall_shown_v1"
-        static let assignmentLogged = "pagepilot_paywall_ab_assignment_logged_v1"
-        static let passExpiredLogged = "pagepilot_half_day_pass_expired_logged_v1"
+        static let bucketSeed = "pagepilot_paywall_ab_seed_v2"
+        static let assignedVariant = "pagepilot_paywall_ab_variant_v2"
+        static let overrideMode = "pagepilot_paywall_ab_override_v2"
+        static let remoteVariant = "pagepilot_paywall_ab_remote_variant_v2"
+        static let remoteDurationSeconds = "pagepilot_paywall_ab_remote_offer_seconds_v2"
+        static let offerStartedAt = "pagepilot_welcome_offer_started_at_v2"
+        static let offerIneligible = "pagepilot_welcome_offer_ineligible_v2"
+        static let deskBarDismissedAt = "pagepilot_welcome_offer_bar_dismissed_at_v2"
+        static let assignmentLogged = "pagepilot_paywall_ab_assignment_logged_v2"
+        static let offerExpiredLogged = "pagepilot_welcome_offer_expired_logged_v2"
 
-        static let passKeys = [passStartedAt, passIneligible, deskBarDismissedAt, expiredPaywallShown, passExpiredLogged]
-        static let resetKeys = [assignedVariant, overrideMode, remoteVariant, remoteDurationSeconds, assignmentLogged] + passKeys
+        static let offerKeys = [offerStartedAt, offerIneligible, deskBarDismissedAt, offerExpiredLogged]
+        static let resetKeys = [assignedVariant, overrideMode, remoteVariant, remoteDurationSeconds, assignmentLogged] + offerKeys
     }
 
     private let defaults: UserDefaults
@@ -304,9 +310,9 @@ final class PaywallExperimentStore {
         PaywallExperimentPolicy.resolveVariant(override: overrideMode, remoteVariant: remoteVariant, persistedVariant: persistedVariant, seed: bucketSeed)
     }
 
-    var effectivePassDuration: TimeInterval {
+    var effectiveOfferDuration: TimeInterval {
         let stored = defaults.double(forKey: Keys.remoteDurationSeconds)
-        return stored >= 60 ? stored : PaywallExperimentPolicy.defaultHalfDayPassDuration
+        return stored >= 60 ? stored : PaywallExperimentPolicy.defaultSpecialOfferDuration
     }
 
     @discardableResult
@@ -320,19 +326,19 @@ final class PaywallExperimentStore {
 
     func applyRemoteOfferingMetadata(_ metadata: [String: Any]) {
         remoteVariant = PaywallExperimentVariant.from(metadataValue: metadata["paywall_ab_variant"])
-        setOrRemove(PaywallExperimentPolicy.remotePassDuration(from: metadata), forKey: Keys.remoteDurationSeconds)
+        setOrRemove(PaywallExperimentPolicy.remoteOfferDuration(from: metadata), forKey: Keys.remoteDurationSeconds)
     }
 
-    // MARK: - 12-Hour Pass State
+    // MARK: - 24-Hour Welcome Special Offer State
 
-    var passStartedAt: Date? {
-        get { defaults.object(forKey: Keys.passStartedAt) as? Date }
-        set { setOrRemove(newValue, forKey: Keys.passStartedAt); persistToKeychainIfNeeded() }
+    var offerStartedAt: Date? {
+        get { defaults.object(forKey: Keys.offerStartedAt) as? Date }
+        set { setOrRemove(newValue, forKey: Keys.offerStartedAt); persistToKeychainIfNeeded() }
     }
 
-    var isIneligibleForPass: Bool {
-        get { defaults.bool(forKey: Keys.passIneligible) }
-        set { defaults.set(newValue, forKey: Keys.passIneligible); persistToKeychainIfNeeded() }
+    var isIneligibleForOffer: Bool {
+        get { defaults.bool(forKey: Keys.offerIneligible) }
+        set { defaults.set(newValue, forKey: Keys.offerIneligible); persistToKeychainIfNeeded() }
     }
 
     var deskBarDismissedAt: Date? {
@@ -340,52 +346,48 @@ final class PaywallExperimentStore {
         set { setOrRemove(newValue, forKey: Keys.deskBarDismissedAt) }
     }
 
-    var hasShownExpiredPaywall: Bool {
-        get { defaults.bool(forKey: Keys.expiredPaywallShown) }
-        set { defaults.set(newValue, forKey: Keys.expiredPaywallShown) }
-    }
-
-    func passState(hasPaidPro: Bool, hasPriorSubscription: Bool, now: Date? = nil) -> HalfDayProPassState {
-        PaywallExperimentPolicy.evaluatePassState(
-            variant: currentVariant, hasPaidPro: hasPaidPro, hasPriorSubscription: hasPriorSubscription,
-            isMarkedIneligible: isIneligibleForPass, startedAt: passStartedAt,
-            duration: effectivePassDuration, now: now ?? nowProvider()
+    func offerState(hasPaidPro: Bool, hasPriorSubscription: Bool, now: Date? = nil) -> WelcomeSpecialOfferState {
+        PaywallExperimentPolicy.evaluateOfferState(
+            variant: currentVariant,
+            hasPaidPro: hasPaidPro,
+            hasPriorSubscription: hasPriorSubscription,
+            isMarkedIneligible: isIneligibleForOffer,
+            startedAt: offerStartedAt,
+            duration: effectiveOfferDuration,
+            now: now ?? nowProvider()
         )
     }
 
     @discardableResult
-    func activatePassIfEligible(hasPaidPro: Bool, hasPriorSubscription: Bool, now: Date? = nil) -> HalfDayProPassState? {
+    func activateOfferIfEligible(hasPaidPro: Bool, hasPriorSubscription: Bool, now: Date? = nil) -> WelcomeSpecialOfferState? {
         let timestamp = now ?? nowProvider()
-        if hasPaidPro || hasPriorSubscription { markIneligibleForHalfDayPass(); return nil }
-        guard passState(hasPaidPro: false, hasPriorSubscription: false, now: timestamp).isEligible else { return nil }
-        passStartedAt = timestamp
+        if hasPaidPro || hasPriorSubscription { markIneligibleForWelcomeOffer(); return nil }
+        guard offerState(hasPaidPro: false, hasPriorSubscription: false, now: timestamp).isEligible else { return nil }
+        offerStartedAt = timestamp
         defaults.removeObject(forKey: Keys.deskBarDismissedAt)
-        defaults.set(false, forKey: Keys.expiredPaywallShown)
-        defaults.set(false, forKey: Keys.passExpiredLogged)
-        return passState(hasPaidPro: false, hasPriorSubscription: false, now: timestamp)
+        defaults.set(false, forKey: Keys.offerExpiredLogged)
+        return offerState(hasPaidPro: false, hasPriorSubscription: false, now: timestamp)
     }
 
-    func markIneligibleForHalfDayPass() { if !isIneligibleForPass { isIneligibleForPass = true } }
+    func markIneligibleForWelcomeOffer() { if !isIneligibleForOffer { isIneligibleForOffer = true } }
     func markDeskBarDismissed(now: Date? = nil) { deskBarDismissedAt = now ?? nowProvider() }
-    func markExpiredPaywallShown() { hasShownExpiredPaywall = true }
 
-    func consumeExpiredAnalyticsEventIfNeeded(state: HalfDayProPassState) -> Bool {
-        guard state.isExpired, !defaults.bool(forKey: Keys.passExpiredLogged) else { return false }
-        defaults.set(true, forKey: Keys.passExpiredLogged)
+    func consumeExpiredAnalyticsEventIfNeeded(state: WelcomeSpecialOfferState) -> Bool {
+        guard state.isExpired, !defaults.bool(forKey: Keys.offerExpiredLogged) else { return false }
+        defaults.set(true, forKey: Keys.offerExpiredLogged)
         return true
     }
 
     // MARK: - Testing & Reset
 
-    func expirePassImmediatelyForTesting(now: Date? = nil) {
-        isIneligibleForPass = false
-        passStartedAt = (now ?? nowProvider()).addingTimeInterval(-(effectivePassDuration + 60))
-        defaults.set(false, forKey: Keys.expiredPaywallShown)
-        defaults.set(false, forKey: Keys.passExpiredLogged)
+    func expireOfferImmediatelyForTesting(now: Date? = nil) {
+        isIneligibleForOffer = false
+        offerStartedAt = (now ?? nowProvider()).addingTimeInterval(-(effectiveOfferDuration + 60))
+        defaults.set(false, forKey: Keys.offerExpiredLogged)
     }
 
-    func resetPassForTesting() {
-        Keys.passKeys.forEach(defaults.removeObject(forKey:))
+    func resetOfferForTesting() {
+        Keys.offerKeys.forEach(defaults.removeObject(forKey:))
         persistToKeychainIfNeeded()
     }
 
@@ -403,11 +405,11 @@ final class PaywallExperimentStore {
            defaults.string(forKey: Keys.assignedVariant) == nil {
             defaults.set(raw, forKey: Keys.assignedVariant)
         }
-        if record.isIneligible { defaults.set(true, forKey: Keys.passIneligible) }
-        if let epoch = record.passStartedAtEpoch {
+        if record.isIneligible { defaults.set(true, forKey: Keys.offerIneligible) }
+        if let epoch = record.offerStartedAtEpoch {
             let keychainDate = Date(timeIntervalSince1970: epoch)
-            if (defaults.object(forKey: Keys.passStartedAt) as? Date).map({ keychainDate < $0 }) ?? true {
-                defaults.set(keychainDate, forKey: Keys.passStartedAt)
+            if (defaults.object(forKey: Keys.offerStartedAt) as? Date).map({ keychainDate < $0 }) ?? true {
+                defaults.set(keychainDate, forKey: Keys.offerStartedAt)
             }
         }
     }
@@ -419,8 +421,8 @@ final class PaywallExperimentStore {
         PaywallExperimentKeychainBridge.save(PaywallExperimentKeychainRecord(
             bucketSeed: seed,
             assignedVariant: defaults.string(forKey: Keys.assignedVariant),
-            passStartedAtEpoch: (defaults.object(forKey: Keys.passStartedAt) as? Date)?.timeIntervalSince1970,
-            isIneligible: defaults.bool(forKey: Keys.passIneligible)
+            offerStartedAtEpoch: (defaults.object(forKey: Keys.offerStartedAt) as? Date)?.timeIntervalSince1970,
+            isIneligible: defaults.bool(forKey: Keys.offerIneligible)
         ))
     }
 }

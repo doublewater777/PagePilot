@@ -1662,26 +1662,38 @@
 "settings_debug_preview_rescue" = "Vorschau: Abbruch-Angebot";
 "settings_debug_preview_retention" = "Vorschau: Abo & Rückgewinnung";
 
-/* Paywall A/B & 12-Hour Free Pro Pass */
+/* Paywall A/B & 24-Hour Welcome Special Offer */
 "paywall_ab_settings_title" = "Paywall-A/B-Variante";
 "paywall_ab_override_auto" = "Automatisch (50/50)";
 "paywall_ab_override_traditional" = "Gruppe A · 7-Tage-Test-Paywall";
-"paywall_ab_override_half_day" = "Gruppe B · 12-Std.-Pass + ohne Test";
-"settings_debug_expire_half_day" = "12-Std.-Pro-Pass jetzt beenden";
-"settings_debug_reset_half_day" = "12-Std.-Pro-Pass zurücksetzen";
-"half_day_remaining_hour_singular" = "%d Std.";
-"half_day_remaining_hours" = "%d Std.";
-"half_day_remaining_minute_singular" = "%d Min.";
-"half_day_remaining_minutes" = "%d Min.";
-"desk_half_day_pass_active" = "Pro-Pass · %@";
-"desk_half_day_pass_upgrade" = "Pro behalten";
-"half_day_settings_title" = "Gratis-Pro-Pass";
-"half_day_settings_body" = "Noch %@ · Endet automatisch, ohne Kosten";
-"paywall_half_day_active_title" = "Pro-Pass aktiv";
-"paywall_half_day_active_line" = "Noch %@. Endet automatisch ohne Kosten.";
-"paywall_half_day_ended_title" = "Dein Pass ist vorbei";
-"paywall_half_day_ended_line" = "Deine Bücher und Notizen bleiben hier.";
-"paywall_half_day_ended_reading_line" = "Du hast %@ gelesen. Bücher und Notizen bleiben hier.";
+"paywall_ab_override_welcome_offer" = "Gruppe B · 24-Std.-Willkommensangebot";
+"settings_debug_expire_welcome_offer" = "24-Std.-Angebot jetzt beenden";
+"settings_debug_reset_welcome_offer" = "24-Std.-Angebot zurücksetzen";
+"settings_debug_preview_welcome_offer" = "Vorschau: Gruppe B 24-Std.-Angebot";
+"welcome_offer_remaining_hour_singular" = "%d Std.";
+"welcome_offer_remaining_hours" = "%d Std.";
+"welcome_offer_remaining_minute_singular" = "%d Min.";
+"welcome_offer_remaining_minutes" = "%d Min.";
+"welcome_offer_title" = "Willkommensangebot";
+"welcome_offer_subtitle" = "Nur 24 Stunden verfügbar, danach gilt wieder der Normalpreis. Alle Pro-Funktionen inklusive.";
+"welcome_offer_countdown_pill" = "Befristet · Noch %@";
+"welcome_offer_price_note" = "Willkommenspreis · Bleibt bei Verlängerung erhalten";
+"welcome_offer_cta_format" = "Für %@ freischalten";
+"welcome_offer_decline" = "Später entscheiden";
+"welcome_offer_paywall_banner" = "Willkommensangebot aktiv · Noch %@";
+"desk_welcome_offer_active" = "Willkommensangebot · Noch %@";
+"desk_welcome_offer_cta" = "Ansehen";
+"welcome_offer_settings_title" = "Willkommensangebot aktiv";
+"welcome_offer_settings_body" = "Noch %@ · Sonderpreis sichern";
+
+/* Public Library AI Recommendation Pro Gate */
+"paywall_ai_picker_title" = "Lass die Bibliothek für dich wählen";
+"paywall_ai_picker_subtitle" = "Passend zu deinem Leseverlauf und deiner Stimmung – aus Klassikern und ungelesenen Büchern.";
+"paywall_point_ai_picker" = "Smarte „Für dich“-Buchempfehlung";
+"public_library_ai_pro_title" = "Das passende Buch für heute Abend";
+"public_library_ai_pro_subtitle" = "Wählt anhand deines Verlaufs und deiner Stimmung ein Buch aus der Bibliothek oder deinem Stapel.";
+"public_library_ai_pro_cta" = "Mit Pro „Für dich“ freischalten";
+"public_library_ai_pro_footnote" = "Direkt auf dem Gerät · Alle Pro-Funktionen inklusive";
 
 /* Email Feedback */
 "settings_feedback_mail_error_title" = "E-Mail kann nicht gesendet werden";

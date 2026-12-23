@@ -14,7 +14,7 @@ protocol ProEntitlementSource: AnyObject {
     func loadOfferProducts() async -> [ProPurchasableProduct]
     func fetchSubscriptionStatus(forceRefresh: Bool) async -> ProSubscriptionStatus
     func purchaseOffer(_ offer: ProResolvedOffer) async throws -> Bool
-    func syncExperimentAttributes(variant: PaywallExperimentVariant, passState: HalfDayProPassState)
+    func syncExperimentAttributes(variant: PaywallExperimentVariant, offerState: WelcomeSpecialOfferState)
 }
 
 extension ProEntitlementSource {
@@ -25,7 +25,7 @@ extension ProEntitlementSource {
     func loadOfferProducts() async -> [ProPurchasableProduct] { [] }
     func fetchSubscriptionStatus(forceRefresh: Bool) async -> ProSubscriptionStatus { .empty }
     func purchaseOffer(_ offer: ProResolvedOffer) async throws -> Bool { throw ProPurchaseError.productNotFound }
-    func syncExperimentAttributes(variant: PaywallExperimentVariant, passState: HalfDayProPassState) {}
+    func syncExperimentAttributes(variant: PaywallExperimentVariant, offerState: WelcomeSpecialOfferState) {}
 }
 
 enum RevenueCatConfiguration {
@@ -90,12 +90,12 @@ final class RevenueCatEntitlementSource: NSObject, ProEntitlementSource, Purchas
         return targetProducts.isEmpty ? proProducts(from: offerings.current) : targetProducts
     }
 
-    func syncExperimentAttributes(variant: PaywallExperimentVariant, passState: HalfDayProPassState) {
+    func syncExperimentAttributes(variant: PaywallExperimentVariant, offerState: WelcomeSpecialOfferState) {
         guard Purchases.isConfigured else { return }
         Purchases.shared.attribution.setAttributes([
             "paywall_experiment_id": PaywallExperimentPolicy.experimentID,
             "paywall_ab_variant": variant.rawValue,
-            "half_day_pass_state": passState.analyticsValue,
+            "welcome_offer_state": offerState.analyticsValue,
         ])
     }
 
