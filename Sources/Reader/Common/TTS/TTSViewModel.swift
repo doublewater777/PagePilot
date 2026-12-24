@@ -55,7 +55,7 @@ final class TTSViewModel: ObservableObject, Loggable {
     private let navigator: Navigator
     private let synthesizer: PublicationSpeechSynthesizer
     private let engineDelegate: TTSEngineDelegate
-    @Published private var playingUtterance: Locator?
+    @Published private(set) var playingUtterance: Locator?
     private let playingWordRangeSubject = PassthroughSubject<Locator, Never>()
 
     private var isMoving = false

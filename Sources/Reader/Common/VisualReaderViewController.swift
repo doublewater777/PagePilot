@@ -179,6 +179,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
 
         pageTurnPan = PageTurnPan(view: navigator.view, canTurn: { [weak self] in
             guard let self,
+                  self.allowsPageTurnPanGesture,
                   !navigator.presentation.scroll,
                   navigator.currentLocation != nil,
                   !self.handsFreeState.isEnabled,
@@ -409,6 +410,14 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                 }
                 self.updateFloatingControlPlacements(force: true)
 
+                ttsViewModel.$playingUtterance
+                    .removeDuplicates()
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] locator in
+                        self?.applyTTSUtteranceHighlight(locator: locator)
+                    }
+                    .store(in: &self.subscriptions)
+
                 var wasTTSPlaying = false
                 ttsViewModel.$state
                     .receive(on: DispatchQueue.main)
@@ -416,6 +425,9 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                         controls.view.isHidden = !state.showControls
                         self?.bottomBarModel.isTTSPlaying = state.isPlaying
                         self?.updateBottomControlBarVisibility(animated: true)
+                        if !state.showControls {
+                            self?.applyTTSUtteranceHighlight(locator: nil)
+                        }
                         let didStopTTS = wasTTSPlaying && !state.isPlaying
                         wasTTSPlaying = state.isPlaying
                         if let self, didStopTTS { VolumeKeyService.shared.refresh(for: self) }
@@ -852,6 +864,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     // MARK: - Navigation bar & Bottom Floating Control Bar
 
     override var usesBottomControlBar: Bool { !PagePilotReaderHost.isMac }
+    var allowsPageTurnPanGesture: Bool { true }
     var supportsQuickThemeCycle: Bool { false }
     func cycleQuickReaderTheme() {}
     func applyPaperPreset(_ preset: ReaderPaperPreset) {}
@@ -1733,7 +1746,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private let highlightDecorationGroup = "highlights"
     private var currentHighlightCancellable: AnyCancellable?
 
-    func saveHighlight(_ highlight: Highlight) {
+    func saveHighlight(_ highlight: Highlight, onSaved: (@MainActor (Highlight.Id) -> Void)? = nil) {
         guard let highlights else { return }
         Task {
             do {
@@ -1742,9 +1755,13 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
                     await MainActor.run { presentHighlightLimitPaywall() }
                     return
                 }
-                try await highlights.add(highlight)
+                let highlightID = try await highlights.add(highlight)
                 PostHogAnalytics.shared.capture("highlight_created", properties: ["color": "\(highlight.color)"])
                 await MainActor.run {
+                    if let onSaved {
+                        onSaved(highlightID)
+                        return
+                    }
                     switch decision {
                     case .allowWithWarning(let remaining):
                         toast(String(format: NSLocalizedString("reader_highlight_quota_warning", comment: ""), remaining), on: view, duration: 2)
@@ -1800,27 +1817,38 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
     private func updateHighlightDecorations() {
         guard let highlights else { return }
         highlights.all(for: bookId)
+            .receive(on: DispatchQueue.main)
             .assertNoFailure()
             .sink { [weak self] highlights in
-                guard let self, let decorator = self.navigator as? DecorableNavigator else { return }
-                let decorations = highlights.map { Decoration(id: $0.id!.string, locator: $0.locator, style: .highlight(tint: $0.color.uiColor, isActive: false)) }
-                decorator.apply(decorations: decorations, in: self.highlightDecorationGroup)
+                self?.applyHighlights(highlights)
             }
             .store(in: &subscriptions)
     }
 
-    private func activateDecoration(_ event: OnDecorationActivatedEvent) {
-        guard let highlights else { return }
-        currentHighlightCancellable = highlights.highlight(for: event.decoration.highlightID).sink(receiveCompletion: { _ in }) { [weak self] highlight in
-            self?.activateDecoration(for: highlight, on: event)
-        }
+    func applyHighlights(_ highlights: [Highlight]) {
+        guard let decorator = navigator as? DecorableNavigator else { return }
+        let decorations = highlights.map { Decoration(id: $0.id!.string, locator: $0.locator, style: .highlight(tint: $0.color.uiColor, isActive: false)) }
+        decorator.apply(decorations: decorations, in: highlightDecorationGroup)
     }
 
-    private func activateDecoration(for highlight: Highlight, on event: OnDecorationActivatedEvent) {
+    func applyTTSUtteranceHighlight(locator: Locator?) {}
+
+    private func activateDecoration(_ event: OnDecorationActivatedEvent) {
+        guard let highlights else { return }
+        currentHighlightCancellable = highlights.highlight(for: event.decoration.highlightID)
+            .receive(on: DispatchQueue.main)
+            .sink(receiveCompletion: { _ in }) { [weak self] highlight in
+                guard let self else { return }
+                let rect = event.rect ?? CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1, height: 1)
+                self.presentHighlightContextMenu(for: highlight, sourceRect: rect)
+            }
+    }
+
+    func presentHighlightContextMenu(for highlight: Highlight, sourceRect: CGRect) {
+        guard let highlightID = highlight.id else { return }
         highlightContextMenu?.dismiss(animated: false)
         highlightContextMenu = nil
 
-        let highlightID = event.decoration.highlightID
         let quotedText = highlight.locator.text.sanitized().highlight ?? ""
         let existingNote = highlight.note ?? ""
         let menuView = HighlightContextMenu(
@@ -1873,8 +1901,7 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
             ))
         }
 
-        let rect = event.rect ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-        highlightContextMenu = presentHighlightPopover(menuView, sourceRect: rect)
+        highlightContextMenu = presentHighlightPopover(menuView, sourceRect: sourceRect)
     }
 
     func presentHighlightNoteEditor(

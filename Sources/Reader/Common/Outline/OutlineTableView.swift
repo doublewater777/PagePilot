@@ -46,6 +46,7 @@ struct OutlineTableView: View {
     @State private var outlines: [OutlineSection: [(level: Int, link: ReadiumShared.Link)]] = [:]
     @State private var coverImage: UIImage?
     @State private var didAutoScrollToCurrent = false
+    @State private var highlightQuery = ""
     @Environment(\.colorScheme) private var colorScheme
 
     init(
@@ -86,15 +87,52 @@ struct OutlineTableView: View {
         if coverImage == nil, let cover = try? await publication.cover().get() { coverImage = cover }
     }
 
-    private func normalizedHref(_ raw: String) -> String {
+    static func activeTOCIndex(in items: [(level: Int, link: ReadiumShared.Link)], currentLocator: Locator?) -> Int? {
+        guard let currentLocator else { return nil }
+        let currentHref = currentLocator.href.string
+        if let exact = items.firstIndex(where: { $0.link.href == currentHref }) { return exact }
+
+        let normalizedCurrent = normalizedHref(currentHref)
+        if let currentPage = pageNumber(from: currentLocator) {
+            var matchedIndex: Int?
+            var matchedPage = 0
+            for (index, item) in items.enumerated() {
+                guard normalizedHref(item.link.href) == normalizedCurrent,
+                      let itemPage = pageNumber(fromHref: item.link.href) else { continue }
+                if itemPage <= currentPage, itemPage >= matchedPage {
+                    matchedPage = itemPage
+                    matchedIndex = index
+                }
+            }
+            if let matchedIndex { return matchedIndex }
+        }
+
+        return items.lastIndex(where: { normalizedHref($0.link.href) == normalizedCurrent })
+    }
+
+    static func normalizedHref(_ raw: String) -> String {
         raw.split(separator: "#", maxSplits: 1).first.map(String.init) ?? raw
     }
 
+    static func pageNumber(from locator: Locator) -> Int? {
+        if let pos = locator.locations.position, pos > 0 { return pos }
+        for fragment in locator.locations.fragments where fragment.hasPrefix("page=") {
+            if let page = Int(fragment.dropFirst(5)), page > 0 { return page }
+        }
+        return pageNumber(fromHref: locator.href.string)
+    }
+
+    static func pageNumber(fromHref href: String) -> Int? {
+        guard let hashIndex = href.firstIndex(of: "#") else { return nil }
+        let fragment = href[href.index(after: hashIndex)...]
+        for part in fragment.split(separator: "&") where part.hasPrefix("page=") {
+            if let page = Int(part.dropFirst(5)), page > 0 { return page }
+        }
+        return nil
+    }
+
     private func activeTOCIndex(in items: [(level: Int, link: ReadiumShared.Link)]) -> Int? {
-        guard let currentHref = currentLocator?.href.string else { return nil }
-        if let exact = items.firstIndex(where: { $0.link.href == currentHref }) { return exact }
-        let normalizedCurrent = normalizedHref(currentHref)
-        return items.lastIndex(where: { normalizedHref($0.link.href) == normalizedCurrent })
+        Self.activeTOCIndex(in: items, currentLocator: currentLocator)
     }
 
     var body: some View {
@@ -240,14 +278,96 @@ struct OutlineTableView: View {
             ) { BookmarkCellView(bookmark: $0) }
 
         case .highlights:
-            savedItemsList(
-                items: highlightsModel.highlights,
-                emptyIcon: "highlighter",
-                emptyTitleKey: "reader_outline_empty_highlights",
-                emptyHintKey: "reader_outline_empty_highlights_hint",
-                locator: \.locator,
-                onDelete: highlightsModel.delete
-            ) { HighlightCellView(highlight: $0) }
+            highlightsContentSection
+        }
+    }
+
+    private var filteredHighlights: [Highlight] {
+        let words = highlightQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return highlightsModel.highlights }
+        return highlightsModel.highlights.filter { highlight in
+            [highlight.locator.text.highlight, highlight.note, highlight.locator.title]
+                .contains { $0?.localizedStandardContains(words) == true }
+        }
+    }
+
+    private var highlightsMarkdownDocument: MarkdownExportDocument {
+        let markdown = BookHighlightsMarkdownFormatter.format(
+            title: bookTitle,
+            authors: bookAuthors,
+            highlights: filteredHighlights
+        )
+        return MarkdownExportDocument(filename: bookTitle, content: markdown)
+    }
+
+    @ViewBuilder
+    private var highlightsContentSection: some View {
+        if highlightsModel.highlights.isEmpty {
+            emptyState(
+                icon: "highlighter",
+                title: NSLocalizedString("reader_outline_empty_highlights", comment: ""),
+                hint: NSLocalizedString("reader_outline_empty_highlights_hint", comment: "")
+            )
+        } else {
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13))
+                            .foregroundStyle(AppColors.secondaryText)
+                        TextField(NSLocalizedString("reader_highlights_search_prompt", comment: ""), text: $highlightQuery)
+                            .font(.system(size: 14))
+                            .textFieldStyle(.plain)
+                        if !highlightQuery.isEmpty {
+                            Button {
+                                highlightQuery = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(AppColors.secondaryText)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .readerPanelCard(colorScheme: colorScheme, cornerRadius: 11)
+
+                    if !filteredHighlights.isEmpty {
+                        ShareLink(
+                            item: highlightsMarkdownDocument,
+                            preview: SharePreview("\(bookTitle).md", image: Image(systemName: "doc.text"))
+                        ) {
+                            Label(NSLocalizedString("export_markdown_short", comment: ""), systemImage: "square.and.arrow.up")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(AppColors.accentBlue)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .readerPanelCard(colorScheme: colorScheme, cornerRadius: 11)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("export_markdown_button"))
+                    }
+                }
+                .padding(.horizontal, 16)
+
+                if filteredHighlights.isEmpty {
+                    emptyState(
+                        icon: "magnifyingglass",
+                        title: NSLocalizedString("journal_no_match", comment: ""),
+                        hint: nil
+                    )
+                } else {
+                    savedItemsList(
+                        items: filteredHighlights,
+                        emptyIcon: "highlighter",
+                        emptyTitleKey: "reader_outline_empty_highlights",
+                        emptyHintKey: "reader_outline_empty_highlights_hint",
+                        locator: \.locator,
+                        onDelete: highlightsModel.delete
+                    ) { HighlightCellView(highlight: $0) }
+                }
+            }
         }
     }
 

@@ -5,10 +5,12 @@
 //
 
 import AppIntents
+import CoreTransferable
 import Foundation
 import ReadiumNavigator
 import ReadiumShared
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - Intent Errors
 
@@ -259,8 +261,12 @@ struct LivePagePilotIntentStore: PagePilotIntentStore {
 
 enum BookHighlightsMarkdownFormatter {
     static func format(book: Book, highlights: [Highlight]) -> String {
-        var lines = ["# \(book.title)"]
-        if let authors = book.authors?.trimmingCharacters(in: .whitespacesAndNewlines), !authors.isEmpty {
+        format(title: book.title, authors: book.authors, highlights: highlights)
+    }
+
+    static func format(title: String, authors: String?, highlights: [Highlight]) -> String {
+        var lines = ["# \(title)"]
+        if let authors = authors?.trimmingCharacters(in: .whitespacesAndNewlines), !authors.isEmpty {
             lines.append("_\(authors)_")
         }
         lines.append("")
@@ -278,6 +284,55 @@ enum BookHighlightsMarkdownFormatter {
             lines.append("")
         }
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func formatJournal(grouped: [(title: String, authors: String?, highlights: [Highlight])]) -> String {
+        grouped
+            .compactMap { group -> String? in
+                let valid = group.highlights.filter {
+                    !($0.locator.text.highlight ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                guard !valid.isEmpty else { return nil }
+                return format(title: group.title, authors: group.authors, highlights: valid)
+            }
+            .joined(separator: "\n\n---\n\n")
+    }
+
+    static func sanitizedFilename(_ raw: String) -> String {
+        let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>")
+        let cleaned = raw
+            .components(separatedBy: invalid)
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "PagePilot-Notes" : String(cleaned.prefix(64))
+    }
+
+    static func exportTemporaryMarkdownFile(content: String, suggestedName: String) -> URL? {
+        let filename = "\(sanitizedFilename(suggestedName)).md"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+        do {
+            try content.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+}
+
+struct MarkdownExportDocument: Transferable {
+    let filename: String
+    let content: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { document in
+            guard let url = BookHighlightsMarkdownFormatter.exportTemporaryMarkdownFile(
+                content: document.content,
+                suggestedName: document.filename
+            ) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return SentTransferredFile(url)
+        }
     }
 }
 

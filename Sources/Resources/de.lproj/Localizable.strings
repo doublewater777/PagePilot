@@ -1800,3 +1800,11 @@
 "remote_restore_format" = "Auf %@ fehlt Pro";
 "remote_restore_line_format" = "Öffne auf %@ die Einstellungen von PagePilot, tippe auf Pro und dann auf „Käufe wiederherstellen“.";
 "ipad_page_turn_pro_upgrade_detail" = "Mit Pro kannst du aus der Ferne umblättern";
+
+"pdf_area_highlight_toggle" = "Bereichs-Textmarker";
+"pdf_area_highlight_mode_on" = "Bereichs-Textmarker aktiv: Ziehen zum Markieren mit OCR-Texterkennung";
+"pdf_area_highlight_mode_off" = "Bereichs-Textmarker beendet";
+"pdf_area_highlight_fallback_format" = "PDF-Seite %d Markierung";
+"reader_highlights_search_prompt" = "Markierungen & Notizen suchen";
+"export_markdown_button" = "Als Markdown exportieren";
+"export_markdown_short" = "Export";

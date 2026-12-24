@@ -1800,3 +1800,11 @@
 "remote_restore_format" = "%@ 上还没有 Pro";
 "remote_restore_line_format" = "在 %@ 上打开 PagePilot 的设置，点 Pro，再点「恢复购买」。";
 "ipad_page_turn_pro_upgrade_detail" = "升级 Pro 后即可遥控翻页";
+
+"pdf_area_highlight_toggle" = "区域荧光笔标注";
+"pdf_area_highlight_mode_on" = "已开启区域荧光笔：拖动框选任意区域即可高亮并自动识字";
+"pdf_area_highlight_mode_off" = "已退出区域荧光笔";
+"pdf_area_highlight_fallback_format" = "PDF 第 %d 页标注";
+"reader_highlights_search_prompt" = "搜索划线或笔记";
+"export_markdown_button" = "导出为 Markdown";
+"export_markdown_short" = "导出";

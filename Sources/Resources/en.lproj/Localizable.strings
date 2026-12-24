@@ -1800,3 +1800,11 @@
 "remote_restore_format" = "%@ has no Pro yet";
 "remote_restore_line_format" = "On %@, open PagePilot’s settings, tap Pro, then “Restore Purchases”.";
 "ipad_page_turn_pro_upgrade_detail" = "Upgrade to Pro to turn pages remotely";
+
+"pdf_area_highlight_toggle" = "Area Highlighter";
+"pdf_area_highlight_mode_on" = "Area highlighter on: drag over any scanned region to highlight with OCR";
+"pdf_area_highlight_mode_off" = "Area highlighter off";
+"pdf_area_highlight_fallback_format" = "PDF Page %d Highlight";
+"reader_highlights_search_prompt" = "Search highlights & notes";
+"export_markdown_button" = "Export as Markdown";
+"export_markdown_short" = "Export";

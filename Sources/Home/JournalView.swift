@@ -298,6 +298,30 @@ struct JournalView: View {
         }
     }
 
+    private var exportableMarkdownDocument: MarkdownExportDocument? {
+        var order: [Book.Id] = []
+        var booksByID: [Book.Id: Book] = [:]
+        var highlightsByBook: [Book.Id: [Highlight]] = [:]
+
+        for entry in filteredEntries {
+            guard case let .highlight(hl) = entry.kind, let bookId = entry.book.id else { continue }
+            if booksByID[bookId] == nil {
+                order.append(bookId)
+                booksByID[bookId] = entry.book
+            }
+            highlightsByBook[bookId, default: []].append(hl)
+        }
+
+        let groups: [(title: String, authors: String?, highlights: [Highlight])] = order.compactMap { id in
+            guard let book = booksByID[id], let list = highlightsByBook[id] else { return nil }
+            return (title: book.title, authors: book.authors, highlights: list)
+        }
+        let markdown = BookHighlightsMarkdownFormatter.formatJournal(grouped: groups)
+        guard !markdown.isEmpty else { return nil }
+        let filename = groups.count == 1 ? groups[0].title : "PagePilot-Journal"
+        return MarkdownExportDocument(filename: filename, content: markdown)
+    }
+
     private var quoteTools: some View {
         HStack(spacing: 0) {
             Button {
@@ -312,6 +336,14 @@ struct JournalView: View {
             Menu {
                 Picker("desk_filter_menu", selection: $filter) {
                     ForEach(JournalFilter.allCases) { Text($0.title).tag($0) }
+                }
+                if let exportDoc = exportableMarkdownDocument {
+                    ShareLink(
+                        item: exportDoc,
+                        preview: SharePreview("\(exportDoc.filename).md", image: Image(systemName: "doc.text"))
+                    ) {
+                        Label(homeL10n("export_markdown_button"), systemImage: "square.and.arrow.up")
+                    }
                 }
                 if intelligenceEngine.isFeatureAvailable, !quoteSamplesForInsights.isEmpty {
                     Button("ai_quote_insights_button", systemImage: "sparkles") { showQuoteInsights = true }

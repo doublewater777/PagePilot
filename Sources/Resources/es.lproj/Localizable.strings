@@ -1800,3 +1800,11 @@
 "remote_restore_format" = "%@ aún no tiene Pro";
 "remote_restore_line_format" = "En %@, abre los ajustes de PagePilot, toca Pro y luego «Restaurar compras».";
 "ipad_page_turn_pro_upgrade_detail" = "Mejora a Pro para pasar páginas a distancia";
+
+"pdf_area_highlight_toggle" = "Resaltador de área";
+"pdf_area_highlight_mode_on" = "Resaltador de área activo: arrastra sobre cualquier zona para resaltar con OCR";
+"pdf_area_highlight_mode_off" = "Resaltador de área desactivado";
+"pdf_area_highlight_fallback_format" = "PDF página %d";
+"reader_highlights_search_prompt" = "Buscar subrayados y notas";
+"export_markdown_button" = "Exportar a Markdown";
+"export_markdown_short" = "Exportar";

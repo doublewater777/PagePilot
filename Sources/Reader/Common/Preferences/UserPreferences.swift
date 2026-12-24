@@ -187,7 +187,8 @@ struct UserPreferences<
                             readingProgression: editor.readingProgression,
                             scroll: editor.scroll,
                             scrollAxis: editor.scrollAxis,
-                            spread: editor.spread
+                            spread: editor.spread,
+                            showsPDFThemePicker: true
                         )
                     case let editor as AudioPreferencesEditor:
                         audioPanel(commit: commit, volume: editor.volume, speed: editor.speed)
@@ -580,11 +581,15 @@ struct UserPreferences<
         readingProgression: AnyEnumPreference<ReadiumNavigator.ReadingProgression>? = nil,
         scroll: AnyPreference<Bool>? = nil,
         scrollAxis: AnyEnumPreference<ReadiumNavigator.Axis>? = nil,
-        spread: AnyEnumPreference<ReadiumNavigator.Spread>? = nil
+        spread: AnyEnumPreference<ReadiumNavigator.Spread>? = nil,
+        showsPDFThemePicker: Bool = false
     ) -> some View {
         #if !targetEnvironment(macCatalyst)
         brightnessCard
         #endif
+        if showsPDFThemePicker {
+            PDFPaperThemePickerCard(colorScheme: colorScheme)
+        }
         PageTurnAnimationPickerCard(colorScheme: colorScheme, scroll: scroll, commit: commit)
 
         if scroll != nil || fit != nil || spread != nil {
@@ -834,6 +839,78 @@ private struct PageTurnAnimationPickerCard: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .disabled(scroll?.isEffective == false)
+                }
+            }
+        }
+        .padding(14)
+        .readerPanelCard(colorScheme: colorScheme)
+    }
+}
+
+enum PDFPaperThemeStore {
+    static let userDefaultsKey = "pagepilot_pdf_paper_preset"
+    static let didChangeNotification = Notification.Name("PagePilot.pdfPaperPresetDidChange")
+
+    static var current: ReaderPaperPreset {
+        get {
+            UserDefaults.standard.string(forKey: userDefaultsKey)
+                .flatMap(ReaderPaperPreset.init(rawValue:)) ?? .morningPaper
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: userDefaultsKey)
+            NotificationCenter.default.post(name: didChangeNotification, object: newValue)
+        }
+    }
+}
+
+private struct PDFPaperThemePickerCard: View {
+    let colorScheme: ColorScheme
+    @AppStorage(PDFPaperThemeStore.userDefaultsKey) private var selectedRaw = ReaderPaperPreset.morningPaper.rawValue
+
+    private var selected: ReaderPaperPreset {
+        ReaderPaperPreset(rawValue: selectedRaw) ?? .morningPaper
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(NSLocalizedString("reader_prefs_theme_section", comment: ""))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(AppColors.secondaryText)
+
+            HStack(spacing: 8) {
+                ForEach(ReaderPaperPreset.allCases) { preset in
+                    let isSelected = selected == preset
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        selectedRaw = preset.rawValue
+                        PDFPaperThemeStore.current = preset
+                    } label: {
+                        VStack(spacing: 6) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(preset.swiftUIBackground)
+                                    .frame(height: 30)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .stroke(SwiftUI.Color.primary.opacity(0.14), lineWidth: 0.75)
+                                    )
+                                Image(systemName: preset.iconName)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(preset.swiftUITextColor)
+                            }
+                            Text(preset.localizedTitle)
+                                .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.primaryText)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 4)
+                        .selectableChipStyle(isSelected: isSelected, colorScheme: colorScheme, cornerRadius: 11, strokeWidth: 1.5)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }

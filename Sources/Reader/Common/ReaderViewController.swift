@@ -1338,12 +1338,7 @@ class ReaderViewController<N: Navigator>: UIViewController,
                 if let locator {
                     Task { await self.navigator.go(to: locator, options: NavigatorGoOptions(animated: true)) }
                 }
-                if let decorator = self.navigator as? DecorableNavigator {
-                    let decorations = locator.map {
-                        [Decoration(id: "selectedSearchResult", locator: $0, style: .highlight(tint: HighlightColor.yellow.uiColor, isActive: false))]
-                    } ?? []
-                    decorator.apply(decorations: decorations, in: "search")
-                }
+                self.applySearchResultHighlight(locator: locator)
             }.store(in: &subscriptions)
         }
 
@@ -1351,6 +1346,14 @@ class ReaderViewController<N: Navigator>: UIViewController,
             self?.searchViewController?.dismiss(animated: true)
         }
         searchViewController = presentHostingSheet(searchView, detents: [.large()], configureKeyboard: true)
+    }
+
+    func applySearchResultHighlight(locator: Locator?) {
+        guard let decorator = navigator as? DecorableNavigator else { return }
+        let decorations = locator.map {
+            [Decoration(id: "selectedSearchResult", locator: $0, style: .highlight(tint: HighlightColor.yellow.uiColor, isActive: false))]
+        } ?? []
+        decorator.apply(decorations: decorations, in: "search")
     }
 
     @objc func presentDRMManagement() {

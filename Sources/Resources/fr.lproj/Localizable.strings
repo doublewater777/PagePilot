@@ -1800,3 +1800,11 @@
 "remote_restore_format" = "%@ n’a pas encore Pro";
 "remote_restore_line_format" = "Sur %@, ouvrez les réglages de PagePilot, touchez Pro, puis « Restaurer les achats ».";
 "ipad_page_turn_pro_upgrade_detail" = "Passez à Pro pour tourner les pages à distance";
+
+"pdf_area_highlight_toggle" = "Surligneur de zone";
+"pdf_area_highlight_mode_on" = "Surligneur actif : glissez sur une zone scannée pour surligner avec OCR";
+"pdf_area_highlight_mode_off" = "Surligneur de zone désactivé";
+"pdf_area_highlight_fallback_format" = "PDF page %d";
+"reader_highlights_search_prompt" = "Rechercher surlignages et notes";
+"export_markdown_button" = "Exporter en Markdown";
+"export_markdown_short" = "Exporter";

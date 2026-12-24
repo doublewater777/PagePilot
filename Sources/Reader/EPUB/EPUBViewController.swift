@@ -81,7 +81,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        selectionMenuPresenter.attach(to: navigator.view, viewController: self)
+        selectionMenuPresenter.attach(to: navigator.view, handler: self)
         applyPreferencesToChrome()
         requestMissingFontIfNeeded(for: latestPreferences)
 
@@ -194,17 +194,12 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
     }
 
     func addNoteToSelection() {
-        guard let selection = navigator.currentSelection, let highlights else { return }
+        guard let selection = navigator.currentSelection else { return }
         let quotedText = selection.locator.text.sanitized().highlight ?? ""
         let highlight = Highlight(bookId: bookId, locator: selection.locator, color: .yellow)
-        Task {
-            do {
-                let highlightID = try await highlights.add(highlight)
-                navigator.clearSelection()
-                await MainActor.run { presentHighlightNoteEditor(for: highlightID, quotedText: quotedText) }
-            } catch {
-                await MainActor.run { moduleDelegate?.presentError(UserError(error), from: self) }
-            }
+        saveHighlight(highlight) { [weak self] highlightID in
+            self?.navigator.clearSelection()
+            self?.presentHighlightNoteEditor(for: highlightID, quotedText: quotedText)
         }
     }
 
@@ -321,6 +316,18 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
     private func suitableTitle(_ title: String?) -> Bool {
         guard let title else { return false }
         return noterefTitleRegex.firstMatch(in: title, range: NSRange(location: 0, length: title.utf16.count)) != nil
+    }
+}
+
+extension EPUBViewController: ReaderTextSelectionMenuHandler {
+    var selectionPublication: Publication { publication }
+
+    func performLookupAction() {
+        performWebViewAction(["lookup", "_lookup:", "define:", "_define:"])
+    }
+
+    func performTranslateAction() {
+        performWebViewAction(["translate:", "_translate:"])
     }
 }
 
