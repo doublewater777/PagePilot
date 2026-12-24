@@ -31,7 +31,6 @@ struct PaywallView: View {
     @State private var didCompletePurchase = false
     @State private var trialLine: String?
     @State private var remindBeforeTrialEnds = ReadingReminderScheduler.shared.wantsTrialReminder
-    @State private var trialReminderLeadDays = ReadingReminderScheduler.shared.preferredTrialReminderLeadDays
     @State private var products: [ProStoreProduct] = ProPurchaseManager.shared.loadedProductsVariant == ProPurchaseManager.shared.paywallExperimentVariant
         ? ProPurchaseManager.shared.products : []
     @State private var selectedProductID = ""
@@ -247,43 +246,10 @@ struct PaywallView: View {
         let withTrial = products.filter { trialEligibilityByProductID[$0.id] ?? true }
         if let period = trialPeriod(of: selectedProduct) ?? withTrial.lazy.compactMap(\.trialPeriod).first {
             let isOffered = trialPeriod(of: selectedProduct) != nil
-            let totalDays = TrialEndingReminderPolicy.totalDays(for: period)
-            let effectiveLead = TrialEndingReminderPolicy.leadDays(ofTrial: totalDays, preferred: trialReminderLeadDays)
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle(
-                    PaywallSubscriptionCopy.timelineReminderToggleTitle(trialPeriod: period, preferredLeadDays: effectiveLead),
-                    isOn: $remindBeforeTrialEnds
-                )
+            Toggle(PaywallSubscriptionCopy.timelineReminderToggleTitle(trialPeriod: period), isOn: $remindBeforeTrialEnds)
                 .font(.subheadline).foregroundStyle(AppColors.primaryText).tint(AppColors.actionFill)
-                .multilineTextAlignment(.leading)
-
-                if isOffered, remindBeforeTrialEnds, totalDays >= 4 {
-                    HStack(spacing: 8) {
-                        ForEach(TrialEndingReminderPolicy.leadDayOptions.filter { $0 < totalDays }, id: \.self) { days in
-                            let selected = effectiveLead == days
-                            Button {
-                                homeImpact()
-                                trialReminderLeadDays = days
-                                ReadingReminderScheduler.shared.setPreferredTrialReminderLeadDays(days)
-                            } label: {
-                                Text(homeL10n("paywall_trial_remind_days_option", days))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(selected ? AppColors.primaryButtonForeground : AppColors.secondaryText)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(
-                                        selected ? AppColors.primaryButtonFill : Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06),
-                                        in: Capsule()
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-            .padding(.horizontal, 2).padding(.bottom, 16)
-            .opacity(isOffered ? 1 : 0).disabled(!isOffered).accessibilityHidden(!isOffered)
+                .multilineTextAlignment(.leading).padding(.horizontal, 2).padding(.bottom, 16)
+                .opacity(isOffered ? 1 : 0).disabled(!isOffered).accessibilityHidden(!isOffered)
         }
     }
 
@@ -535,7 +501,6 @@ struct PaywallView: View {
     private func startTrial(of product: ProStoreProduct, for period: PaywallTrialPeriod) async -> Bool {
         let reminders = ReadingReminderScheduler.shared
         UserDefaults.standard.set(remindBeforeTrialEnds, forKey: ReadingReminderScheduler.wantsTrialReminderKey)
-        reminders.setPreferredTrialReminderLeadDays(trialReminderLeadDays)
         if remindBeforeTrialEnds { await reminders.requestAuthorizationIfUndecided(source: "trial") }
 
         var status = await ProPurchaseManager.shared.refreshSubscriptionStatus()
@@ -549,11 +514,7 @@ struct PaywallView: View {
         }
         let willRemind = await reminders.refreshTrialReminder(status)
         guard let end = status.expirationDate else { return willRemind }
-        if willRemind, let reminder = TrialEndingReminderPolicy.fireDate(
-            endingAt: end,
-            totalDays: days,
-            preferredLeadDays: reminders.preferredTrialReminderLeadDays
-        ) {
+        if willRemind, let reminder = TrialEndingReminderPolicy.fireDate(endingAt: end, totalDays: days) {
             trialLine = homeL10n("paywall_success_trial_reminded", reminder.dayText, end.dayText)
         } else {
             trialLine = homeL10n(remindBeforeTrialEnds ? "paywall_success_trial_desk" : "paywall_success_trial", end.dayText)

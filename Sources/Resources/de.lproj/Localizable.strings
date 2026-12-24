@@ -1844,7 +1844,6 @@
 "watch_guide_visual_return1h_label" = "Nach 1 Stunde";
 "watch_guide_visual_wrist_label" = "Handgelenkerkennung";
 "watch_guide_visual_apple_pay_pause" = "Pausiert Apple Pay auf der Watch";
-"paywall_trial_remind_days_option" = "%d Tage vorher";
 "pro_trial_cancelled_notice_title" = "Dein Pro-Test endet am %@";
 "pro_trial_cancelled_notice_body" = "Wir haben ein günstigeres Verlängerungsangebot reserviert. Tippe hier für Pro.";
 "trial_cancel_offer_pill" = "Sonderangebot zur Verlängerung";

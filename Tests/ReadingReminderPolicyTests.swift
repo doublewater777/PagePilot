@@ -118,27 +118,22 @@ final class ReadingReminderPolicyTests: XCTestCase {
         XCTAssertEqual(ReadingReminderPolicy.identifier, "pagepilot.reading.reminder")
     }
 
-    func testTrialEndingReminderHonorsPreferredLeadDaysAndLateCancelFallback() {
+    func testTrialEndingReminderUsesTwoDaysAndLateCancelFallback() {
         let end = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 15, minute: 0))!
 
-        // User chose 3 days before a 7-day trial ends -> Dec 28 10:00
-        let threeDaysBefore = TrialEndingReminderPolicy.fireDate(
-            endingAt: end, totalDays: 7, preferredLeadDays: 3, calendar: calendar
+        // Default 2 days before a 7-day trial ends -> Dec 29 10:00
+        let twoDaysBefore = TrialEndingReminderPolicy.fireDate(
+            endingAt: end, totalDays: 7, calendar: calendar
         )
-        XCTAssertEqual(calendar.component(.day, from: threeDaysBefore!), 28)
-        XCTAssertEqual(calendar.component(.hour, from: threeDaysBefore!), 10)
+        XCTAssertEqual(calendar.component(.day, from: twoDaysBefore!), 29)
+        XCTAssertEqual(calendar.component(.hour, from: twoDaysBefore!), 10)
 
-        // User chose 1 day before -> Dec 30 10:00
-        let oneDayBefore = TrialEndingReminderPolicy.fireDate(
-            endingAt: end, totalDays: 7, preferredLeadDays: 1, calendar: calendar
-        )
-        XCTAssertEqual(calendar.component(.day, from: oneDayBefore!), 30)
-
-        // Late cancel on Dec 29 (3-day window passed) -> falls back to 1 day before (Dec 30 10:00)
-        let nowLateCancel = calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 12, minute: 0))!
+        // Late cancel on Dec 29 afternoon (2-day 10:00 window passed) -> falls back to 1 day before (Dec 30 10:00)
+        let nowLateCancel = calendar.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 14, minute: 0))!
         let fallbackDate = TrialEndingReminderPolicy.fireDate(
-            endingAt: end, totalDays: 7, preferredLeadDays: 3, calendar: calendar, now: nowLateCancel
+            endingAt: end, totalDays: 7, calendar: calendar, now: nowLateCancel
         )
         XCTAssertEqual(calendar.component(.day, from: fallbackDate!), 30)
+        XCTAssertEqual(calendar.component(.hour, from: fallbackDate!), 10)
     }
 }

@@ -1844,7 +1844,6 @@
 "watch_guide_visual_return1h_label" = "After 1 Hour";
 "watch_guide_visual_wrist_label" = "Wrist Detection";
 "watch_guide_visual_apple_pay_pause" = "Pauses Apple Pay on Watch";
-"paywall_trial_remind_days_option" = "%d days before";
 "pro_trial_cancelled_notice_title" = "Your Pro trial ends %@";
 "pro_trial_cancelled_notice_body" = "We saved a lower-price renewal offer for you. Tap to keep Pro for less.";
 "trial_cancel_offer_pill" = "Special Renewal Offer";
