@@ -1,6 +1,6 @@
 # PagePilot
 
-PagePilot is a local-first ebook reader for iPhone, iPad, and Mac Catalyst with Apple Watch page-turn control. This glossary defines the product language agents should use when planning issues, tests, diagnostics, and architecture work.
+PagePilot is a local-first ebook reader for iPhone, iPad, Mac Catalyst, and Apple Watch, designed around a hand-painted study aesthetic (**Painted Study**). This glossary defines the product language agents should use when planning issues, tests, diagnostics, and architecture work.
 
 ## Language
 
@@ -9,7 +9,7 @@ A user's saved reading item in the bookshelf, including metadata, cover, stored 
 _Avoid_: Item, asset, record
 
 **Publication**:
-A readable digital work opened through Readium, such as an EPUB, CBZ, PDF, or OPDS-discovered resource.
+A readable digital work opened through Readium, such as an EPUB, CBZ, PDF, audiobook, converted TXT/Markdown/web article, or OPDS-discovered resource.
 _Avoid_: File, document, ebook
 
 **Sample Publication**:
@@ -21,11 +21,39 @@ The user's local collection of imported books.
 _Avoid_: Library grid, collection view, catalog
 
 **Library**:
-The app area and service boundary responsible for importing, listing, opening, and removing books from the bookshelf.
+The app service boundary (`LibraryService` / `LibraryModule`) responsible for importing, listing, opening, and removing books from the bookshelf.
 _Avoid_: Shelf manager, book manager
 
+**Desk Tab (书房)**:
+The first main tab (`MainAppTab.desk`), presenting the lamp-lit study desk, active continue-reading book, Bookshelf, import entry, and access to the Settings drawer.
+_Avoid_: Home dashboard, library tab
+
+**Public Library Tab (书库)**:
+The second main tab (`MainAppTab.publicLibrary`), conditionally shown only in eligible App Store storefronts via fail-closed `PublicLibraryRegionPolicy` (Mainland China `CHN`/`CN` and unlisted storefronts are always excluded). Lets users browse and one-tap download public-domain classics from Project Gutenberg OPDS feeds and use **For You (为你挑)** recommendations.
+_Avoid_: Online store, bookstore
+
+**For You (为你挑)**:
+The on-device book recommendation shelf inside **Public Library**, powered by Apple Intelligence (`FoundationModels`) with heuristic fallback (`BookRecommendationService`). Recommends from public-domain classics and unread Bookshelf titles based on reading history/highlights or a selected mood, and is gated behind **Pro Access** (`PaywallContext.aiBookPicker`).
+_Avoid_: Cloud AI recommendations, chatbot
+
+**Page Turn Tab (翻页)**:
+The third main tab (`MainAppTab.remote`, `RemoteHubView`), presenting remote page-turn controls (Apple Watch, iPhone Remote, volume/Bluetooth/hardware keys) and the interactive Page-Turn Guide with mode-aware painted scenes.
+_Avoid_: Remote tab, controller tab
+
+**Journal Tab (印记)**:
+The fourth main tab (`MainAppTab.journal`, `JournalView`), presenting the wall reading calendar, streak, daily goal, reading statistics, highlights, notes, and shareable Quote Postcards.
+_Avoid_: Stats tab, analytics tab, notes tab
+
+**Settings Drawer**:
+The sheet/drawer accessed from the Desk tab (`MeView`) for personal preferences, Pro Access status, iCloud Sync, appearance, Watch/remote preferences, and feedback (replaces the former third-tab "Me Tab").
+_Avoid_: Me Tab, profile tab, account tab
+
+**Share Sheet Import Extension (`PagePilotImportAction`)**:
+The iOS Action Extension (`com.panyang.PagePilot.ImportAction`) that lets users send EPUB, PDF, TXT, Markdown, CBZ, audiobooks, or web article URLs directly from Files, WeChat, QQ, Safari, or other apps into the shared App Group (`group.com.panyang.PagePilot`) inbox for immediate import into PagePilot.
+_Avoid_: Share plugin, third-party importer
+
 **Reader**:
-The app area responsible for presenting an opened publication for reading.
+The app area responsible for presenting an opened publication for reading. In paginated EPUB mode, curl transitions capture the destination page immediately at curl start.
 _Avoid_: Viewer, navigator UI
 
 **Mac Reading Window**:
@@ -47,24 +75,28 @@ A touch gesture for previewing and committing a distant Reading Position from th
 _Avoid_: Quick page switch, page scrubber, fast page turn
 
 **Reading Stats**:
-Aggregated reading activity such as today's reading time and continue-reading state.
+Aggregated reading activity such as today's reading time, streaks, and per-book reading time.
 _Avoid_: Analytics, metrics
 
 **Reading Achievement Dashboard**:
-The simplified reading stats experience that presents progress, streaks, weekly rhythm, cumulative achievement, and recent trends in one calm overview.
+The calm reading stats overview inside Journal presenting progress, streaks, weekly rhythm, cumulative achievement, and recent trends.
 _Avoid_: Detailed stats, analytics dashboard, report page
 
 **Reading Cockpit**:
-The home experience focused on helping the user resume reading quickly, with only lightweight reading context around the current book.
-_Avoid_: Home dashboard, stats overview, feature launcher
+The Desk experience focused on helping the user resume reading quickly, with lightweight reading context around the current book.
+_Avoid_: Home dashboard, feature launcher
 
 **OPDS Feed**:
 A remote catalog feed used to browse and download publications from external sources.
 _Avoid_: Online library, feed URL
 
 **Watch Page Turn**:
-The Apple Watch capability that sends next-page or previous-page commands through the paired iPhone. The iPhone Reader responds when active. With Pro Access, the same logical command is also relayed over the local network to a nearby iPad or Mac, whose Reader responds only when active. If both Readers are active, both turn; if only one is active, only that device turns.
-_Avoid_: Watch remote, remote control, selected target, Page Turn Device
+The Apple Watch capability that sends next-page or previous-page commands through the paired iPhone. The iPhone Reader responds when active. With Pro Access, the same logical command is also relayed over the local network to a nearby iPad or Mac, whose Reader responds only when active.
+_Avoid_: Watch remote, selected target
+
+**Darkroom Blind-Tap Remote**:
+The default zero-delay remote interaction mode (`RemoteTurnControlStyle.blindTap`) shared across Apple Watch and iPhone Remote (`PhoneControlView`). Presents a pure-black `#000000` OLED surface with one-tap minimum brightness: tap anywhere with 0ms delay for next page, swipe down (`↓`) or right (`→`) for previous page, plus resting-thumb/palm disarm (`BlindSurfaceGestureStateMachine`), 5-minute Bookmark Armor / 12-minute auto-lock (`SlumberGuardStage`), TouchDown TCP prewarm, server-side position-versioned idempotency (`ServerPositionIdempotencyGate`), and Watch Always-On Display 1-tap wake. Users can switch inline to **Classic Buttons** (`RemoteTurnControlStyle.classicButtons`) at any time; upgrading users who previously used Watch page turns keep Classic Buttons by default and see an optional Watch What's New sheet.
+_Avoid_: Full blackout mode, hidden buttons, gesture-only lock
 
 **Watch Setup Completion**:
 The first confirmed Watch Page Turn in which at least one active Reader visibly changes the open Publication. Pairing, Watch app installation, LAN discovery, or device selection alone does not count as completion.
@@ -74,29 +106,29 @@ _Avoid_: Watch connected, Watch detected, pairing complete
 A new user's first Watch Setup Completion. Onboarding does not ask the user to choose an iPhone/iPad page-turn target; Reader routing is automatic.
 _Avoid_: Onboarding completion, onboarding dismissal, first open, target selection
 
-**iPad Watch Relay**:
-The Pro capability that lets the paired iPhone automatically relay Watch Page Turn commands to a nearby iPad over the local network. The iPhone prewarms Bonjour discovery whenever Pro is available, retries once after a stale endpoint failure, and forwards a stable command identifier so the iPad can suppress duplicate delivery. The iPad advertises only while Pro Access is valid and only turns pages when its Reader is active in the foreground.
-_Avoid_: iPad pairing, iPad Watch connection, cross-device onboarding, iPad target
+**iPad / Mac Watch Relay**:
+The Pro capability that lets the paired iPhone relay Watch Page Turn and iPhone Remote commands to a nearby iPad or Mac over the local network (Bonjour + authenticated peer link). The iPhone prewarms connections on TouchDown, retries after stale endpoints, and sends position-versioned command identifiers so the reader host suppresses duplicate delivery.
+_Avoid_: iPad pairing, iPad Watch connection, cross-device onboarding
 
 **Volume Key Page Turn**:
-An optional mode that maps iPhone hardware volume buttons to page-forward and page-backward actions during reading. Implemented via a hidden `MPVolumeView` + KVO on `outputVolume` with immediate reset. Runtime interception is gated by a decision chain: external audio playing → reader declares intent via `VolumeKeyBehaviorProvider` protocol → user preference for TTS mode. The active provider is registered in `viewWillAppear` and unregistered in `viewDidDisappear` of `VisualReaderViewController`; a `isKeyWindow` guard prevents interception when the reader is not the frontmost window.
+An optional mode that maps iPhone hardware volume buttons to page-forward and page-backward actions during reading. Implemented via a hidden `MPVolumeView` + KVO on `outputVolume` with immediate reset. Runtime interception is gated by a decision chain: external audio playing → reader declares intent via `VolumeKeyBehaviorProvider` protocol → user preference for TTS mode. The active provider is registered in `viewWillAppear` and unregistered in `viewDidDisappear` of `VisualReaderViewController`; an `isKeyWindow` guard prevents interception when the reader is not the frontmost window.
 _Avoid_: Volume button page turn, hardware key turn, remote volume page control
 
 **Double Tap Page Turn**:
-An optional mode that uses the Apple Watch system Double Tap gesture (index finger and thumb tap twice) on watchOS 11+ (Apple Watch Series 9 / Ultra 2 or later) to trigger a next-page command, equivalent to pressing the → button on the Watch remote screen. Implemented via `handGestureShortcut(.primaryAction, isEnabled: ...)` on the next-page button in `ContentView`. The modifier is always attached on watchOS 11+; the `isEnabled` flag (bound to the synced `doubleTapPageTurn` setting) controls whether Double Tap maps to the next-page action. This ensures stable registration across UI updates (e.g. progress refreshes from the reader). The Double Tap setting lives on the iPhone side in `WatchPageTurnSettings`, defaulting to on, and is synced to the Watch via `WCSession.updateApplicationContext`. Disabling it restores the system default Double Tap behavior (triggers the app's primary button, if any).
+An optional mode that uses the Apple Watch system Double Tap gesture (index finger and thumb tap twice) on watchOS 11+ (Apple Watch Series 9 / Ultra 2 or later) to trigger a next-page command. Implemented via `handGestureShortcut(.primaryAction, isEnabled: ...)` in `WatchRemote/ContentView.swift`, synced from iPhone `WatchPageTurnSettings` (defaulting to on) via `WCSession.updateApplicationContext`.
 _Avoid_: Double tap, two-finger tap, double-click, DoubleTap
 
 **Pro Access**:
-The paid entitlement that unlocks limits such as the free bookshelf book count, deeper historical reading review, and automatic nearby-iPad/Mac Watch Page Turn relay.
+The paid entitlement (`pro` in RevenueCat) that unlocks unlimited Books beyond the free 5-book limit, unlimited highlights/notes beyond the free 10-note limit, iCloud Sync across devices, deeper historical reading stats, Apple Watch / iPhone Remote relay for nearby iPad and Mac, and Public Library **For You** AI picks in eligible regions.
 _Avoid_: Subscription, premium mode, purchase state
 
-**Me Tab**:
-The third main-tab destination for personal reading controls, Pro status, stats entry, notes, and app preferences. The tab bar label is "我" / "Me" with a person icon; it replaces the former Settings tab label while keeping the same screen content.
-_Avoid_: Settings tab, profile tab, account tab
-
 **Pro Entitlement Card**:
-The Me-tab experience that presents active Pro Access as owned reading benefits rather than as a small status badge.
+The Settings / Pro Status experience (`ProStatusView`) that presents active Pro Access as owned reading benefits and provides in-app subscription management (`AppStore.showManageSubscriptions`).
 _Avoid_: Pro badge, membership label, upgrade banner
+
+**Welcome Special Offer**:
+The 2-step limited-time introductory price flow for Group B (`welcome_special_offer`) of `paywall_ab_welcome_offer_v2`. Shows a no-trial anchor paywall first; on first dismissal or checkout cancel, starts a real Keychain-persisted (`com.panyang.PagePilot.paywall_ab_v2`) 24-hour discounted offer surfaced via a dedicated sheet, quiet Desk bar, and Settings banner (higher regional tiers step down automatically; base/China tier is excluded).
+_Avoid_: Fake countdown, free trial pass
 
 **ICP Filing**:
 The public Chinese regulatory registration identifier shown for PagePilot's official website and app compliance information.

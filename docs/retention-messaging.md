@@ -1,6 +1,11 @@
 # PagePilot 订阅挽留配置
 
-## 当前状态（2026-10-16）
+## 当前状态（3.0.2，2026-12）
+
+- **3.0.2 已上线（Build 123）**：应用内已补齐系统订阅管理入口（`ProStatusView` 中调用 `AppStore.showManageSubscriptions(in:)`，位于 `Sources/Home/PaywallRetentionSheets.swift`），并已上线应用内退订挽留（Cancel Retention）、流失召回（Win-Back）、结账中断挽回（Abandoned Checkout Rescue）以及 Paywall B 组 24 小时迎新特惠（Welcome Special Offer）。
+- **新增商品提醒**：3.0.2 新增并通过审核 3 个无试用年订 SKU（`com.panyang.PagePilot.pro.yearly.notrial`、`com.panyang.PagePilot.pro.yearly.tier2.notrial`、`com.panyang.PagePilot.pro.yearly.tier3.notrial`）以及分地区 `tier2` / `tier3` 月/年订 SKU。后续在 RevenueCat 后台维护 Apple Retention Messaging 默认/实时消息时，需一并将新通过的订阅商品纳入关联范围（买断 `lifetime*` 仍不适用）。
+
+### 历史接入记录（2026-10-16）
 
 - Apple Retention Messaging API 访问申请已获批（用户确认）。RevenueCat 项目 `proj1f57f9a1`，iOS App `app334401cbe5`。
 - 已连接 Apple **sandbox realtime URL**；真机已成功完成沙盒内购校验。
@@ -53,7 +58,7 @@ Reference：`pagepilot_pro_value_v1`
 1. 在真机使用 PagePilot TestFlight / Apple 沙盒测试账号购买年订阅，保持有效。不要用 `.storekit` 本地交易，也不要购买买断来替代订阅。年订阅是当前周期最长的订阅商品，可减少性能测试期间过期的风险。
 2. 在挽留后台点击 `Check again`，识别交易后运行性能测试。只有确认测试通过，才继续生产配置；测试可能需要最多一小时。
 3. 在 sandbox 创建上述默认消息，关联月、年两个商品和五种语言。核对各 locale 的 Apple 状态。
-4. 用真实 Apple 沙盒订阅的取消确认界面检查显示。TestFlight 测试需能打开应用内系统管理订阅页；当前仓库检索未发现相应入口，届时需确认测试构建是否具备入口，再决定是否补充。验证保留订阅和继续取消均可完成。iPhone 和 iPad 都要检查。
+4. 用真实 Apple 沙盒订阅的取消确认界面检查显示。应用内已提供系统订阅管理入口（`ProStatusView` → `AppStore.showManageSubscriptions`），可直接从设置/Pro 状态页进入系统取消页，验证保留订阅与继续取消在 iPhone 和 iPad 上均可完成。
 5. 核对 App Store Server Notifications V2。不要覆盖既有服务端端点而丢失原有业务；如已有端点，按实际架构转发到 RevenueCat。
 6. 测试通过后连接 production realtime URL，重新创建生产默认消息。沙盒消息不会自动迁移；生产消息逐语言通过 Apple 审核后才能显示。访问获批、性能测试通过、消息审核通过是三个独立状态。
 

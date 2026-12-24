@@ -8,9 +8,9 @@ When the user says **提审**, **submit for review**, **发版**, or **准备上
 
 | File | Meaning |
 |------|---------|
-| `SHIPPED_VERSION` | 线上正在卖的版本（当前 `1.0.8`） |
+| `SHIPPED_VERSION` | 线上正在卖的版本（当前 `3.0.2`） |
 | `VERSION` | 仓库当前开发/提审版本 |
-| 默认提审目标 | `SHIPPED_VERSION` 的下一个 patch（`1.0.8` → `1.0.9`） |
+| 默认提审目标 | `SHIPPED_VERSION` 的下一个 patch（如 `3.0.2` → `3.0.3`） |
 
 同一版本可能被拒后多次提审。多次提审时 **marketing version 不变**，只递增 build 号、更新 metadata。
 
@@ -47,7 +47,7 @@ Explicit target (must be greater than shipped):
 |------|-------|
 | App Store live version | `SHIPPED_VERSION` |
 | Repo / commit version | `VERSION` |
-| Build number | `CFBundleVersion` in `iPhone/Info.plist` and `WatchRemote/Info.plist` |
+| Build number | `CFBundleVersion` in `iPhone/Info.plist`, `WatchRemote/Info.plist`, `ReadingLiveActivity/Info.plist`, `ImportAction/Info.plist`, and `Mac/Info.plist` |
 | Per-version ASC copy | `metadata/version/<version>/<locale>.json` (`en-US`, `zh-Hans`, `es-ES`, `fr-FR`, `de-DE`) |
 | App-level ASC copy | `metadata/app-info/<locale>.json` |
 | App bundle locales | `en`, `zh-Hans`, `es`, `fr`, `de` (distinct from ASC locale identifiers) |

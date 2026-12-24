@@ -1,6 +1,6 @@
 # Mac 阅读指南
 
-PagePilot 的 Mac 版本使用 Mac Catalyst，书架和阅读器分别在独立窗口中呈现。本文对应已提交审核的 Mac 1.0.24（53）；仓库开发版本为 1.0.25，实际下载版本以 App Store 为准。
+PagePilot 的 Mac 版本使用 Mac Catalyst，书架和阅读器分别在独立窗口中呈现。本文对应 PagePilot 3.0.2（Build 123），实际下载版本以 App Store 为准。
 
 ## 书架与窗口
 
@@ -30,11 +30,11 @@ PagePilot 的 Mac 版本使用 Mac Catalyst，书架和阅读器分别在独立�
 
 快捷键在对应阅读窗口中使用；输入框和系统弹窗可能接管键盘事件。
 
-## Apple Watch 翻页
+## Apple Watch 与 iPhone 遥控翻页
 
-1. 在 Mac 和配对的 iPhone 上打开 PagePilot，允许本地网络访问，并连接同一 Wi-Fi。
-2. 在 iPhone 的「我 → 手表翻页 → 选择附近的 iPad / Mac」中选择 Mac。
-3. 在 Mac 上打开图书，再用该 iPhone 配对的 Apple Watch 翻页。
+1. 在 Mac 和 iPhone 上打开 PagePilot，允许本地网络访问，并连接同一 Wi-Fi。
+2. 在 iPhone 切换到「翻页」标签页，连接附近的 Mac 设备。
+3. 在 Mac 上打开图书，即可用 iPhone 遥控面板或该 iPhone 配对的 Apple Watch（支持纯黑 OLED 暗房盲按与经典双按钮切换）翻页。
 
 iPhone 和 Mac 均需要 Pro 权限。Watch 指令通过 iPhone 中继，Mac 不直接与 Apple Watch 配对，也不创建实时活动。
 

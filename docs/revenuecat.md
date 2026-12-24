@@ -1,69 +1,93 @@
-# PagePilot RevenueCat
+# PagePilot RevenueCat & Monetization
 
 ## Configuration
 
 - Project: `proj1f57f9a1` ([dashboard](https://app.revenuecat.com/projects/proj1f57f9a1)).
 - App: `app334401cbe5`, App Store bundle ID `com.panyang.PagePilot`.
-- SDK: `purchases-ios-spm` 5.94.0, linked only to the iOS app.
+- SDK: `purchases-ios-spm` `5.94.0`, linked only to the iOS app.
 - Entitlement: `pro` (`entl41349e3562`).
-- Current offering: `default` (`ofrngb81f7934e3`).
+- Default offering: `default` (`ofrngb81f7934e3`) with regional tier offerings and paired `*_notrial` offerings (fallback `default_notrial`).
 
-| Package | App Store product |
-| --- | --- |
-| `$rc_monthly` | `com.panyang.PagePilot.pro.monthly` |
-| `$rc_annual` | `com.panyang.PagePilot.pro.yearly` |
-| `$rc_lifetime` | `com.panyang.PagePilot.pro.lifetime` (non-consumable) |
+### Product SKU Matrix (12 SKUs across 3 Regional Tiers)
 
-The iOS public SDK key is in `Integrations/SPM/RevenueCat.xcconfig`. Both Debug and Release include it. This is a public client key; no Apple private key or RevenueCat secret key is in the repository. Optional machine-local overrides go in the gitignored `Integrations/SPM/RevenueCat.local.xcconfig`.
+All Pro SKUs share the prefix `com.panyang.PagePilot.pro.` (`ProPurchaseManager.allKnownProProductIDs`):
 
-The existing Apple In-App Purchase key is configured in RevenueCat. App Store Connect metadata import credentials and App Store Server Notifications remain separate dashboard configuration. The SDK gets prices and introductory offers from StoreKit through RevenueCat.
+| Tier | Monthly | Yearly (7-day free trial) | Yearly (No Trial, shipped in 3.0.2) | Lifetime (Non-Consumable) |
+| --- | --- | --- | --- | --- |
+| **Base (incl. China)** | `com.panyang.PagePilot.pro.monthly` | `com.panyang.PagePilot.pro.yearly` | `com.panyang.PagePilot.pro.yearly.notrial` (ASC `6850064939`) | `com.panyang.PagePilot.pro.lifetime` |
+| **Tier 2** | `com.panyang.PagePilot.pro.monthly.tier2` | `com.panyang.PagePilot.pro.yearly.tier2` | `com.panyang.PagePilot.pro.yearly.tier2.notrial` (ASC `6850065304`) | `com.panyang.PagePilot.pro.lifetime.tier2` |
+| **Tier 3** | `com.panyang.PagePilot.pro.monthly.tier3` | `com.panyang.PagePilot.pro.yearly.tier3` | `com.panyang.PagePilot.pro.yearly.tier3.notrial` (ASC `6850065361`) | `com.panyang.PagePilot.pro.lifetime.tier3` |
 
-## App behavior
+The iOS public SDK key lives in `Integrations/SPM/RevenueCat.xcconfig` (included in both Debug and Release). This is a public client key; no Apple private key or RevenueCat secret key is stored in the repository. Machine-local overrides go in the gitignored `Integrations/SPM/RevenueCat.local.xcconfig`.
 
-`AppDelegate` configures RevenueCat before `AppModule` accesses `ProPurchaseManager`. RevenueCat owns all purchases, restoration, transaction observation, and finishing. The existing custom paywall displays packages from the current offering, retaining its price, trial, and renewal disclosures. No RevenueCatUI hosted paywall is required.
+The Apple In-App Purchase key, App Store Connect metadata import credentials, and App Store Server Notifications V2 are configured in the RevenueCat dashboard. The SDK fetches localized prices, introductory trials, and promotional offers from StoreKit through RevenueCat.
 
-`ProPurchaseManager` applies the active `pro` entitlement through the existing notification and iPad relay lifecycle. Network failures preserve the previously cached Pro status. Empty delegate updates trigger guarded re-verification instead of directly revoking access. A successfully confirmed expired entitlement revokes access. The DEBUG `-PagePilotDebugPro` / `PagePilotDebugPro` override remains available.
+## Paywall A/B Experiment v2 (`paywall_ab_welcome_offer_v2`)
 
-## Existing customers
+Implemented in `Sources/Store/PaywallExperiment.swift` and `Sources/Store/ProPurchaseManager.swift`:
 
-The App Store product IDs are unchanged, so existing Apple subscriptions continue their renewal schedule and price. On the first launch with RevenueCat, `syncPurchases()` imports existing purchases without prompting for an explicit restore. The completion flag `revenuecat_synced_v1` is written only after successful synchronization. Concurrent launch/foreground refreshes share one task.
+- **Bucketing**: Stable 50/50 FNV-1a 64-bit split on a sticky anonymous seed (`PaywallExperimentPolicy.stableBucketVariant`), persisted in `UserDefaults` and reconciled with iCloud/local Keychain (`kSecAttrService = "com.panyang.PagePilot.paywall_ab_v2"`). Remote offering metadata (`paywall_ab_variant`, `special_offer_hours` / `welcome_offer_hours`) or developer overrides (`PaywallExperimentOverride`) can override local bucketing.
+- **Group A (`traditional`)**: Shows the standard offering with the 7-day introductory free trial on eligible yearly SKUs.
+- **Group B (`welcome_special_offer`)**: 2-step **24-hour Welcome Special Offer** flow (no upfront free Pro pass on launch):
+  1. **Step 1 (Anchor Paywall)**: Resolves the paired `<baseOfferingID>_notrial` offering (falling back to `default_notrial`) so users see the clean no-trial standard price first.
+  2. **Step 2 (Real 24h Welcome Special Offer)**: Triggered when an eligible Group B user first dismisses the paywall or cancels checkout. Starts a real, Keychain-persisted 24-hour countdown (`defaultSpecialOfferDuration = 24h`) that survives reinstalls and cannot be reset by non-developer users. Surfaced via `AbandonedCheckoutRescueSheet` (`.welcomeSpecialOffer`), a quiet `HomeView` desk bar (re-surfaces within the final 2 hours if dismissed earlier), and a Settings banner (`MeView`).
+- **Base / China Tier Exclusion**: `ProOfferSelectionPolicy.neverOfferedIDs` excludes the base SKUs (`monthly`, `yearly`, `yearly.notrial`, `lifetime`) from automated discount step-downs so high regional tiers (`tier3` / `tier2`) step down cleanly without discounting the lowest regional tier.
+- **Subscriber Attributes**: Synced to RevenueCat on assignment and offer state transitions (`paywall_experiment_id`, `paywall_ab_variant`, `welcome_offer_state`).
 
-Before that sync completes, unsolicited empty CustomerInfo updates cannot revoke cached access. If RevenueCat reports no Pro while StoreKit still verifies a valid existing purchase, synchronization is treated as incomplete and retried later. The same validation protects explicit restore and subsequent foreground refreshes; a valid Apple purchase must not be mistaken for a confirmed expiration. This StoreKit check is read-only: it does not purchase, restore, observe updates, or finish transactions. The paywall's explicit Restore Purchases action remains available.
+## Dedicated Offer & Retention Offerings
 
-## Verification
+`ProOfferSelectionPolicy` (`Sources/Store/ProOfferRetention.swift`) evaluates dedicated RevenueCat offerings (plus StoreKit promotional offers and lower-tier fallbacks) with a minimum 10% real savings guard (`minimumSavingsPercent = 10`):
 
-`Tests/ProPurchaseManagerTests.swift` covers cached access on errors, legacy synchronization and retries, delegate updates, expiration, purchase confirmation, cancellation, restore, public key validation, entitlement mapping, and DEBUG access. `Tests/PaywallSubscriptionCopyTests.swift` covers trial and billing disclosures across supported locales.
+- **Checkout Rescue / Welcome Special Offer offerings**: `welcome_offer`, `special_offer`, `rescue_offer`, `checkout_rescue`, `exit_offer`.
+  - Group A abandoned checkout rescue enforces a 7-day cooldown (`ProRescueCooldownPolicy.cooldownInterval`) and at most once per session.
+  - Group B excludes trial products (`excludeTrialProducts: true`) so the 24h Welcome Special Offer stays cleanly no-trial.
+- **Cancel Retention & Win-Back offerings**: `retention_offer`, `cancel_retention`, `winback_offer`.
+  - Prefers eligible StoreKit Promotional Offers on the user's current/anchor SKU before stepping down to a lower-priced subscription SKU.
 
-Verified on 2026-10-12:
+## App Behavior & Pro Gating
 
-- Debug builds succeeded with zero errors and warnings.
-- 38 purchase manager, paywall copy, and opt-in StoreKit integration tests passed (zero failures or skips) on iPhone 18 Pro, iOS 27.0. Result bundle: `/Users/water/Library/Developer/MobileBuildMCP/workspaces/dev-48b27da0eab4/result-bundles/test_sim_2026-10-12T04-15-12-648Z_pid67121_99361398.xcresult`.
-- After adding empty-delegate-update protection, all 31 manager / paywall copy tests passed, including the new regression test (zero failures or skips). Result bundle: `/Users/water/Library/Developer/MobileBuildMCP/workspaces/dev-48b27da0eab4/result-bundles/test_sim_2026-10-12T04-21-18-192Z_pid67121_23450b0d.xcresult`. Across the two runs, all 39 distinct tests passed.
-- Localization validation passed for all five app and App Store locales.
-- App Store Connect app `6760964443` has both subscriptions and the lifetime non-consumable in `APPROVED` state, with the unchanged product IDs above.
-- The public SDK endpoint returns all three packages from the current `default` offering. The iOS app launches with RevenueCat configured for StoreKit 2 and receives successful CustomerInfo responses.
-- A bare simulator launch did not resolve App Store products. It does not activate the scheme's StoreKit configuration file; use Xcode's Run configuration for local StoreKit UI testing, or a real sandbox account on a device for end-to-end validation.
-- The repaired `PagePilot.storekit` resolves all three product IDs, the monthly/yearly billing periods, and the local annual seven-day trial. Local transactions verify monthly/yearly/lifetime legacy recognition, refunds, expiration without renewal, and preservation of valid Apple purchases when RevenueCat reports no Pro.
-- An isolated local StoreKit smoke test used the real SDK and PagePilot backend to load the offering, purchase lifetime Pro, confirm an active sandbox `pro` entitlement, and restore access into a new purchase manager with empty cached defaults. RevenueCat's customer API independently confirms customer `pagepilot-local-smoke-6AA7D2B6-3E46-4E5D-931A-3BB67B2C4D0C`, purchase `otpAap1b38ed4b593f30331b7a06b47db6e401`, product `prodaecb834f43`, and entitlement `entl41349e3562`. Its store purchase identifier starts with `StoreKitTest_Transaction_`, proving this is an Xcode synthetic transaction, **not** an Apple sandbox receipt.
-- After testing, the app was rebuilt and launched with the normal iOS public SDK key; no test-only build override is persisted.
+- `AppDelegate` configures RevenueCat before `AppModule` accesses `ProPurchaseManager`. Custom SwiftUI paywall (`PaywallView`) and retention sheets (`PaywallRetentionSheets.swift`) render directly from RevenueCat packages; no RevenueCatUI hosted paywall is used.
+- `ProPurchaseManager` gates:
+  - Free bookshelf limit: **5 Books** (`freeBookLimit = 5`)
+  - Free highlight/note limit: **10 Highlights** (`freeHighlightLimit = 10`)
+  - iCloud Sync (`PaywallContext.cloudSync`)
+  - Nearby iPad / Mac Watch & iPhone Remote relay (`PaywallContext.iPadWatchRelay`)
+  - Historical reading stats (`PaywallContext.readingStats`)
+  - Public Library **For You** AI book picker (`PaywallContext.aiBookPicker`), whose Pro benefit bullet (`paywall_point_ai_picker`) is shown on `PaywallView` **only** when `PublicLibraryAvailabilityService.shared.isAvailable == true`.
+- Network failures preserve cached Pro status. Empty delegate updates trigger guarded re-verification against StoreKit 2 `Transaction.currentEntitlements` before revoking access.
+- DEBUG overrides (`-PagePilotDebugPro`, `ProAccessOverride`, `PaywallExperimentOverride`, `-ShowWelcomeSpecialOfferPreview`, `-ForceShowRescueOffer`) remain available for QA.
 
-## Repeating local integration tests
+## Existing Customers
 
-`ProStoreKitIntegrationTests` is opt-in and skips by default. On iOS 27, StoreKitTest must initialize before the app/SDK makes its first StoreKit connection. For a MobileBuildMCP `test_sim` run, supply:
+Original App Store product IDs (`monthly`, `yearly`, `lifetime`) remain unchanged, preserving existing subscribers' renewal prices and schedules. On first launch with RevenueCat, `syncPurchases()` imports existing Apple purchases without prompting for manual restore; `revenuecat_synced_v1` is written only after confirmed sync. A read-only StoreKit 2 entitlement check (`RevenueCatEntitlementSource.hasVerifiedLegacyPurchase`) guards against accidental revocation if RevenueCat lags behind Apple.
 
-- Build arguments: `CODE_SIGNING_ALLOWED=NO`, `ONLY_ACTIVE_ARCH=YES`, `REVENUECAT_API_KEY=` (empty for this test build only), and `-only-testing:PagePilotTests/ProStoreKitIntegrationTests`.
-- Test-runner environment: `PAGEPILOT_RC_LOCAL_STOREKIT=1`.
-- For the optional network purchase/restore test, also supply `PAGEPILOT_RC_LOCAL_SMOKE=1` and `PAGEPILOT_RC_SMOKE_API_KEY` containing the iOS public SDK key from `Integrations/SPM/RevenueCat.xcconfig`. The test configures RevenueCat after creating its local StoreKit session and uses a unique `pagepilot-local-smoke-…` customer.
+## Verification & Local Testing
 
-The StoreKit file is bundled only in the test target. These transactions use synthetic local prices, do not charge money, and do not verify Apple servers. After testing, rebuild normally without the empty-key override. Do not change the checked-in Debug/Release key to run these tests.
+Unit and integration test suites covering monetization:
 
-## Remaining release acceptance
+- `Tests/ProPurchaseManagerTests.swift` — cached access on errors, legacy sync/retries, delegate updates, expiration, cancellation, restore, public key validation, entitlement mapping, and DEBUG overrides.
+- `Tests/PaywallExperimentTests.swift` — FNV-1a 50/50 bucketing, `_notrial` offering pairing, Keychain persistence, 24h Welcome Special Offer activation/expiry/desk-bar re-surfacing, and ineligibility for prior/active Pro users.
+- `Tests/PaywallSubscriptionCopyTests.swift` — trial and paid billing disclosures across all 5 app locales.
+- `Tests/ProRetentionOfferTests.swift` — abandoned checkout rescue, welcome offer, cancel retention, win-back selection, base-tier exclusion (`neverOfferedIDs`), and 7-day cooldown.
+- `Tests/ProStoreKitIntegrationTests.swift` — opt-in local StoreKitTest suite (`PagePilot.storekit` includes `monthly`, `yearly` with 7-day free trial, `yearly.notrial`, and `lifetime`).
 
-Use a dedicated test installation, not an installation containing a real user's books, for reinstall/restore scenarios:
+**3.0.2 (Build 123) Status**:
+- All 3 no-trial yearly subscriptions (`6850064939`, `6850065304`, `6850065361`) and PagePilot **3.0.2 (Build 123)** passed App Store Review and are `READY_FOR_SALE`.
+- Monetization & localization checks verified prior to Build 123 submission (`PaywallExperimentTests` 12/12, `PaywallSubscriptionCopyTests` 16/16, `ProRetentionOfferTests` 13/13, plus `scripts/validate-localization.py` across all 5 locales).
 
-1. On a device signed into an Apple sandbox account, purchase a current offering package and verify the correct customer, transaction, and active `pro` entitlement in RevenueCat's Sandbox view.
-2. Cancel the Apple purchase sheet and verify no error alert, loading state is cleared, and another attempt is possible.
-3. Reinstall the dedicated test app, sign into the same sandbox account, and restore from the paywall. Verify Pro and its gated features return.
-4. Upgrade an existing subscriber's installation in place (do not uninstall). Verify no new purchase is required, Pro remains available, and the original purchase is recognized by RevenueCat after synchronization.
+### Running Opt-In Local StoreKit Tests
 
-Before releasing, verify a sandbox purchase and restore against the PagePilot project and an existing subscriber's entitlement after synchronization. Local code tests alone cannot prove a real customer's receipt migration.
+`ProStoreKitIntegrationTests` skips by default. To run locally with `PagePilot.storekit`:
+
+- Build arguments: `CODE_SIGNING_ALLOWED=NO`, `ONLY_ACTIVE_ARCH=YES`, `REVENUECAT_API_KEY=` (empty for this test build only), `-only-testing:PagePilotTests/ProStoreKitIntegrationTests`.
+- Test environment: `PAGEPILOT_RC_LOCAL_STOREKIT=1` (add `PAGEPILOT_RC_LOCAL_SMOKE=1` and `PAGEPILOT_RC_SMOKE_API_KEY` for the optional live RevenueCat sandbox smoke test).
+- Never persist an empty-key override; rebuild normally afterward.
+
+## Release Acceptance Checklist (Sandbox / Device)
+
+Use a dedicated test installation (never one holding real user books) when testing reinstall/restore flows:
+
+1. Purchase a current offering package (including Group B `_notrial` or 24h Welcome Special Offer) on a real device signed into an Apple sandbox account and verify the customer, transaction, subscriber attributes, and active `pro` entitlement in RevenueCat Sandbox.
+2. Cancel the Apple purchase sheet and verify loading state clears cleanly, no error alert appears, and Group B activates the 24h Welcome Special Offer (or Group A respects rescue cooldown).
+3. Reinstall and tap **Restore Purchases** from the paywall; verify Pro Access returns and Keychain preserves prior experiment eligibility.
+4. Upgrade an existing subscriber in place without uninstalling; verify Pro remains uninterrupted and no welcome offer is shown.
