@@ -160,12 +160,44 @@ final class FileOpenAndShareInboxTests: XCTestCase {
         let attributes = try XCTUnwrap(extensionDict["NSExtensionAttributes"] as? [String: Any])
         let activationRule = try XCTUnwrap(attributes["NSExtensionActivationRule"] as? String)
         XCTAssertFalse(activationRule.contains("TRUEPREDICATE"), "App Store rejects TRUEPREDICATE activation rules")
+        XCTAssertFalse(activationRule.contains(" NONE "), "Avoid NONE with UTI-CONFORMS-TO in NSExtensionActivationRule")
         XCTAssertTrue(activationRule.contains("org.idpf.epub-container"))
         XCTAssertTrue(activationRule.contains("com.apple.ibooks.epub"))
         XCTAssertTrue(activationRule.contains("com.adobe.pdf"))
         XCTAssertTrue(activationRule.contains("public.file-url"))
-        XCTAssertTrue(activationRule.contains("public.image"))
-        XCTAssertTrue(activationRule.contains("public.movie"))
+        XCTAssertTrue(activationRule.contains("public.item"))
+        XCTAssertTrue(activationRule.contains("com.apple.package"))
+
+        // Evaluate the real predicate across iCloud Drive Send Copy, thumbnail-paired files, packages, and media exclusions.
+        final class MockAttachment: NSObject {
+            @objc let registeredTypeIdentifiers: [String]
+            init(_ types: [String]) { self.registeredTypeIdentifiers = types }
+        }
+        final class MockExtensionItem: NSObject {
+            @objc let attachments: [MockAttachment]
+            init(_ attachments: [MockAttachment]) { self.attachments = attachments }
+        }
+        final class MockRoot: NSObject {
+            @objc let extensionItems: [MockExtensionItem]
+            init(_ items: [MockExtensionItem]) { self.extensionItems = items }
+        }
+
+        let predicate = NSPredicate(format: activationRule)
+        func matches(_ types: [String]) -> Bool {
+            predicate.evaluate(with: MockRoot([MockExtensionItem([MockAttachment(types)])]))
+        }
+
+        XCTAssertTrue(matches(["org.idpf.epub-container"]))
+        XCTAssertTrue(matches(["com.adobe.pdf", "public.file-url"]))
+        XCTAssertTrue(matches(["public.file-url", "public.png"]), "iCloud / Files Send Copy with cover thumbnail must match")
+        XCTAssertTrue(matches(["public.data"]), "Cloud placeholder / generic file data must match")
+        XCTAssertTrue(matches(["public.item"]), "Generic iCloud item must match")
+        XCTAssertTrue(matches(["com.apple.package"]), "Unpacked Apple Books EPUB package must match")
+        XCTAssertTrue(matches(["public.url"]), "Safari web article URL must match")
+        XCTAssertFalse(matches(["public.jpeg"]), "Pure photo share should not activate ebook importer")
+        XCTAssertFalse(matches(["public.heic"]), "Pure HEIC photo share should not activate ebook importer")
+        XCTAssertFalse(matches(["com.apple.quicktime-movie"]), "Pure movie share should not activate ebook importer")
+        XCTAssertFalse(matches(["public.folder"]), "Plain folder should not activate ebook importer")
 
         let localizations = Set(info["CFBundleLocalizations"] as? [String] ?? [])
         XCTAssertTrue(Set(["zh-Hans", "en", "es", "fr", "de"]).isSubset(of: localizations))

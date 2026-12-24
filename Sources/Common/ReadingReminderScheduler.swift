@@ -92,6 +92,8 @@ enum ReadingReminderPolicy {
 
 enum TrialEndingReminderPolicy {
     static let identifier = "pagepilot.trial.ending.reminder"
+    static let cancelledOfferKind = "trial_cancelled_offer"
+    static let leadDayOptions = [1, 2, 3]
 
     static func totalDays(for period: PaywallTrialPeriod) -> Int {
         switch period.unit {
@@ -102,11 +104,39 @@ enum TrialEndingReminderPolicy {
         }
     }
 
-    static func leadDays(ofTrial days: Int) -> Int { days >= 4 ? 2 : 1 }
+    static func leadDays(ofTrial days: Int, preferred: Int? = nil) -> Int {
+        let defaultLead = days >= 4 ? 2 : 1
+        guard let preferred, preferred >= 1 else { return defaultLead }
+        let maxLead = max(1, days - 1)
+        return min(preferred, maxLead)
+    }
 
-    static func fireDate(endingAt end: Date, totalDays: Int, calendar: Calendar = .current) -> Date? {
-        guard totalDays >= 2, let day = calendar.date(byAdding: .day, value: -leadDays(ofTrial: totalDays), to: end) else { return nil }
-        return calendar.date(bySettingHour: 10, minute: 0, second: 0, of: day)
+    static func fireDate(
+        endingAt end: Date,
+        totalDays: Int,
+        preferredLeadDays: Int? = nil,
+        calendar: Calendar = .current,
+        now: Date? = nil
+    ) -> Date? {
+        guard totalDays >= 2 else { return nil }
+        let lead = leadDays(ofTrial: totalDays, preferred: preferredLeadDays)
+        if let day = calendar.date(byAdding: .day, value: -lead, to: end),
+           let candidate = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: day) {
+            if let now {
+                if candidate > now { return candidate }
+            } else {
+                return candidate
+            }
+        }
+        // If the preferred reminder window has already passed (e.g. user cancelled late in the trial),
+        // fall back to 1 day before expiry at 10:00 if still in the future.
+        guard let now, lead > 1,
+              let fallbackDay = calendar.date(byAdding: .day, value: -1, to: end),
+              let fallback = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: fallbackDay),
+              fallback > now else {
+            return nil
+        }
+        return fallback
     }
 }
 
@@ -114,6 +144,7 @@ enum TrialEndingReminderPolicy {
 final class ReadingReminderScheduler {
     static let shared = ReadingReminderScheduler()
     static let wantsTrialReminderKey = "pagepilot_wants_trial_reminder"
+    static let trialReminderLeadDaysKey = "pagepilot_trial_reminder_lead_days"
     private static let questionDaysKey = "reading_reminder_question_days"
     private static let identifiers = [ReadingReminderPolicy.identifier]
         + (0...ReadingReminderPolicy.lastDay).map { "\(ReadingReminderPolicy.identifier).\($0)" }
@@ -126,6 +157,15 @@ final class ReadingReminderScheduler {
 
     var wantsTrialReminder: Bool {
         UserDefaults.standard.object(forKey: Self.wantsTrialReminderKey) as? Bool ?? true
+    }
+
+    var preferredTrialReminderLeadDays: Int {
+        let stored = UserDefaults.standard.integer(forKey: Self.trialReminderLeadDaysKey)
+        return stored >= 1 ? stored : 2
+    }
+
+    func setPreferredTrialReminderLeadDays(_ days: Int) {
+        UserDefaults.standard.set(max(1, min(days, 3)), forKey: Self.trialReminderLeadDaysKey)
     }
 
     @discardableResult
@@ -250,21 +290,45 @@ final class ReadingReminderScheduler {
     @discardableResult
     func refreshTrialReminder(_ status: ProSubscriptionStatus) async -> Bool {
         guard status != .empty else { return false }
-        guard status.isInTrial, status.willRenew, wantsTrialReminder, let end = status.expirationDate, let start = status.startDate,
-              let date = TrialEndingReminderPolicy.fireDate(endingAt: end, totalDays: Int((end.timeIntervalSince(start) / 86400).rounded())),
-              date > Date() else {
+        let isCancelledTrial = status.isInTrial && !status.willRenew
+        let shouldRemind = status.isInTrial && (wantsTrialReminder || isCancelledTrial)
+        let now = Date()
+        guard shouldRemind, let end = status.expirationDate, end > now else {
             center.removePendingNotificationRequests(withIdentifiers: [TrialEndingReminderPolicy.identifier])
             return false
         }
-        guard await center.notificationSettings().authorizationStatus != .denied,
-              let price = ProPurchaseManager.shared.pricePhrase(of: status.productID) else { return false }
+        let totalDays: Int = {
+            if let start = status.startDate {
+                return max(2, Int((end.timeIntervalSince(start) / 86400).rounded()))
+            }
+            return 7
+        }()
+        guard let date = TrialEndingReminderPolicy.fireDate(
+            endingAt: end,
+            totalDays: totalDays,
+            preferredLeadDays: preferredTrialReminderLeadDays,
+            now: now
+        ) else {
+            center.removePendingNotificationRequests(withIdentifiers: [TrialEndingReminderPolicy.identifier])
+            return false
+        }
+        guard await center.notificationSettings().authorizationStatus != .denied else { return false }
 
-        let seconds = ReadingPeriod.reading(since: start, in: ReadingStatsStore.shared.snapshot(for: .summary).dailyStats).seconds
         let content = UNMutableNotificationContent()
-        content.title = String(format: NSLocalizedString("pro_trial_until", comment: ""), end.dayText)
-        content.body = seconds < 600
-            ? String(format: NSLocalizedString("pro_trial_notice", comment: ""), price)
-            : String(format: NSLocalizedString("pro_trial_notice_reading", comment: ""), price, ReadingStatsView.duration(seconds))
+        if isCancelledTrial {
+            content.title = String(format: NSLocalizedString("pro_trial_cancelled_notice_title", comment: ""), end.dayText)
+            content.body = NSLocalizedString("pro_trial_cancelled_notice_body", comment: "")
+            content.userInfo = ["kind": TrialEndingReminderPolicy.cancelledOfferKind]
+        } else {
+            guard let start = status.startDate,
+                  let price = ProPurchaseManager.shared.pricePhrase(of: status.productID) else { return false }
+            let seconds = ReadingPeriod.reading(since: start, in: ReadingStatsStore.shared.snapshot(for: .summary).dailyStats).seconds
+            content.title = String(format: NSLocalizedString("pro_trial_until", comment: ""), end.dayText)
+            content.body = seconds < 600
+                ? String(format: NSLocalizedString("pro_trial_notice", comment: ""), price)
+                : String(format: NSLocalizedString("pro_trial_notice_reading", comment: ""), price, ReadingStatsView.duration(seconds))
+            content.userInfo = ["kind": "trial"]
+        }
         content.sound = .default
         return (try? await center.add(request(content, at: date, identifier: TrialEndingReminderPolicy.identifier))) != nil
     }

@@ -509,9 +509,12 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     @MainActor
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let request = response.notification.request
-        let kind = request.identifier == TrialEndingReminderPolicy.identifier ? "trial" : request.content.userInfo["kind"] as? String
+        let userInfoKind = request.content.userInfo["kind"] as? String
+        let kind = userInfoKind ?? (request.identifier == TrialEndingReminderPolicy.identifier ? "trial" : nil)
         Analytics.shared.log(.notificationOpened(kind: kind ?? "unknown"))
-        if kind == "trial" {
+        if kind == TrialEndingReminderPolicy.cancelledOfferKind {
+            AppIntentNavigationCoordinator.shared.request(.openTrialCancelOffer)
+        } else if kind == "trial" {
             AppIntentNavigationCoordinator.shared.request(.openProStatus)
         } else if kind == ReadingReminder.Kind.recap.rawValue {
             AppIntentNavigationCoordinator.shared.request(.openJournal)
@@ -616,6 +619,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        InactivitySpecialOfferPolicy.recordAppActive()
         ReadingReminderScheduler.shared.removeDelivered()
         if appDelegate.hasSeenOnboarding {
             drainShareInbox(batchID: nil, from: window?.rootViewController)

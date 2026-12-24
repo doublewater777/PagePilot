@@ -479,13 +479,83 @@ final class ProPurchaseManager: ObservableObject {
     @MainActor
     func resolveCancelRetentionOffer(forceRefresh: Bool = false) async -> ProResolvedOffer? {
         let status = await refreshSubscriptionStatus(forceRefresh: forceRefresh)
+        let isCancelledTrial = status.isInTrial && !status.willRenew
+        let offerKind: ProOfferKind = isCancelledTrial ? .trialCancelSpecialOffer : .cancelRetention
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ForceShowTrialCancelOffer") {
+            return ProOfferBuilder.debugPreviewOffer(kind: .trialCancelSpecialOffer)
+        }
+        #endif
         guard status.isAutoRenewingSubscription else { return nil }
+        let standard = products.isEmpty ? await loadProducts() : products
         let available = await loadOfferProducts(forceReload: forceRefresh)
-        guard !available.isEmpty,
+        let mergedProducts = Self.mergePurchasableProducts(
+            primary: available,
+            fallback: standard.map(ProPurchasableProduct.init(proStoreProduct:))
+        )
+        guard !mergedProducts.isEmpty,
               let decision = ProOfferSelectionPolicy.selectCancelRetention(
-                  status: status, candidates: available.map(ProOfferBuilder.candidate(from:))
+                  status: status, candidates: mergedProducts.map(ProOfferBuilder.candidate(from:))
               ) else { return nil }
-        return ProOfferBuilder.materialize(decision: decision, kind: .cancelRetention, products: available)
+        return ProOfferBuilder.materialize(
+            decision: decision,
+            kind: offerKind,
+            products: mergedProducts,
+            isTrialEligible: false
+        )
+    }
+
+    @MainActor
+    func resolveComebackSpecialOffer() async -> ProResolvedOffer? {
+        guard !hasProAccess else { return nil }
+        if paywallExperimentVariant.supportsWelcomeSpecialOffer,
+           let welcome = await resolveWelcomeSpecialOffer(activateIfEligible: true) {
+            return welcome
+        }
+        let standard = products.isEmpty ? await loadProducts() : products
+        let available = await loadOfferProducts()
+        let mergedProducts = Self.mergePurchasableProducts(
+            primary: available,
+            fallback: standard.map(ProPurchasableProduct.init(proStoreProduct:))
+        )
+        guard !standard.isEmpty, !mergedProducts.isEmpty,
+              let decision = ProOfferSelectionPolicy.selectComebackSpecialOffer(
+                  standardProducts: standard.map { ProOfferBuilder.candidate(from: ProPurchasableProduct(proStoreProduct: $0)) },
+                  allCandidates: mergedProducts.map(ProOfferBuilder.candidate(from:)),
+                  excludeTrialProducts: paywallExperimentVariant.prefersNoTrialPaywall || subscriptionStatus.hasPriorSubscription
+              ) else {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-ForceShowComebackOffer") {
+                return ProOfferBuilder.debugPreviewOffer(kind: .comebackSpecialOffer)
+            }
+            #endif
+            return nil
+        }
+        let isTrialEligible: Bool = {
+            guard !paywallExperimentVariant.prefersNoTrialPaywall, !subscriptionStatus.hasPriorSubscription else { return false }
+            return false
+        }()
+        return ProOfferBuilder.materialize(
+            decision: decision,
+            kind: .comebackSpecialOffer,
+            products: mergedProducts,
+            isTrialEligible: isTrialEligible
+        )
+    }
+
+    private static func mergePurchasableProducts(
+        primary: [ProPurchasableProduct],
+        fallback: [ProPurchasableProduct]
+    ) -> [ProPurchasableProduct] {
+        var result = primary
+        var seen = Set(primary.map { "\($0.id)|\($0.offeringIdentifier)" })
+        for item in fallback {
+            let key = "\(item.id)|\(item.offeringIdentifier)"
+            if seen.insert(key).inserted {
+                result.append(item)
+            }
+        }
+        return result
     }
 
     @MainActor
@@ -516,7 +586,7 @@ final class ProPurchaseManager: ObservableObject {
             Analytics.shared.log(.rescueOfferAccepted(productID: offer.targetProductID, savingsPercent: offer.savingsPercent, source: analyticsSource))
         case .welcomeSpecialOffer:
             Analytics.shared.log(.welcomeSpecialOfferAccepted(productID: offer.targetProductID, savingsPercent: offer.savingsPercent, source: analyticsSource))
-        case .cancelRetention, .winBack:
+        case .cancelRetention, .trialCancelSpecialOffer, .comebackSpecialOffer, .winBack:
             Analytics.shared.log(.retentionOfferAccepted(productID: offer.targetProductID, kind: offer.kind.rawValue, savingsPercent: offer.savingsPercent))
         }
     }

@@ -140,6 +140,8 @@ enum ProOfferKind: String, Equatable {
     case abandonedCheckoutRescue = "abandoned_checkout_rescue"
     case welcomeSpecialOffer = "welcome_special_offer"
     case cancelRetention = "cancel_retention"
+    case trialCancelSpecialOffer = "trial_cancel_special_offer"
+    case comebackSpecialOffer = "comeback_special_offer"
     case winBack = "win_back"
 }
 
@@ -252,8 +254,40 @@ enum ProOfferSelectionPolicy {
         if let promo = promoDecision(for: current) { return promo }
 
         let currentKind = status.planKind ?? PaywallPlanKind(productID: currentProductID)
-        let cheaper = cheaperCandidates(from: candidates, than: current, subscriptionsOnly: true, excludeTrials: false)
-        return selectBest(from: cheaper, dedicatedOfferings: retentionOfferingIDs, preferredKind: currentKind, reference: current)
+        let isCancelledTrial = status.isInTrial && !status.willRenew
+        let cheaper = cheaperCandidates(
+            from: candidates,
+            than: current,
+            subscriptionsOnly: true,
+            excludeTrials: isCancelledTrial
+        )
+        let offerings = isCancelledTrial ? retentionOfferingIDs.union(rescueOfferingIDs) : retentionOfferingIDs
+        return selectBest(from: cheaper, dedicatedOfferings: offerings, preferredKind: currentKind, reference: current)
+    }
+
+    static func selectComebackSpecialOffer(
+        standardProducts: [ProOfferCandidate],
+        allCandidates: [ProOfferCandidate],
+        excludeTrialProducts: Bool = false
+    ) -> ProOfferSelectionDecision? {
+        guard let anchor = standardProducts.first(where: { $0.planKind == .yearly })
+            ?? standardProducts.first(where: { $0.planKind == .monthly }),
+              anchor.price > 0 else { return nil }
+
+        if let promo = promoDecision(for: anchor) { return promo }
+
+        let cheaper = cheaperCandidates(
+            from: allCandidates,
+            than: anchor,
+            subscriptionsOnly: false,
+            excludeTrials: excludeTrialProducts
+        )
+        return selectBest(
+            from: cheaper,
+            dedicatedOfferings: rescueOfferingIDs.union(retentionOfferingIDs),
+            preferredKind: anchor.planKind,
+            reference: anchor
+        )
     }
 
     static func selectWinBack(
@@ -380,6 +414,77 @@ enum ProRescueCooldownPolicy {
     }
 }
 
+// MARK: - Long-Inactivity Comeback Special Offer Policy
+
+enum InactivitySpecialOfferPolicy {
+    static let lastActiveKey = "pagepilot_last_app_active_at"
+    static let lastShownKey = "pagepilot_comeback_offer_last_shown_at"
+    static let minimumInactivityInterval: TimeInterval = 7 * 24 * 60 * 60
+    static let cooldownInterval: TimeInterval = 14 * 24 * 60 * 60
+
+    @MainActor
+    private(set) static var pendingInactivityGap: TimeInterval = 0
+
+    /// Captures the gap since the previous foreground session and updates `lastActiveKey`.
+    @MainActor
+    @discardableResult
+    static func recordAppActive(defaults: UserDefaults = .standard, now: Date = Date()) -> TimeInterval {
+        let previous = defaults.object(forKey: lastActiveKey) as? Date
+        defaults.set(now, forKey: lastActiveKey)
+        guard let previous else { return 0 }
+        let gap = max(0, now.timeIntervalSince(previous))
+        if gap >= minimumInactivityInterval {
+            pendingInactivityGap = max(pendingInactivityGap, gap)
+        }
+        return gap
+    }
+
+    static func shouldPresentOffer(
+        hasProAccess: Bool,
+        hasSeenOnboarding: Bool,
+        inactivityGap: TimeInterval,
+        lastShownDate: Date?,
+        alreadyShownInSession: Bool,
+        now: Date = Date(),
+        forceShow: Bool = false
+    ) -> Bool {
+        if forceShow { return !hasProAccess && !alreadyShownInSession }
+        guard !hasProAccess, hasSeenOnboarding, !alreadyShownInSession else { return false }
+        guard inactivityGap >= minimumInactivityInterval else { return false }
+        return lastShownDate.map { now.timeIntervalSince($0) >= cooldownInterval } ?? true
+    }
+
+    @MainActor
+    static func canPresentNow(
+        hasProAccess: Bool,
+        hasSeenOnboarding: Bool,
+        alreadyShownInSession: Bool,
+        defaults: UserDefaults = .standard,
+        now: Date = Date()
+    ) -> Bool {
+        #if DEBUG
+        let forceShow = ProcessInfo.processInfo.arguments.contains("-ForceShowComebackOffer")
+        #else
+        let forceShow = false
+        #endif
+        return shouldPresentOffer(
+            hasProAccess: hasProAccess,
+            hasSeenOnboarding: hasSeenOnboarding,
+            inactivityGap: pendingInactivityGap,
+            lastShownDate: defaults.object(forKey: lastShownKey) as? Date,
+            alreadyShownInSession: alreadyShownInSession,
+            now: now,
+            forceShow: forceShow
+        )
+    }
+
+    @MainActor
+    static func markPresented(defaults: UserDefaults = .standard, now: Date = Date()) {
+        pendingInactivityGap = 0
+        defaults.set(now, forKey: lastShownKey)
+    }
+}
+
 // MARK: - Offer Materialization Helper
 
 enum ProOfferBuilder {
@@ -432,19 +537,20 @@ enum ProOfferBuilder {
     #if DEBUG
     static func debugPreviewOffer(kind: ProOfferKind, expiresAt: Date? = nil) -> ProResolvedOffer {
         let isChinese = AppAppearancePreferences.language == .simplifiedChinese
-        let isWelcome = kind == .welcomeSpecialOffer
-        let offerPrice = isWelcome ? (isChinese ? "¥58" : "$8.99") : (isChinese ? "¥68" : "$9.99")
+        let isSpecial = kind == .welcomeSpecialOffer || kind == .comebackSpecialOffer || kind == .trialCancelSpecialOffer
+        let offerPrice = isSpecial ? (isChinese ? "¥58" : "$8.99") : (isChinese ? "¥68" : "$9.99")
         let referencePrice = isChinese ? "¥88" : "$12.99"
-        let savings = isWelcome ? (isChinese ? 34 : 31) : 23
+        let savings = isSpecial ? (isChinese ? 34 : 31) : 23
         let disclosure = String(
             format: NSLocalizedString("paywall_purchase_disclosure_paid", comment: ""),
             isChinese ? "\(offerPrice) / 年" : "\(offerPrice) / year"
         )
-        let resolvedExpiry = isWelcome ? (expiresAt ?? Date().addingTimeInterval(PaywallExperimentPolicy.defaultSpecialOfferDuration)) : expiresAt
+        let resolvedExpiry = kind == .welcomeSpecialOffer ? (expiresAt ?? Date().addingTimeInterval(PaywallExperimentPolicy.defaultSpecialOfferDuration)) : expiresAt
         return ProResolvedOffer(
             id: "debug:\(kind.rawValue)", kind: kind, targetProduct: nil, promotionalDiscount: nil, planKind: .yearly,
             referenceDisplayPrice: referencePrice, offerDisplayPrice: offerPrice,
             savingsPercent: savings, renewalDisclosure: disclosure,
+            isFirstYear: kind == .trialCancelSpecialOffer,
             expiresAt: resolvedExpiry, isDebugPreview: true
         )
     }

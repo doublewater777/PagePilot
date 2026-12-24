@@ -15,6 +15,7 @@ protocol HomeModuleAPI {
     var rootViewController: UINavigationController { get }
 
     @MainActor func showProStatus(source: String)
+    @MainActor func showTrialCancelOffer(source: String)
 }
 
 protocol HomeModuleDelegate: ModuleDelegate {
@@ -49,6 +50,11 @@ final class HomeModule: HomeModuleAPI {
     func showProStatus(source: String) {
         rootViewController.popToRootViewController(animated: false)
         viewModel.proStatusSource = source
+    }
+
+    func showTrialCancelOffer(source: String) {
+        rootViewController.popToRootViewController(animated: false)
+        viewModel.trialCancelOfferSource = source
     }
 
     private(set) lazy var rootViewController: UINavigationController = {

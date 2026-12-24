@@ -28,7 +28,10 @@ final class ImportActionViewController: UIViewController {
         (UTType.zip.identifier, "zip"),
         (UTType.audio.identifier, nil),
         (UTType.plainText.identifier, "txt"),
+        (UTType.compositeContent.identifier, nil),
+        (UTType.package.identifier, nil),
         (UTType.data.identifier, nil),
+        (UTType.item.identifier, nil),
     ]
 
     private let cardView = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
@@ -232,7 +235,8 @@ final class ImportActionViewController: UIViewController {
 
         for candidate in Self.prioritizedDocumentTypes {
             guard provider.hasItemConformingToTypeIdentifier(candidate.uti) else { continue }
-            if candidate.uti == UTType.data.identifier,
+            if (candidate.uti == UTType.data.identifier || candidate.uti == UTType.item.identifier),
+               !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
                (provider.hasItemConformingToTypeIdentifier(UTType.image.identifier)
                 || provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier)) {
                 continue

@@ -26,17 +26,36 @@ struct AbandonedCheckoutRescueSheet: View {
     @State private var didAccept = false
 
     private var isWelcomeSpecial: Bool { offer.kind == .welcomeSpecialOffer }
+    private var isSpecialHighlight: Bool {
+        offer.kind == .welcomeSpecialOffer || offer.kind == .trialCancelSpecialOffer || offer.kind == .comebackSpecialOffer
+    }
 
     private var titleKey: String {
-        isWelcomeSpecial ? "welcome_offer_title" : "rescue_offer_title"
+        switch offer.kind {
+        case .welcomeSpecialOffer: return "welcome_offer_title"
+        case .trialCancelSpecialOffer: return "trial_cancel_offer_title"
+        case .comebackSpecialOffer: return "comeback_offer_title"
+        case .abandonedCheckoutRescue, .cancelRetention, .winBack: return "rescue_offer_title"
+        }
     }
 
     private var subtitleKey: String {
-        isWelcomeSpecial ? "welcome_offer_subtitle" : "rescue_offer_subtitle"
+        switch offer.kind {
+        case .welcomeSpecialOffer: return "welcome_offer_subtitle"
+        case .trialCancelSpecialOffer: return "trial_cancel_offer_subtitle"
+        case .comebackSpecialOffer: return "comeback_offer_subtitle"
+        case .abandonedCheckoutRescue, .cancelRetention, .winBack: return "rescue_offer_subtitle"
+        }
     }
 
     private var effectiveDeclineKey: LocalizedStringKey {
-        decline ?? (isWelcomeSpecial ? "welcome_offer_decline" : "rescue_offer_decline")
+        if let decline { return decline }
+        switch offer.kind {
+        case .welcomeSpecialOffer: return "welcome_offer_decline"
+        case .trialCancelSpecialOffer: return "trial_cancel_offer_decline"
+        case .comebackSpecialOffer: return "comeback_offer_decline"
+        case .abandonedCheckoutRescue, .cancelRetention, .winBack: return "rescue_offer_decline"
+        }
     }
 
     private var planTitle: String {
@@ -53,12 +72,18 @@ struct AbandonedCheckoutRescueSheet: View {
             PaintedTab(layout: layout, title: nil, artHeight: layout.size.height * 0.24...layout.size.height * 0.6, overlap: 16) {
                 PaywallStudy(layout: layout, scale: 1.5)
             } actions: {
-                HomePaintedCloseBar(layout: layout, brandTitle: isWelcomeSpecial ? "PagePilot Pro" : nil, isDisabled: isPurchasing) { dismiss() }
+                HomePaintedCloseBar(layout: layout, brandTitle: isSpecialHighlight ? "PagePilot Pro" : nil, isDisabled: isPurchasing) { dismiss() }
             } page: {
                 VStack(spacing: 0) {
                     if isWelcomeSpecial, let expiresAt = offer.expiresAt {
                         welcomeCountdownBadge(until: expiresAt)
                             .padding(.bottom, 12)
+                    } else if offer.kind == .trialCancelSpecialOffer || offer.kind == .comebackSpecialOffer {
+                        specialOfferPill(
+                            icon: offer.kind == .trialCancelSpecialOffer ? "sparkles" : "gift.fill",
+                            textKey: offer.kind == .trialCancelSpecialOffer ? "trial_cancel_offer_pill" : "comeback_offer_pill"
+                        )
+                        .padding(.bottom, 12)
                     }
                     PaintedWords(title: homeL10n(titleKey), layout: layout) {
                         PaintedText(text: homeL10n(subtitleKey), font: layout.textFont)
@@ -72,8 +97,13 @@ struct AbandonedCheckoutRescueSheet: View {
                             ProgressView().tint(AppColors.primaryButtonForeground)
                         } else {
                             let ctaKey: String = {
-                                if isWelcomeSpecial { return "welcome_offer_cta_format" }
-                                return offer.kind == .cancelRetention && offer.isFirstYear ? "rescue_offer_cta_renew" : "rescue_offer_cta_format"
+                                switch offer.kind {
+                                case .welcomeSpecialOffer: return "welcome_offer_cta_format"
+                                case .trialCancelSpecialOffer: return "trial_cancel_offer_cta_format"
+                                case .comebackSpecialOffer: return "comeback_offer_cta_format"
+                                case .cancelRetention where offer.isFirstYear: return "rescue_offer_cta_renew"
+                                case .abandonedCheckoutRescue, .cancelRetention, .winBack: return "rescue_offer_cta_format"
+                                }
                             }()
                             Text(homeL10n(ctaKey, offer.offerDisplayPrice))
                         }
@@ -132,6 +162,20 @@ struct AbandonedCheckoutRescueSheet: View {
         }
     }
 
+    private func specialOfferPill(icon: String, textKey: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.caption.weight(.semibold))
+            Text(homeL10n(textKey))
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(AppColors.accentBlue)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.18 : 0.10), in: Capsule())
+        .overlay(Capsule().stroke(AppColors.accentBlue.opacity(0.24), lineWidth: 0.75))
+    }
+
     private var priceCard: some View {
         let plan = VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
@@ -161,8 +205,8 @@ struct AbandonedCheckoutRescueSheet: View {
         .homeRimCard(
             cornerRadius: 16,
             colorScheme: colorScheme,
-            border: isWelcomeSpecial ? AppColors.accentBlue.opacity(0.55) : nil,
-            lineWidth: isWelcomeSpecial ? 1.4 : 0.75
+            border: isSpecialHighlight ? AppColors.accentBlue.opacity(0.55) : nil,
+            lineWidth: isSpecialHighlight ? 1.4 : 0.75
         )
         .accessibilityElement(children: .combine)
     }

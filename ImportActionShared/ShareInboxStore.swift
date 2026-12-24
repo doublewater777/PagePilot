@@ -56,8 +56,8 @@ struct ShareInboxStore {
     ) throws -> URL {
         guard let inboxDirectory else { throw StoreError.appGroupUnavailable }
 
-        let values = try? sourceURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-        if values?.isRegularFile == false {
+        let values = try? sourceURL.resourceValues(forKeys: [.isRegularFileKey, .isPackageKey, .fileSizeKey])
+        if values?.isRegularFile == false, values?.isPackage != true {
             throw StoreError.unreadableFile
         }
         if let size = values?.fileSize, Int64(size) > Self.maxStagingFileBytes {
@@ -240,13 +240,16 @@ struct ShareInboxStore {
     private func regularFiles(in directory: URL) -> [URL] {
         guard let entries = try? fileManager.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey],
+            includingPropertiesForKeys: [.isRegularFileKey, .isPackageKey],
             options: [.skipsHiddenFiles]
         ) else {
             return []
         }
         return entries
-            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            .filter {
+                let values = try? $0.resourceValues(forKeys: [.isRegularFileKey, .isPackageKey])
+                return values?.isRegularFile == true || values?.isPackage == true
+            }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 }

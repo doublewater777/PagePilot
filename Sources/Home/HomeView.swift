@@ -83,6 +83,7 @@ final class HomeViewModel: ObservableObject {
     @Published var hasLoadedBooks = false
     @Published var statsRefreshID = UUID()
     @Published var proStatusSource: String?
+    @Published var trialCancelOfferSource: String?
     @Published private(set) var pendingDeletionCount = 0
     @Published private(set) var isCommittingDeletion = false
     @Published var deletionFailures: [Book] = []
@@ -495,7 +496,29 @@ struct HomeView: View {
         }
         .onChange(of: proPurchase.subscriptionStatus) { suggest() }
         .onReceive(NotificationCenter.default.publisher(for: .proAccessDidChange)) { _ in suggest() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in lookForCopiedLink() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            lookForCopiedLink()
+            Task { @MainActor in
+                if proPurchase.subscriptionStatus.isAutoRenewingSubscription {
+                    _ = await proPurchase.refreshSubscriptionStatus(forceRefresh: true)
+                }
+                suggest()
+            }
+        }
+        .onChange(of: viewModel.trialCancelOfferSource) { _, source in
+            guard let source else { return }
+            viewModel.trialCancelOfferSource = nil
+            Task { @MainActor in
+                if let offer = await proPurchase.resolveCancelRetentionOffer(forceRefresh: true) {
+                    if let end = proPurchase.subscriptionStatus.expirationDate {
+                        ProDeskNotice.markNoticed(.leaving, end: end)
+                    }
+                    showOffer(offer)
+                } else {
+                    viewModel.proStatusSource = source
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .deskImportDidChange)) { isImporting = $0.object as? Bool ?? false }
         .sheet(item: $paywallPresentation) { PaywallView(context: $0.context, analyticsSource: $0.source) }
         .sheet(item: $proOffer) { offer in
@@ -836,6 +859,14 @@ struct HomeView: View {
                 return
             }
             proPurchase.checkWelcomeOfferExpiration()
+            #if DEBUG
+            let forceTrialCancel = ProcessInfo.processInfo.arguments.contains("-ForceShowTrialCancelOffer")
+            if forceTrialCancel, !hasOfferedPro, let offer = await proPurchase.resolveCancelRetentionOffer() {
+                guard isFree else { return }
+                showOffer(offer)
+                return
+            }
+            #endif
             let status = proPurchase.subscriptionStatus
             let notice = ProDeskNotice.notice(for: status, wantsTrialReminder: ReadingReminderScheduler.shared.wantsTrialReminder,
                                               lastNoticed: ProDeskNotice.lastNoticed())
@@ -851,6 +882,14 @@ struct HomeView: View {
                 ProDeskNotice.markNoticed(.ended, end: end)
                 if status.isInTrial { Analytics.shared.log(.trialExpired) }
                 if let offer { showOffer(offer) } else { offerPro(.ended, source: "desk_pro_ended") }
+            } else if InactivitySpecialOfferPolicy.canPresentNow(
+                hasProAccess: proPurchase.hasProAccess,
+                hasSeenOnboarding: UserDefaults.standard.bool(forKey: "hasSeenOnboarding"),
+                alreadyShownInSession: hasOfferedPro
+            ), let offer = await proPurchase.resolveComebackSpecialOffer() {
+                guard isFree else { return }
+                InactivitySpecialOfferPolicy.markPresented()
+                showOffer(offer)
             } else if case let .endsSoon(end) = notice {
                 withAnimation(.easeOut(duration: 0.2)) { proEnd = end }
             } else if let moment = offerMoment {

@@ -158,6 +158,12 @@ final class AppModule {
     }
 
     @MainActor
+    func showTrialCancelOffer() {
+        selectTab(.desk)
+        home.showTrialCancelOffer(source: "trial_cancelled_notification")
+    }
+
+    @MainActor
     func openBook(_ book: Book, locator: Locator? = nil) {
         Task { @MainActor in
             let nav = home.rootViewController

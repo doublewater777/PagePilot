@@ -41,6 +41,7 @@ final class AppIntentNavigationCoordinator {
         case openBook(bookId: Book.Id)
         case openJournal
         case openProStatus
+        case openTrialCancelOffer
     }
 
     static let shared = AppIntentNavigationCoordinator()
@@ -171,6 +172,7 @@ final class AppIntentNavigationCoordinator {
             }
         case .openJournal: app.selectTab(.journal)
         case .openProStatus: app.showProStatus()
+        case .openTrialCancelOffer: app.showTrialCancelOffer()
         }
     }
 

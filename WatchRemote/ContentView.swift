@@ -77,8 +77,19 @@ struct ContentView: View {
                 return
             }
             #endif
+            // Clear stale coalescing state and re-anchor Crown so the very first tap or Crown turn after wake never drops.
+            idempotentTracker.clear()
+            crownAccumulator.reset(to: crownValue)
             isCrownFocused = true
+            DispatchQueue.main.async { isCrownFocused = true }
             connectivityManager.handleScenePhaseChange(isActive: true)
+        }
+        .onChange(of: isLuminanceReduced) { _, reduced in
+            if !reduced {
+                idempotentTracker.clear()
+                crownAccumulator.reset(to: crownValue)
+                isCrownFocused = true
+            }
         }
         .onChange(of: connectivityManager.bookProgress) { _, _ in
             idempotentTracker.acknowledge(newPositionKey: currentPositionKey)

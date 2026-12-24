@@ -123,8 +123,15 @@ enum PaywallSubscriptionCopy {
         }
     }
 
-    static func timelineReminderToggleTitle(trialPeriod: PaywallTrialPeriod, bundle: Bundle = .main) -> String {
-        let leadDays = TrialEndingReminderPolicy.leadDays(ofTrial: TrialEndingReminderPolicy.totalDays(for: trialPeriod))
+    static func timelineReminderToggleTitle(
+        trialPeriod: PaywallTrialPeriod,
+        preferredLeadDays: Int? = nil,
+        bundle: Bundle = .main
+    ) -> String {
+        let leadDays = TrialEndingReminderPolicy.leadDays(
+            ofTrial: TrialEndingReminderPolicy.totalDays(for: trialPeriod),
+            preferred: preferredLeadDays
+        )
         return String(format: localized("paywall_timeline_remind_toggle", bundle: bundle), leadDays)
     }
 

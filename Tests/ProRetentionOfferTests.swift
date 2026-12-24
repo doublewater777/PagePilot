@@ -358,6 +358,99 @@ final class ProRetentionOfferTests: XCTestCase {
         XCTAssertEqual(ProDeskNotice.lastNoticed(defaults: defaults), ["ended": end, "ends_soon": end])
     }
 
+    // MARK: - Inactivity Comeback & Cancelled Annual Trial Special Offers
+
+    func testInactivitySpecialOfferTriggersAfterSevenDaysAndRespectsCooldown() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        // Inactive < 7 days -> do not trigger
+        XCTAssertFalse(InactivitySpecialOfferPolicy.shouldPresentOffer(
+            hasProAccess: false, hasSeenOnboarding: true,
+            inactivityGap: 6 * 86_400, lastShownDate: nil, alreadyShownInSession: false, now: now
+        ))
+
+        // Inactive >= 7 days, free returning user -> trigger
+        XCTAssertTrue(InactivitySpecialOfferPolicy.shouldPresentOffer(
+            hasProAccess: false, hasSeenOnboarding: true,
+            inactivityGap: 7 * 86_400, lastShownDate: nil, alreadyShownInSession: false, now: now
+        ))
+
+        // Active Pro user -> never trigger
+        XCTAssertFalse(InactivitySpecialOfferPolicy.shouldPresentOffer(
+            hasProAccess: true, hasSeenOnboarding: true,
+            inactivityGap: 30 * 86_400, lastShownDate: nil, alreadyShownInSession: false, now: now
+        ))
+
+        // Within 14-day cooldown -> blocked
+        XCTAssertFalse(InactivitySpecialOfferPolicy.shouldPresentOffer(
+            hasProAccess: false, hasSeenOnboarding: true,
+            inactivityGap: 10 * 86_400, lastShownDate: now.addingTimeInterval(-13 * 86_400),
+            alreadyShownInSession: false, now: now
+        ))
+
+        // Past 14-day cooldown -> allowed
+        XCTAssertTrue(InactivitySpecialOfferPolicy.shouldPresentOffer(
+            hasProAccess: false, hasSeenOnboarding: true,
+            inactivityGap: 15 * 86_400, lastShownDate: now.addingTimeInterval(-15 * 86_400),
+            alreadyShownInSession: false, now: now
+        ))
+    }
+
+    func testCancelledAnnualTrialSelectsLowPriceNonTrialSpecialOffer() {
+        let status = ProSubscriptionStatus(
+            isActive: true,
+            productID: "com.panyang.PagePilot.pro.yearly.tier3",
+            planKind: .yearly,
+            willRenew: false,
+            expirationDate: Date().addingTimeInterval(3 * 86_400),
+            isInTrial: true,
+            hasPriorSubscription: true
+        )
+        let candidates: [ProOfferCandidate] = [
+            ProOfferCandidate(
+                productID: "com.panyang.PagePilot.pro.yearly.tier3",
+                planKind: .yearly, price: Decimal(string: "19.99")!, displayPrice: "$19.99",
+                offeringIdentifier: "default_tier3", hasFreeTrial: true
+            ),
+            ProOfferCandidate(
+                productID: "com.panyang.PagePilot.pro.yearly.tier2",
+                planKind: .yearly, price: Decimal(string: "12.99")!, displayPrice: "$12.99",
+                offeringIdentifier: "special_offer", hasFreeTrial: true
+            ),
+            ProOfferCandidate(
+                productID: "com.panyang.PagePilot.pro.yearly.tier2.notrial",
+                planKind: .yearly, price: Decimal(string: "12.99")!, displayPrice: "$12.99",
+                offeringIdentifier: "special_offer", hasFreeTrial: false
+            ),
+        ]
+
+        let decision = ProOfferSelectionPolicy.selectCancelRetention(status: status, candidates: candidates)
+        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly.tier2.notrial")
+        XCTAssertEqual(decision?.savingsPercent, 35)
+    }
+
+    func testComebackSpecialOfferSelectsDiscountedYearlyOffer() {
+        let standard = [
+            ProOfferCandidate(
+                productID: "com.panyang.PagePilot.pro.yearly.tier3.notrial",
+                planKind: .yearly, price: Decimal(string: "19.99")!, displayPrice: "$19.99",
+                offeringIdentifier: "tier3_notrial", hasFreeTrial: false
+            )
+        ]
+        let all = standard + [
+            ProOfferCandidate(
+                productID: "com.panyang.PagePilot.pro.yearly.tier2.notrial",
+                planKind: .yearly, price: Decimal(string: "12.99")!, displayPrice: "$12.99",
+                offeringIdentifier: "special_offer", hasFreeTrial: false
+            )
+        ]
+        let decision = ProOfferSelectionPolicy.selectComebackSpecialOffer(
+            standardProducts: standard, allCandidates: all, excludeTrialProducts: true
+        )
+        XCTAssertEqual(decision?.productID, "com.panyang.PagePilot.pro.yearly.tier2.notrial")
+        XCTAssertEqual(decision?.savingsPercent, 35)
+    }
+
     private func makeCustomerInfo(expires: String?, unsubscribeDetectedAt: String?, billingIssueDetectedAt: String? = nil) throws -> CustomerInfo {
         let expiration: Any = expires.map { $0 as Any } ?? NSNull()
         let unsub: Any = unsubscribeDetectedAt.map { $0 as Any } ?? NSNull()

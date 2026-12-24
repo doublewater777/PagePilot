@@ -43,6 +43,7 @@ struct PageTurnGuideView: View {
     @State private var interactiveDemoPage = 1
     @State private var demoDirection = 1
     @State private var showDemoToolbar = false
+    @State private var showWatchStayAwakeGuide = false
 
     let onOpenWatchSettings: (() -> Void)?
     let onOpenPhoneRemote: (() -> Void)?
@@ -73,7 +74,8 @@ struct PageTurnGuideView: View {
                             ("arrow.down", true, "whats_new_chip_prev_action", "whats_new_chip_prev_result"),
                             ("digitalcrown.arrow.clockwise", false, "whats_new_chip_crown_action", "whats_new_chip_crown_result"),
                         ],
-                        cta: onOpenWatchSettings.map { (icon: "applewatch", titleKey: "guide_watch_cta", action: $0) }
+                        cta: onOpenWatchSettings.map { (icon: "applewatch", titleKey: "guide_watch_cta", action: $0) },
+                        secondaryCta: (icon: "hand.raised.fingers.spread", titleKey: "watch_off_wrist_entry_title", action: { showWatchStayAwakeGuide = true })
                     ) { watchVisualStage }
                     .tag(PageTurnGuideTopic.watch)
 
@@ -122,6 +124,15 @@ struct PageTurnGuideView: View {
             .environment(\.locale, AppAppearancePreferences.locale)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(meL10n("done_button")) { dismiss() } } }
+            .sheet(isPresented: $showWatchStayAwakeGuide) {
+                WatchStayAwakeGuideSheet(onSwitchToPhoneRemote: onOpenPhoneRemote.map { action in
+                    {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { action() }
+                    }
+                })
+                .appSheetStyle(.content)
+            }
             .onAppear { watchService.activate() }
         }
     }
@@ -350,6 +361,7 @@ struct PageTurnGuideView: View {
         titleKey: String,
         chips: [(icon: String, tintAmber: Bool, labelKey: String, sublabelKey: String)],
         cta: (icon: String, titleKey: String, action: () -> Void)?,
+        secondaryCta: (icon: String, titleKey: String, action: () -> Void)? = nil,
         @ViewBuilder stage: () -> Stage
     ) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -387,6 +399,12 @@ struct PageTurnGuideView: View {
                         .padding(.horizontal, 6)
                         .background(AppColors.cardBackground, in: shape)
                         .overlay(shape.stroke(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06), lineWidth: 0.75))
+                    }
+                }
+
+                if let secondaryCta {
+                    secondaryActionButton(icon: secondaryCta.icon, title: meL10n(secondaryCta.titleKey), tint: AppColors.accentTeal) {
+                        secondaryCta.action()
                     }
                 }
 
