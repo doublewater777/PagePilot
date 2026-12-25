@@ -7,42 +7,34 @@
 import SwiftUI
 
 struct BookmarkCellView: View {
-    static var dateFormatter: DateFormatter {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }
-
     let bookmark: Bookmark
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.2 : 0.1))
-                    .frame(width: 34, height: 34)
-                Image(systemName: "bookmark.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(AppColors.accentBlue)
-            }
+            Image(systemName: "bookmark.fill")
+                .font(.subheadline)
+                .foregroundStyle(AppColors.accentBlue)
+                .padding(.top, 2)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(bookmarkTitle).font(.system(size: 15, weight: .semibold)).foregroundStyle(AppColors.primaryText).lineLimit(1)
+                    Text(bookmarkTitle).font(.subheadline.weight(.semibold)).foregroundStyle(AppColors.primaryText).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(Self.dateFormatter.string(from: bookmark.created)).font(.system(size: 11, weight: .medium)).foregroundStyle(AppColors.tertiaryText)
+                    Text(homeDateText(bookmark.created, dateStyle: .medium, relative: true)).font(.footnote).foregroundStyle(AppColors.tertiaryText)
                 }
 
-                if let position = bookmark.positionText {
+                if let position = bookmark.positionText, position != bookmarkTitle {
                     Text(position).font(.system(size: 12, weight: .medium)).foregroundStyle(AppColors.accentTeal)
                 }
 
                 if let excerpt = bookmarkExcerpt {
-                    Text(excerpt).font(.system(size: 13)).foregroundStyle(AppColors.secondaryText).lineLimit(2).lineSpacing(2)
+                    Text(excerpt).font(.system(.body, design: .serif)).foregroundStyle(AppColors.primaryText).lineLimit(3).lineSpacing(5)
                 }
             }
         }
-        .padding(.vertical, 6)
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 8)
     }
 
     private var bookmarkTitle: String {

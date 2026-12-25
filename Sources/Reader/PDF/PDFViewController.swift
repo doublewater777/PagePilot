@@ -314,7 +314,8 @@ struct PDFThemeOverlayStyle: Equatable {
 final class PDFViewController: VisualReaderViewController<PDFNavigatorViewController> {
     private let preferencesStore: AnyUserPreferencesStore<PDFPreferences>
     private let selectionMenuPresenter = ReaderTextSelectionMenuPresenter()
-    private var colorPickerPopover: UIHostingController<HighlightContextMenu>?
+    private var regionSelection: (locator: Locator, text: String, sourceRect: CGRect)?
+    private var regionTask: Task<Void, Never>?
     private var latestHighlights: [Highlight] = []
     private var activeSearchLocator: Locator?
     private var activeTTSLocator: Locator?
@@ -474,6 +475,8 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     // MARK: - Scanned PDF Area Highlighter + Vision OCR
 
     @objc private func toggleAreaHighlightMode() {
+        regionTask?.cancel()
+        regionSelection = nil
         isAreaHighlightMode.toggle()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         navigator.clearSelection()
@@ -511,6 +514,9 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
 
         switch gesture.state {
         case .began:
+            regionTask?.cancel()
+            regionSelection = nil
+            selectionMenuPresenter.dismiss()
             areaHighlightStartPoint = location
             let preview = ensureAreaHighlightPreview(in: pdfView)
             preview.frame = CGRect(origin: location, size: .zero)
@@ -588,8 +594,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         // First try fast native PDF text inside the drawn rect; if empty (scanned PDF), run local Vision OCR.
         let nativeText = page.selection(for: pageBounds)?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
-        Task { @MainActor [weak self] in
-            guard let self else { return }
+        regionTask = Task { @MainActor [weak self] in
             let resolvedText: String
             if !nativeText.isEmpty {
                 resolvedText = nativeText
@@ -605,7 +610,15 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
                 selectedText: resolvedText,
                 pageCount: document.pageCount
             )
-            self.presentColorPicker(for: locator, quotedText: resolvedText, sourceRect: sourceRectInSelf)
+            guard !Task.isCancelled, let self, self.isAreaHighlightMode,
+                  self.navigator.pdfView === pdfView, pdfView.document === document,
+                  pdfView.window != nil else { return }
+            // Release the drag gesture so tapping a saved mark can edit it immediately.
+            self.isAreaHighlightMode = false
+            self.updateAreaHighlightInteractionState()
+            self.navigationItem.rightBarButtonItems = self.makeNavigationBarButtons()
+            self.regionSelection = (locator, resolvedText, sourceRectInSelf)
+            self.selectionMenuPresenter.present(frame: dragRectInPDFView)
         }
     }
 
@@ -667,6 +680,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     // MARK: - Selection Capture & Actions
 
     private func captureCurrentSelection() -> (locator: Locator, text: String, sourceRect: CGRect)? {
+        if let regionSelection { return regionSelection }
         guard let selection = navigator.currentSelection else { return nil }
         let rawText = selection.locator.text.sanitized().highlight ?? selection.locator.text.highlight ?? ""
         let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -695,32 +709,6 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         return (enriched, trimmed, sourceRect)
     }
 
-    private func presentColorPicker(for locator: Locator, quotedText: String, sourceRect: CGRect) {
-        colorPickerPopover?.dismiss(animated: false)
-
-        let menuView = HighlightContextMenu(colors: [.yellow, .green, .blue, .red], showsNoteButton: true, showsCopyButton: false, showsDeleteButton: false)
-        menuView.selectedColorPublisher.sink { [weak self] color in
-            guard let self else { return }
-            self.saveHighlight(Highlight(bookId: self.bookId, locator: locator, color: color))
-            self.navigator.clearSelection()
-            self.colorPickerPopover?.dismiss(animated: true)
-            self.colorPickerPopover = nil
-        }.store(in: &subscriptions)
-
-        menuView.selectedNotePublisher.sink { [weak self] _ in
-            guard let self else { return }
-            self.colorPickerPopover?.dismiss(animated: true) {
-                self.saveHighlight(Highlight(bookId: self.bookId, locator: locator, color: .yellow)) { [weak self] highlightID in
-                    self?.navigator.clearSelection()
-                    self?.presentHighlightNoteEditor(for: highlightID, quotedText: quotedText)
-                }
-            }
-            self.colorPickerPopover = nil
-        }.store(in: &subscriptions)
-
-        colorPickerPopover = presentHighlightPopover(menuView, sourceRect: sourceRect)
-    }
-
     func highlightSelection() {
         guard let captured = captureCurrentSelection() else { return }
         selectionMenuPresenter.dismiss()
@@ -738,7 +726,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     }
 
     func copySelection() async {
-        guard let text = navigator.currentSelection?.locator.text.highlight else { return }
+        guard let text = regionSelection?.text ?? navigator.currentSelection?.locator.text.highlight else { return }
         guard await publication.rights.copy(text: text) else {
             moduleDelegate?.presentError(UserError(NavigatorError.copyForbidden), from: self)
             return
@@ -748,7 +736,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     }
 
     func shareCurrentSelection() {
-        guard let text = navigator.currentSelection?.locator.text.highlight else { return }
+        guard let text = regionSelection?.text ?? navigator.currentSelection?.locator.text.highlight else { return }
         let activity = UIActivityViewController(activityItems: [text], applicationActivities: nil)
         if let presenter = activity.popoverPresentationController {
             presenter.sourceView = view
@@ -794,7 +782,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     func performTranslateAction() {
         guard let captured = captureCurrentSelection() else { return }
         selectionMenuPresenter.dismiss()
-        if let pdfView = navigator.pdfView {
+        if regionSelection == nil, let pdfView = navigator.pdfView {
             for name in ["_translate:", "translate:"] {
                 let selector = NSSelectorFromString(name)
                 if pdfView.responds(to: selector) {
@@ -885,7 +873,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
             queue: .main
         ) { [weak self, weak pdfView] _ in
             Task { @MainActor [weak self, weak pdfView] in
-                if pdfView?.currentSelection == nil {
+                if pdfView?.currentSelection == nil, self?.regionSelection == nil {
                     self?.selectionMenuPresenter.dismiss()
                 }
             }
@@ -916,7 +904,9 @@ extension PDFViewController: PDFNavigatorDelegate {
             selectionMenuPresenter.dismiss()
             return false
         }
-        selectionMenuPresenter.present(selection: selection, debounce: 0.18)
+        regionTask?.cancel()
+        regionSelection = nil
+        selectionMenuPresenter.present(selection: selection)
         return false
     }
 }

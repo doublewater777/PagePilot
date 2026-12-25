@@ -14,7 +14,7 @@ across all 5 locales: zh-Hans, en-US, es-ES, fr-FR, de-DE.
   the Free Public Domain Library & OPDS showcase.
 
 Uses studio backdrops, literary book covers, real localized Apple Watch screenshots,
-real Pilot Owl mascot artwork, and exact PagePilot 2.0.4 unified design tokens.
+and exact PagePilot 2.0.4 unified design tokens.
 Outputs alpha-free sRGB PNGs validated by `asc screenshots validate`.
 """
 
@@ -52,14 +52,6 @@ APP_ICON = (
     / "Assets.xcassets"
     / "AppIcon.appiconset"
     / "Icon-1024.png"
-)
-MASCOT_OWL = (
-    REPO_ROOT
-    / "Sources"
-    / "Resources"
-    / "Assets.xcassets"
-    / "MascotOwlCelebrating.imageset"
-    / "MascotOwlCelebrating@2x.png"
 )
 
 DEVICES = {
@@ -111,7 +103,7 @@ COPY = {
             "02_desk_micro_reading": {
                 "badge": "全新书房 · 5 分钟微阅读",
                 "title": "书房归位，随时微读",
-                "subtitle": "领航员伴读、此刻书桌与精装书架一屏融合，零散片刻也能续读",
+                "subtitle": "在书房查看正在读的书和书架，随时接着读",
             },
             "03_paper_presets": {
                 "badge": "4 组护眼纸感预设",
@@ -137,9 +129,6 @@ COPY = {
             "show_library_tab": False,
             "today_progress": "今日已读 24 / 30 分钟",
             "today_pill": "今日 24 分钟",
-            "mascot_title": "专注伴读中",
-            "mascot_sub": "已连读 14 天 · 再读 6 分钟完成今日目标",
-            "mascot_streak": "14",
             "journal_micro_btn": "读 5 分钟",
             "watch_pill": "Watch",
             "hero_kicker": "此刻书桌",
@@ -181,7 +170,6 @@ COPY = {
             "postcard_quote": "真正耐读的书从不急着催促读者，它只在光线与留白之间，让思绪慢慢落脚。",
             "postcard_book": "《晨雾与纸页》",
             "postcard_author": "林砚舟 · 第四章",
-            "postcard_themes": ["暖纸", "墨夜", "晨光"],
             "quotes_list": [
                 {"text": "真正耐读的书从不急着催促读者，它只在光线与留白之间，让思绪慢慢落脚。", "book": "晨雾与纸页 · 第四章"},
                 {"text": "把日常器物摆在顺手的地方，清晨的五分钟也能成为一整天的锚点。", "book": "器物手记 · 第二章"},
@@ -221,7 +209,7 @@ COPY = {
             "02_desk_micro_reading": {
                 "badge": "UNIFIED DESK · 5M MICRO READ",
                 "title": "Your Calm Reading Desk",
-                "subtitle": "Pilot Owl companion, active book & hardcover shelf in one quiet view",
+                "subtitle": "See your current book and bookshelf together. Pick up where you left off.",
             },
             "03_paper_presets": {
                 "badge": "FOUR TACTILE PAPER PRESETS",
@@ -252,9 +240,6 @@ COPY = {
             "show_library_tab": True,
             "today_progress": "Read 24 / 30 min today",
             "today_pill": "24 min",
-            "mascot_title": "Pilot Owl Companion",
-            "mascot_sub": "14-day streak · 6 min left for today’s goal",
-            "mascot_streak": "14",
             "journal_micro_btn": "5m Read",
             "watch_pill": "Watch",
             "hero_kicker": "CURRENTLY READING",
@@ -296,7 +281,6 @@ COPY = {
             "postcard_quote": "A generous book never hurries its reader; it waits quietly between light and margin until the mind settles.",
             "postcard_book": "Morning Mist & Paper",
             "postcard_author": "Claire Vance · Chapter 4",
-            "postcard_themes": ["Paper", "Midnight", "Dawn"],
             "quotes_list": [
                 {"text": "A generous book never hurries its reader; it waits quietly between light and margin.", "book": "Morning Mist & Paper · Ch. 4"},
                 {"text": "Keep a single quiet ritual at dawn, and five minutes becomes an anchor for the day.", "book": "Notes on Everyday Craft · Ch. 2"},
@@ -353,7 +337,7 @@ COPY = {
             "02_desk_micro_reading": {
                 "badge": "ESTUDIO UNIFICADO · 5 MIN EXPRÉS",
                 "title": "Tu estudio de lectura",
-                "subtitle": "Pilot Owl, lectura actual y estantería en una vista serena",
+                "subtitle": "Tu lectura actual y tu estantería juntas. Retoma el libro donde lo dejaste.",
             },
             "03_paper_presets": {
                 "badge": "4 ESTILOS DE PAPEL CURADOS",
@@ -384,9 +368,6 @@ COPY = {
             "show_library_tab": True,
             "today_progress": "Hoy 24 / 30 min",
             "today_pill": "24 min",
-            "mascot_title": "Compañero Pilot Owl",
-            "mascot_sub": "Racha de 14 días · Faltan 6 min para tu meta",
-            "mascot_streak": "14",
             "journal_micro_btn": "Leer 5 min",
             "watch_pill": "Watch",
             "hero_kicker": "LEYENDO AHORA",
@@ -428,7 +409,6 @@ COPY = {
             "postcard_quote": "Un buen libro nunca apresura; espera con calma entre la luz y los márgenes hasta serenar la mente.",
             "postcard_book": "Niebla y papel",
             "postcard_author": "Clara Miró · Capítulo 4",
-            "postcard_themes": ["Papel", "Noche", "Amanecer"],
             "quotes_list": [
                 {"text": "Un buen libro nunca apresura; espera con calma entre la luz y los márgenes.", "book": "Niebla y papel · Cap. 4"},
                 {"text": "Cinco minutos de silencio al alba bastan para anclar todo el día.", "book": "Oficios del alba · Cap. 2"},
@@ -485,7 +465,7 @@ COPY = {
             "02_desk_micro_reading": {
                 "badge": "BUREAU UNIFIÉ · SESSION 5 MIN",
                 "title": "Votre bureau de lecture",
-                "subtitle": "Compagnon Pilot Owl, livre en cours et bibliothèque réunis",
+                "subtitle": "Retrouvez votre lecture et votre bibliothèque pour reprendre à la bonne page.",
             },
             "03_paper_presets": {
                 "badge": "4 STYLES DE PAPIER CALIBRÉS",
@@ -516,9 +496,6 @@ COPY = {
             "show_library_tab": True,
             "today_progress": "Lu 24 / 30 min aujourd’hui",
             "today_pill": "24 min",
-            "mascot_title": "Compagnon Pilot Owl",
-            "mascot_sub": "Série de 14 jours · 6 min pour l’objectif du jour",
-            "mascot_streak": "14",
             "journal_micro_btn": "Lire 5 min",
             "watch_pill": "Watch",
             "hero_kicker": "LECTURE EN COURS",
@@ -560,7 +537,6 @@ COPY = {
             "postcard_quote": "Un grand livre ne presse jamais ; il attend paisiblement entre lumière et marges que l’esprit s’apaise.",
             "postcard_book": "Brume et papier",
             "postcard_author": "Claire Valois · Chapitre 4",
-            "postcard_themes": ["Papier", "Minuit", "Aube"],
             "quotes_list": [
                 {"text": "Un grand livre ne presse jamais ; il attend paisiblement entre lumière et marges.", "book": "Brume et papier · Ch. 4"},
                 {"text": "Cinq minutes calmes à l’aube suffisent à donner son tempo à toute la journée.", "book": "Notes d’atelier · Ch. 2"},
@@ -617,7 +593,7 @@ COPY = {
             "02_desk_micro_reading": {
                 "badge": "LESETISCH · 5-MIN.-FOKUS",
                 "title": "Dein ruhiger Lesetisch",
-                "subtitle": "Pilot Owl Begleiter, aktuelles Buch und Bücherregal in einer Ansicht",
+                "subtitle": "Dein aktuelles Buch und dein Regal auf einen Blick. Lies einfach weiter.",
             },
             "03_paper_presets": {
                 "badge": "4 KURATIERTE PAPIERSTILE",
@@ -648,9 +624,6 @@ COPY = {
             "show_library_tab": True,
             "today_progress": "Heute 24 / 30 Min.",
             "today_pill": "24 Min.",
-            "mascot_title": "Pilot Owl Begleiter",
-            "mascot_sub": "14-Tage-Serie · Noch 6 Min. bis zum Tagesziel",
-            "mascot_streak": "14",
             "journal_micro_btn": "5 Min. lesen",
             "watch_pill": "Watch",
             "hero_kicker": "AKTUELLES BUCH",
@@ -692,7 +665,6 @@ COPY = {
             "postcard_quote": "Ein gutes Buch drängt nie; es wartet ruhig zwischen Licht und Seitenrand, bis die Gedanken ankommen.",
             "postcard_book": "Morgennebel & Papier",
             "postcard_author": "Klara Lindner · Kapitel 4",
-            "postcard_themes": ["Papier", "Nacht", "Morgenrot"],
             "quotes_list": [
                 {"text": "Ein gutes Buch drängt nie; es wartet ruhig zwischen Licht und Seitenrand.", "book": "Morgennebel & Papier · Kap. 4"},
                 {"text": "Fünf ruhige Minuten am Morgen geben dem ganzen Tag einen verlässlichen Anker.", "book": "Alltagsdinge · Kap. 2"},
@@ -821,7 +793,6 @@ def discover_assets():
         },
         "covers": cover_uris,
         "app_icon": file_data_uri(APP_ICON),
-        "mascot": file_data_uri(MASCOT_OWL) if MASCOT_OWL.exists() else "",
         "watch": watch_map,
     }
 
@@ -1002,12 +973,6 @@ def screen_desk(ui, assets, family="iphone"):
         for i, f in enumerate(ui["filters"])
     )
 
-    mascot_img = (
-        f'<img class="mascot-avatar" src="{assets["mascot"]}" alt="">'
-        if assets.get("mascot")
-        else ""
-    )
-
     body = f"""
     <div class="desk-main">
       <div class="desk-top-row">
@@ -1017,18 +982,6 @@ def screen_desk(ui, assets, family="iphone"):
           <span class="icon-circle">{ICO_PLUS}</span>
           <span class="icon-circle">{ICO_GEAR}</span>
         </div>
-      </div>
-
-      <div class="mascot-bar">
-        {mascot_img}
-        <div class="mascot-copy">
-          <div class="mascot-title-row">
-            <span class="mascot-title">{esc(ui['mascot_title'])}</span>
-            <span class="streak-pill">🔥 {esc(ui['mascot_streak'])}</span>
-          </div>
-          <div class="mascot-sub">{esc(ui['mascot_sub'])}</div>
-        </div>
-        <span class="mascot-chev">›</span>
       </div>
 
       <div class="hero-reading-card">
@@ -1436,7 +1389,6 @@ def floating_watch_html(ui, watch_uri, compact=False):
 
 def floating_postcard_html(ui, compact=False):
     cls = "postcard-float compact" if compact else "postcard-float"
-    themes = ui["postcard_themes"]
     return f"""
     <div class="{cls}">
       <div class="pc-kicker">{esc(ui['postcard_kicker'])}</div>
@@ -1447,11 +1399,6 @@ def floating_postcard_html(ui, compact=False):
         <div>
           <div class="pc-book">{esc(ui['postcard_book'])}</div>
           <div class="pc-author">{esc(ui['postcard_author'])}</div>
-        </div>
-        <div class="pc-dots">
-          <span class="pc-dot active" style="background:#F7F1E3" title="{esc(themes[0])}"></span>
-          <span class="pc-dot" style="background:#181B22" title="{esc(themes[1])}"></span>
-          <span class="pc-dot" style="background:#EAEFF8" title="{esc(themes[2])}"></span>
         </div>
       </div>
     </div>"""
@@ -2160,8 +2107,6 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
     padding: 12px 24px 14px;
     gap: 9px;
   }}
-  .family-mac .mascot-bar {{ padding: 7px 12px; border-radius: 13px; }}
-  .family-mac .mascot-avatar {{ width: 32px; height: 32px; border-radius: 9px; }}
   .family-mac .hero-reading-card {{ padding: 11px 14px; gap: 9px; border-radius: 16px; }}
   .family-mac .hero-cover-wrap {{ width: 58px; }}
   .family-mac .cta-primary, .family-mac .cta-secondary {{ padding: 8px 12px; font-size: 12px; }}
@@ -2211,36 +2156,6 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
     color: #464B56;
   }}
   .mini-circle svg {{ width: 14px; height: 14px; }}
-
-  /* Standalone Pilot Owl Companion Row */
-  .mascot-bar {{
-    background: #FFFFFF;
-    border-radius: 16px;
-    padding: 10px 13px;
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    box-shadow: 0 6px 18px rgba(20, 21, 24, 0.05), inset 0 0 0 1px rgba(20, 21, 24, 0.05);
-  }}
-  .mascot-avatar {{
-    width: 40px; height: 40px; border-radius: 12px;
-    object-fit: cover; flex-shrink: 0;
-    background: #F4EFE6;
-  }}
-  .mascot-copy {{ flex: 1; min-width: 0; }}
-  .mascot-title-row {{ display: flex; align-items: center; gap: 6px; }}
-  .mascot-title {{ font-size: 13.5px; font-weight: 700; color: #141518; }}
-  .streak-pill {{
-    display: inline-flex; align-items: center; gap: 2px;
-    padding: 2px 7px; border-radius: 999px;
-    background: rgba(235, 118, 42, 0.13); color: #C25812;
-    font-size: 11px; font-weight: 720;
-  }}
-  .mascot-sub {{
-    font-size: 11.5px; color: #6B6F78; margin-top: 2px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }}
-  .mascot-chev {{ font-size: 17px; color: #AEB4C0; font-weight: 500; }}
 
   .hero-reading-card {{
     background: #FFFFFF;
@@ -2721,12 +2636,6 @@ def build_slide_html(locale: str, device_key: str, slide_key: str, assets: dict)
   }}
   .pc-book {{ font-size: 13px; font-weight: 720; color: #362A1C; }}
   .pc-author {{ font-size: 11.5px; color: #846E51; margin-top: 2px; }}
-  .pc-dots {{ display: flex; gap: 7px; }}
-  .pc-dot {{
-    width: 18px; height: 18px; border-radius: 50%;
-    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.18);
-  }}
-  .pc-dot.active {{ box-shadow: 0 0 0 2px #FBF6EA, 0 0 0 3.5px #299E94; }}
 
   /* ---------------- Slide 05: Settings & Ecosystem ---------------- */
   .settings-main {{

@@ -261,24 +261,134 @@ struct LivePagePilotIntentStore: PagePilotIntentStore {
 
 // MARK: - Formatting & Ordering Helpers
 
+struct NotesExportBookGroup {
+    let title: String
+    let authors: String?
+    let highlights: [Highlight]
+}
+
+enum NotesExportFormat: String, CaseIterable {
+    case markdown
+    case csv
+    case json
+
+    var fileExtension: String {
+        switch self {
+        case .markdown: return "md"
+        case .csv: return "csv"
+        case .json: return "json"
+        }
+    }
+}
+
 enum BookHighlightsMarkdownFormatter {
+    private static let exportDayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone.current
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static let isoDateFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    private static func colorKey(_ color: HighlightColor) -> String {
+        switch color {
+        case .red: return "red"
+        case .green: return "green"
+        case .blue: return "blue"
+        case .yellow: return "yellow"
+        }
+    }
+
+    private static func locationLabel(for highlight: Highlight) -> String? {
+        if let position = highlight.locator.locations.position {
+            return "p. \(position)"
+        }
+        if let progression = highlight.progression ?? highlight.locator.locations.totalProgression {
+            return "\(Int((progression * 100).rounded()))%"
+        }
+        return nil
+    }
+
+    private static func yamlEscaped(_ value: String) -> String {
+        let cleaned = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: " ")
+        return "\"\(cleaned)\""
+    }
+
+    private static func csvField(_ value: String) -> String {
+        if value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r") {
+            return "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\""
+        }
+        return value
+    }
+
     static func format(book: Book, highlights: [Highlight]) -> String {
         format(title: book.title, authors: book.authors, highlights: highlights)
     }
 
-    static func format(title: String, authors: String?, highlights: [Highlight]) -> String {
-        var lines = ["# \(title)"]
+    static func format(
+        title: String,
+        authors: String?,
+        highlights: [Highlight],
+        includeFrontmatter: Bool = false
+    ) -> String {
+        let validHighlights = highlights.filter {
+            !($0.locator.text.highlight ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        var lines: [String] = []
+        if includeFrontmatter {
+            lines.append("---")
+            lines.append("title: \(yamlEscaped(title))")
+            if let authors = authors?.trimmingCharacters(in: .whitespacesAndNewlines), !authors.isEmpty {
+                lines.append("author: \(yamlEscaped(authors))")
+            }
+            lines.append("highlights: \(validHighlights.count)")
+            lines.append("exported: \(exportDayFormatter.string(from: Date()))")
+            lines.append("source: PagePilot")
+            lines.append("tags:")
+            lines.append("  - reading")
+            lines.append("  - highlights")
+            lines.append("---")
+            lines.append("")
+        }
+
+        lines.append("# \(title)")
         if let authors = authors?.trimmingCharacters(in: .whitespacesAndNewlines), !authors.isEmpty {
             lines.append("_\(authors)_")
         }
         lines.append("")
-        for highlight in highlights {
+
+        var lastChapter: String?
+        for highlight in validHighlights {
             let quote = (highlight.locator.text.highlight ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !quote.isEmpty else { continue }
-            if let chapter = highlight.locator.title?.trimmingCharacters(in: .whitespacesAndNewlines), !chapter.isEmpty {
+            if let chapter = highlight.locator.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !chapter.isEmpty,
+               chapter != lastChapter {
                 lines.append("## \(chapter)")
+                lines.append("")
+                lastChapter = chapter
             }
             lines.append("> \(quote.replacingOccurrences(of: "\n", with: "\n> "))")
+
+            var metaParts: [String] = []
+            if let loc = locationLabel(for: highlight) {
+                metaParts.append(loc)
+            }
+            metaParts.append(exportDayFormatter.string(from: highlight.created))
+            if !metaParts.isEmpty {
+                lines.append("")
+                lines.append("_\(metaParts.joined(separator: " · "))_")
+            }
+
             if let note = highlight.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
                 lines.append("")
                 lines.append(note)
@@ -288,16 +398,141 @@ enum BookHighlightsMarkdownFormatter {
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func formatJournal(grouped: [(title: String, authors: String?, highlights: [Highlight])]) -> String {
-        grouped
-            .compactMap { group -> String? in
-                let valid = group.highlights.filter {
-                    !($0.locator.text.highlight ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                }
-                guard !valid.isEmpty else { return nil }
-                return format(title: group.title, authors: group.authors, highlights: valid)
+    static func formatJournal(
+        grouped: [(title: String, authors: String?, highlights: [Highlight])],
+        includeFrontmatter: Bool = false
+    ) -> String {
+        let nonEmptyGroups = grouped.compactMap { group -> NotesExportBookGroup? in
+            let valid = group.highlights.filter {
+                !($0.locator.text.highlight ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
+            guard !valid.isEmpty else { return nil }
+            return NotesExportBookGroup(title: group.title, authors: group.authors, highlights: valid)
+        }
+        guard !nonEmptyGroups.isEmpty else { return "" }
+
+        if nonEmptyGroups.count == 1 {
+            let only = nonEmptyGroups[0]
+            return format(
+                title: only.title,
+                authors: only.authors,
+                highlights: only.highlights,
+                includeFrontmatter: includeFrontmatter
+            )
+        }
+
+        let totalHighlights = nonEmptyGroups.reduce(0) { $0 + $1.highlights.count }
+        var sections: [String] = []
+        if includeFrontmatter {
+            sections.append(
+                [
+                    "---",
+                    "title: \"PagePilot Reading Notes\"",
+                    "books: \(nonEmptyGroups.count)",
+                    "highlights: \(totalHighlights)",
+                    "exported: \(exportDayFormatter.string(from: Date()))",
+                    "source: PagePilot",
+                    "tags:",
+                    "  - reading",
+                    "  - highlights",
+                    "---",
+                ].joined(separator: "\n")
+            )
+        }
+
+        let body = nonEmptyGroups
+            .map { format(title: $0.title, authors: $0.authors, highlights: $0.highlights, includeFrontmatter: false) }
             .joined(separator: "\n\n---\n\n")
+        sections.append(body)
+        return sections.joined(separator: "\n\n")
+    }
+
+    /// Readwise / Notion / Excel-compatible UTF-8 CSV (with BOM for Excel CJK compatibility).
+    static func formatCSV(grouped: [(title: String, authors: String?, highlights: [Highlight])]) -> String {
+        var rows: [String] = ["\u{FEFF}Highlight,Title,Author,Chapter,Note,Location,Color,Date"]
+        var hasRow = false
+
+        for group in grouped {
+            let author = group.authors?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            for highlight in group.highlights {
+                let quote = (highlight.locator.text.highlight ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !quote.isEmpty else { continue }
+                hasRow = true
+                let chapter = highlight.locator.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let note = highlight.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let location = locationLabel(for: highlight) ?? ""
+                let color = colorKey(highlight.color)
+                let date = exportDayFormatter.string(from: highlight.created)
+                let cols = [quote, group.title, author, chapter, note, location, color, date].map(csvField)
+                rows.append(cols.joined(separator: ","))
+            }
+        }
+        return hasRow ? rows.joined(separator: "\n") : ""
+    }
+
+    /// Structured JSON export for power-user backups, scripts, and external knowledge bases.
+    static func formatJSON(grouped: [(title: String, authors: String?, highlights: [Highlight])]) -> String {
+        struct ExportHighlight: Encodable {
+            let quote: String
+            let note: String?
+            let chapter: String?
+            let location: String?
+            let progression: Double?
+            let color: String
+            let createdAt: String
+        }
+        struct ExportBook: Encodable {
+            let title: String
+            let authors: String?
+            let highlights: [ExportHighlight]
+        }
+        struct ExportPayload: Encodable {
+            let app: String
+            let exportedAt: String
+            let totalBooks: Int
+            let totalHighlights: Int
+            let books: [ExportBook]
+        }
+
+        let books: [ExportBook] = grouped.compactMap { group in
+            let items: [ExportHighlight] = group.highlights.compactMap { hl in
+                let quote = (hl.locator.text.highlight ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !quote.isEmpty else { return nil }
+                let note = hl.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let chapter = hl.locator.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+                return ExportHighlight(
+                    quote: quote,
+                    note: (note?.isEmpty == false) ? note : nil,
+                    chapter: (chapter?.isEmpty == false) ? chapter : nil,
+                    location: locationLabel(for: hl),
+                    progression: hl.progression ?? hl.locator.locations.totalProgression,
+                    color: colorKey(hl.color),
+                    createdAt: isoDateFormatter.string(from: hl.created)
+                )
+            }
+            guard !items.isEmpty else { return nil }
+            let authors = group.authors?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return ExportBook(
+                title: group.title,
+                authors: (authors?.isEmpty == false) ? authors : nil,
+                highlights: items
+            )
+        }
+        guard !books.isEmpty else { return "" }
+
+        let payload = ExportPayload(
+            app: "PagePilot",
+            exportedAt: isoDateFormatter.string(from: Date()),
+            totalBooks: books.count,
+            totalHighlights: books.reduce(0) { $0 + $1.highlights.count },
+            books: books
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(payload), let json = String(data: data, encoding: .utf8) else {
+            return ""
+        }
+        return json
     }
 
     static func sanitizedFilename(_ raw: String) -> String {
@@ -309,8 +544,12 @@ enum BookHighlightsMarkdownFormatter {
         return cleaned.isEmpty ? "PagePilot-Notes" : String(cleaned.prefix(64))
     }
 
-    static func exportTemporaryMarkdownFile(content: String, suggestedName: String) -> URL? {
-        let filename = "\(sanitizedFilename(suggestedName)).md"
+    static func exportTemporaryFile(
+        content: String,
+        suggestedName: String,
+        format: NotesExportFormat
+    ) -> URL? {
+        let filename = "\(sanitizedFilename(suggestedName)).\(format.fileExtension)"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
         do {
             try content.write(to: url, atomically: true, encoding: .utf8)
@@ -318,6 +557,10 @@ enum BookHighlightsMarkdownFormatter {
         } catch {
             return nil
         }
+    }
+
+    static func exportTemporaryMarkdownFile(content: String, suggestedName: String) -> URL? {
+        exportTemporaryFile(content: content, suggestedName: suggestedName, format: .markdown)
     }
 }
 
@@ -327,9 +570,46 @@ struct MarkdownExportDocument: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .plainText) { document in
-            guard let url = BookHighlightsMarkdownFormatter.exportTemporaryMarkdownFile(
+            guard let url = BookHighlightsMarkdownFormatter.exportTemporaryFile(
                 content: document.content,
-                suggestedName: document.filename
+                suggestedName: document.filename,
+                format: .markdown
+            ) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return SentTransferredFile(url)
+        }
+    }
+}
+
+struct CSVExportDocument: Transferable {
+    let filename: String
+    let content: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .commaSeparatedText) { document in
+            guard let url = BookHighlightsMarkdownFormatter.exportTemporaryFile(
+                content: document.content,
+                suggestedName: document.filename,
+                format: .csv
+            ) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return SentTransferredFile(url)
+        }
+    }
+}
+
+struct JSONExportDocument: Transferable {
+    let filename: String
+    let content: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .json) { document in
+            guard let url = BookHighlightsMarkdownFormatter.exportTemporaryFile(
+                content: document.content,
+                suggestedName: document.filename,
+                format: .json
             ) else {
                 throw CocoaError(.fileWriteUnknown)
             }

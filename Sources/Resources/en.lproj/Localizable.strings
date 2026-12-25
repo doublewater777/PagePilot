@@ -1061,9 +1061,6 @@
 "home_shortcut_notes_short" = "Highlights & bookmarks";
 
 /* Settings, Stats, Share Card & Wi-Fi Polish */
-"share_card_theme_paper" = "Paper";
-"share_card_theme_midnight" = "Midnight";
-"share_card_theme_dawn" = "Dawn";
 "settings_status_on" = "On";
 "settings_status_off" = "Off";
 "settings_watch_connected" = "Connected";
@@ -1264,9 +1261,6 @@
 "intent_error_book_limit" = "Free library limit reached. Upgrade to PagePilot Pro to import more books.";
 "intent_error_import_failed" = "Could not import book: %@";
 "intent_error_open_failed" = "Could not open book: %@";
-
-/* Pilot Owl Mascot */
-"quote_postcard_mascot_seal" = "Pilot Owl Stamp";
 
 /* Phone Control Mode */
 "drm_view_title" = "DRM License";
@@ -1808,6 +1802,64 @@
 "reader_highlights_search_prompt" = "Search highlights & notes";
 "export_markdown_button" = "Export as Markdown";
 "export_markdown_short" = "Export";
+"export_notes_menu" = "Export Notes";
+"export_notes_markdown_obsidian" = "Markdown (.md · Obsidian / Notion)";
+"export_notes_csv_readwise" = "CSV (.csv · Readwise / Excel)";
+"export_notes_json_backup" = "JSON Backup (.json)";
+"export_notes_copy_markdown" = "Copy Markdown";
+"export_notes_copied" = "Copied";
+"tts_engine_system_title" = "Apple System";
+"tts_engine_system_subtitle" = "Offline · Free";
+"tts_engine_custom_title" = "Custom API";
+"tts_engine_custom_subtitle" = "OpenAI / Fish / Kokoro";
+"tts_status_system_ready" = "System · Offline";
+"tts_status_custom_ready" = "Custom API · Ready";
+"tts_status_custom_setup" = "Custom API · Setup";
+"tts_custom_connection_header" = "API Connection";
+"tts_preset_custom" = "Custom";
+"tts_custom_endpoint" = "Endpoint";
+"tts_custom_api_key" = "API Key";
+"tts_custom_api_key_placeholder" = "sk-...";
+"tts_custom_paste_key" = "Paste API Key";
+"tts_custom_model" = "Model";
+"tts_custom_voice" = "Voice";
+"tts_custom_api_footer" = "Compatible with OpenAI /v1/audio/speech (OpenAI, SiliconFlow, Fish Audio, self-hosted Kokoro / Edge-TTS). Your API key is stored securely in iOS Keychain.";
+"tts_preview_tap_hint" = "Tap to preview current voice";
+"tts_preview_loading" = "Synthesizing preview…";
+"tts_custom_error_endpoint" = "Enter a valid HTTP/HTTPS endpoint URL.";
+"tts_custom_error_key" = "Please enter your API key first.";
+"tts_custom_error_empty" = "The endpoint returned empty audio data.";
+"cancel_survey_step_format" = "Step %d of %d";
+"cancel_survey_skip" = "Skip";
+"cancel_survey_next" = "Next";
+"cancel_survey_submit" = "Submit & Manage Subscription";
+"cancel_survey_q1_title" = "Why are you thinking of cancelling?";
+"cancel_survey_q1_subtitle" = "Your honest feedback helps us make PagePilot better.";
+"cancel_survey_r_price" = "Price feels too high for my usage";
+"cancel_survey_r_low_usage" = "Not reading enough right now";
+"cancel_survey_r_remote" = "Apple Watch / remote page turn wasn’t smooth enough";
+"cancel_survey_r_other_app" = "I prefer another reader (Apple Books / Kindle, etc.)";
+"cancel_survey_r_trial" = "Just trying it out, didn’t plan to renew";
+"cancel_survey_r_bugs" = "Ran into bugs or missing features";
+"cancel_survey_q2_title" = "What felt frustrating or disappointing?";
+"cancel_survey_q2_subtitle" = "Select all that apply so we know what to fix first.";
+"cancel_survey_d_watch" = "Apple Watch dims/sleeps or disconnects easily";
+"cancel_survey_d_import" = "Importing books takes too many steps";
+"cancel_survey_d_pdf" = "PDF reading, layout, or highlights need work";
+"cancel_survey_d_icloud" = "iCloud sync is slow or unreliable";
+"cancel_survey_d_tts" = "Read-aloud voices don’t sound natural enough";
+"cancel_survey_d_ui" = "Interface or page-turn feel didn’t click for me";
+"cancel_survey_d_none" = "Nothing wrong — I just don’t need it right now";
+"cancel_survey_q2_placeholder" = "Anything else we should know? (Optional)";
+"cancel_survey_q3_title" = "What feature would bring you back?";
+"cancel_survey_q3_subtitle" = "Select all that apply — we’ll prioritize them next.";
+"cancel_survey_w_price" = "More affordable plan or lifetime discount";
+"cancel_survey_w_control_other" = "Remote control for other reading apps";
+"cancel_survey_w_pdf" = "Stronger PDF tools (OCR / reflow / annotations)";
+"cancel_survey_w_ai_tts" = "More natural AI voices for read-aloud";
+"cancel_survey_w_notes_sync" = "Sync highlights to Obsidian / Notion / Readwise";
+"cancel_survey_w_cloud_drive" = "Cloud drive & more book sources (WebDAV, etc.)";
+"cancel_survey_q3_placeholder" = "What’s the #1 feature you’d love to see? (Optional)";
 
 "watch_off_wrist_entry_title" = "Off-Wrist & Stay-Awake Guide";
 "watch_off_wrist_entry_subtitle" = "Stop early dimming or lock when holding your Watch in hand, with 1-tap jump to Watch app";

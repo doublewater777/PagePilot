@@ -50,11 +50,13 @@ final class TTSViewModel: ObservableObject, Loggable {
 
     @Published private(set) var state: State = .init()
     @Published private(set) var settings: Settings
+    @Published var errorMessage: String?
 
     private let publication: Publication
     private let navigator: Navigator
     private let synthesizer: PublicationSpeechSynthesizer
     private let engineDelegate: TTSEngineDelegate
+    private let hybridEngine: HybridTTSEngine
     @Published private(set) var playingUtterance: Locator?
     private let playingWordRangeSubject = PassthroughSubject<Locator, Never>()
 
@@ -68,17 +70,15 @@ final class TTSViewModel: ObservableObject, Loggable {
     init?(navigator: Navigator, publication: Publication) {
         let prefs = TTSPreferences()
         let engineDelegate = TTSEngineDelegate()
+        let hybridEngine = HybridTTSEngine(engineDelegate: engineDelegate)
         guard let synthesizer = PublicationSpeechSynthesizer(
             publication: publication,
             config: prefs.readiumConfig,
-            engineFactory: {
-                let engine = AVTTSEngine()
-                engine.delegate = engineDelegate
-                return engine
-            }
+            engineFactory: { hybridEngine }
         ) else { return nil }
 
         self.engineDelegate = engineDelegate
+        self.hybridEngine = hybridEngine
         self.synthesizer = synthesizer
         self.settings = Settings(config: prefs.readiumConfig)
         self.navigator = navigator
@@ -122,6 +122,13 @@ final class TTSViewModel: ObservableObject, Loggable {
     func setConfig(_ config: PublicationSpeechSynthesizer.Configuration) {
         synthesizer.config = config
         settings = Settings(synthesizer: synthesizer)
+    }
+
+    func reloadPreferences() {
+        let prefs = TTSPreferences()
+        synthesizer.config = prefs.readiumConfig
+        settings = Settings(synthesizer: synthesizer)
+        errorMessage = nil
     }
 
     func voiceWithIdentifier(_ id: String) -> TTSVoice? { synthesizer.voiceWithIdentifier(id) }
@@ -209,6 +216,65 @@ extension TTSViewModel: PublicationSpeechSynthesizerDelegate {
 
     func publicationSpeechSynthesizer(_ synthesizer: PublicationSpeechSynthesizer, utterance: PublicationSpeechSynthesizer.Utterance, didFailWithError error: PublicationSpeechSynthesizer.Error) {
         log(.error, error)
+        Task { @MainActor [weak self] in
+            self?.errorMessage = error.localizedDescription
+        }
+    }
+}
+
+/// Switches seamlessly between Apple's on-device `AVTTSEngine` and a user-configured OpenAI-compatible Custom TTS API.
+final class HybridTTSEngine: TTSEngine {
+    private let avEngine: AVTTSEngine
+    private let customPlayer = CustomTTSAudioPlayer()
+
+    init(engineDelegate: TTSEngineDelegate) {
+        let engine = AVTTSEngine()
+        engine.delegate = engineDelegate
+        self.avEngine = engine
+    }
+
+    var availableVoices: [TTSVoice] {
+        avEngine.availableVoices
+    }
+
+    func voiceWithIdentifier(_ identifier: String) -> TTSVoice? {
+        avEngine.voiceWithIdentifier(identifier)
+    }
+
+    func speak(
+        _ utterance: TTSUtterance,
+        onSpeakRange: @escaping (Range<String.Index>) -> Void
+    ) async -> Result<Void, TTSError> {
+        let prefs = TTSPreferences()
+        guard prefs.engineMode == .customAPI else {
+            return await avEngine.speak(utterance, onSpeakRange: onSpeakRange)
+        }
+
+        let trimmed = utterance.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return .success(())
+        }
+
+        if utterance.delay > 0 {
+            try? await Task.sleep(nanoseconds: UInt64(utterance.delay * 1_000_000_000))
+            if Task.isCancelled { return .success(()) }
+        }
+
+        let config = prefs.customConfig
+        do {
+            let audioData = try await CustomAPITTSClient.synthesize(text: trimmed, config: config)
+            if Task.isCancelled { return .success(()) }
+            await MainActor.run {
+                onSpeakRange(utterance.text.startIndex..<utterance.text.endIndex)
+            }
+            try await customPlayer.play(data: audioData)
+            return .success(())
+        } catch is CancellationError {
+            customPlayer.stop()
+            return .success(())
+        } catch {
+            return .failure(.other(error))
+        }
     }
 }
 

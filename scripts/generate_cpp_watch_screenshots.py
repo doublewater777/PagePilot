@@ -44,14 +44,6 @@ base.APP_ICON = (
     / "AppIcon.appiconset"
     / "Icon-1024.png"
 )
-base.MASCOT_OWL = (
-    REPO_ROOT
-    / "Sources"
-    / "Resources"
-    / "Assets.xcassets"
-    / "MascotOwlCelebrating.imageset"
-    / "MascotOwlCelebrating@2x.png"
-)
 
 OUT_ROOT = REPO_ROOT / "screenshots" / "export" / "cpp-watch-v2"
 CPP_DEVICES = ["APP_IPHONE_65", "APP_IPHONE_67", "APP_IPAD_PRO_3GEN_129"]

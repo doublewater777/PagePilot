@@ -149,6 +149,12 @@ enum OnboardingSamplePublication {
         NSLocalizedString(key, tableName: "Onboarding", value: fallback, comment: "Onboarding sample publication copy")
     }
 
+    static func chapterTitle(at index: Int) -> String? {
+        guard chapterDefinitions.indices.contains(index) else { return nil }
+        let chapter = chapterDefinitions[index]
+        return localized(chapter.0, fallback: chapter.1)
+    }
+
     static func makeURL() async throws -> URL {
         let chapters = try chapterDefinitions.map { titleKey, titleFallback, bodyKey, bodyFallback in
             let title = localized(titleKey, fallback: titleFallback)

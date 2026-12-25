@@ -46,7 +46,9 @@ struct OutlineTableView: View {
     @State private var outlines: [OutlineSection: [(level: Int, link: ReadiumShared.Link)]] = [:]
     @State private var coverImage: UIImage?
     @State private var didAutoScrollToCurrent = false
+    @State private var postcardPayload: QuotePostcardPayload?
     @State private var highlightQuery = ""
+    @State private var copiedHighlightsMarkdown = false
     @Environment(\.colorScheme) private var colorScheme
 
     init(
@@ -61,7 +63,6 @@ struct OutlineTableView: View {
         bookmarksModel = BookmarksViewModel(bookId: bookId, repository: bookmarkRepository)
         highlightsModel = HighlightsViewModel(bookId: bookId, repository: highlightRepository)
         outlines = [
-            .tableOfContents: [],
             .landmarks: flatten(publication.landmarks),
             .pageList: flatten(publication.pageList),
         ]
@@ -77,14 +78,26 @@ struct OutlineTableView: View {
     private var bookTitle: String { publication.metadata.title ?? NSLocalizedString("metadata_no_title", comment: "") }
     private var bookAuthors: String? {
         let joined = publication.metadata.authors.map(\.name).joined(separator: ", ")
-        return joined.isEmpty ? nil : joined
+        return homeCleanAuthor(joined)
     }
 
     private func loadTableOfContents() async {
-        if let toc = try? await publication.tableOfContents().get() {
-            outlines[.tableOfContents] = flatten(!toc.isEmpty ? toc : publication.readingOrder)
-        }
+        let toc = (try? await publication.tableOfContents().get()) ?? []
+        outlines[.tableOfContents] = flatten(toc.isEmpty ? publication.readingOrder : toc)
         if coverImage == nil, let cover = try? await publication.cover().get() { coverImage = cover }
+    }
+
+    static func chapterTitle(for link: ReadiumShared.Link, index: Int, identifier: String?) -> String {
+        let path = link.href.components(separatedBy: "#")[0]
+        let title = link.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !title.isEmpty, title != link.href, title != path, title != (path as NSString).lastPathComponent {
+            return title
+        }
+        if OnboardingSamplePublication.isSampleBook(identifier: identifier),
+           let sampleTitle = OnboardingSamplePublication.chapterTitle(at: index) {
+            return sampleTitle
+        }
+        return String(format: NSLocalizedString("txt_chapter_number", comment: ""), index + 1)
     }
 
     static func activeTOCIndex(in items: [(level: Int, link: ReadiumShared.Link)], currentLocator: Locator?) -> Int? {
@@ -153,6 +166,7 @@ struct OutlineTableView: View {
         }
         .background(AppColors.background.ignoresSafeArea())
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .sheet(item: $postcardPayload) { QuotePostcardView(payload: $0).appSheetStyle(.content) }
         .onAppear {
             bookmarksModel.loadIfNeeded()
             highlightsModel.loadIfNeeded()
@@ -221,7 +235,9 @@ struct OutlineTableView: View {
         switch selectedSection {
         case .tableOfContents, .pageList, .landmarks:
             let items = outlines[selectedSection] ?? []
-            if items.isEmpty {
+            if outlines[selectedSection] == nil {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if items.isEmpty {
                 emptyState(icon: "list.bullet.rectangle", title: NSLocalizedString("reader_outline_empty_toc", comment: ""), hint: nil)
             } else {
                 let activeIndex = selectedSection == .tableOfContents ? activeTOCIndex(in: items) : nil
@@ -240,7 +256,9 @@ struct OutlineTableView: View {
                                     if isCurrent {
                                         RoundedRectangle(cornerRadius: 2, style: .continuous).fill(AppColors.accentBlue).frame(width: 3, height: 18)
                                     }
-                                    Text(item.link.title ?? item.link.href)
+                                    Text(verbatim: selectedSection == .tableOfContents
+                                        ? Self.chapterTitle(for: item.link, index: index, identifier: publication.metadata.identifier)
+                                        : (item.link.title ?? item.link.href))
                                         .font(.system(size: item.level == 0 ? 15 : 14, weight: isCurrent ? .semibold : (item.level == 0 ? .medium : .regular)))
                                         .foregroundStyle(isCurrent ? AppColors.accentBlue : (item.level == 0 ? AppColors.primaryText : AppColors.secondaryText))
                                         .lineLimit(2)
@@ -295,9 +313,24 @@ struct OutlineTableView: View {
         let markdown = BookHighlightsMarkdownFormatter.format(
             title: bookTitle,
             authors: bookAuthors,
-            highlights: filteredHighlights
+            highlights: filteredHighlights,
+            includeFrontmatter: true
         )
         return MarkdownExportDocument(filename: bookTitle, content: markdown)
+    }
+
+    private var highlightsCSVDocument: CSVExportDocument {
+        let csv = BookHighlightsMarkdownFormatter.formatCSV(
+            grouped: [(title: bookTitle, authors: bookAuthors, highlights: filteredHighlights)]
+        )
+        return CSVExportDocument(filename: bookTitle, content: csv)
+    }
+
+    private var highlightsJSONDocument: JSONExportDocument {
+        let json = BookHighlightsMarkdownFormatter.formatJSON(
+            grouped: [(title: bookTitle, authors: bookAuthors, highlights: filteredHighlights)]
+        )
+        return JSONExportDocument(filename: bookTitle, content: json)
     }
 
     @ViewBuilder
@@ -334,19 +367,73 @@ struct OutlineTableView: View {
                     .readerPanelCard(colorScheme: colorScheme, cornerRadius: 11)
 
                     if !filteredHighlights.isEmpty {
-                        ShareLink(
-                            item: highlightsMarkdownDocument,
-                            preview: SharePreview("\(bookTitle).md", image: Image(systemName: "doc.text"))
-                        ) {
-                            Label(NSLocalizedString("export_markdown_short", comment: ""), systemImage: "square.and.arrow.up")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(AppColors.accentBlue)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .readerPanelCard(colorScheme: colorScheme, cornerRadius: 11)
+                        let mdDoc = highlightsMarkdownDocument
+                        let csvDoc = highlightsCSVDocument
+                        let jsonDoc = highlightsJSONDocument
+                        Menu {
+                            ShareLink(
+                                item: mdDoc,
+                                preview: SharePreview("\(bookTitle).md", image: Image(systemName: "doc.text"))
+                            ) {
+                                Label(
+                                    NSLocalizedString("export_notes_markdown_obsidian", comment: ""),
+                                    systemImage: "doc.text"
+                                )
+                            }
+                            if !csvDoc.content.isEmpty {
+                                ShareLink(
+                                    item: csvDoc,
+                                    preview: SharePreview("\(bookTitle).csv", image: Image(systemName: "tablecells"))
+                                ) {
+                                    Label(
+                                        NSLocalizedString("export_notes_csv_readwise", comment: ""),
+                                        systemImage: "tablecells"
+                                    )
+                                }
+                            }
+                            if !jsonDoc.content.isEmpty {
+                                ShareLink(
+                                    item: jsonDoc,
+                                    preview: SharePreview("\(bookTitle).json", image: Image(systemName: "curlybraces"))
+                                ) {
+                                    Label(
+                                        NSLocalizedString("export_notes_json_backup", comment: ""),
+                                        systemImage: "curlybraces"
+                                    )
+                                }
+                            }
+                            Divider()
+                            Button {
+                                UIPasteboard.general.string = mdDoc.content
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                copiedHighlightsMarkdown = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                                    copiedHighlightsMarkdown = false
+                                }
+                            } label: {
+                                Label(
+                                    NSLocalizedString(
+                                        copiedHighlightsMarkdown ? "export_notes_copied" : "export_notes_copy_markdown",
+                                        comment: ""
+                                    ),
+                                    systemImage: copiedHighlightsMarkdown ? "checkmark" : "doc.on.doc"
+                                )
+                            }
+                        } label: {
+                            Label(
+                                NSLocalizedString(
+                                    copiedHighlightsMarkdown ? "export_notes_copied" : "export_markdown_short",
+                                    comment: ""
+                                ),
+                                systemImage: copiedHighlightsMarkdown ? "checkmark" : "square.and.arrow.up"
+                            )
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AppColors.accentBlue)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .readerPanelCard(colorScheme: colorScheme, cornerRadius: 11)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text("export_markdown_button"))
+                        .accessibilityLabel(Text("export_notes_menu"))
                     }
                 }
                 .padding(.horizontal, 16)
@@ -364,7 +451,8 @@ struct OutlineTableView: View {
                         emptyTitleKey: "reader_outline_empty_highlights",
                         emptyHintKey: "reader_outline_empty_highlights_hint",
                         locator: \.locator,
-                        onDelete: highlightsModel.delete
+                        onDelete: highlightsModel.delete,
+                        postcard: { QuotePostcardPayload(highlight: $0, bookTitle: bookTitle, author: bookAuthors) }
                     ) { HighlightCellView(highlight: $0) }
                 }
             }
@@ -385,6 +473,7 @@ struct OutlineTableView: View {
         emptyHintKey: String,
         locator: KeyPath<Item, Locator>,
         onDelete: @escaping (Item) -> Void,
+        postcard: ((Item) -> QuotePostcardPayload?)? = nil,
         @ViewBuilder row: @escaping (Item) -> Row
     ) -> some View {
         if items.isEmpty {
@@ -392,11 +481,24 @@ struct OutlineTableView: View {
         } else {
             List {
                 ForEach(items, id: \.self) { item in
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        locatorSubject.send(item[keyPath: locator])
-                    } label: {
-                        row(item).contentShape(Rectangle())
+                    HStack(spacing: 8) {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            locatorSubject.send(item[keyPath: locator])
+                        } label: {
+                            row(item).contentShape(Rectangle())
+                        }
+                        if let payload = postcard?(item) {
+                            Button {
+                                postcardPayload = payload
+                            } label: {
+                                Image(systemName: "square.and.arrow.up")
+                                    .foregroundStyle(AppColors.secondaryText)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(Text("quote_postcard_title"))
+                        }
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(AppColors.cardBackground)
@@ -408,6 +510,7 @@ struct OutlineTableView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .contentMargins(.top, 6, for: .scrollContent)
             .scrollContentBackground(.hidden)
         }
     }

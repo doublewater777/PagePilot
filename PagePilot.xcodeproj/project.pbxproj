@@ -80,7 +80,6 @@
 		3A65C9113E02475410641FC4 /* OrphanedFilePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E604ABFA67DE4A13C9382ADC /* OrphanedFilePolicy.swift */; };
 		3E9A3105F5FEF1F9D6308C34 /* PhoneControlStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 103535D4869F828BBD4D9808 /* PhoneControlStateTests.swift */; };
 		3F2637C3951644076155DE86 /* AppModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D45A11ECCDC450EA04E7FEFF /* AppModule.swift */; };
-		44B6D070E6DF1C00E48B9275 /* PilotOwlMascotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 582B1CF7226742E0CCC7BC8C /* PilotOwlMascotTests.swift */; };
 		450AA3D8D9A4D24E7C08F5E7 /* WatchColdStartCommandBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2562172D16FC324BD5E0D3A6 /* WatchColdStartCommandBuffer.swift */; };
 		45CEF223876719EB2DB842FF /* Ink in Frameworks */ = {isa = PBXBuildFile; productRef = BE1E2AF6B33E0B0D2DE30E40 /* Ink */; };
 		465828766639DCBA577E51B9 /* PagePilotPeerLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5682275AC0C3FD4FAE6D6B12 /* PagePilotPeerLink.swift */; };
@@ -262,7 +261,6 @@
 		F8D5994BC00B2EB0B64F8B04 /* ThrottledCommandQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ACD7C0D32FB4DE9BDF0602C /* ThrottledCommandQueueTests.swift */; };
 		F928CA31906E7B5D7FF05A1E /* MicroReadingSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B34990F2C72974B1BAB26F4A /* MicroReadingSessionTests.swift */; };
 		FB98A6D87482AA1DE35AB35C /* CloudSyncStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D169769E18016AE39BF9C75E /* CloudSyncStore.swift */; };
-		FCCFAEB3B8CCC0C9EE5A9B8E /* PilotOwlMascot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01879B67531BD6D6DE7D5EC /* PilotOwlMascot.swift */; };
 		FD9A1B87D37F82668C89BC7F /* ReadiumLCP in Frameworks */ = {isa = PBXBuildFile; productRef = 45FF926CB788C7D0ACE672FE /* ReadiumLCP */; };
 		B2C3D4E5F607010400000001 /* ShareInboxStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F607010100000001 /* ShareInboxStore.swift */; };
 		B2C3D4E5F607010400000002 /* ShareInboxStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F607010100000001 /* ShareInboxStore.swift */; };
@@ -451,7 +449,6 @@
 		55656F197D116DD19B7653E3 /* ReadingLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingLiveActivityWidget.swift; sourceTree = "<group>"; };
 		564A1C630A9418621236167B /* PaywallSubscriptionCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallSubscriptionCopyTests.swift; sourceTree = "<group>"; };
 		5682275AC0C3FD4FAE6D6B12 /* PagePilotPeerLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagePilotPeerLink.swift; sourceTree = "<group>"; };
-		582B1CF7226742E0CCC7BC8C /* PilotOwlMascotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotOwlMascotTests.swift; sourceTree = "<group>"; };
 		59635CD5805663FF13835E49 /* VolumeKeyService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeKeyService.swift; sourceTree = "<group>"; };
 		5A2B024C6E0C203340406810 /* VolumeKeyDecisionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeKeyDecisionPolicyTests.swift; sourceTree = "<group>"; };
 		5A60E50BAA359799EAA57CB6 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -568,7 +565,6 @@
 		BEB8635BE5EA094C2A00629C /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/PublicationCollectionViewCell.xib; sourceTree = "<group>"; };
 		BF91762E299FD57C7AC2CBA0 /* LastReadBooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LastReadBooks.swift; sourceTree = "<group>"; };
 		BFB73CFE144A9AFBCBD7F7E0 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/PublicationMenuViewController.strings; sourceTree = "<group>"; };
-		C01879B67531BD6D6DE7D5EC /* PilotOwlMascot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotOwlMascot.swift; sourceTree = "<group>"; };
 		C0555904922A94376FE794CB /* UserError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserError.swift; sourceTree = "<group>"; };
 		C0B9A261DD70C893D14E7C26 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Onboarding.strings; sourceTree = "<group>"; };
 		C2189AA0D7B2F199F1F6EB27 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
@@ -759,7 +755,6 @@
 				7F4C440F6058256F2FA02C73 /* MicroReadingSession.swift */,
 				98485AEDD9B8B1B1D91A784D /* PagePilotRedesignPolicies.swift */,
 				5E7E8D2E6C8E4E8F45EF2BC1 /* Paths.swift */,
-				C01879B67531BD6D6DE7D5EC /* PilotOwlMascot.swift */,
 				ED9A3CF3A20BC327FDCB1A99 /* Publication.swift */,
 				0ED27CEBD2A15AD49DD4B827 /* ReadingGoalPolicy.swift */,
 				C6C3DBF450EAE0AD996E8CA1 /* ReadingReminderScheduler.swift */,
@@ -940,7 +935,6 @@
 				564A1C630A9418621236167B /* PaywallSubscriptionCopyTests.swift */,
 				103535D4869F828BBD4D9808 /* PhoneControlStateTests.swift */,
 				B405E1001122334455667806 /* AutoPageTurnAndHardwareKeyTests.swift */,
-				582B1CF7226742E0CCC7BC8C /* PilotOwlMascotTests.swift */,
 				79C0CE630C6304291A3B6DCC /* PostHogAnalyticsTests.swift */,
 				8B9E5E12E904B51C5B8B0CCC /* ProPurchaseManagerTests.swift */,
 				A1B2C3D4E5F6010100000019 /* PhoneControlBlindModeTests.swift */,
@@ -1555,7 +1549,6 @@
 				7A8C7F3E8B3E534D9BD642D6 /* PaywallView.swift in Sources */,
 				A1B2C3D4E5F6020100000004 /* PaywallRetentionSheets.swift in Sources */,
 				7FAF20C92E08643C82A50F6F /* PhoneControlView.swift in Sources */,
-				FCCFAEB3B8CCC0C9EE5A9B8E /* PilotOwlMascot.swift in Sources */,
 				B92C41C5F97FE4AB64316066 /* PostHogAnalytics.swift in Sources */,
 				C9D821F18EE937309A39C2A8 /* ProEntitlementSource.swift in Sources */,
 				9D0C50EC4EF594B96870670B /* ProPurchaseManager.swift in Sources */,
@@ -1679,7 +1672,6 @@
 				8F82458161412F42DFC03785 /* PaywallSubscriptionCopyTests.swift in Sources */,
 				3E9A3105F5FEF1F9D6308C34 /* PhoneControlStateTests.swift in Sources */,
 				B405E1001122334455667807 /* AutoPageTurnAndHardwareKeyTests.swift in Sources */,
-				44B6D070E6DF1C00E48B9275 /* PilotOwlMascotTests.swift in Sources */,
 				7A6CF6B68FD00F1737C260D4 /* PostHogAnalyticsTests.swift in Sources */,
 				BD7269AACCF75DE88ABD70C6 /* ProPurchaseManagerTests.swift in Sources */,
 				A1B2C3D4E5F6020100000019 /* PhoneControlBlindModeTests.swift in Sources */,
@@ -1940,7 +1932,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				"CODE_SIGN_STYLE[sdk=macosx*]" = Manual;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = "${RD_DEVELOPMENT_TEAM}";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2044,7 +2036,7 @@
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = "${RD_DEVELOPMENT_TEAM}";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -2079,7 +2071,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ReadingLiveActivity/ReadingLiveActivity.entitlements;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				DEVELOPMENT_TEAM = "${RD_DEVELOPMENT_TEAM}";
 				INFOPLIST_FILE = ReadingLiveActivity/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -2102,7 +2094,7 @@
 				CODE_SIGN_ENTITLEMENTS = ReadingLiveActivity/ReadingLiveActivity.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				DEVELOPMENT_TEAM = "${RD_DEVELOPMENT_TEAM}";
 				INFOPLIST_FILE = ReadingLiveActivity/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -2126,7 +2118,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = ImportAction/ImportAction.entitlements;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				DEVELOPMENT_TEAM = "${RD_DEVELOPMENT_TEAM}";
 				INFOPLIST_FILE = ImportAction/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -2151,7 +2143,7 @@
 				CODE_SIGN_ENTITLEMENTS = ImportAction/ImportAction.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				DEVELOPMENT_TEAM = "${RD_DEVELOPMENT_TEAM}";
 				INFOPLIST_FILE = ImportAction/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -2176,7 +2168,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				DEVELOPMENT_TEAM = "${RD_DEVELOPMENT_TEAM}";
 				INFOPLIST_FILE = WatchRemote/Info.plist;
 				MARKETING_VERSION = 3.0.3;
@@ -2215,7 +2207,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				DEVELOPMENT_TEAM = "${RD_DEVELOPMENT_TEAM}";
 				INFOPLIST_FILE = WatchRemote/Info.plist;
 				MARKETING_VERSION = 3.0.3;

@@ -1061,9 +1061,6 @@
 "home_shortcut_notes_short" = "Surlignages et signets";
 
 /* Settings, Stats, Share Card & Wi-Fi Polish */
-"share_card_theme_paper" = "Papier";
-"share_card_theme_midnight" = "Minuit";
-"share_card_theme_dawn" = "Aube";
 "settings_status_on" = "Activé";
 "settings_status_off" = "Désactivé";
 "settings_watch_connected" = "Connectée";
@@ -1264,9 +1261,6 @@
 "intent_error_book_limit" = "Limite gratuite atteinte. Passez à PagePilot Pro pour importer plus de livres.";
 "intent_error_import_failed" = "Impossible d'importer le livre : %@";
 "intent_error_open_failed" = "Impossible d'ouvrir le livre : %@";
-
-/* Pilot Owl Mascot */
-"quote_postcard_mascot_seal" = "Sceau du hibou";
 
 /* Phone Control Mode */
 "drm_view_title" = "Licence DRM";
@@ -1808,6 +1802,64 @@
 "reader_highlights_search_prompt" = "Rechercher surlignages et notes";
 "export_markdown_button" = "Exporter en Markdown";
 "export_markdown_short" = "Exporter";
+"export_notes_menu" = "Exporter les notes";
+"export_notes_markdown_obsidian" = "Markdown (.md · Obsidian / Notion)";
+"export_notes_csv_readwise" = "CSV (.csv · Readwise / Excel)";
+"export_notes_json_backup" = "Sauvegarde JSON (.json)";
+"export_notes_copy_markdown" = "Copier le Markdown";
+"export_notes_copied" = "Copié";
+"tts_engine_system_title" = "Voix Apple";
+"tts_engine_system_subtitle" = "Hors ligne · Gratuit";
+"tts_engine_custom_title" = "API personnalisée";
+"tts_engine_custom_subtitle" = "OpenAI / Fish / Kokoro";
+"tts_status_system_ready" = "Système · Hors ligne";
+"tts_status_custom_ready" = "API · Prête";
+"tts_status_custom_setup" = "API · À configurer";
+"tts_custom_connection_header" = "Connexion API";
+"tts_preset_custom" = "Personnalisé";
+"tts_custom_endpoint" = "Adresse";
+"tts_custom_api_key" = "Clé API";
+"tts_custom_api_key_placeholder" = "sk-...";
+"tts_custom_paste_key" = "Coller la clé API";
+"tts_custom_model" = "Modèle";
+"tts_custom_voice" = "Voix";
+"tts_custom_api_footer" = "Compatible OpenAI /v1/audio/speech (OpenAI, SiliconFlow, Fish Audio, Kokoro local). Votre clé API est enregistrée dans le trousseau iOS.";
+"tts_preview_tap_hint" = "Touchez pour écouter un extrait";
+"tts_preview_loading" = "Synthèse en cours…";
+"tts_custom_error_endpoint" = "Veuillez saisir une URL HTTP/HTTPS valide.";
+"tts_custom_error_key" = "Veuillez d’abord saisir votre clé API.";
+"tts_custom_error_empty" = "Aucune donnée audio reçue.";
+"cancel_survey_step_format" = "Étape %d sur %d";
+"cancel_survey_skip" = "Passer";
+"cancel_survey_next" = "Suivant";
+"cancel_survey_submit" = "Envoyer et gérer l’abonnement";
+"cancel_survey_q1_title" = "Pourquoi souhaitez-vous résilier ?";
+"cancel_survey_q1_subtitle" = "Votre retour nous aide à améliorer PagePilot.";
+"cancel_survey_r_price" = "Tarif trop élevé pour mon usage";
+"cancel_survey_r_low_usage" = "Je ne lis pas assez en ce moment";
+"cancel_survey_r_remote" = "Télécommande Watch / iPhone pas assez fluide";
+"cancel_survey_r_other_app" = "Je préfère une autre app de lecture";
+"cancel_survey_r_trial" = "Je voulais simplement essayer";
+"cancel_survey_r_bugs" = "Bugs ou fonctions manquantes";
+"cancel_survey_q2_title" = "Qu’est-ce qui vous a déçu ?";
+"cancel_survey_q2_subtitle" = "Plusieurs choix possibles.";
+"cancel_survey_d_watch" = "L’Apple Watch se met en veille ou se déconnecte";
+"cancel_survey_d_import" = "Importation de livres trop complexe";
+"cancel_survey_d_pdf" = "Lecture ou annotation PDF insuffisante";
+"cancel_survey_d_icloud" = "Synchronisation iCloud lente ou instable";
+"cancel_survey_d_tts" = "Voix de lecture pas assez naturelles";
+"cancel_survey_d_ui" = "Interface ou sensation de page inadaptée";
+"cancel_survey_d_none" = "Rien de spécial, je n’en ai plus besoin";
+"cancel_survey_q2_placeholder" = "Autre chose à nous signaler ? (Facultatif)";
+"cancel_survey_q3_title" = "Quelle fonction vous ferait revenir ?";
+"cancel_survey_q3_subtitle" = "Plusieurs choix possibles.";
+"cancel_survey_w_price" = "Tarif plus abordable ou remise à vie";
+"cancel_survey_w_control_other" = "Contrôler d’autres apps de lecture";
+"cancel_survey_w_pdf" = "Outils PDF avancés (OCR / annotations)";
+"cancel_survey_w_ai_tts" = "Voix IA plus naturelles";
+"cancel_survey_w_notes_sync" = "Sync notes vers Obsidian / Notion / Readwise";
+"cancel_survey_w_cloud_drive" = "Stockage cloud et plus de sources";
+"cancel_survey_q3_placeholder" = "La fonction n°1 que vous aimeriez ? (Facultatif)";
 
 "watch_off_wrist_entry_title" = "Utilisation en main et écran actif";
 "watch_off_wrist_entry_subtitle" = "Évite la mise en veille ou le verrouillage hors poignet, avec accès direct à l’app Watch";

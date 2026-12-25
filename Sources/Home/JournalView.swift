@@ -89,6 +89,7 @@ struct JournalView: View {
     @State private var entryPendingDeletion: JournalEntry?
     @State private var showDeleteConfirmation = false
     @State private var deleteErrorMessage: String?
+    @State private var copiedNotesMarkdown = false
 
     private let statsStore = ReadingStatsStore.shared
 
@@ -298,7 +299,7 @@ struct JournalView: View {
         }
     }
 
-    private var exportableMarkdownDocument: MarkdownExportDocument? {
+    private var exportableHighlightGroups: [(title: String, authors: String?, highlights: [Highlight])] {
         var order: [Book.Id] = []
         var booksByID: [Book.Id: Book] = [:]
         var highlightsByBook: [Book.Id: [Highlight]] = [:]
@@ -312,14 +313,36 @@ struct JournalView: View {
             highlightsByBook[bookId, default: []].append(hl)
         }
 
-        let groups: [(title: String, authors: String?, highlights: [Highlight])] = order.compactMap { id in
+        return order.compactMap { id in
             guard let book = booksByID[id], let list = highlightsByBook[id] else { return nil }
             return (title: book.title, authors: book.authors, highlights: list)
         }
-        let markdown = BookHighlightsMarkdownFormatter.formatJournal(grouped: groups)
+    }
+
+    private var exportSuggestedFilename: String {
+        let groups = exportableHighlightGroups
+        return groups.count == 1 ? groups[0].title : "PagePilot-Journal"
+    }
+
+    private var exportableMarkdownDocument: MarkdownExportDocument? {
+        let groups = exportableHighlightGroups
+        let markdown = BookHighlightsMarkdownFormatter.formatJournal(grouped: groups, includeFrontmatter: true)
         guard !markdown.isEmpty else { return nil }
-        let filename = groups.count == 1 ? groups[0].title : "PagePilot-Journal"
-        return MarkdownExportDocument(filename: filename, content: markdown)
+        return MarkdownExportDocument(filename: exportSuggestedFilename, content: markdown)
+    }
+
+    private var exportableCSVDocument: CSVExportDocument? {
+        let groups = exportableHighlightGroups
+        let csv = BookHighlightsMarkdownFormatter.formatCSV(grouped: groups)
+        guard !csv.isEmpty else { return nil }
+        return CSVExportDocument(filename: exportSuggestedFilename, content: csv)
+    }
+
+    private var exportableJSONDocument: JSONExportDocument? {
+        let groups = exportableHighlightGroups
+        let json = BookHighlightsMarkdownFormatter.formatJSON(grouped: groups)
+        guard !json.isEmpty else { return nil }
+        return JSONExportDocument(filename: exportSuggestedFilename, content: json)
     }
 
     private var quoteTools: some View {
@@ -333,17 +356,56 @@ struct JournalView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(Text(LocalizedStringKey(isSearching ? "cancel_button" : "journal_search_prompt")))
 
+            if let mdDoc = exportableMarkdownDocument {
+                Menu {
+                    ShareLink(
+                        item: mdDoc,
+                        preview: SharePreview("\(mdDoc.filename).md", image: Image(systemName: "doc.text"))
+                    ) {
+                        Label(homeL10n("export_notes_markdown_obsidian"), systemImage: "doc.text")
+                    }
+                    if let csvDoc = exportableCSVDocument {
+                        ShareLink(
+                            item: csvDoc,
+                            preview: SharePreview("\(csvDoc.filename).csv", image: Image(systemName: "tablecells"))
+                        ) {
+                            Label(homeL10n("export_notes_csv_readwise"), systemImage: "tablecells")
+                        }
+                    }
+                    if let jsonDoc = exportableJSONDocument {
+                        ShareLink(
+                            item: jsonDoc,
+                            preview: SharePreview("\(jsonDoc.filename).json", image: Image(systemName: "curlybraces"))
+                        ) {
+                            Label(homeL10n("export_notes_json_backup"), systemImage: "curlybraces")
+                        }
+                    }
+                    Divider()
+                    Button {
+                        UIPasteboard.general.string = mdDoc.content
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        copiedNotesMarkdown = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                            copiedNotesMarkdown = false
+                        }
+                    } label: {
+                        Label(
+                            homeL10n(copiedNotesMarkdown ? "export_notes_copied" : "export_notes_copy_markdown"),
+                            systemImage: copiedNotesMarkdown ? "checkmark" : "doc.on.doc"
+                        )
+                    }
+                } label: {
+                    HeadingIcon(
+                        name: copiedNotesMarkdown ? "checkmark" : "square.and.arrow.up",
+                        isOn: copiedNotesMarkdown
+                    )
+                }
+                .accessibilityLabel(Text(homeL10n("export_notes_menu")))
+            }
+
             Menu {
                 Picker("desk_filter_menu", selection: $filter) {
                     ForEach(JournalFilter.allCases) { Text($0.title).tag($0) }
-                }
-                if let exportDoc = exportableMarkdownDocument {
-                    ShareLink(
-                        item: exportDoc,
-                        preview: SharePreview("\(exportDoc.filename).md", image: Image(systemName: "doc.text"))
-                    ) {
-                        Label(homeL10n("export_markdown_button"), systemImage: "square.and.arrow.up")
-                    }
                 }
                 if intelligenceEngine.isFeatureAvailable, !quoteSamplesForInsights.isEmpty {
                     Button("ai_quote_insights_button", systemImage: "sparkles") { showQuoteInsights = true }
@@ -415,12 +477,8 @@ struct JournalView: View {
     }
 
     private func postcard(for entry: JournalEntry) -> QuotePostcardPayload? {
-        guard case .highlight(let highlight) = entry.kind,
-              let quote = highlight.locator.text.sanitized().highlight, !quote.isEmpty else { return nil }
-        return QuotePostcardPayload(
-            id: entry.id, quote: quote, note: highlight.note, bookTitle: entry.book.title,
-            author: entry.book.authors, chapterTitle: highlight.locator.title, date: entry.date
-        )
+        guard case .highlight(let highlight) = entry.kind else { return nil }
+        return QuotePostcardPayload(highlight: highlight, bookTitle: entry.book.title, author: entry.book.authors)
     }
 
     // MARK: - Data Loading & Mutation
@@ -571,7 +629,7 @@ private struct JournalCalendar: View {
     }
 }
 
-private struct MarkedSentence: View {
+struct MarkedSentence: View {
     let text: Locator.Text
     let color: Color
 

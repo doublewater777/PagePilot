@@ -228,16 +228,6 @@ def build_event_card_html(locale: str, assets: dict) -> str:
     padding: 3px 8px;
     border-radius: 999px;
   }}
-  .pc-dots {{
-    display: flex;
-    gap: 5px;
-  }}
-  .pc-dot {{
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    border: 1px solid rgba(0, 0, 0, 0.15);
-  }}
 
   /* Center Hero iPad Landscape Frame */
   .ipad-hero {{
@@ -447,11 +437,6 @@ def build_event_card_html(locale: str, assets: dict) -> str:
       <div class="pc-quote">{base.esc(ui['postcard_quote'])}</div>
       <div class="pc-footer">
         <span class="pc-streak"><span class="green-dot"></span>{base.esc(ui['kpi_streak_val'])}</span>
-        <div class="pc-dots">
-          <span class="pc-dot" style="background:#FAF8F4"></span>
-          <span class="pc-dot" style="background:#F4ECD8"></span>
-          <span class="pc-dot" style="background:#181B22"></span>
-        </div>
       </div>
     </div>
 
@@ -800,16 +785,6 @@ def build_event_details_html(locale: str, assets: dict) -> str:
     padding: 3px 8px;
     border-radius: 999px;
   }}
-  .pc-dots {{
-    display: flex;
-    gap: 5px;
-  }}
-  .pc-dot {{
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    border: 1px solid rgba(0, 0, 0, 0.15);
-  }}
 </style>
 </head>
 <body>
@@ -851,11 +826,6 @@ def build_event_details_html(locale: str, assets: dict) -> str:
       <div class="pc-quote">{base.esc(ui['postcard_quote'])}</div>
       <div class="pc-footer">
         <span class="pc-streak"><span class="green-dot"></span>{base.esc(ui['kpi_streak_val'])}</span>
-        <div class="pc-dots">
-          <span class="pc-dot" style="background:#FAF8F4"></span>
-          <span class="pc-dot" style="background:#F4ECD8"></span>
-          <span class="pc-dot" style="background:#181B22"></span>
-        </div>
       </div>
     </div>
 

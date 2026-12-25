@@ -58,8 +58,8 @@ DEVICES = {
 }
 
 SLIDES_INTL = [
-    ("01", "watch_hero"),
-    ("02", "study_desk"),
+    ("01", "study_desk"),
+    ("02", "watch_hero"),
     ("03", "reader_remote"),
     ("04", "free_library"),
     ("05", "wall_journal"),
@@ -67,8 +67,8 @@ SLIDES_INTL = [
 ]
 
 SLIDES_CN = [
-    ("01", "watch_hero"),
-    ("02", "study_desk"),
+    ("01", "study_desk"),
+    ("02", "watch_hero"),
     ("03", "reader_remote"),
     ("04", "local_import"),
     ("05", "wall_journal"),
@@ -248,6 +248,77 @@ STORE_COPY = {
         ),
     },
 }
+
+STORE_COPY_MAC = {
+    "zh-Hans": {
+        "watch_hero": (
+            "APPLE WATCH 隔空翻页",
+            "抬腕轻转，隔空翻 Mac",
+            "转动表冠、双指互点或轻点手表，Mac 跨屏即刻翻页",
+        ),
+        "reader_remote": (
+            "IPHONE 遥控 MAC · 四套纸感",
+            "手机轻点，Mac 即刻翻页",
+            "电脑远距舒适阅读，四套护眼纸感昼夜皆宜",
+        ),
+    },
+    "en-US": {
+        "watch_hero": (
+            "APPLE WATCH HANDS-FREE",
+            "Turn Mac Pages from Your Wrist",
+            "Rotate the Crown, double-tap, or tap your Watch to flip pages on Mac.",
+        ),
+        "reader_remote": (
+            "IPHONE REMOTE · 4 PAPER THEMES",
+            "Lean Back on Mac, Tap Your iPhone",
+            "Four calibrated paper themes with wireless iPhone remote control.",
+        ),
+    },
+    "de-DE": {
+        "watch_hero": (
+            "APPLE WATCH STEUERUNG",
+            "Mac-Seiten am Handgelenk blättern",
+            "Digital Crown drehen, doppeltippen oder tippen – dein Mac blättert um.",
+        ),
+        "reader_remote": (
+            "IPHONE-REMOTE · 4 PAPIERSTILE",
+            "Am Mac zurücklehnen, per iPhone blättern",
+            "Vier augenschonende Papierstile und kabellose iPhone-Fernbedienung.",
+        ),
+    },
+    "fr-FR": {
+        "watch_hero": (
+            "TÉLÉCOMMANDE APPLE WATCH",
+            "Tournez les pages Mac au poignet",
+            "Tournez la couronne ou touchez la montre pour faire défiler votre Mac.",
+        ),
+        "reader_remote": (
+            "TÉLÉCOMMANDE · 4 PAPIERS",
+            "Installez-vous devant le Mac, touchez l’iPhone",
+            "Quatre papiers calibrés jour et nuit et contrôle sans fil sur iPhone.",
+        ),
+    },
+    "es-ES": {
+        "watch_hero": (
+            "CONTROL CON APPLE WATCH",
+            "Pasa páginas en Mac desde tu muñeca",
+            "Gira la corona o toca el reloj para avanzar en tu Mac sin moverte.",
+        ),
+        "reader_remote": (
+            "MANDO IPHONE · 4 PAPELES",
+            "Relájate frente al Mac, toca el iPhone",
+            "Cuatro estilos de papel calibrados y mando inalámbrico desde iPhone.",
+        ),
+    },
+}
+
+
+def copy_for(locale: str, scene: str, device: str) -> tuple[str, str, str]:
+    if DEVICES[device]["family"] == "mac":
+        mac_override = STORE_COPY_MAC.get(locale, {}).get(scene)
+        if mac_override:
+            return mac_override
+    return STORE_COPY[locale][scene]
 
 # Distinct bespoke ChatGPT oil-painted backdrops per slide (zero adjacent repeats!)
 BACKDROP_PORTRAIT = {
@@ -449,11 +520,11 @@ DEVICE_ROW = {
 }
 
 WATCH_UI = {
-    "zh-Hans": {"prev": "上一页", "next": "下一页", "crown": "旋转表冠翻页", "link_phone": "iPhone · 73%", "link_pad": "iPad · 73%"},
-    "en-US": {"prev": "Previous", "next": "Next", "crown": "Crown to turn", "link_phone": "iPhone · 73%", "link_pad": "iPad · 73%"},
-    "de-DE": {"prev": "Zurück", "next": "Weiter", "crown": "Krone drehen", "link_phone": "iPhone · 73 %", "link_pad": "iPad · 73 %"},
-    "fr-FR": {"prev": "Précédent", "next": "Suivant", "crown": "Tourner couronne", "link_phone": "iPhone · 73 %", "link_pad": "iPad · 73 %"},
-    "es-ES": {"prev": "Anterior", "next": "Siguiente", "crown": "Gira la corona", "link_phone": "iPhone · 73%", "link_pad": "iPad · 73%"},
+    "zh-Hans": {"prev": "上一页", "next": "下一页", "crown": "旋转表冠翻页", "link_phone": "iPhone · 73%", "link_pad": "iPad · 73%", "link_mac": "Mac · 73%"},
+    "en-US": {"prev": "Previous", "next": "Next", "crown": "Crown to turn", "link_phone": "iPhone · 73%", "link_pad": "iPad · 73%", "link_mac": "Mac · 73%"},
+    "de-DE": {"prev": "Zurück", "next": "Weiter", "crown": "Krone drehen", "link_phone": "iPhone · 73 %", "link_pad": "iPad · 73 %", "link_mac": "Mac · 73 %"},
+    "fr-FR": {"prev": "Précédent", "next": "Suivant", "crown": "Tourner couronne", "link_phone": "iPhone · 73 %", "link_pad": "iPad · 73 %", "link_mac": "Mac · 73 %"},
+    "es-ES": {"prev": "Anterior", "next": "Siguiente", "crown": "Gira la corona", "link_phone": "iPhone · 73%", "link_pad": "iPad · 73%", "link_mac": "Mac · 73%"},
 }
 
 READER_PILL = {
@@ -463,8 +534,8 @@ READER_PILL = {
         "left": "本章约剩 9 分钟",
     },
     "en-US": {
-        "watch": "Apple Watch Connected · Hands-Free Awake",
-        "relay": "Wireless Remote Linked · Ready to Turn",
+        "watch": "Apple Watch · Hands-Free Awake",
+        "relay": "Wireless Remote · Ready to Turn",
         "left": "9 min left in chapter",
     },
     "de-DE": {
@@ -811,27 +882,29 @@ def screen_desk(locale, W, H, ipad=False, mac=False):
           </div>
         </div>"""
 
-    hero_h = 730 if ipad else 578
+    hero_h = 730 if ipad else 544
     cols = 6 if ipad else 4
     max_meta = "460px" if ipad else "245px"
+    sec_top = hero_h + (6 if ipad else 2)
+    shelves_top = hero_h + (56 if ipad else 44)
     return f"""
     {painting("DeskStand.png", W, hero_h, pos_y=0.45, zoom=1.0, overlays=stand)}
     {status_bar(True, ipad, mac)}
     {tabbar(locale, "desk", ipad, mac) if ipad else ""}
     {topbar(S(locale, "desk_title"), right, ipad, mac)}
-    <div class="now" style="top:{hero_h - 86}px">
+    <div class="now" style="top:{hero_h - (86 if ipad else 84)}px">
       <div>
         <div class="now-t" style="max-width:{max_meta}">{esc(hero[0])}</div>
         <div class="now-m" style="max-width:{max_meta}">{esc(hero[1])} · {esc(S(locale, "desk_progress_format", "42%"))}</div>
       </div>
       <div class="now-btns"><span class="btn-black">{esc(S(locale, "desk_open_continue_button"))}</span></div>
     </div>
-    <div class="sec" style="top:{hero_h + 6}px">
+    <div class="sec" style="top:{sec_top}px">
       <span class="sec-t serif">{esc(S(locale, "desk_bookshelf_section"))}</span>
       <span class="badge">8</span>
       <span class="sec-r"><i>{I_SEARCH}</i><i>{I_MORE}</i></span>
     </div>
-    <div class="shelves" style="top:{hero_h + 56}px">{shelf_rows(locale, W, cols, 2)}</div>
+    <div class="shelves" style="top:{shelves_top}px">{shelf_rows(locale, W, cols, 2)}</div>
     {"" if ipad else tabbar(locale, "desk")}
     """
 
@@ -896,9 +969,11 @@ def screen_reader(locale, W, H, ipad=False, mac=False, pill_kind="watch", show_t
         short_p2 = p2.split("。")[0] + "。" if locale == "zh-Hans" else (p2.split(".")[0] + ".")
         paras_html = f"<p>{esc(p1)}</p><p>{esc(short_p2)}</p><div class='fleuron'>❦</div>"
         foot_style = "right:46%"
+        foot_left = left_time
     else:
         paras_html = f"<p>{esc(p1)}</p><p>{esc(p2)}</p><p>{esc(p3)}</p>"
         foot_style = ""
+        foot_left = f"{BOOKS[locale][0][1]} · {left_time}"
 
     bot_px = 122 if show_themes else 66
     return f"""
@@ -911,7 +986,7 @@ def screen_reader(locale, W, H, ipad=False, mac=False, pill_kind="watch", show_t
         {paras_html}
       </div>
       {dock}
-      <div class="rd-foot" style="{foot_style}"><span>{esc(BOOKS[locale][0][1])} · {esc(left_time)}</span><span>73%</span></div>
+      <div class="rd-foot" style="{foot_style}"><span>{esc(foot_left)}</span><span>73%</span></div>
       <div class="rd-ribbon"></div>
       <div class="page-curl"></div>
     </div>"""
@@ -1374,7 +1449,7 @@ SCREEN_CSS = r"""
 .cv-deco{position:absolute;left:50%;bottom:-18%;width:70%;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;border:1px dashed currentColor;opacity:.35}
 .cv-vert{position:absolute;right:14%;top:12%;writing-mode:vertical-rl;font-family:"Songti SC",serif;font-weight:700;font-size:13px;border:1px solid currentColor;padding:6px 3px;letter-spacing:2px}
 .cv-a.bottom{position:absolute;left:10%;bottom:8%;font-size:7px}
-.cell-t{font:600 13px -apple-system,"PingFang SC";margin-top:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell-t{font:600 13px -apple-system,"PingFang SC";margin-top:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cell-m{font:500 11px -apple-system;color:#9A9186;margin-top:2px}
 .stand-book{position:absolute;transform:rotate(-0.4deg);filter:drop-shadow(0 10px 14px rgba(35,16,4,.42))}
 .stand-book .cv{border-radius:3px;box-shadow:inset 0 0 0 2.5px #f3eadb}
@@ -1412,7 +1487,7 @@ SCREEN_CSS = r"""
 .tiny svg{width:13px;height:13px;vertical-align:-1px}
 .reader{position:absolute;inset:0;background:#F8F2E7;color:#25211C}
 .reader.night{background:#13161E;color:#E6EAF2}
-.rd-pill{position:absolute;top:56px;left:50%;transform:translateX(-50%);padding:8px 16px;border-radius:20px;background:rgba(43,182,115,.13);border:1px solid rgba(43,182,115,.34);color:#1B734B;font:600 13.5px -apple-system,"PingFang SC";white-space:nowrap;z-index:4}
+.rd-pill{position:absolute;top:56px;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:20px;background:rgba(43,182,115,.13);border:1px solid rgba(43,182,115,.34);color:#1B734B;font:600 12.8px -apple-system,"PingFang SC";white-space:nowrap;max-width:80%;overflow:hidden;text-overflow:ellipsis;z-index:4}
 .rd-pill.night{background:rgba(43,182,115,.20);border-color:rgba(82,216,150,.40);color:#8AF0BE}
 .mac-rd .rd-pill{top:18px}
 .rd-head{position:absolute;left:0;right:0;text-align:center;font:600 13px -apple-system,"PingFang SC";color:#A29788;letter-spacing:1.2px;text-transform:uppercase}
@@ -1425,7 +1500,8 @@ SCREEN_CSS = r"""
 .fleuron{text-align:center;font-size:22px;color:#B8AB96;margin-top:16px;letter-spacing:4px}
 .reader.night .fleuron{color:#5A6378}
 .rd-foot{position:absolute;bottom:24px;left:9%;right:14%;display:flex;justify-content:space-between;font:500 12.5px -apple-system,"PingFang SC";color:#9D9385;z-index:3}
-.rd-ribbon{position:absolute;top:0;right:10%;width:16px;height:86px;background:#21695F;clip-path:polygon(0 0,100% 0,100% 100%,50% 86%,0 100%);z-index:3}
+.rd-ribbon{position:absolute;top:54px;right:20px;width:14px;height:40px;background:#21695F;clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%);z-index:3}
+.mac-rd .rd-ribbon{top:0;right:10%;width:16px;height:82px;clip-path:polygon(0 0,100% 0,100% 100%,50% 86%,0 100%)}
 .page-curl{position:absolute;right:0;bottom:0;width:88px;height:88px;background:linear-gradient(135deg,rgba(248,242,231,0) 46%,rgba(218,205,184,.55) 50%,#EFE5D2 56%,#DFD2BC 100%);border-top-left-radius:18px;box-shadow:-6px -6px 16px rgba(60,40,15,.10);pointer-events:none}
 .reader.night .page-curl{background:linear-gradient(135deg,rgba(19,22,30,0) 46%,rgba(45,52,68,.65) 50%,#232938 56%,#1A1F2B 100%)}
 .paper-dock{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);display:flex;gap:10px;padding:10px 16px;border-radius:26px;background:rgba(255,252,246,.92);box-shadow:0 12px 32px rgba(45,30,12,.16),inset 0 0 0 1px rgba(120,95,65,.18);backdrop-filter:blur(14px);z-index:5}
@@ -1536,7 +1612,7 @@ def watch_html(locale, target="phone", scale=1.0, show_stats=False):
     """100% vector Retina watchOS PagePilot 3.0 Remote UI."""
     wui = WATCH_UI[locale]
     book_title = READER[locale][0]
-    link_label = wui["link_pad"] if target in ("ipad", "mac") else wui["link_phone"]
+    link_label = wui["link_mac"] if target == "mac" else (wui["link_pad"] if target == "ipad" else wui["link_phone"])
     stats_bar = (
         '<div class="w-prog"><div class="w-prog-fill" style="width:73%"></div></div>'
         if show_stats
@@ -1615,11 +1691,11 @@ html,body{overflow:hidden}
 .w-next{height:68px;border-radius:34px;background:linear-gradient(180deg,#447BFF,#285CE0);color:#fff;display:flex;align-items:center;justify-content:center;font:700 17px -apple-system,"PingFang SC";box-shadow:0 6px 16px rgba(45,99,224,.45)}
 .w-foot{text-align:center;font-size:10px;color:rgba(255,255,255,.52);font-weight:500}
 /* Mac Window */
-.mac{position:relative;border-radius:16px;overflow:hidden;background:#F7F2EA;box-shadow:0 42px 96px rgba(8,4,1,.54),0 0 0 1.5px rgba(255,245,230,.32)}
+.mac{position:relative;border-radius:16px;overflow:hidden;contain:paint;background:#F7F2EA;box-shadow:0 42px 96px rgba(8,4,1,.54),0 0 0 1.5px rgba(255,245,230,.32)}
 .mac-bar{height:32px;background:#EAE2D5;display:flex;align-items:center;padding:0 14px;gap:8px;border-bottom:1px solid rgba(0,0,0,.07)}
 .mac-bar i{width:11.5px;height:11.5px;border-radius:50%%;display:block}
 .mac-bar span{margin:0 auto;padding-right:42px;font:600 12.5px -apple-system,"PingFang SC";color:#6B6257}
-.mac-body{position:relative;overflow:hidden;background:#F7F2EA}.mac-body .scr{transform-origin:0 0}
+.mac-body{position:relative;overflow:hidden;contain:paint;background:#F7F2EA}.mac-body .scr{transform-origin:0 0}
 """
 
 
@@ -1773,9 +1849,9 @@ def build_stage(scene: str, locale: str, fam: str, cw: int, ch: int, variant: di
 
         def mac_win(inner_html, win_w=1100, body_h=620, shift_x=0):
             scale = win_w / W
-            tr = f"transform:translateX({shift_x}px)" if shift_x else ""
+            pos = f"left:{shift_x}px;" if shift_x else ""
             return (
-                f'<div class="mac" style="width:{win_w}px;height:{body_h + 32}px;{tr}">'
+                f'<div class="mac" style="width:{win_w}px;height:{body_h + 32}px;{pos}">'
                 f'<div class="mac-bar"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i>'
                 f'<i style="background:#28C840"></i><span>PagePilot 3.0</span></div>'
                 f'<div class="mac-body" style="height:{body_h}px">'
@@ -1974,7 +2050,7 @@ def main():
                 for num, scene in slides_for(loc):
                     if a.slides and num not in a.slides and scene not in a.slides:
                         continue
-                    copy_tuple = STORE_COPY[loc][scene]
+                    copy_tuple = copy_for(loc, scene, dev)
                     html_doc = build_slide_html(loc, dev, scene, copy_tuple)
                     out_file = out_root / loc / dev / f"{num}.png"
                     jobs.append((html_doc, out_file, DEVICES[dev], tmp))

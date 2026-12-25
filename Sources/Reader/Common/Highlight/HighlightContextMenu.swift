@@ -58,8 +58,11 @@ struct HighlightContextMenu: View {
         [showsNoteButton, showsCopyButton, showsPostcardButton, showsIntelligenceButton, showsDeleteButton].filter { $0 }.count
     }
 
+    private var stacksActions: Bool { actionCount >= 3 }
+
     var body: some View {
-        HStack(spacing: 10) {
+        let layout = stacksActions ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
             HStack(spacing: 10) {
                 ForEach(colors, id: \.self) { color in
                     let isSelected = selectedColor == color
@@ -86,7 +89,9 @@ struct HighlightContextMenu: View {
             }
 
             if actionCount > 0 {
-                Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 22)
+                if !stacksActions {
+                    Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 22)
+                }
 
                 HStack(spacing: 6) {
                     if showsNoteButton {
@@ -179,7 +184,11 @@ struct HighlightContextMenu: View {
 
     var preferredSize: CGSize {
         let colorWidth = CGFloat(colors.count) * 34 + CGFloat(max(0, colors.count - 1)) * 10
-        let actionsWidth = actionCount > 0 ? 21 + CGFloat(actionCount) * 34 + CGFloat(max(0, actionCount - 1)) * 6 : 0
+        let rowWidth = CGFloat(actionCount) * 34 + CGFloat(max(0, actionCount - 1)) * 6
+        if stacksActions {
+            return CGSize(width: max(colorWidth, rowWidth) + 28, height: 98)
+        }
+        let actionsWidth = actionCount > 0 ? 21 + rowWidth : 0
         return CGSize(width: colorWidth + actionsWidth + 28, height: 54)
     }
 }

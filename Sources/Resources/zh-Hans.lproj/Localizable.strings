@@ -1061,9 +1061,6 @@
 "home_shortcut_notes_short" = "高亮与书签";
 
 /* Settings, Stats, Share Card & Wi-Fi Polish */
-"share_card_theme_paper" = "暖纸";
-"share_card_theme_midnight" = "墨夜";
-"share_card_theme_dawn" = "晨光";
 "settings_status_on" = "已开启";
 "settings_status_off" = "已关闭";
 "settings_watch_connected" = "已连接";
@@ -1264,9 +1261,6 @@
 "intent_error_book_limit" = "已达到免费版书籍数量上限，升级 PagePilot Pro 即可导入更多书籍。";
 "intent_error_import_failed" = "导入书籍失败：%@";
 "intent_error_open_failed" = "无法打开书籍：%@";
-
-/* Pilot Owl Mascot */
-"quote_postcard_mascot_seal" = "领航员印章";
 
 /* Phone Control Mode */
 "drm_view_title" = "DRM 许可";
@@ -1808,6 +1802,64 @@
 "reader_highlights_search_prompt" = "搜索划线或笔记";
 "export_markdown_button" = "导出为 Markdown";
 "export_markdown_short" = "导出";
+"export_notes_menu" = "导出笔记";
+"export_notes_markdown_obsidian" = "Markdown (.md · Obsidian / Notion)";
+"export_notes_csv_readwise" = "CSV 表格 (.csv · Readwise / Excel)";
+"export_notes_json_backup" = "JSON 完整备份 (.json)";
+"export_notes_copy_markdown" = "复制 Markdown";
+"export_notes_copied" = "已复制";
+"tts_engine_system_title" = "系统语音";
+"tts_engine_system_subtitle" = "离线 · 免费";
+"tts_engine_custom_title" = "自定义 API";
+"tts_engine_custom_subtitle" = "OpenAI / 硅基流动 / 自建";
+"tts_status_system_ready" = "系统语音 · 离线可用";
+"tts_status_custom_ready" = "自定义 API · 已就绪";
+"tts_status_custom_setup" = "自定义 API · 待配置";
+"tts_custom_connection_header" = "API 连接配置";
+"tts_preset_custom" = "自定义";
+"tts_custom_endpoint" = "接口地址";
+"tts_custom_api_key" = "API Key";
+"tts_custom_api_key_placeholder" = "sk-...";
+"tts_custom_paste_key" = "粘贴 API Key";
+"tts_custom_model" = "模型";
+"tts_custom_voice" = "音色";
+"tts_custom_api_footer" = "兼容 OpenAI /v1/audio/speech 协议（OpenAI、硅基流动、Fish Audio、本地 Kokoro / Edge-TTS 等）。API Key 仅加密保存在本机钥匙串。";
+"tts_preview_tap_hint" = "点击右侧按钮试听当前音色";
+"tts_preview_loading" = "正在合成试听音频…";
+"tts_custom_error_endpoint" = "请输入有效的 HTTP/HTTPS 接口地址。";
+"tts_custom_error_key" = "请先填写 API Key。";
+"tts_custom_error_empty" = "接口未返回有效音频数据。";
+"cancel_survey_step_format" = "第 %d / %d 步";
+"cancel_survey_skip" = "跳过";
+"cancel_survey_next" = "下一步";
+"cancel_survey_submit" = "提交并前往管理订阅";
+"cancel_survey_q1_title" = "为什么想取消订阅？";
+"cancel_survey_q1_subtitle" = "你的真实反馈能帮我们把 PagePilot 做得更好。";
+"cancel_survey_r_price" = "价格偏高 / 性价比不如预期";
+"cancel_survey_r_low_usage" = "最近不怎么看书，暂时用不到";
+"cancel_survey_r_remote" = "冲着手表 / 遥控翻页来的，但体验不够顺手";
+"cancel_survey_r_other_app" = "更习惯用其他阅读 App（微信读书 / 图书 / Kindle 等）";
+"cancel_survey_r_trial" = "只是试用体验一下，本来就不打算续费";
+"cancel_survey_r_bugs" = "遇到 Bug 或核心功能不符合预期";
+"cancel_survey_q2_title" = "哪里最让你不满意？";
+"cancel_survey_q2_subtitle" = "可多选，帮我们定位最该优先修复的问题。";
+"cancel_survey_d_watch" = "Apple Watch 容易熄屏 / 摘表或连接不稳定";
+"cancel_survey_d_import" = "导书麻烦（微信 / 文件导入步骤多）";
+"cancel_survey_d_pdf" = "PDF 阅读、标注或排版不够好用";
+"cancel_survey_d_icloud" = "iCloud 多端同步不够快或不稳定";
+"cancel_survey_d_tts" = "朗读音色不够自然";
+"cancel_survey_d_ui" = "界面或翻页手感不符合习惯";
+"cancel_survey_d_none" = "没什么不满意，单纯暂时不需要";
+"cancel_survey_q2_placeholder" = "还有什么想吐槽的地方？（选填）";
+"cancel_survey_q3_title" = "如果我们增加什么功能，你会愿意回来？";
+"cancel_survey_q3_subtitle" = "可多选，我们会在下个版本优先安排。";
+"cancel_survey_w_price" = "更划算的价格 / 买断折扣";
+"cancel_survey_w_control_other" = "支持遥控其他阅读 App";
+"cancel_survey_w_pdf" = "更强的 PDF 体验（扫描件 OCR / 重排 / 批注）";
+"cancel_survey_w_ai_tts" = "更自然的 AI 真人语音朗读";
+"cancel_survey_w_notes_sync" = "笔记同步到 Obsidian / Notion / Readwise";
+"cancel_survey_w_cloud_drive" = "网盘直连 / 更多书源（WebDAV 等）";
+"cancel_survey_q3_placeholder" = "最希望我们增加什么功能？（选填）";
 
 "watch_off_wrist_entry_title" = "摘表拿手里 / 防熄屏退出指南";
 "watch_off_wrist_entry_subtitle" = "2 步拉长亮屏与前台停留，含摘表不锁屏姿势与一键跳转 Watch App";

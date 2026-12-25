@@ -20,11 +20,8 @@ final class ReaderTextSelectionMenuPresenter: NSObject, @preconcurrency UIEditMe
     private weak var hostView: UIView?
     private weak var handler: ReaderTextSelectionMenuHandler?
     private var interaction: UIEditMenuInteraction?
-    private var pendingPresentTask: Task<Void, Never>?
 
     func attach(to view: UIView, handler: ReaderTextSelectionMenuHandler) {
-        pendingPresentTask?.cancel()
-        pendingPresentTask = nil
         if let interaction, let previousHost = hostView {
             previousHost.removeInteraction(interaction)
         }
@@ -35,31 +32,20 @@ final class ReaderTextSelectionMenuPresenter: NSObject, @preconcurrency UIEditMe
         self.interaction = interaction
     }
 
-    func present(selection: Selection, debounce: TimeInterval = 0) {
-        pendingPresentTask?.cancel()
-        pendingPresentTask = nil
-        guard hostView != nil, let frame = selection.frame else { return }
+    func present(selection: Selection) {
+        guard let frame = selection.frame else { return }
+        present(frame: frame)
+    }
 
-        let sourcePoint = CGPoint(x: frame.midX, y: frame.minY)
-        if debounce <= 0 {
-            interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: sourcePoint))
-            return
-        }
-
-        pendingPresentTask = Task { @MainActor [weak self] in
-            do {
-                try await Task.sleep(nanoseconds: UInt64(debounce * 1_000_000_000))
-            } catch {
-                return
-            }
-            guard !Task.isCancelled, let self, self.hostView != nil else { return }
-            self.interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: sourcePoint))
-        }
+    func present(frame: CGRect) {
+        guard let hostView else { return }
+        let visible = frame.intersection(hostView.bounds)
+        guard !visible.isNull else { return }
+        let point = CGPoint(x: visible.midX, y: visible.minY)
+        interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
     }
 
     func dismiss() {
-        pendingPresentTask?.cancel()
-        pendingPresentTask = nil
         interaction?.dismissMenu()
     }
 

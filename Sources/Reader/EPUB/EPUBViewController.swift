@@ -29,7 +29,6 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
     private var shownPreferences: EPUBPreferences
     private var requestedFonts: Set<FontFamily> = []
     private let selectionMenuPresenter = ReaderTextSelectionMenuPresenter()
-    private var colorPickerPopover: UIHostingController<HighlightContextMenu>?
 
     override var supportsQuickThemeCycle: Bool { true }
 
@@ -173,24 +172,9 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
 
     func highlightSelection() {
         guard let selection = navigator.currentSelection else { return }
-        colorPickerPopover?.dismiss(animated: false)
-
-        let menuView = HighlightContextMenu(colors: [.yellow, .green, .blue, .red], showsNoteButton: true, showsCopyButton: false, showsDeleteButton: false)
-        menuView.selectedColorPublisher.sink { [weak self] color in
-            guard let self else { return }
-            self.saveHighlight(Highlight(bookId: self.bookId, locator: selection.locator, color: color))
-            self.navigator.clearSelection()
-            self.colorPickerPopover?.dismiss(animated: true)
-            self.colorPickerPopover = nil
-        }.store(in: &subscriptions)
-
-        menuView.selectedNotePublisher.sink { [weak self] _ in
-            guard let self else { return }
-            self.colorPickerPopover?.dismiss(animated: true) { self.addNoteToSelection() }
-            self.colorPickerPopover = nil
-        }.store(in: &subscriptions)
-
-        colorPickerPopover = presentHighlightPopover(menuView, sourceRect: selection.frame ?? .zero)
+        presentColorPicker(for: selection.locator,
+                           quotedText: selection.locator.text.sanitized().highlight ?? "",
+                           sourceRect: selection.frame ?? .zero)
     }
 
     func addNoteToSelection() {

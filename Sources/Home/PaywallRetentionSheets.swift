@@ -254,6 +254,7 @@ struct ProStatusView: View {
     @State private var books: [(book: Book, seconds: Int)]?
     @State private var offer: ProResolvedOffer?
     @State private var presentedOffer: ProResolvedOffer?
+    @State private var showCancelSurvey = false
     @State private var hasEnded = ProPurchaseManager.shared.subscriptionStatus.isLapsedSubscriber
     @State private var isBusy = false
     @State private var errorMessage: String?
@@ -300,6 +301,48 @@ struct ProStatusView: View {
         }
         .sheet(item: $presentedOffer) { offer in
             AbandonedCheckoutRescueSheet(offer: offer, analyticsSource: source, decline: "pro_manage", onDecline: openApplePage) {}
+        }
+        .sheet(isPresented: $showCancelSurvey) {
+            CancelSubscriptionSurveySheet(
+                subscriptionStatus: status,
+                readingSeconds: seconds,
+                bookCount: books?.count ?? 0,
+                onSkipToManage: {
+                    showCancelSurvey = false
+                    openApplePage()
+                },
+                onCompleted: { submission in
+                    showCancelSurvey = false
+                    Task {
+                        if let payload = try? FeedbackPayloadBuilder().build(message: submission.formattedMessage) {
+                            try? await FeedbackSubmissionService().submit(payload)
+                        }
+                    }
+                    Task { @MainActor in
+                        if submission.prefersRetentionOffer {
+                            let resolved: ProResolvedOffer?
+                            if let existingOffer = offer {
+                                resolved = existingOffer
+                            } else {
+                                resolved = await proPurchase.resolveCancelRetentionOffer(forceRefresh: false)
+                            }
+                            if let resolved {
+                                offer = resolved
+                                Analytics.shared.log(.retentionOfferShown(
+                                    productID: resolved.targetProductID,
+                                    kind: resolved.kind.rawValue,
+                                    savingsPercent: resolved.savingsPercent
+                                ))
+                                presentedOffer = resolved
+                                return
+                            }
+                        }
+                        openApplePage()
+                    }
+                }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
     }
 
@@ -379,9 +422,16 @@ struct ProStatusView: View {
     }
 
     private func manage() {
-        guard let offer else { return openApplePage() }
-        Analytics.shared.log(.retentionOfferShown(productID: offer.targetProductID, kind: offer.kind.rawValue, savingsPercent: offer.savingsPercent))
-        presentedOffer = offer
+        if let offer {
+            Analytics.shared.log(.retentionOfferShown(productID: offer.targetProductID, kind: offer.kind.rawValue, savingsPercent: offer.savingsPercent))
+            presentedOffer = offer
+            return
+        }
+        if status.willRenew && !status.isLifetime {
+            showCancelSurvey = true
+            return
+        }
+        openApplePage()
     }
 
     private func openApplePage() {
@@ -414,5 +464,387 @@ struct ProStatusView: View {
             }
             isBusy = false
         }
+    }
+}
+
+// MARK: - 3-Step Targeted Cancel Subscription Survey
+
+enum CancelSurveyReason: String, CaseIterable, Identifiable {
+    case priceTooHigh
+    case notReadingEnough
+    case remoteNotSmooth
+    case preferOtherReader
+
+    var id: String { rawValue }
+
+    var localizationKey: String {
+        switch self {
+        case .priceTooHigh: return "cancel_survey_r_price"
+        case .notReadingEnough: return "cancel_survey_r_low_usage"
+        case .remoteNotSmooth: return "cancel_survey_r_remote"
+        case .preferOtherReader: return "cancel_survey_r_other_app"
+        }
+    }
+
+    var prefersRetentionOffer: Bool {
+        self == .priceTooHigh
+    }
+}
+
+enum CancelSurveyDissatisfaction: String, CaseIterable, Identifiable {
+    case watchSleepOrDisconnect
+    case hardToImport
+    case pdfExperience
+    case icloudSync
+
+    var id: String { rawValue }
+
+    var localizationKey: String {
+        switch self {
+        case .watchSleepOrDisconnect: return "cancel_survey_d_watch"
+        case .hardToImport: return "cancel_survey_d_import"
+        case .pdfExperience: return "cancel_survey_d_pdf"
+        case .icloudSync: return "cancel_survey_d_icloud"
+        }
+    }
+}
+
+enum CancelSurveyWishFeature: String, CaseIterable, Identifiable {
+    case betterPricing
+    case controlOtherApps
+    case strongerPDF
+    case notesSyncPKM
+
+    var id: String { rawValue }
+
+    var localizationKey: String {
+        switch self {
+        case .betterPricing: return "cancel_survey_w_price"
+        case .controlOtherApps: return "cancel_survey_w_control_other"
+        case .strongerPDF: return "cancel_survey_w_pdf"
+        case .notesSyncPKM: return "cancel_survey_w_notes_sync"
+        }
+    }
+}
+
+struct CancelSurveySubmission: Equatable {
+    let reason: CancelSurveyReason?
+    let dissatisfactions: [CancelSurveyDissatisfaction]
+    let dissatisfactionNote: String
+    let wishFeatures: [CancelSurveyWishFeature]
+    let wishNote: String
+    let productID: String?
+    let isInTrial: Bool
+    let readingSeconds: Int
+    let bookCount: Int
+
+    var prefersRetentionOffer: Bool {
+        reason?.prefersRetentionOffer == true || wishFeatures.contains(.betterPricing)
+    }
+
+    var formattedMessage: String {
+        let minutes = max(0, readingSeconds / 60)
+        let planLabel = [productID ?? "unknown", isInTrial ? "trial" : "paid"].joined(separator: " / ")
+        let reasonText = reason?.rawValue ?? "none"
+        let disList = dissatisfactions.map(\.rawValue).joined(separator: ", ")
+        let wishList = wishFeatures.map(\.rawValue).joined(separator: ", ")
+
+        var lines: [String] = [
+            "[CancelSurvey]",
+            "Plan: \(planLabel)",
+            "Usage: \(minutes)min, \(bookCount) books",
+            "1. Why: \(reasonText)",
+            "2. Dissatisfied: \(disList.isEmpty ? "none" : disList)",
+        ]
+        let trimmedDis = dissatisfactionNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedDis.isEmpty {
+            lines.append("2b. Note: \(String(trimmedDis.prefix(400)))")
+        }
+        lines.append("3. Wish: \(wishList.isEmpty ? "none" : wishList)")
+        let trimmedWish = wishNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedWish.isEmpty {
+            lines.append("3b. WishNote: \(String(trimmedWish.prefix(400)))")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
+struct CancelSubscriptionSurveySheet: View {
+    let subscriptionStatus: ProSubscriptionStatus
+    let readingSeconds: Int
+    let bookCount: Int
+    let onSkipToManage: () -> Void
+    let onCompleted: (CancelSurveySubmission) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var step = 1
+    @State private var selectedReason: CancelSurveyReason?
+    @State private var selectedDissatisfactions: Set<CancelSurveyDissatisfaction> = []
+    @State private var dissatisfactionNote = ""
+    @State private var selectedWishes: Set<CancelSurveyWishFeature> = []
+    @State private var wishNote = ""
+
+    private var cardFill: Color {
+        colorScheme == .dark ? AppColors.cardBackground : Color(red: 1.0, green: 0.992, blue: 0.976)
+    }
+
+    private var canAdvance: Bool {
+        switch step {
+        case 1: return selectedReason != nil
+        case 2: return !selectedDissatisfactions.isEmpty || !dissatisfactionNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        default: return true
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                progressBar
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        stepHeader
+                        stepContent
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 28)
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+
+                footerBar
+            }
+            .background(AppColors.paper.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if step > 1 {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { step -= 1 }
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(AppColors.primaryText)
+                        }
+                    }
+                }
+                ToolbarItem(placement: .principal) {
+                    Text(homeL10n("cancel_survey_step_format", step, 3))
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(AppColors.secondaryText)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(homeL10n("cancel_survey_skip"), action: onSkipToManage)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(AppColors.secondaryText)
+                }
+            }
+        }
+        .environment(\.locale, AppAppearancePreferences.locale)
+    }
+
+    private var progressBar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+                Capsule()
+                    .fill(AppColors.accentBlue)
+                    .frame(width: geo.size.width * CGFloat(step) / 3.0)
+                    .animation(.spring(response: 0.32, dampingFraction: 0.85), value: step)
+            }
+        }
+        .frame(height: 4)
+    }
+
+    private var stepHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(homeL10n(stepTitleKey))
+                .font(.system(size: 24, weight: .bold, design: .serif))
+                .foregroundStyle(AppColors.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(homeL10n(stepSubtitleKey))
+                .font(.subheadline)
+                .foregroundStyle(AppColors.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 4)
+    }
+
+    private var stepTitleKey: String {
+        switch step {
+        case 1: return "cancel_survey_q1_title"
+        case 2: return "cancel_survey_q2_title"
+        default: return "cancel_survey_q3_title"
+        }
+    }
+
+    private var stepSubtitleKey: String {
+        switch step {
+        case 1: return "cancel_survey_q1_subtitle"
+        case 2: return "cancel_survey_q2_subtitle"
+        default: return "cancel_survey_q3_subtitle"
+        }
+    }
+
+    @ViewBuilder
+    private var stepContent: some View {
+        switch step {
+        case 1:
+            optionGroup {
+                ForEach(Array(CancelSurveyReason.allCases.enumerated()), id: \.element.id) { index, item in
+                    selectableRow(
+                        title: homeL10n(item.localizationKey),
+                        isSelected: selectedReason == item,
+                        isMultiSelect: false
+                    ) {
+                        homeImpact()
+                        selectedReason = item
+                    }
+                    if index < CancelSurveyReason.allCases.count - 1 {
+                        Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.32 : 0.55)
+                    }
+                }
+            }
+
+        case 2:
+            optionGroup {
+                ForEach(Array(CancelSurveyDissatisfaction.allCases.enumerated()), id: \.element.id) { index, item in
+                    let isOn = selectedDissatisfactions.contains(item)
+                    selectableRow(
+                        title: homeL10n(item.localizationKey),
+                        isSelected: isOn,
+                        isMultiSelect: true
+                    ) {
+                        homeImpact()
+                        if isOn { selectedDissatisfactions.remove(item) }
+                        else { selectedDissatisfactions.insert(item) }
+                    }
+                    if index < CancelSurveyDissatisfaction.allCases.count - 1 {
+                        Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.32 : 0.55)
+                    }
+                }
+            }
+            noteInput(
+                placeholder: homeL10n("cancel_survey_q2_placeholder"),
+                text: $dissatisfactionNote
+            )
+
+        default:
+            optionGroup {
+                ForEach(Array(CancelSurveyWishFeature.allCases.enumerated()), id: \.element.id) { index, item in
+                    let isOn = selectedWishes.contains(item)
+                    selectableRow(
+                        title: homeL10n(item.localizationKey),
+                        isSelected: isOn,
+                        isMultiSelect: true
+                    ) {
+                        homeImpact()
+                        if isOn { selectedWishes.remove(item) }
+                        else { selectedWishes.insert(item) }
+                    }
+                    if index < CancelSurveyWishFeature.allCases.count - 1 {
+                        Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.32 : 0.55)
+                    }
+                }
+            }
+            noteInput(
+                placeholder: homeL10n("cancel_survey_q3_placeholder"),
+                text: $wishNote
+            )
+        }
+    }
+
+    private func optionGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            content()
+        }
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(cardFill))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(colorScheme == .dark ? Color.white.opacity(0.08) : Color(red: 0.31, green: 0.24, blue: 0.16).opacity(0.07), lineWidth: 0.75)
+        )
+        .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.07).opacity(colorScheme == .dark ? 0.24 : 0.045), radius: 14, y: 4)
+    }
+
+    private func selectableRow(title: String, isSelected: Bool, isMultiSelect: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.system(size: 15, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.primaryText)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : (isMultiSelect ? "circle" : "circle"))
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(isSelected ? AppColors.accentBlue : AppColors.secondaryText.opacity(0.38))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(minHeight: 50)
+            .background(isSelected ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.12 : 0.05) : .clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func noteInput(placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text, axis: .vertical)
+            .lineLimit(2...4)
+            .font(.subheadline)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(cardFill))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(colorScheme == .dark ? Color.white.opacity(0.08) : Color(red: 0.31, green: 0.24, blue: 0.16).opacity(0.08), lineWidth: 0.75)
+            )
+    }
+
+    private var footerBar: some View {
+        VStack(spacing: 0) {
+            Divider().opacity(colorScheme == .dark ? 0.3 : 0.5)
+            Button {
+                homeImpact()
+                if step < 3 {
+                    withAnimation(.easeInOut(duration: 0.22)) { step += 1 }
+                } else {
+                    let submission = CancelSurveySubmission(
+                        reason: selectedReason,
+                        dissatisfactions: CancelSurveyDissatisfaction.allCases.filter { selectedDissatisfactions.contains($0) },
+                        dissatisfactionNote: dissatisfactionNote,
+                        wishFeatures: CancelSurveyWishFeature.allCases.filter { selectedWishes.contains($0) },
+                        wishNote: wishNote,
+                        productID: subscriptionStatus.productID,
+                        isInTrial: subscriptionStatus.isInTrial,
+                        readingSeconds: readingSeconds,
+                        bookCount: bookCount
+                    )
+                    onCompleted(submission)
+                }
+            } label: {
+                Text(homeL10n(step < 3 ? "cancel_survey_next" : "cancel_survey_submit"))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AppColors.primaryButtonForeground)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(
+                        AppColors.primaryButtonFill.opacity(canAdvance ? 1.0 : 0.35),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canAdvance)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+            .frame(maxWidth: 560)
+        }
+        .background(AppColors.paper)
     }
 }

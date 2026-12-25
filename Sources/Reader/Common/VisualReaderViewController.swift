@@ -1327,6 +1327,36 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         }
     }
 
+    private var colorPickerPopover: UIHostingController<HighlightContextMenu>?
+    private var colorPickerSubscriptions = Set<AnyCancellable>()
+
+    func presentColorPicker(for locator: Locator, quotedText: String, sourceRect: CGRect) {
+        colorPickerPopover?.dismiss(animated: false)
+        colorPickerSubscriptions.removeAll()
+
+        let menuView = HighlightContextMenu(colors: [.yellow, .green, .blue, .red], showsNoteButton: true, showsCopyButton: false, showsDeleteButton: false)
+        menuView.selectedColorPublisher.sink { [weak self] color in
+            guard let self else { return }
+            self.saveHighlight(Highlight(bookId: self.bookId, locator: locator, color: color))
+            (self.navigator as? SelectableNavigator)?.clearSelection()
+            self.colorPickerPopover?.dismiss(animated: true)
+            self.colorPickerPopover = nil
+        }.store(in: &colorPickerSubscriptions)
+
+        menuView.selectedNotePublisher.sink { [weak self] _ in
+            guard let self else { return }
+            self.colorPickerPopover?.dismiss(animated: true) {
+                self.saveHighlight(Highlight(bookId: self.bookId, locator: locator, color: .yellow)) { [weak self] highlightID in
+                    (self?.navigator as? SelectableNavigator)?.clearSelection()
+                    self?.presentHighlightNoteEditor(for: highlightID, quotedText: quotedText)
+                }
+            }
+            self.colorPickerPopover = nil
+        }.store(in: &colorPickerSubscriptions)
+
+        colorPickerPopover = presentHighlightPopover(menuView, sourceRect: sourceRect)
+    }
+
     @discardableResult
     func presentHighlightPopover(_ menuView: HighlightContextMenu, sourceRect: CGRect) -> UIHostingController<HighlightContextMenu> {
         let hosting = UIHostingController(rootView: menuView)

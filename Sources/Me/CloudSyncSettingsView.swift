@@ -9,6 +9,7 @@ import SwiftUI
 struct CloudSyncSettingsView: View {
     let service: CloudSyncService?
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isEnabled = CloudSyncAccessPolicy.canSync(
         isEnabled: CloudSyncPreferences.isEnabled,
         hasProAccess: ProPurchaseManager.shared.hasProAccess
@@ -30,22 +31,35 @@ struct CloudSyncSettingsView: View {
     private let previewDetailKeys = ["first_sync", "conflicts", "deletions", "privacy"]
 
     var body: some View {
-        List {
-            if proPurchase.hasProAccess {
-                syncControlsSection
-            } else {
-                previewHeroSection
-                previewFeaturesSection
-                upgradeSection
-                ForEach(previewDetailKeys, id: \.self) { key in
-                    Section(CloudSyncL10n.text("cloud_sync_\(key)_title")) {
-                        Text(CloudSyncL10n.text("cloud_sync_\(key)_body"))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                EditorialSettingsHeader(
+                    title: CloudSyncL10n.text("cloud_sync_section"),
+                    badgeText: proPurchase.hasProAccess ? status.display.title : "PRO",
+                    badgeColor: proPurchase.hasProAccess ? status.display.color : AppColors.accentBlue
+                )
+
+                if proPurchase.hasProAccess {
+                    syncControlsCard
+                    if shouldOfferRetry {
+                        syncNowButton
                     }
+                } else {
+                    previewHeroCard
+                    previewFeaturesCard
+                    upgradeCard
+                    previewDetailsCard
                 }
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
-        .meSettingsList()
-        .navigationTitle(CloudSyncL10n.text("cloud_sync_section"))
+        .background(AppColors.paper.ignoresSafeArea())
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .task { await reloadStatus(hasProAccess: proPurchase.hasProAccess) }
         .onReceive(NotificationCenter.default.publisher(for: .cloudSyncStatusDidChange)) { notification in
             guard proPurchase.hasProAccess, let newStatus = notification.object as? CloudSyncStatus else { return }
@@ -80,127 +94,223 @@ struct CloudSyncSettingsView: View {
         }
     }
 
-    private var syncControlsSection: some View {
-        Section {
-            Toggle(isOn: enabledBinding) {
-                Label {
+    private var syncControlsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 0) {
+                HStack(spacing: 14) {
+                    MeIconBadge(
+                        icon: "icloud.fill",
+                        tint: isEnabled ? AppColors.accentBlue : .secondary,
+                        size: 44, iconSize: 20, cornerRadius: 13,
+                        fillOpacity: colorScheme == .dark ? 0.22 : 0.12
+                    )
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(CloudSyncL10n.text("cloud_sync_preview_title"))
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(AppColors.primaryText)
+                        Text(CloudSyncL10n.text("cloud_sync_preview_subtitle"))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(AppColors.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(16)
+
+                Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
+
+                Toggle(isOn: enabledBinding) {
                     Text(CloudSyncL10n.text("cloud_sync_toggle"))
-                } icon: {
-                    Image(systemName: "icloud").foregroundStyle(AppColors.accentBlue)
+                        .font(.system(size: 15.5, weight: .medium))
+                        .foregroundStyle(AppColors.primaryText)
+                }
+                .tint(AppColors.actionFill)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+
+                Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
+
+                HStack(spacing: 12) {
+                    Text(CloudSyncL10n.text("cloud_sync_status"))
+                        .font(.system(size: 15))
+                        .foregroundStyle(AppColors.secondaryText)
+                    Spacer(minLength: 12)
+                    HStack(spacing: 7) {
+                        if status.isBusy {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: status.display.icon).foregroundStyle(status.display.color)
+                        }
+                        Text(status.display.title)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(status.display.color)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+
+                Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
+
+                HStack(spacing: 12) {
+                    Text(CloudSyncL10n.text("cloud_sync_last_success"))
+                        .font(.system(size: 15))
+                        .foregroundStyle(AppColors.secondaryText)
+                    Spacer(minLength: 12)
+                    Text(lastSuccessText)
+                        .font(.system(size: 14.5))
+                        .foregroundStyle(AppColors.primaryText)
+                        .multilineTextAlignment(.trailing)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+
+                if let diagnosis {
+                    Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
+                    DisclosureGroup(CloudSyncL10n.text("cloud_sync_diagnostics")) {
+                        Text(diagnosis)
+                            .font(.footnote)
+                            .foregroundStyle(AppColors.secondaryText)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 6)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
             }
+            .meElevatedCard(cornerRadius: 20, padding: nil)
 
-            HStack(spacing: 12) {
-                Text(CloudSyncL10n.text("cloud_sync_status"))
-                Spacer(minLength: 12)
-                HStack(spacing: 7) {
-                    if status.isBusy { ProgressView().controlSize(.small) }
-                    else { Image(systemName: status.display.icon).foregroundStyle(status.display.color) }
-                    Text(status.display.title).foregroundStyle(status.display.color).multilineTextAlignment(.trailing)
-                }
-            }
-
-            HStack(spacing: 12) {
-                Text(CloudSyncL10n.text("cloud_sync_last_success"))
-                Spacer(minLength: 12)
-                Text(lastSuccessText).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-            }
-
-            if shouldOfferRetry {
-                Button { Task { await service?.syncNow() } } label: {
-                    Label(CloudSyncL10n.text("cloud_sync_sync_now"), systemImage: "arrow.clockwise")
-                }
-            }
-
-            if let diagnosis {
-                DisclosureGroup(CloudSyncL10n.text("cloud_sync_diagnostics")) {
-                    Text(diagnosis).font(.footnote).textSelection(.enabled)
-                }
-            }
-        } footer: {
-            Text(statusDetail).foregroundStyle(statusDetailColor)
+            Text(statusDetail)
+                .font(.caption)
+                .foregroundStyle(statusDetailColor)
+                .padding(.horizontal, 6)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var previewHeroSection: some View {
-        Section {
-            VStack(spacing: 12) {
-                if UIImage(named: "PaywallHeroArt") != nil {
-                    Color.clear
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 132)
-                        .overlay { Image("PaywallHeroArt").resizable().scaledToFill() }
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                } else {
-                    Image(systemName: "icloud.fill")
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(AppColors.accentBlue)
-                        .frame(width: 68, height: 68)
-                        .background(AppColors.accentBlue.opacity(0.12), in: Circle())
-                }
-                Text(CloudSyncL10n.text("cloud_sync_preview_title")).font(.title3.bold()).multilineTextAlignment(.center)
-                Text(CloudSyncL10n.text("cloud_sync_preview_subtitle"))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("PRO")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(AppColors.horizontalGradient, in: Capsule())
+    private var syncNowButton: some View {
+        HStack {
+            Spacer()
+            Button {
+                meImpact()
+                Task { await service?.syncNow() }
+            } label: {
+                Label(CloudSyncL10n.text("cloud_sync_sync_now"), systemImage: "arrow.clockwise")
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(AppColors.accentBlue)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 11)
+                    .background(
+                        Capsule()
+                            .fill(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.20 : 0.11))
+                    )
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .buttonStyle(.plain)
+            Spacer()
         }
     }
 
-    private var previewFeaturesSection: some View {
-        Section(CloudSyncL10n.text("cloud_sync_preview_features_title")) {
-            ForEach(Array(previewFeatures.enumerated()), id: \.offset) { _, feature in
+    private var previewHeroCard: some View {
+        VStack(spacing: 12) {
+            if UIImage(named: "PaywallHeroArt") != nil {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 142)
+                    .overlay { Image("PaywallHeroArt").resizable().scaledToFill() }
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                Image(systemName: "icloud.fill")
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(AppColors.accentBlue)
+                    .frame(width: 68, height: 68)
+                    .background(AppColors.accentBlue.opacity(0.12), in: Circle())
+            }
+            Text(CloudSyncL10n.text("cloud_sync_preview_title"))
+                .font(.system(size: 20, weight: .bold, design: .serif))
+                .foregroundStyle(AppColors.primaryText)
+                .multilineTextAlignment(.center)
+            Text(CloudSyncL10n.text("cloud_sync_preview_subtitle"))
+                .font(.subheadline)
+                .foregroundStyle(AppColors.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(16)
+        .meElevatedCard(cornerRadius: 20, padding: nil)
+    }
+
+    private var previewFeaturesCard: some View {
+        EditorialSettingsGroup(caption: CloudSyncL10n.text("cloud_sync_preview_features_title")) {
+            ForEach(Array(previewFeatures.enumerated()), id: \.offset) { index, feature in
                 HStack(alignment: .top, spacing: 12) {
-                    MeIconBadge(icon: feature.icon, tint: feature.color, size: 32, iconSize: 15, cornerRadius: 8, fillOpacity: 0.12)
+                    MeIconBadge(icon: feature.icon, tint: feature.color, size: 32, iconSize: 15, cornerRadius: 9, fillOpacity: 0.13)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(CloudSyncL10n.text("cloud_sync_feature_\(feature.key)_title"))
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(AppColors.primaryText)
                         Text(CloudSyncL10n.text("cloud_sync_feature_\(feature.key)_subtitle"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(AppColors.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.vertical, 2)
+                .padding(15)
+                if index < previewFeatures.count - 1 {
+                    Divider().padding(.leading, 58).opacity(colorScheme == .dark ? 0.35 : 0.6)
+                }
             }
         }
     }
 
-    private var upgradeSection: some View {
-        Section {
-            Button { showPaywall = true } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "crown.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(AppColors.horizontalGradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(CloudSyncL10n.text("cloud_sync_pro_title"))
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        Text(CloudSyncL10n.text("cloud_sync_pro_body"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 4)
-                    MeChevron()
+    private var upgradeCard: some View {
+        Button { showPaywall = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(AppColors.horizontalGradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(CloudSyncL10n.text("cloud_sync_pro_title"))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                    Text(CloudSyncL10n.text("cloud_sync_pro_body"))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .contentShape(Rectangle())
+                Spacer(minLength: 4)
+                MeChevron()
             }
-            .buttonStyle(.plain)
+            .padding(16)
+            .meElevatedCard(cornerRadius: 20, highlight: AppColors.accentBlue, padding: nil)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var previewDetailsCard: some View {
+        EditorialSettingsGroup {
+            ForEach(Array(previewDetailKeys.enumerated()), id: \.offset) { index, key in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(CloudSyncL10n.text("cloud_sync_\(key)_title"))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                    Text(CloudSyncL10n.text("cloud_sync_\(key)_body"))
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(15)
+                if index < previewDetailKeys.count - 1 {
+                    Divider().padding(.leading, 15).opacity(colorScheme == .dark ? 0.35 : 0.6)
+                }
+            }
         }
     }
 
@@ -258,7 +368,7 @@ struct CloudSyncSettingsView: View {
     private var statusDetailColor: Color {
         switch status {
         case .unavailable, .failed: return .red
-        default: return .secondary
+        default: return AppColors.secondaryText
         }
     }
 }

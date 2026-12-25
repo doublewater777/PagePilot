@@ -6,6 +6,63 @@ import XCTest
 @testable import PagePilot
 
 final class ReaderEditingActionsTests: XCTestCase {
+    @MainActor
+    func testChapterTitlesHideRawPathsAndPreserveRealHeadings() {
+        let path = "OEBPS/chapter002.xhtml"
+        for title in [nil, " ", path, "chapter002.xhtml"] as [String?] {
+            let link = Link(href: path, title: title)
+            XCTAssertEqual(OutlineTableView.chapterTitle(for: link, index: 1, identifier: nil),
+                           String(format: NSLocalizedString("txt_chapter_number", comment: ""), 2))
+            XCTAssertEqual(OutlineTableView.chapterTitle(for: link, index: 1, identifier: OnboardingSamplePublication.identifier),
+                           NSLocalizedString("onboarding_sample_chapter2_title", tableName: "Onboarding", comment: ""))
+        }
+        XCTAssertEqual(OutlineTableView.chapterTitle(for: Link(href: path + "#part", title: "序章"), index: 0, identifier: nil), "序章")
+    }
+
+    func testPostcardOmitsDuplicateChapterAndPlaceholderAuthor() {
+        let card = QuotePostcardPayload(quote: "摘录", bookTitle: "安静的开始", author: " Unknown ", chapterTitle: "安静的开始 ")
+        XCTAssertNil(card.author)
+        XCTAssertNil(card.chapterTitle)
+    }
+
+    func testSavedHighlightPostcardUsesOnlySelectionAndPreservesSource() throws {
+        let locator = Locator(href: AnyURL(string: "a.pdf")!, mediaType: .pdf, title: "Chapter",
+                              text: .init(after: "after", before: "before", highlight: "quote"))
+        var highlight = Highlight(id: .init(rawValue: 1), bookId: .init(rawValue: 1), locator: locator, color: .yellow, note: "Note")
+        let card = try XCTUnwrap(QuotePostcardPayload(highlight: highlight, bookTitle: "Book", author: "Author"))
+        XCTAssertEqual(card.quote, "quote")
+        XCTAssertEqual(card.note, "Note")
+        XCTAssertEqual(card.chapterTitle, "Chapter")
+        XCTAssertEqual(card.date, highlight.created)
+        highlight.locator = Locator(href: locator.href, mediaType: .pdf, text: .init(highlight: "  "))
+        XCTAssertNil(QuotePostcardPayload(highlight: highlight, bookTitle: "Book", author: nil))
+    }
+
+    @MainActor
+    func testFullHighlightEditorFitsCompactPopover() {
+        let menu = HighlightContextMenu(colors: [.yellow, .green, .blue, .red],
+                                        showsNoteButton: true, showsCopyButton: true,
+                                        showsPostcardButton: true, showsIntelligenceButton: true)
+        XCTAssertLessThanOrEqual(menu.preferredSize.width, 280)
+        XCTAssertGreaterThanOrEqual(menu.preferredSize.height, 2 * 34 + 20)
+    }
+
+    @MainActor
+    func testPostcardExportGrowsForLongQuotes() throws {
+        XCTAssertNotNil(UIImage(named: "PagePilotAppIcon"))
+        func render(_ text: String) throws -> CGSize {
+            let card = QuotePostcardView(payload: QuotePostcardPayload(quote: text, bookTitle: "PagePilot"))
+            let image = try XCTUnwrap(card.renderImage()?.cgImage)
+            return CGSize(width: image.width, height: image.height)
+        }
+        let short = try render("Short excerpt")
+        let long = try render(String(repeating: "Longer excerpt with multiple lines. ", count: 28))
+        XCTAssertEqual(short.width, 1080)
+        XCTAssertLessThan(short.height, short.width)
+        XCTAssertEqual(long.width, short.width)
+        XCTAssertGreaterThan(long.height, short.height)
+    }
+
     func testEPUBConfigurationUsesNativeActionsOnly() {
         let actions = ReaderEditingActions.epubConfiguration
 
@@ -174,6 +231,154 @@ final class ReaderEditingActionsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: exportedURL) }
         XCTAssertEqual(exportedURL.pathExtension, "md")
         XCTAssertEqual(try String(contentsOf: exportedURL, encoding: .utf8), md)
+    }
+
+    func testPowerUserNotesExportFormats() throws {
+        let loc1 = Locator(
+            href: AnyURL(string: "ch1.xhtml")!,
+            mediaType: .xhtml,
+            title: "Chapter 1",
+            locations: .init(totalProgression: 0.42, position: 12),
+            text: .init(highlight: "Simplicity, \"simplicity\", simplicity!")
+        )
+        let loc2 = Locator(
+            href: AnyURL(string: "ch1.xhtml")!,
+            mediaType: .xhtml,
+            title: "Chapter 1",
+            locations: .init(totalProgression: 0.55),
+            text: .init(highlight: "Second quote in same chapter")
+        )
+        let h1 = Highlight(id: .init(rawValue: 1), bookId: .init(rawValue: 1), locator: loc1, color: .yellow, note: "Line 1\nLine 2")
+        let h2 = Highlight(id: .init(rawValue: 2), bookId: .init(rawValue: 1), locator: loc2, color: .blue)
+        let groups: [(title: String, authors: String?, highlights: [Highlight])] = [
+            (title: "Walden", authors: "Henry David Thoreau", highlights: [h1, h2]),
+        ]
+
+        // 1. Obsidian Markdown: YAML frontmatter + deduplicated chapter heading
+        let obsidian = BookHighlightsMarkdownFormatter.formatJournal(grouped: groups, includeFrontmatter: true)
+        XCTAssertTrue(obsidian.hasPrefix("---\ntitle: \"Walden\"\nauthor: \"Henry David Thoreau\""))
+        XCTAssertTrue(obsidian.contains("source: PagePilot"))
+        XCTAssertTrue(obsidian.contains("p. 12"))
+        XCTAssertTrue(obsidian.contains("55%"))
+        XCTAssertEqual(obsidian.components(separatedBy: "## Chapter 1").count - 1, 1)
+
+        // 2. Readwise / Excel CSV: UTF-8 BOM + RFC 4180 quote/newline escaping
+        let csv = BookHighlightsMarkdownFormatter.formatCSV(grouped: groups)
+        XCTAssertTrue(csv.hasPrefix("\u{FEFF}Highlight,Title,Author,Chapter,Note,Location,Color,Date\n"))
+        XCTAssertTrue(csv.contains("\"Simplicity, \"\"simplicity\"\", simplicity!\""))
+        XCTAssertTrue(csv.contains("\"Line 1\nLine 2\""))
+        XCTAssertTrue(csv.contains(",p. 12,yellow,"))
+
+        // 3. Structured JSON backup: valid JSON with full metadata
+        let json = BookHighlightsMarkdownFormatter.formatJSON(grouped: groups)
+        let jsonData = try XCTUnwrap(json.data(using: .utf8))
+        let decoded = try XCTUnwrap(try JSONSerialization.jsonObject(with: jsonData) as? [String: Any])
+        XCTAssertEqual(decoded["app"] as? String, "PagePilot")
+        XCTAssertEqual(decoded["totalBooks"] as? Int, 1)
+        XCTAssertEqual(decoded["totalHighlights"] as? Int, 2)
+
+        // 4. Temp file export extensions
+        let csvURL = try XCTUnwrap(BookHighlightsMarkdownFormatter.exportTemporaryFile(content: csv, suggestedName: "Walden", format: .csv))
+        let jsonURL = try XCTUnwrap(BookHighlightsMarkdownFormatter.exportTemporaryFile(content: json, suggestedName: "Walden", format: .json))
+        defer {
+            try? FileManager.default.removeItem(at: csvURL)
+            try? FileManager.default.removeItem(at: jsonURL)
+        }
+        XCTAssertEqual(csvURL.pathExtension, "csv")
+        XCTAssertEqual(jsonURL.pathExtension, "json")
+    }
+
+    func testCustomTTSClientNormalizationAndPayloads() throws {
+        // 1. Base URL auto-appends /audio/speech; full URL stays intact
+        XCTAssertEqual(
+            CustomAPITTSClient.normalizedSpeechURL(from: "https://api.openai.com/v1")?.absoluteString,
+            "https://api.openai.com/v1/audio/speech"
+        )
+        XCTAssertEqual(
+            CustomAPITTSClient.normalizedSpeechURL(from: "https://api.openai.com/v1/audio/speech/")?.absoluteString,
+            "https://api.openai.com/v1/audio/speech"
+        )
+        XCTAssertEqual(
+            CustomAPITTSClient.normalizedSpeechURL(from: "http://127.0.0.1:8880/v1/audio/speech")?.absoluteString,
+            "http://127.0.0.1:8880/v1/audio/speech"
+        )
+
+        // 2. OpenAI request payload + Bearer header
+        let openAIConfig = CustomTTSConfiguration(
+            preset: .openai,
+            endpoint: "https://api.openai.com/v1",
+            model: "gpt-4o-mini-tts",
+            voice: "nova",
+            speed: 1.25,
+            apiKey: "sk-test-123"
+        )
+        let req = try CustomAPITTSClient.buildRequest(text: "Hello PagePilot", config: openAIConfig)
+        XCTAssertEqual(req.url?.absoluteString, "https://api.openai.com/v1/audio/speech")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer sk-test-123")
+        let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: try XCTUnwrap(req.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["model"] as? String, "gpt-4o-mini-tts")
+        XCTAssertEqual(body["voice"] as? String, "nova")
+        XCTAssertEqual(body["input"] as? String, "Hello PagePilot")
+        XCTAssertEqual(body["speed"] as? Double, 1.25)
+
+        // 3. Local Kokoro/Edge-TTS works without API key
+        let localConfig = CustomTTSConfiguration(
+            preset: .localSelfHosted,
+            endpoint: "http://127.0.0.1:8880/v1/audio/speech",
+            model: "kokoro",
+            voice: "af_heart",
+            speed: 1.0,
+            apiKey: ""
+        )
+        XCTAssertTrue(localConfig.isReady)
+        let localReq = try CustomAPITTSClient.buildRequest(text: "Local test", config: localConfig)
+        XCTAssertNil(localReq.value(forHTTPHeaderField: "Authorization"))
+
+        // 4. OpenAI without key is not ready and throws missingAPIKey
+        var missingKeyConfig = openAIConfig
+        missingKeyConfig.apiKey = ""
+        XCTAssertFalse(missingKeyConfig.isReady)
+        XCTAssertThrowsError(try CustomAPITTSClient.buildRequest(text: "Test", config: missingKeyConfig))
+    }
+
+    func testCancelSurveySubmissionFormattingAndRetentionRouting() throws {
+        let priceSubmission = CancelSurveySubmission(
+            reason: .priceTooHigh,
+            dissatisfactions: [.watchSleepOrDisconnect, .pdfExperience],
+            dissatisfactionNote: "Watch dims too fast",
+            wishFeatures: [.betterPricing, .notesSyncPKM],
+            wishNote: "Obsidian sync",
+            productID: "com.panyang.PagePilot.pro.yearly",
+            isInTrial: true,
+            readingSeconds: 3600,
+            bookCount: 4
+        )
+        XCTAssertTrue(priceSubmission.prefersRetentionOffer)
+        let msg = priceSubmission.formattedMessage
+        XCTAssertTrue(msg.hasPrefix("[CancelSurvey]"))
+        XCTAssertTrue(msg.contains("60min, 4 books"))
+        XCTAssertTrue(msg.contains("priceTooHigh"))
+        XCTAssertTrue(msg.contains("watchSleepOrDisconnect, pdfExperience"))
+        XCTAssertTrue(msg.contains("Watch dims too fast"))
+        XCTAssertTrue(msg.contains("betterPricing, notesSyncPKM"))
+        XCTAssertTrue(msg.contains("Obsidian sync"))
+        XCTAssertNoThrow(try FeedbackPayloadBuilder().build(message: msg))
+
+        let bugSubmission = CancelSurveySubmission(
+            reason: .remoteNotSmooth,
+            dissatisfactions: [.icloudSync],
+            dissatisfactionNote: "",
+            wishFeatures: [.strongerPDF],
+            wishNote: "",
+            productID: "com.panyang.PagePilot.pro.monthly",
+            isInTrial: false,
+            readingSeconds: 600,
+            bookCount: 1
+        )
+        XCTAssertFalse(bugSubmission.prefersRetentionOffer)
+        XCTAssertEqual(CancelSurveyReason.allCases.count, 4)
+        XCTAssertEqual(CancelSurveyDissatisfaction.allCases.count, 4)
+        XCTAssertEqual(CancelSurveyWishFeature.allCases.count, 4)
     }
 
     func testScannedPDFRegionVisionOCRRecognizesRasterizedText() async throws {

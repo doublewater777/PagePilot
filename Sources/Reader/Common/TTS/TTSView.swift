@@ -18,14 +18,14 @@ struct TTSControls: View {
     @State private var speedPresetIndex: Int = Self.nearestPresetIndex(for: TTSPreferences().rate)
     @Environment(\.colorScheme) private var colorScheme
 
-    private struct SpeedPreset { let label: String; let rate: Float }
+    private struct SpeedPreset { let label: String; let rate: Float; let multiplier: Double }
 
     private static let presets: [SpeedPreset] = [
-        .init(label: "0.8×", rate: max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 0.8)),
-        .init(label: "1.0×", rate: AVSpeechUtteranceDefaultSpeechRate),
-        .init(label: "1.2×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.15)),
-        .init(label: "1.5×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.3)),
-        .init(label: "1.8×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.45)),
+        .init(label: "0.8×", rate: max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 0.8), multiplier: 0.8),
+        .init(label: "1.0×", rate: AVSpeechUtteranceDefaultSpeechRate, multiplier: 1.0),
+        .init(label: "1.2×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.15), multiplier: 1.2),
+        .init(label: "1.5×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.3), multiplier: 1.5),
+        .init(label: "1.8×", rate: min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * 1.45), multiplier: 1.8),
     ]
 
     private static func nearestPresetIndex(for rate: Float) -> Int {
@@ -70,9 +70,10 @@ struct TTSControls: View {
             Spacer(minLength: 4)
 
             secondaryCircleButton(icon: "slider.horizontal.3", size: 15, weight: .semibold, haptic: false) { showSettings.toggle() }
-                .popover(isPresented: $showSettings) {
+                .sheet(isPresented: $showSettings) {
                     TTSSettings(viewModel: viewModel)
-                        .frame(minWidth: 320, idealWidth: 380, minHeight: 300, idealHeight: 320, alignment: .top)
+                        .presentationDetents([.large])
+                        .presentationDragIndicator(.visible)
                 }
 
             secondaryCircleButton(icon: "xmark", size: 13, weight: .bold, haptic: true, action: viewModel.stop)
@@ -114,6 +115,7 @@ struct TTSControls: View {
         speedPresetIndex = (speedPresetIndex + 1) % Self.presets.count
         var prefs = TTSPreferences()
         prefs.rate = currentPreset.rate
+        prefs.customSpeed = currentPreset.multiplier
     }
 }
 
@@ -122,55 +124,13 @@ struct TTSSettings: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let settings = viewModel.settings
         NavigationStack {
-            Form {
-                Section {
-                    picker(
-                        caption: NSLocalizedString("tts_language", comment: ""),
-                        for: \.defaultLanguage,
-                        choices: settings.availableLanguages,
-                        choiceLabel: { $0?.localizedDescription() ?? NSLocalizedString("tts_default", comment: "") }
-                    )
-                    picker(
-                        caption: NSLocalizedString("tts_voice", comment: ""),
-                        for: \.voiceIdentifier,
-                        choices: [nil] + settings.availableVoiceIds,
-                        choiceLabel: { id in
-                            id.flatMap { viewModel.voiceWithIdentifier($0)?.name } ?? NSLocalizedString("tts_default", comment: "")
-                        }
-                    )
-                }
+            TTSSettingsView {
+                viewModel.reloadPreferences()
             }
-            .scrollContentBackground(.hidden)
-            .background(AppColors.paper.ignoresSafeArea())
-            .navigationTitle(NSLocalizedString("tts_settings", comment: ""))
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { SheetCloseButton { dismiss() } }
             }
         }
-    }
-
-    private func picker<T: Hashable>(
-        caption: String,
-        for keyPath: WritableKeyPath<Config, T>,
-        choices: [T],
-        choiceLabel: @escaping (T) -> String
-    ) -> some View {
-        Picker(caption, selection: configBinding(for: keyPath)) {
-            ForEach(choices, id: \.self) { Text(choiceLabel($0)) }
-        }
-    }
-
-    private func configBinding<T>(for keyPath: WritableKeyPath<Config, T>) -> Binding<T> {
-        Binding(
-            get: { viewModel.settings.config[keyPath: keyPath] },
-            set: {
-                var config = viewModel.settings.config
-                config[keyPath: keyPath] = $0
-                viewModel.setConfig(config)
-            }
-        )
     }
 }
