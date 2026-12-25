@@ -2,3 +2,4 @@
 
 /* NSLocalNetworkUsageDescription */
 "NSLocalNetworkUsageDescription" = "PagePilot 需要使用本地网络来传输书籍，并连接 iPad 阅读器以实现 Apple Watch 翻页控制。";
+"NSBluetoothAlwaysUsageDescription" = "PagePilot 需要蓝牙权限，以便将 iPhone 模拟为无线翻页器来遥控外部阅读器（Kindle、Kobo、墨水屏等）。";

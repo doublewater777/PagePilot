@@ -276,6 +276,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>PagePilot uses Bluetooth to act as a wireless page-turn remote for external e-readers such as Kindle, Kobo, and Boox.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_http._tcp</string>

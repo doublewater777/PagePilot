@@ -2,3 +2,4 @@
 
 /* NSLocalNetworkUsageDescription */
 "NSLocalNetworkUsageDescription" = "PagePilot utiliza la red local para transferir libros y conectarse al lector de su iPad para controlar las páginas del Apple Watch.";
+"NSBluetoothAlwaysUsageDescription" = "PagePilot usa Bluetooth para pasar páginas en lectores externos como Kindle, Kobo o Boox.";

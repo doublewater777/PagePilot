@@ -175,10 +175,19 @@ struct PhoneControlView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @ObservedObject private var watchService = WatchPageTurnService.shared
+    @ObservedObject private var externalBLE = ExternalReaderBLEHIDService.shared
+
+    let initialExternalPreset: ExternalReaderDevicePreset?
 
     @State private var inForeground = true
     @State private var selectedTarget: PagePilotNearbyTarget?
+    @State private var externalPreset: ExternalReaderDevicePreset?
     @State private var readerSnapshot: PhoneControlSnapshot?
+
+    init(initialExternalPreset: ExternalReaderDevicePreset? = nil) {
+        self.initialExternalPreset = initialExternalPreset
+        _externalPreset = State(initialValue: initialExternalPreset)
+    }
     @State private var requestID: UUID?
     @State private var turns = 0
     @State private var turnFeedback: String?
@@ -218,13 +227,25 @@ struct PhoneControlView: View {
     private var targetDeviceKindLabel: String {
         selectedTarget?.isMac == true ? "Mac" : "iPad"
     }
+    private var isExternalMode: Bool { externalPreset != nil }
+    private var activeSnapshot: PhoneControlSnapshot? {
+        if let preset = externalPreset {
+            return PhoneControlSnapshot(payload: [
+                "ok": true,
+                "readerReady": true,
+                "bookTitle": preset.displayName,
+                "bookProgress": 0.0,
+            ])
+        }
+        return readerSnapshot
+    }
     private var isSending: Bool { inFlightTurns > 0 }
-    private var isReady: Bool { readerState == .ready && !isChoosing }
+    private var isReady: Bool { (isExternalMode || readerState == .ready) && !isChoosing }
     private var controlStyle: RemoteTurnControlStyle { RemoteTurnControlStyle(rawValue: controlStyleRaw) ?? .blindTap }
     private var effectiveScheme: ColorScheme { isReady || isDimmed ? .dark : colorScheme }
-    private var canControlRemote: Bool { proPurchase.hasProAccess }
+    private var canControlRemote: Bool { isExternalMode || proPurchase.hasProAccess }
     private var keepsAsking: Bool {
-        (readerState == .waitingForBook || readerState == .disconnected) && inForeground && !isChoosing && !showPaywall
+        !isExternalMode && (readerState == .waitingForBook || readerState == .disconnected) && inForeground && !isChoosing && !showPaywall
     }
     private var currentPositionKey: String {
         guard let snap = readerSnapshot else { return "none" }
@@ -236,8 +257,8 @@ struct PhoneControlView: View {
 
     var body: some View {
         Group {
-            if isReady, let readerSnapshot {
-                activeDarkroomRemote(readerSnapshot)
+            if isReady, let snap = activeSnapshot {
+                activeDarkroomRemote(snap)
                     .transition(.opacity)
             } else {
                 setupAndNoticeStage
@@ -323,18 +344,33 @@ struct PhoneControlView: View {
             previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
             wakeFromSlumber(haptic: false)
             watchService.activate()
-            refreshSelectedDeviceAndStatus()
+            if let preset = externalPreset {
+                externalBLE.selectedPreset = preset
+                externalBLE.startAdvertising()
+            } else {
+                refreshSelectedDeviceAndStatus()
+            }
             registerVolumeKeys()
             PostHogAnalytics.shared.screen("phone_control")
             PostHogAnalytics.shared.capture("phone_control_opened", properties: [
-                "destination": "nearbyDevice",
+                "destination": isExternalMode ? "externalReader" : "nearbyDevice",
                 "has_pro": proPurchase.hasProAccess,
-                "has_target": selectedTarget != nil,
+                "has_target": selectedTarget != nil || isExternalMode,
             ])
+        }
+        .onChange(of: externalPreset) { _, newPreset in
+            if let preset = newPreset {
+                externalBLE.selectedPreset = preset
+                externalBLE.startAdvertising()
+            } else {
+                externalBLE.stopAdvertising()
+            }
+            syncVolumeBridge()
         }
         .onDisappear {
             flashTask?.cancel()
             flashTask = nil
+            externalBLE.stopAdvertising()
             VolumeKeyService.shared.unregister(volumeBridge)
             invalidateRemoteRequests()
             setDimmed(false, haptic: false)
@@ -368,10 +404,14 @@ struct PhoneControlView: View {
     private var setupAndNoticeStage: some View {
         PaintedReader { layout in
             RemoteStage(layout: layout.wholeWidth, turns: turns) {
-                if isChoosing || readerState == .unselected {
-                    NearbyIPadList(layout: layout) {
-                        isChoosing = false
-                        refreshSelectedDeviceAndStatus()
+                if isChoosing || (!isExternalMode && readerState == .unselected) {
+                    VStack(spacing: 18) {
+                        NearbyIPadList(layout: layout) {
+                            externalPreset = nil
+                            isChoosing = false
+                            refreshSelectedDeviceAndStatus()
+                        }
+                        externalReaderChooserSection
                     }
                 } else {
                     RemoteNotice { notice(layout) }
@@ -401,13 +441,17 @@ struct PhoneControlView: View {
                 activeTopBar
                     .padding(.top, 4)
 
+                if isExternalMode {
+                    darkroomExternalStatusBar
+                }
+
                 if controlStyle == .blindTap {
                     darkroomBlindCanvas
                 } else {
                     classicAsymmetricPaddles(book)
                 }
 
-                if !proPurchase.hasProAccess {
+                if !isExternalMode && !proPurchase.hasProAccess {
                     ProNote(key: "phone_control_pro_banner") { presentPaywall(source: "phone_control_inline_pill") }
                         .padding(.bottom, 2)
                 }
@@ -444,10 +488,10 @@ struct PhoneControlView: View {
 
             Button { isChoosing = true } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: selectedTarget?.systemImage ?? "ipad")
+                    Image(systemName: isExternalMode ? "wave.3.right" : (selectedTarget?.systemImage ?? "ipad"))
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(DarkroomRemotePalette.amber.opacity(0.82))
-                    Text(selectedTarget?.name ?? "iPad")
+                    Text(externalPreset?.displayName ?? selectedTarget?.name ?? "iPad")
                         .font(.system(size: 14.5, weight: .medium, design: .rounded))
                         .foregroundStyle(DarkroomRemotePalette.warmInk)
                         .lineLimit(1)
@@ -876,8 +920,107 @@ struct PhoneControlView: View {
         showPaywall = true
     }
 
+    private var externalReaderChooserSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Text(meL10n("external_reader_title"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColors.secondaryText)
+                Text("Beta")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(AppColors.secondaryText)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+            }
+            .padding(.horizontal, 4)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(ExternalReaderDevicePreset.allCases) { preset in
+                    let active = externalPreset == preset
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        externalPreset = preset
+                        isChoosing = false
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "wave.3.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(active ? .white : AppColors.accentBlue)
+                            Text(preset.displayName)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(active ? .white : AppColors.primaryText)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(active ? AppColors.accentBlue : AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .stroke(active ? Color.clear : Color.primary.opacity(0.08), lineWidth: 0.75)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private var darkroomExternalStatusBar: some View {
+        let dotColor: Color = {
+            switch externalBLE.state {
+            case .connected: return .green
+            case .advertising, .starting: return DarkroomRemotePalette.amber
+            default: return .orange
+            }
+        }()
+        return HStack(spacing: 8) {
+            Circle()
+                .fill(dotColor)
+                .frame(width: 7, height: 7)
+            Text(externalBLE.statusBadgeText)
+                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                .foregroundStyle(DarkroomRemotePalette.mutedInk)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Menu {
+                ForEach(ExternalReaderDevicePreset.allCases) { preset in
+                    Button {
+                        externalPreset = preset
+                    } label: {
+                        HStack {
+                            Text(preset.displayName)
+                            if externalPreset == preset {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Text(externalPreset?.displayName ?? "Kindle")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(DarkroomRemotePalette.amber)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color.white.opacity(0.05), in: Capsule())
+    }
+
     private func trigger(_ command: PageCommand, inputMethod: PhoneControlInputMethod = .tap) {
         wakeFromSlumber(haptic: false)
+        if isExternalMode {
+            flashPressedDirection(command)
+            externalBLE.sendPageTurn(command == .next ? .next : .previous)
+            turns += 1
+            feedbackID = UUID()
+            return
+        }
         guard canControlRemote else {
             UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.55)
             presentPaywall(source: "phone_control_pro_required")

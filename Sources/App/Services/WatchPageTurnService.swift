@@ -963,6 +963,10 @@ extension WatchPageTurnService: WCSessionDelegate {
             replyHandler?(["status": "ignored", "reason": "invalid message"])
             return
         }
+        if isPhone, ExternalReaderBLEHIDService.shared.isActiveForWatchRelay {
+            handleExternalReaderWatchRelay(action: action, message: message, replyHandler: replyHandler)
+            return
+        }
         let targetRawValue = message["target"] as? String
         if targetRawValue == "auto", isPhone {
             handleUnifiedWatchMessage(action: action, message: message, replyHandler: replyHandler)
@@ -1003,6 +1007,52 @@ extension WatchPageTurnService: WCSessionDelegate {
                 replyHandler?(["status": "ignored", "reason": "unsupported target"])
             }
 
+        default:
+            replyHandler?(["status": "ignored", "reason": "unknown action"])
+        }
+    }
+
+    @MainActor
+    private func handleExternalReaderWatchRelay(
+        action: String,
+        message: [String: Any],
+        replyHandler: (([String: Any]) -> Void)?
+    ) {
+        let ble = ExternalReaderBLEHIDService.shared
+        let deviceName = ble.selectedPreset.displayName
+        let readyPayload: [String: Any] = [
+            "status": "ok",
+            "ready": true,
+            "route": WatchPageTurnRoute.direct,
+            "bookTitle": "\(NSLocalizedString("external_reader_title", comment: "")) · \(deviceName)",
+            "progressText": ble.statusBadgeText,
+            "hasPro": true,
+        ]
+        let isUnified = (message["target"] as? String) == "auto"
+
+        switch action {
+        case "status":
+            if isUnified {
+                let skipped = Self.errorPayload(route: WatchPageTurnRoute.iPhoneRelay, code: WatchPageTurnErrorCode.iPadNotSelected, message: WatchPageTurnErrorCode.iPadNotSelected)
+                replyHandler?(["unified": true, "iphone": readyPayload, "ipad": skipped])
+            } else {
+                replyHandler?(readyPayload)
+            }
+        case "turnPage":
+            guard let directionString = message["direction"] as? String,
+                  let command = PageCommand(rawValue: directionString) else {
+                replyHandler?(["status": "ignored", "reason": "invalid page command"])
+                return
+            }
+            ble.sendPageTurn(command == .next ? .next : .previous)
+            var turnedPayload = readyPayload
+            turnedPayload["didTurnPage"] = true
+            if isUnified {
+                let skipped = Self.errorPayload(route: WatchPageTurnRoute.iPhoneRelay, code: WatchPageTurnErrorCode.iPadNotSelected, message: WatchPageTurnErrorCode.iPadNotSelected)
+                replyHandler?(["unified": true, "iphone": turnedPayload, "ipad": skipped])
+            } else {
+                replyHandler?(turnedPayload)
+            }
         default:
             replyHandler?(["status": "ignored", "reason": "unknown action"])
         }

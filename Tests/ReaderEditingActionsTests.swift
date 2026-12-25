@@ -408,6 +408,18 @@ final class ReaderEditingActionsTests: XCTestCase {
         XCTAssertThrowsError(try CustomAPITTSClient.buildRequest(text: "Test", config: missingKeyConfig))
     }
 
+    func testExternalReaderBLEHIDPresetsAndReports() {
+        // HID keyboard report map begins with Generic Desktop / Keyboard collection
+        XCTAssertEqual(ExternalReaderDevicePreset.hidKeyboardReportMap.prefix(4), Data([0x05, 0x01, 0x09, 0x06]))
+        XCTAssertEqual(ExternalReaderDevicePreset.emptyKeyboardReport, Data(repeating: 0x00, count: 8))
+
+        // Kobo / Kindle use PageDown (0x4E) / PageUp (0x4B); Boox / Presentation use Right (0x4F) / Left (0x50)
+        XCTAssertEqual(ExternalReaderDevicePreset.keyboardReport(usage: ExternalReaderDevicePreset.kindle.nextKeyUsage), Data([0, 0, 0x4E, 0, 0, 0, 0, 0]))
+        XCTAssertEqual(ExternalReaderDevicePreset.keyboardReport(usage: ExternalReaderDevicePreset.kobo.previousKeyUsage), Data([0, 0, 0x4B, 0, 0, 0, 0, 0]))
+        XCTAssertEqual(ExternalReaderDevicePreset.keyboardReport(usage: ExternalReaderDevicePreset.boox.nextKeyUsage), Data([0, 0, 0x4F, 0, 0, 0, 0, 0]))
+        XCTAssertEqual(ExternalReaderDevicePreset.keyboardReport(usage: ExternalReaderDevicePreset.presentation.previousKeyUsage), Data([0, 0, 0x50, 0, 0, 0, 0, 0]))
+    }
+
     func testCancelSurveySubmissionFormattingAndRetentionRouting() throws {
         let priceSubmission = CancelSurveySubmission(
             reason: .priceTooHigh,

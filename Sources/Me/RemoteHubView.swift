@@ -219,6 +219,7 @@ struct RemoteHubView: View {
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var selectedNearbyTarget: PagePilotNearbyTarget? = PagePilotNearbySelectionStore.selectedTarget()
     @State private var showRemote = false
+    @State private var remoteInitialExternalPreset: ExternalReaderDevicePreset? = nil
     @State private var activeSheet: HubSheet?
     @State private var pendingGuideAction: (() -> Void)?
 
@@ -275,7 +276,10 @@ struct RemoteHubView: View {
         .sheet(isPresented: $presentation.receiver) {
             IPadReceiverView(control: control == .phone ? .phone : .watch, chooseBook: chooseBook)
         }
-        .fullScreenCover(isPresented: $showRemote, onDismiss: refreshTarget) { PhoneControlView() }
+        .fullScreenCover(isPresented: $showRemote, onDismiss: {
+            remoteInitialExternalPreset = nil
+            refreshTarget()
+        }) { PhoneControlView(initialExternalPreset: remoteInitialExternalPreset) }
         .sheet(item: $activeSheet, onDismiss: {
             refreshTarget()
             let action = pendingGuideAction
@@ -413,6 +417,16 @@ struct RemoteHubView: View {
             VStack(spacing: 0) {
                 if isPhone {
                     screenRow
+                    Divider().padding(.leading, 56)
+                    TurnRow(
+                        icon: "wave.3.right.circle",
+                        title: "\(meL10n("external_reader_title")) (Beta)",
+                        detail: meL10n("external_reader_row_subtitle"),
+                        label: "external_reader_open"
+                    ) {
+                        remoteInitialExternalPreset = ExternalReaderBLEHIDService.shared.selectedPreset
+                        showRemote = true
+                    }
                     Divider().padding(.leading, 56)
                 }
                 if !PagePilotReaderHost.isMac {
