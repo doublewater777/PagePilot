@@ -160,73 +160,189 @@ struct TTSSettingsView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Custom API Card
+    // MARK: - Cloud AI Voice Card (Zero Manual URL / Model Setup)
 
     private var customAPICard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(meL10n("tts_custom_connection_header"))
+            Text(meL10n("tts_provider_section_header"))
                 .font(.system(size: 11.5, weight: .semibold))
                 .tracking(0.8)
                 .foregroundStyle(AppColors.secondaryText)
                 .textCase(.uppercase)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(CustomTTSProviderPreset.allCases) { preset in
-                        let active = model.customPreset == preset
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            model.applyPreset(preset)
-                            onConfigChanged?()
-                        } label: {
-                            Text(preset.displayName)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(active ? .white : AppColors.primaryText)
-                                .padding(.horizontal, 13)
-                                .padding(.vertical, 7)
-                                .background(
-                                    Capsule()
-                                        .fill(
-                                            active
-                                                ? AppColors.accentBlue
-                                                : (colorScheme == .dark ? Color.white.opacity(0.08) : AppColors.paper)
-                                        )
-                                )
+            // 2-column built-in provider grid (8 major CN + global providers)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(CustomTTSProviderPreset.allCases) { preset in
+                    let active = model.customPreset == preset
+                    let configured = CustomTTSKeychain.hasAPIKey(for: preset)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        model.applyPreset(preset)
+                        onConfigChanged?()
+                    } label: {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 5) {
+                                    Text(preset.displayName)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(active ? AppColors.accentBlue : AppColors.primaryText)
+                                        .lineLimit(1)
+                                    if configured {
+                                        Circle()
+                                            .fill(Color.green)
+                                            .frame(width: 6, height: 6)
+                                    }
+                                }
+                                Text(preset.shortTagline)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(AppColors.secondaryText)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 2)
+                            if active {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(AppColors.accentBlue)
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .fill(
+                                    active
+                                        ? AppColors.accentBlue.opacity(colorScheme == .dark ? 0.16 : 0.08)
+                                        : (colorScheme == .dark ? Color.white.opacity(0.05) : AppColors.paper)
+                                )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .stroke(
+                                    active ? AppColors.accentBlue : (colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.05)),
+                                    lineWidth: active ? 1.4 : 0.75
+                                )
+                        )
                     }
+                    .buttonStyle(.plain)
                 }
             }
 
             VStack(spacing: 0) {
-                apiTextRow(
-                    label: meL10n("tts_custom_endpoint"),
-                    placeholder: "https://api.openai.com/v1/audio/speech",
-                    text: $model.customEndpoint,
-                    keyboard: .URL
-                )
+                // Curated Voice Picker (human-friendly names only)
+                HStack(spacing: 10) {
+                    Text(meL10n("tts_custom_voice"))
+                        .font(.subheadline)
+                        .foregroundStyle(AppColors.secondaryText)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                    Spacer(minLength: 8)
+
+                    Menu {
+                        ForEach(model.customPreset.curatedVoices) { voice in
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                model.customVoice = voice.id
+                                model.persistCustomConfig()
+                                onConfigChanged?()
+                            } label: {
+                                HStack {
+                                    Text(voice.label)
+                                    if model.customVoice == voice.id {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(model.customPreset.voiceDisplayName(for: model.customVoice))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(AppColors.primaryText)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(AppColors.accentBlue)
+                        }
+                    }
+                }
+                .padding(.vertical, 11)
 
                 Divider().padding(.vertical, 2)
+
+                if model.customPreset.needsAzureRegion {
+                    HStack(spacing: 10) {
+                        Text(meL10n("tts_azure_region"))
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.secondaryText)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
+                        Menu {
+                            ForEach(CustomTTSProviderPreset.azureRegions, id: \.id) { region in
+                                Button {
+                                    model.azureRegion = region.id
+                                    model.persistCustomConfig()
+                                    onConfigChanged?()
+                                } label: {
+                                    HStack {
+                                        Text(region.label)
+                                        if model.azureRegion == region.id {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(CustomTTSProviderPreset.azureRegions.first(where: { $0.id == model.azureRegion })?.label ?? model.azureRegion)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(AppColors.primaryText)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(AppColors.accentBlue)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 11)
+                    Divider().padding(.vertical, 2)
+                }
+
+                if model.customPreset.needsVolcAppID {
+                    HStack(spacing: 10) {
+                        Text("App ID")
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.secondaryText)
+                            .frame(minWidth: 74, alignment: .leading)
+                        TextField("Volcengine App ID", text: $model.volcAppID)
+                            .font(.subheadline.monospaced())
+                            .multilineTextAlignment(.trailing)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .onChange(of: model.volcAppID) { _, _ in
+                                model.persistCustomConfig()
+                                onConfigChanged?()
+                            }
+                    }
+                    .padding(.vertical, 10)
+                    Divider().padding(.vertical, 2)
+                }
 
                 apiKeyRow
+            }
 
-                Divider().padding(.vertical, 2)
-
-                apiSuggestionRow(
-                    label: meL10n("tts_custom_model"),
-                    placeholder: model.customPreset.defaultModel,
-                    text: $model.customModel,
-                    suggestions: model.customPreset.suggestedModels
-                )
-
-                Divider().padding(.vertical, 2)
-
-                apiSuggestionRow(
-                    label: meL10n("tts_custom_voice"),
-                    placeholder: model.customPreset.defaultVoice,
-                    text: $model.customVoice,
-                    suggestions: model.customPreset.suggestedVoices
-                )
+            HStack {
+                Link(destination: model.customPreset.consoleURL) {
+                    Label(
+                        String(format: meL10n("tts_provider_get_key_format"), model.customPreset.displayName),
+                        systemImage: "arrow.up.right.square"
+                    )
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColors.accentBlue)
+                }
+                Spacer()
             }
 
             Text(meL10n("tts_custom_api_footer"))
@@ -717,6 +833,8 @@ final class TTSSettingsModel: ObservableObject {
     @Published var customVoice: String
     @Published var customSpeed: Double
     @Published var customAPIKey: String
+    @Published var azureRegion: String
+    @Published var volcAppID: String
 
     @Published private(set) var selectedVoiceId: String?
     @Published private(set) var isPreviewing = false
@@ -742,6 +860,8 @@ final class TTSSettingsModel: ObservableObject {
         customVoice = prefs.customVoice
         customSpeed = prefs.customSpeed
         customAPIKey = prefs.customAPIKey
+        azureRegion = prefs.azureRegion
+        volcAppID = prefs.volcAppID
         showPremiumPrompt = Self.shouldShowPremiumPrompt(voiceId: prefs.voiceId)
         synthesizer.delegate = synthesizerDelegate
         synthesizerDelegate.onFinish = { [weak self] in
@@ -767,7 +887,9 @@ final class TTSSettingsModel: ObservableObject {
             model: customModel,
             voice: customVoice,
             speed: customSpeed,
-            apiKey: customAPIKey
+            apiKey: customAPIKey,
+            azureRegion: azureRegion,
+            volcAppID: volcAppID
         )
     }
 
@@ -850,12 +972,12 @@ final class TTSSettingsModel: ObservableObject {
     }
 
     func applyPreset(_ preset: CustomTTSProviderPreset) {
+        let prefs = TTSPreferences()
         customPreset = preset
-        if preset != .custom || customEndpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            customEndpoint = preset.defaultEndpoint
-        }
+        customEndpoint = preset.defaultEndpoint
         customModel = preset.defaultModel
-        customVoice = preset.defaultVoice
+        customVoice = prefs.savedVoice(for: preset)
+        customAPIKey = CustomTTSKeychain.loadAPIKey(for: preset)
         previewError = nil
         persistCustomConfig()
     }

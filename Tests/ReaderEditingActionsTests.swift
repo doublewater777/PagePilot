@@ -321,20 +321,87 @@ final class ReaderEditingActionsTests: XCTestCase {
         XCTAssertEqual(body["input"] as? String, "Hello PagePilot")
         XCTAssertEqual(body["speed"] as? Double, 1.25)
 
-        // 3. Local Kokoro/Edge-TTS works without API key
-        let localConfig = CustomTTSConfiguration(
-            preset: .localSelfHosted,
-            endpoint: "http://127.0.0.1:8880/v1/audio/speech",
-            model: "kokoro",
-            voice: "af_heart",
-            speed: 1.0,
-            apiKey: ""
+        // 3. Built-in multi-provider requests (Azure, Volcengine, Google, ElevenLabs, MiniMax, Deepgram)
+        let azureConfig = CustomTTSConfiguration(
+            preset: .azure,
+            endpoint: CustomTTSProviderPreset.azure.defaultEndpoint,
+            model: CustomTTSProviderPreset.azure.defaultModel,
+            voice: "zh-CN-XiaoxiaoNeural",
+            speed: 1.2,
+            apiKey: "az-test-key",
+            azureRegion: "eastasia"
         )
-        XCTAssertTrue(localConfig.isReady)
-        let localReq = try CustomAPITTSClient.buildRequest(text: "Local test", config: localConfig)
-        XCTAssertNil(localReq.value(forHTTPHeaderField: "Authorization"))
+        let azReq = try CustomAPITTSClient.buildRequest(text: "你好 <PagePilot>", config: azureConfig)
+        XCTAssertEqual(azReq.url?.absoluteString, "https://eastasia.tts.speech.microsoft.com/cognitiveservices/v1")
+        XCTAssertEqual(azReq.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key"), "az-test-key")
+        let azSSML = String(data: try XCTUnwrap(azReq.httpBody), encoding: .utf8) ?? ""
+        XCTAssertTrue(azSSML.contains("zh-CN-XiaoxiaoNeural"))
+        XCTAssertTrue(azSSML.contains("&lt;PagePilot&gt;"))
 
-        // 4. OpenAI without key is not ready and throws missingAPIKey
+        let volcConfig = CustomTTSConfiguration(
+            preset: .volcengine,
+            endpoint: CustomTTSProviderPreset.volcengine.defaultEndpoint,
+            model: CustomTTSProviderPreset.volcengine.defaultModel,
+            voice: "BV700_V2_streaming",
+            speed: 1.0,
+            apiKey: "volc-token",
+            volcAppID: "123456"
+        )
+        let volcReq = try CustomAPITTSClient.buildRequest(text: "你好", config: volcConfig)
+        XCTAssertEqual(volcReq.value(forHTTPHeaderField: "Authorization"), "Bearer;volc-token")
+        let fakeVolcResp = Data(#"{"code":3000,"data":"SUQz"}"#.utf8)
+        XCTAssertEqual(try CustomAPITTSClient.decodeVolcengineAudio(from: fakeVolcResp), Data("ID3".utf8))
+
+        let googleConfig = CustomTTSConfiguration(
+            preset: .google,
+            endpoint: CustomTTSProviderPreset.google.defaultEndpoint,
+            model: CustomTTSProviderPreset.google.defaultModel,
+            voice: "cmn-CN-Wavenet-A",
+            speed: 1.0,
+            apiKey: "goog-key"
+        )
+        let googReq = try CustomAPITTSClient.buildRequest(text: "你好", config: googleConfig)
+        XCTAssertTrue(googReq.url?.absoluteString.contains("key=goog-key") == true)
+        let fakeGoogResp = Data(#"{"audioContent":"SUQz"}"#.utf8)
+        XCTAssertEqual(try CustomAPITTSClient.decodeGoogleAudio(from: fakeGoogResp), Data("ID3".utf8))
+
+        let elevenConfig = CustomTTSConfiguration(
+            preset: .elevenLabs,
+            endpoint: CustomTTSProviderPreset.elevenLabs.defaultEndpoint,
+            model: CustomTTSProviderPreset.elevenLabs.defaultModel,
+            voice: "21m00Tcm4TlvDq8ikWAM",
+            speed: 1.0,
+            apiKey: "el-test-key"
+        )
+        let elevenReq = try CustomAPITTSClient.buildRequest(text: "Hello", config: elevenConfig)
+        XCTAssertEqual(elevenReq.url?.absoluteString, "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM")
+        XCTAssertEqual(elevenReq.value(forHTTPHeaderField: "xi-api-key"), "el-test-key")
+
+        let miniMaxConfig = CustomTTSConfiguration(
+            preset: .minimax,
+            endpoint: CustomTTSProviderPreset.minimax.defaultEndpoint,
+            model: CustomTTSProviderPreset.minimax.defaultModel,
+            voice: "audiobook_male_1",
+            speed: 1.1,
+            apiKey: "mm-test-key"
+        )
+        let miniMaxReq = try CustomAPITTSClient.buildRequest(text: "你好", config: miniMaxConfig)
+        XCTAssertEqual(miniMaxReq.url?.absoluteString, "https://api.minimax.chat/v1/t2a_v2")
+        let fakeMiniMaxResp = Data(#"{"data":{"audio":"494433"},"base_resp":{"status_code":0}}"#.utf8)
+        XCTAssertEqual(try CustomAPITTSClient.decodeMiniMaxAudio(from: fakeMiniMaxResp), Data([0x49, 0x44, 0x33]))
+
+        let deepgramConfig = CustomTTSConfiguration(
+            preset: .deepgram,
+            endpoint: CustomTTSProviderPreset.deepgram.defaultEndpoint,
+            model: CustomTTSProviderPreset.deepgram.defaultModel,
+            voice: "aura-2-thalia-en",
+            speed: 1.0,
+            apiKey: "dg-test-key"
+        )
+        let dgReq = try CustomAPITTSClient.buildRequest(text: "Hi", config: deepgramConfig)
+        XCTAssertEqual(dgReq.value(forHTTPHeaderField: "Authorization"), "Token dg-test-key")
+
+        // 4. Missing key is not ready and throws missingAPIKey
         var missingKeyConfig = openAIConfig
         missingKeyConfig.apiKey = ""
         XCTAssertFalse(missingKeyConfig.isReady)

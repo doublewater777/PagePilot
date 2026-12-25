@@ -249,9 +249,8 @@ struct TTSListeningSheet: View {
     private var activeVoiceLabel: String {
         let prefs = TTSPreferences()
         if prefs.engineMode == .customAPI {
-            let voice = prefs.customVoice.isEmpty ? prefs.customPreset.defaultVoice : prefs.customVoice
-            let shortVoice = voice.split(separator: "/").last.map(String.init) ?? voice
-            return "\(prefs.customPreset.displayName) · \(shortVoice)"
+            let voiceName = prefs.customPreset.voiceDisplayName(for: prefs.customVoice)
+            return "\(prefs.customPreset.displayName) · \(voiceName)"
         }
         return prefs.voiceId.flatMap { AVSpeechSynthesisVoice(identifier: $0)?.name }
             ?? NSLocalizedString("tts_engine_system_title", comment: "")
