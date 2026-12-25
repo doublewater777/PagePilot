@@ -35,7 +35,14 @@
 			<key>NSExtensionActionWantsFullScreenPresentation</key>
 			<false/>
 			<key>NSExtensionActivationRule</key>
-			<string>SUBQUERY(extensionItems, $extensionItem, SUBQUERY($extensionItem.attachments, $attachment, ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.idpf.epub-container" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.apple.ibooks.epub" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.composite-content" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "net.daringfireball.markdown" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "cx.c3.cbz-archive" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.cbz-archive" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.archive" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.apple.package" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.readium.lcpdf" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.readium.webpub" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.readium.lcpl" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.readium.audiobook" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.readium.lcpa" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "org.readium.zab" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url" OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" OR (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.item" AND SUBQUERY($attachment.registeredTypeIdentifiers, $uti, $uti UTI-CONFORMS-TO "public.image" OR $uti UTI-CONFORMS-TO "public.movie" OR $uti UTI-CONFORMS-TO "public.folder").@count == 0)).@count &gt;= 1).@count &gt;= 1</string>
+			<dict>
+				<key>NSExtensionActivationSupportsFileWithMaxCount</key>
+				<integer>10</integer>
+				<key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+				<integer>1</integer>
+				<key>NSExtensionActivationSupportsText</key>
+				<true/>
+			</dict>
 		</dict>
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.ui-services</string>

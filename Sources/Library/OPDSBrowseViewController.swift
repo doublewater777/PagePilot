@@ -126,7 +126,8 @@ final class OPDSBrowseViewController: UIViewController {
             return href.contains("epub3.images") ? 0 : (href.contains("images") ? 1 : 2)
         }
         if media.contains("pdf") || href.hasSuffix(".pdf") { return 3 }
-        if media.contains("text/plain") || href.hasSuffix(".txt") { return 4 }
+        if media.contains("mobipocket") || media.contains("amazon") || href.hasSuffix(".mobi") || href.hasSuffix(".azw3") || href.hasSuffix(".azw") { return 4 }
+        if media.contains("text/plain") || href.hasSuffix(".txt") { return 5 }
         return 10
     }
 

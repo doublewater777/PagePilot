@@ -331,7 +331,8 @@ extension AppModule: HomeModuleDelegate {
 
     func homeDidRequestImportLocalFiles() {
         DispatchQueue.main.async {
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: DocumentTypes.main.supportedUTTypes + [UTType.text])
+            let extraTypes: [UTType] = ["mobi", "azw", "azw3", "prc"].compactMap { UTType(filenameExtension: $0) }
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: DocumentTypes.main.supportedUTTypes + [UTType.text] + extraTypes)
             picker.allowsMultipleSelection = true
             picker.delegate = self.documentPickerDelegate
             self.home.rootViewController.present(picker, animated: true)

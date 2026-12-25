@@ -292,20 +292,39 @@ final class LibraryService: Loggable {
     private func convertSourceFileIfNeeded(_ file: FileURL) async throws -> ConversionResult {
         let ext = file.url.pathExtension.lowercased()
         let isTXT = ext == "txt"
-        guard isTXT || MarkdownToEPUBConverter.isMarkdownFileExtension(ext) else { return .none }
+        let isMD = MarkdownToEPUBConverter.isMarkdownFileExtension(ext)
+        let isMOBI = MOBIToEPUBConverter.isMOBIFileExtension(ext)
+        guard isTXT || isMD || isMOBI else { return .none }
 
-        let identifier = isTXT
-            ? try TXTToEPUBConverter.contentIdentifier(for: file.url)
-            : try MarkdownToEPUBConverter.contentIdentifier(for: file.url)
+        let identifier: String
+        if isTXT {
+            identifier = try TXTToEPUBConverter.contentIdentifier(for: file.url)
+        } else if isMD {
+            identifier = try MarkdownToEPUBConverter.contentIdentifier(for: file.url)
+        } else {
+            identifier = try MOBIToEPUBConverter.contentIdentifier(for: file.url)
+        }
         if let existing = try await books.getByIdentifier(identifier), existing.fileIsAvailableLocally {
             return .existing(existing)
         }
 
-        let epubURL = isTXT
-            ? try await TXTToEPUBConverter.convert(from: file.url, identifier: identifier)
-            : try await MarkdownToEPUBConverter.convert(from: file.url, identifier: identifier)
+        let epubURL: URL
+        if isTXT {
+            epubURL = try await TXTToEPUBConverter.convert(from: file.url, identifier: identifier)
+        } else if isMD {
+            epubURL = try await MarkdownToEPUBConverter.convert(from: file.url, identifier: identifier)
+        } else {
+            epubURL = try await MOBIToEPUBConverter.convert(from: file.url, identifier: identifier)
+        }
         guard let converted = epubURL.anyURL.absoluteURL else {
-            let err: Error = isTXT ? TXTToEPUBConverter.ConversionError.invalidOutputURL : MarkdownToEPUBConverter.ConversionError.invalidOutputURL
+            let err: Error
+            if isTXT {
+                err = TXTToEPUBConverter.ConversionError.invalidOutputURL
+            } else if isMD {
+                err = MarkdownToEPUBConverter.ConversionError.invalidOutputURL
+            } else {
+                err = MOBIToEPUBConverter.ConversionError.invalidOutputURL
+            }
             throw LibraryError.importFailed(err)
         }
         return .converted(epubURL, converted)

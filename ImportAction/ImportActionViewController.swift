@@ -15,6 +15,10 @@ final class ImportActionViewController: UIViewController {
     private static let prioritizedDocumentTypes: [(uti: String, fallbackExtension: String?)] = [
         ("org.idpf.epub-container", "epub"),
         ("com.apple.ibooks.epub", "epub"),
+        ("com.amazon.kindle.ebook", "mobi"),
+        ("org.mobileread.mobi", "mobi"),
+        ("com.amazon.azw3", "azw3"),
+        ("com.palm.prc", "prc"),
         (UTType.pdf.identifier, "pdf"),
         ("net.daringfireball.markdown", "md"),
         ("cx.c3.cbz-archive", "cbz"),

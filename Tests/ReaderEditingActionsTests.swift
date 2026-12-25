@@ -381,6 +381,57 @@ final class ReaderEditingActionsTests: XCTestCase {
         XCTAssertEqual(CancelSurveyWishFeature.allCases.count, 4)
     }
 
+    func testMOBIParserAndKnowledgeSyncHelpers() throws {
+        // 1. Synthetic uncompressed MOBI PalmDB with 2 records
+        var pdb = Data(repeating: 0, count: 78 + 2 * 8)
+        // Record count = 2 at offset 76
+        pdb[76] = 0; pdb[77] = 2
+        let rec0Offset: UInt32 = UInt32(78 + 16)
+        var rec0 = Data(repeating: 0, count: 16)
+        // compression = 1 (none), textRecordCount = 1, encryption = 0
+        rec0[0] = 0; rec0[1] = 1
+        rec0[8] = 0; rec0[9] = 1
+        let rec1Offset: UInt32 = rec0Offset + UInt32(rec0.count)
+        let htmlText = "<html><body><h1>Chapter 1</h1><p>Hello MOBI world.</p><h1>Chapter 2</h1><p>Second chapter.</p></body></html>"
+        let rec1 = Data(htmlText.utf8)
+
+        func writeBE32(_ v: UInt32, at offset: Int) {
+            pdb[offset] = UInt8((v >> 24) & 0xFF)
+            pdb[offset + 1] = UInt8((v >> 16) & 0xFF)
+            pdb[offset + 2] = UInt8((v >> 8) & 0xFF)
+            pdb[offset + 3] = UInt8(v & 0xFF)
+        }
+        writeBE32(rec0Offset, at: 78)
+        writeBE32(rec1Offset, at: 86)
+        pdb.append(rec0)
+        pdb.append(rec1)
+
+        let parsed = try MOBIToEPUBConverter.parseMOBI(data: pdb, fallbackTitle: "TestBook")
+        XCTAssertEqual(parsed.title, "TestBook")
+        XCTAssertTrue(parsed.rawText.contains("Hello MOBI world."))
+        XCTAssertTrue(MOBIToEPUBConverter.isMOBIFileExtension("azw3"))
+        XCTAssertTrue(MOBIToEPUBConverter.isMOBIFileExtension("MOBI"))
+
+        // 2. PalmDOC LZ77 decompression test ("abcabc")
+        // 'a','b','c' literal + back-reference distance=3, length=3 -> 0x8000 | (3 << 3) | 0 = 0x8018
+        let compressed = Data([0x61, 0x62, 0x63, 0x80, 0x18])
+        XCTAssertEqual(String(data: MOBIToEPUBConverter.decompressPalmDOC(compressed), encoding: .utf8), "abcabc")
+
+        // 3. Notion Database ID extraction from URL & dashed UUID
+        XCTAssertEqual(
+            NotionNotesSyncService.extractDatabaseID(from: "https://www.notion.so/workspace/a8aec43384f447ed84390e8e42c2e089?v=1234"),
+            "a8aec43384f447ed84390e8e42c2e089"
+        )
+        XCTAssertEqual(
+            NotionNotesSyncService.extractDatabaseID(from: "a8aec433-84f4-47ed-8439-0e8e42c2e089"),
+            "a8aec43384f447ed84390e8e42c2e089"
+        )
+
+        // 4. Calibre OPDS URL normalization
+        XCTAssertEqual(CalibreServerHelper.normalizedOPDSURL(from: "192.168.1.10:8080"), "http://192.168.1.10:8080/opds")
+        XCTAssertEqual(CalibreServerHelper.normalizedOPDSURL(from: "http://192.168.1.10:8080/opds/"), "http://192.168.1.10:8080/opds")
+    }
+
     func testScannedPDFRegionVisionOCRRecognizesRasterizedText() async throws {
         // Render text into a bitmap image first, then embed the bitmap in a PDF so the PDF has NO text layer (simulating a scanned PDF).
         let pageRect = CGRect(x: 0, y: 0, width: 420, height: 180)

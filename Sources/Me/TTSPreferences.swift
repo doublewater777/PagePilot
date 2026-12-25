@@ -194,7 +194,13 @@ struct TTSPreferences {
     }
 
     var customPreset: CustomTTSProviderPreset {
-        get { defaults.string(forKey: Keys.customPreset).flatMap(CustomTTSProviderPreset.init(rawValue:)) ?? .openai }
+        get {
+            if let saved = defaults.string(forKey: Keys.customPreset).flatMap(CustomTTSProviderPreset.init(rawValue:)) {
+                return saved
+            }
+            let isChinese = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") == true
+            return isChinese ? .siliconFlow : .openai
+        }
         set { defaults.set(newValue.rawValue, forKey: Keys.customPreset) }
     }
 

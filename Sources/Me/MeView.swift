@@ -443,6 +443,17 @@ struct MeView: View {
 
             rowDivider
 
+            navRow(
+                icon: "arrow.triangle.2.circlepath.doc.on.clipboard",
+                color: AppColors.accentBlue,
+                titleKey: "knowledge_sync_title",
+                trailing: "Obsidian · Notion"
+            ) {
+                KnowledgeSyncSettingsView()
+            }
+
+            rowDivider
+
             MeActionRow(
                 icon: "globe", iconColor: AppColors.primaryText.opacity(0.72), title: meL10n("settings_language"),
                 trailingText: AppAppearancePreferences.language.localizedName,

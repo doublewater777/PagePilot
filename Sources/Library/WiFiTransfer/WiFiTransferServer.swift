@@ -14,7 +14,7 @@ final class WiFiTransferServer {
 
     private static let maxUploadBytes = 200 * 1024 * 1024
     private static let allowedFileExtensions: Set<String> = [
-        "epub", "pdf", "cbz", "lcpdf", "webpub", "audiobook", "lcpa", "lcpl", "zip", "txt", "md", "markdown",
+        "epub", "pdf", "cbz", "mobi", "azw", "azw3", "prc", "lcpdf", "webpub", "audiobook", "lcpa", "lcpl", "zip", "txt", "md", "markdown",
     ]
 
     var onFileUploaded: (@MainActor (URL) async throws -> Void)?
@@ -197,7 +197,7 @@ final class WiFiTransferServer {
                 <h1>📚 \(s.title)</h1>
                 <p class="subtitle">\(s.subtitle)</p>
                 <div class="drop-zone" id="dropZone"><div class="icon">📁</div><p>\(s.dropText)</p><p class="formats">\(s.formats)</p></div>
-                <input type="file" id="fileInput" multiple accept=".epub,.pdf,.cbz,.lcpdf,.webpub,.audiobook,.lcpa,.lcpl,.zip,.txt,.md,.markdown">
+                <input type="file" id="fileInput" multiple accept=".epub,.pdf,.cbz,.mobi,.azw,.azw3,.prc,.lcpdf,.webpub,.audiobook,.lcpa,.lcpl,.zip,.txt,.md,.markdown">
                 <ul class="file-list" id="fileList"></ul>
                 <div class="tip">\(s.tip)</div>
             </div>

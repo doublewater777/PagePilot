@@ -28,6 +28,33 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>mobi</string>
+				<string>azw</string>
+				<string>azw3</string>
+				<string>prc</string>
+			</array>
+			<key>CFBundleTypeMIMETypes</key>
+			<array>
+				<string>application/x-mobipocket-ebook</string>
+				<string>application/vnd.amazon.ebook</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Kindle / MOBI Ebook</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.amazon.kindle.ebook</string>
+				<string>org.mobileread.mobi</string>
+				<string>com.amazon.azw3</string>
+				<string>com.palm.prc</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>pdf</string>
 			</array>
 			<key>CFBundleTypeMIMETypes</key>
@@ -425,6 +452,50 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/vnd.comicbook+zip</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Kindle MOBI Ebook</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.amazon.kindle.ebook</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mobi</string>
+					<string>azw</string>
+					<string>prc</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-mobipocket-ebook</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Kindle AZW3 Ebook</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.amazon.azw3</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>azw3</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.amazon.ebook</string>
 				</array>
 			</dict>
 		</dict>

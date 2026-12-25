@@ -64,7 +64,7 @@ struct WebDAVItem: Identifiable, Equatable, Hashable {
     let contentType: String?
 
     static let supportedBookExtensions: Set<String> = [
-        "epub", "pdf", "cbz", "txt", "md", "markdown", "audiobook", "lcpa", "lcpdf", "mp3", "m4b",
+        "epub", "pdf", "cbz", "mobi", "azw", "azw3", "prc", "txt", "md", "markdown", "audiobook", "lcpa", "lcpdf", "mp3", "m4b",
     ]
 
     var fileExtension: String { (name as NSString).pathExtension.lowercased() }

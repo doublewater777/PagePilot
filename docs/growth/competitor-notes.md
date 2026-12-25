@@ -36,3 +36,27 @@
 2. **Mac 截图修复**：将 Mac 双栏书房提到图 1；修复旧图 1 底部白底溢出穿帮与文案误写 `flip iPhone & iPad` / Watch 显示 `iPad · 73%` 的问题。
 3. **iPhone 细节修复**：修复英文图 1 绿色书签压住 `Hands-Free Awake` 末尾字母；修复图 2 书架进度文字被底部 TabBar 裁切半截；同步更新 3.0.3 新版暗房盲按与暖纸明信片素材。
 
+
+
+---
+
+## 2026-12-25 竞品与长尾词深挖（ShipFast Radar 实时 SERP + Apple Ads 官方 SP）
+
+### 一、五大高性价比蓝海长尾（PagePilot 3.0.3 现有能力 100% 直接覆盖！）
+
+| 市场 | 长尾关键词 | 官方 SP / 实时难度 | 头部竞品与定价（实测） | PagePilot 覆盖度 | 建议打法 |
+|---|---|---|---|---|---|
+| US | `epub to audiobook` | 难度 **17 (Easy)** | Top 4 仅 0–1 条评论；#5 ElevenReader ($99/yr) | **100% 已覆盖**（刚上线自定义 OpenAI/Fish/Kokoro TTS） | **最高优先级**！进美区副标题/关键词 + 建 CPP |
+| US | `pdf reader highlight` | 难度 **18 (Easy)** | #1 0 评 ($39.99/yr)，#2 Highlights 1635 评 ($29.99/yr) | **100% 已覆盖**（PDF 划线 + 扫描件 OCR + MD/CSV/JSON 导出） | 放进美区关键词 + 截图突出 PDF 标注与导出 |
+| US | `page turner` | 难度 **22 (Easy)** | #1 Pageturner 仅 32 评 ($7.99)，#6 eMote 20 评 | **100% 已覆盖**（Watch/iPhone/蓝牙/音量键全方式） | 核心差异化护城河词，继续巩固 Top 3 |
+| US | `text to speech reader` / `read aloud pdf` | `text to speech` 官方 **SP=58(US)/52(GB)/49(DE)**；长尾难度 **34–36** | Speechify ($139.99/yr)，#2 仅 3 评，#3 Narrata 0 评 ($29.99/yr) | **100% 已覆盖**（EPUB/PDF/TXT 朗读 + 自定义 AI TTS） | 重点覆盖 `text to speech`, `read aloud`, `audio`, `pdf` 组合 |
+| CN | `webdav阅读器` / `epub阅读器` | 难度 **26 / 35 (Easy)** | `webdav阅读器` Top5 仅 9–412 评；对比 `电子书阅读器` 难度 79 | **100% 已覆盖**（已支持 WebDAV + 本地 EPUB/PDF/TXT） | 中文区关键词必放 `webdav`, `epub阅读器`, `本地离线` |
+
+### 二、头部竞品定价锚点（实测 L5 IAP）
+- **US TTS / 听书赛道**：Speechify `$139.99–$159.99/yr`、ElevenReader `$99/yr`、Voice Dream `$79.99/yr`、NaturalReader `$9.99–$20.90/mo`、Narrata `$29.99/yr`
+- **US Reading Tracker 赛道**（难度 81 堡垒，仅做长尾带量不硬刚）：Margins `$59.99/yr`、Fable `$49.99/yr`、StoryGraph `$49.99/yr`、Bookly `$29.99/yr`
+- **CN 本地阅读器赛道**（`本地阅读器` 难度 66、`txt阅读器` 难度 64）：极简阅读器 `¥68` 买断（1.79 万评）、山丘阅读 `¥88` 买断（3.46 万评）、格物阅读 `¥168` 终身 / `¥3.8/月`
+
+### 三、下一版可直接抄用的关键词字段建议（100 字符内无重复）
+- **en-US Keywords 建议**：`epub,pdf,txt,audiobook,read aloud,text to speech,tts,page turner,highlight,notes,obsidian,webdav,watch`
+- **zh-Hans Keywords 建议**：`epub阅读器,webdav阅读器,本地阅读器,txt,pdf,听书,自定义tts,语音朗读,隔空翻页,手表翻页,书摘导出,离线电子书`

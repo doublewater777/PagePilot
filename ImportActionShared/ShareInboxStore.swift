@@ -19,6 +19,7 @@ struct ShareInboxStore {
 
     static let supportedFileExtensions: Set<String> = [
         "epub", "pdf", "txt", "md", "markdown", "mdown", "mkd",
+        "mobi", "azw", "azw3", "prc",
         "cbz", "lcpdf", "webpub", "lcpl", "audiobook", "lcpa", "zab", "zip",
         "mp3", "m4a", "m4b", "aac", "wav",
     ]
