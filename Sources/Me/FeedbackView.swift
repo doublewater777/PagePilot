@@ -57,7 +57,11 @@ struct FeedbackView: View {
                 Button(action: submitFeedback) {
                     Group {
                         if sendState == .sending {
-                            ProgressView().tint(AppColors.primaryButtonForeground)
+                            HStack(spacing: 8) {
+                                ProgressView().tint(AppColors.primaryButtonForeground)
+                                Text(meL10n("feedback_submit"))
+                                    .font(.system(size: 15.5, weight: .semibold))
+                            }
                         } else {
                             Label(meL10n("feedback_submit"), systemImage: "paperplane.fill").font(.system(size: 15.5, weight: .semibold))
                         }
@@ -82,9 +86,12 @@ struct FeedbackView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(AppColors.background.ignoresSafeArea())
+        .background(AppColors.paper.ignoresSafeArea())
         .navigationTitle(meL10n("settings_feedback_section"))
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            FeedbackSubmissionService().warmUp()
+        }
         .overlay(alignment: .bottom) {
             if isToastVisible, let result = sendState.toastResult {
                 Label(meL10n(result.messageKey), systemImage: result.icon)
@@ -108,7 +115,7 @@ struct FeedbackView: View {
             UIAccessibility.post(notification: .announcement, argument: meL10n(result.messageKey))
             guard sendState == .sent else { return }
             isToastVisible = true
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            do { try await Task.sleep(for: .seconds(1.1)) } catch { return }
             isToastVisible = false
             dismiss()
         }

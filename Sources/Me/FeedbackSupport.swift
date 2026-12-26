@@ -47,12 +47,23 @@ struct FeedbackSubmissionService {
     // Never fail over between destinations. Only the mainland service stores feedback in CloudBase.
     var endpoint: URL { regionCode?.uppercased() == "CN" ? Self.direct : Self.mailWorker }
 
+    /// Silently pre-warms DNS, TLS connection pooling, and serverless cold start while the user types.
+    func warmUp() {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "OPTIONS"
+        request.timeoutInterval = 5
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let task = session.dataTask(with: request) { _, _, _ in }
+        task.priority = URLSessionTask.lowPriority
+        task.resume()
+    }
+
     @MainActor
     func submit(_ payload: FeedbackPayload) async throws {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 30
+        request.timeoutInterval = 12
         request.httpBody = try JSONEncoder().encode(RequestBody(
             appInstanceId: UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString,
             appSignature: "pagepilot-app-signature-v1",
