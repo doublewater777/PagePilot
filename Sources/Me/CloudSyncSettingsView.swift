@@ -25,16 +25,9 @@ struct CloudSyncSettingsView: View {
     @State private var showPaywall = false
     @ObservedObject private var proPurchase = ProPurchaseManager.shared
 
-    private let previewFeatures: [(icon: String, color: Color, key: String)] = [
-        ("books.vertical.fill", .cyan, "books"),
-        ("book.pages.fill", .blue, "progress"),
-        ("highlighter", .orange, "annotations"),
-        ("lock.shield.fill", .green, "private"),
-    ]
-
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 EditorialSettingsHeader(
                     title: CloudSyncL10n.text("cloud_sync_section"),
                     badgeText: proPurchase.hasProAccess ? status.display.title : "PRO",
@@ -42,15 +35,15 @@ struct CloudSyncSettingsView: View {
                 )
 
                 if proPurchase.hasProAccess {
-                    iCloudDeviceChainCard(isActive: isEnabled, tint: status.display.color)
                     syncControlsCard
-                    if shouldOfferRetry {
-                        syncNowButton
-                    }
                 } else {
-                    iCloudDeviceChainCard(isActive: true, tint: AppColors.accentBlue)
+                    Text(CloudSyncL10n.text("cloud_sync_preview_subtitle"))
+                        .font(.subheadline)
+                        .foregroundStyle(AppColors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
                     upgradeCard
-                    previewDetailsGrid
+                    previewDetailsDisclosure
                 }
             }
             .padding(.horizontal, 18)
@@ -97,257 +90,114 @@ struct CloudSyncSettingsView: View {
     }
 
     private var syncControlsCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    MeIconBadge(
-                        icon: "icloud.fill",
-                        tint: isEnabled ? AppColors.accentBlue : .secondary,
-                        size: 44, iconSize: 20, cornerRadius: 13,
-                        fillOpacity: colorScheme == .dark ? 0.22 : 0.12
-                    )
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(CloudSyncL10n.text("cloud_sync_preview_title"))
-                            .font(.system(size: 15.5, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                        Text(CloudSyncL10n.text("cloud_sync_preview_subtitle"))
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(16)
+        VStack(spacing: 0) {
+            Toggle(isOn: enabledBinding) {
+                Text(CloudSyncL10n.text("cloud_sync_toggle"))
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(AppColors.primaryText)
+            }
+            .tint(AppColors.actionFill)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
 
+            if isEnabled {
                 Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
 
-                Toggle(isOn: enabledBinding) {
-                    Text(CloudSyncL10n.text("cloud_sync_toggle"))
-                        .font(.system(size: 15.5, weight: .medium))
-                        .foregroundStyle(AppColors.primaryText)
-                }
-                .tint(AppColors.actionFill)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-
-                Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
-
-                HStack(spacing: 12) {
-                    Text(CloudSyncL10n.text("cloud_sync_status"))
-                        .font(.system(size: 15))
-                        .foregroundStyle(AppColors.secondaryText)
-                    Spacer(minLength: 12)
-                    HStack(spacing: 7) {
-                        if status.isBusy {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: status.display.icon).foregroundStyle(status.display.color)
-                        }
-                        Text(status.display.title)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(status.display.color)
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 13)
-
-                Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
-
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Text(CloudSyncL10n.text("cloud_sync_last_success"))
-                        .font(.system(size: 15))
-                        .foregroundStyle(AppColors.secondaryText)
-                    Spacer(minLength: 12)
-                    Text(lastSuccessText)
                         .font(.system(size: 14.5))
-                        .foregroundStyle(AppColors.primaryText)
-                        .multilineTextAlignment(.trailing)
+                        .foregroundStyle(AppColors.secondaryText)
+                    Spacer(minLength: 8)
+                    if status.isBusy {
+                        ProgressView().controlSize(.small)
+                    } else if shouldOfferRetry {
+                        Button {
+                            meImpact()
+                            Task { await service?.syncNow() }
+                        } label: {
+                            Label(CloudSyncL10n.text("cloud_sync_sync_now"), systemImage: "arrow.clockwise")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(AppColors.accentBlue)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text(lastSuccessText)
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(AppColors.primaryText)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 13)
 
                 if let diagnosis {
                     Divider().padding(.leading, 16).opacity(colorScheme == .dark ? 0.35 : 0.6)
-                    DisclosureGroup(CloudSyncL10n.text("cloud_sync_diagnostics")) {
-                        Text(diagnosis)
-                            .font(.footnote)
-                            .foregroundStyle(AppColors.secondaryText)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 6)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                }
-            }
-            .meElevatedCard(cornerRadius: 20, padding: nil)
-
-            Text(statusDetail)
-                .font(.caption)
-                .foregroundStyle(statusDetailColor)
-                .padding(.horizontal, 6)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var syncNowButton: some View {
-        HStack {
-            Spacer()
-            Button {
-                meImpact()
-                Task { await service?.syncNow() }
-            } label: {
-                Label(CloudSyncL10n.text("cloud_sync_sync_now"), systemImage: "arrow.clockwise")
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(AppColors.accentBlue)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 11)
-                    .background(
-                        Capsule()
-                            .fill(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.20 : 0.11))
-                    )
-            }
-            .buttonStyle(.plain)
-            Spacer()
-        }
-    }
-
-    private func iCloudDeviceChainCard(isActive: Bool, tint: Color) -> some View {
-        let activeTint = isActive ? tint : AppColors.secondaryText
-        return VStack(spacing: 14) {
-            HStack(spacing: 0) {
-                chainDeviceNode(icon: "iphone", label: "iPhone", tint: activeTint, active: isActive)
-                chainFlowArrow(tint: activeTint, active: isActive)
-                VStack(spacing: 6) {
-                    ZStack {
-                        Circle()
-                            .fill(activeTint.opacity(colorScheme == .dark ? 0.22 : 0.12))
-                            .frame(width: 48, height: 48)
-                        Image(systemName: isActive ? "icloud.fill" : "icloud.slash")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(activeTint)
-                    }
-                    Text("iCloud")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(activeTint)
-                }
-                .frame(maxWidth: .infinity)
-                chainFlowArrow(tint: activeTint, active: isActive)
-                chainDeviceNode(icon: "ipad.landscape", label: "iPad / Mac", tint: activeTint, active: isActive)
-            }
-            .padding(.top, 2)
-
-            HStack(spacing: 6) {
-                ForEach(Array(previewFeatures.enumerated()), id: \.offset) { _, feature in
-                    HStack(spacing: 4) {
-                        Image(systemName: feature.icon)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(feature.color)
-                        Text(CloudSyncL10n.text("cloud_sync_feature_\(feature.key)_title"))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 6)
-                    .background(
-                        feature.color.opacity(colorScheme == .dark ? 0.15 : 0.08),
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    )
+                    Text(diagnosis)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
                 }
             }
         }
-        .meElevatedCard(cornerRadius: 20, highlight: isActive ? activeTint.opacity(0.6) : nil)
-    }
-
-    private func chainDeviceNode(icon: String, label: String, tint: Color, active: Bool) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 26, weight: .regular))
-                .foregroundStyle(active ? AppColors.primaryText : AppColors.tertiaryText)
-                .frame(height: 36)
-            Text(label)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AppColors.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func chainFlowArrow(tint: Color, active: Bool) -> some View {
-        HStack(spacing: 3) {
-            Circle().fill(tint.opacity(active ? 0.55 : 0.25)).frame(width: 3, height: 3)
-            Image(systemName: "arrow.left.arrow.right")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(tint.opacity(active ? 0.85 : 0.35))
-            Circle().fill(tint.opacity(active ? 0.55 : 0.25)).frame(width: 3, height: 3)
-        }
-        .padding(.bottom, 16)
+        .meElevatedCard(cornerRadius: 18, padding: nil)
     }
 
     private var upgradeCard: some View {
-        Button { showPaywall = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "crown.fill")
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(CloudSyncL10n.text("cloud_sync_pro_title"))
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(AppColors.horizontalGradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(CloudSyncL10n.text("cloud_sync_pro_title"))
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(AppColors.primaryText)
-                    Text(CloudSyncL10n.text("cloud_sync_pro_body"))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(AppColors.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 4)
-                MeChevron()
+                    .foregroundStyle(AppColors.primaryText)
+                Text(CloudSyncL10n.text("cloud_sync_pro_body"))
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(AppColors.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
-            .meElevatedCard(cornerRadius: 20, highlight: AppColors.accentBlue, padding: nil)
-            .contentShape(Rectangle())
+
+            Button { showPaywall = true } label: {
+                Text(meL10n("settings_upgrade_pro"))
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(AppColors.primaryButtonForeground)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            }
+            .buttonStyle(PremiumButtonStyle())
         }
-        .buttonStyle(.plain)
+        .meElevatedCard(cornerRadius: 18)
     }
 
-    private var previewDetailsGrid: some View {
-        let items: [(icon: String, tint: Color, key: String, shortKey: String)] = [
-            ("bolt.horizontal.circle.fill", .cyan, "first_sync", "cloud_sync_card_first_sync"),
-            ("arrow.triangle.merge", AppColors.accentBlue, "conflicts", "cloud_sync_card_conflicts"),
-            ("internaldrive.fill", .orange, "deletions", "cloud_sync_card_deletions"),
-            ("lock.shield.fill", .green, "privacy", "cloud_sync_card_privacy"),
+    private var previewDetailsDisclosure: some View {
+        let items: [(key: String, shortKey: String)] = [
+            ("first_sync", "cloud_sync_card_first_sync"),
+            ("conflicts", "cloud_sync_card_conflicts"),
+            ("deletions", "cloud_sync_card_deletions"),
+            ("privacy", "cloud_sync_card_privacy"),
         ]
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            ForEach(items, id: \.key) { item in
-                VStack(alignment: .leading, spacing: 8) {
-                    MeIconBadge(
-                        icon: item.icon,
-                        tint: item.tint,
-                        size: 32, iconSize: 15, cornerRadius: 9,
-                        fillOpacity: colorScheme == .dark ? 0.20 : 0.11
-                    )
-                    Text(CloudSyncL10n.text("cloud_sync_\(item.key)_title"))
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundStyle(AppColors.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    Text(meL10n(item.shortKey))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(AppColors.secondaryText)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+        return DisclosureGroup {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(items, id: \.key) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(CloudSyncL10n.text("cloud_sync_\(item.key)_title"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AppColors.primaryText)
+                        Text(meL10n(item.shortKey))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(AppColors.secondaryText)
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(13)
-                .meElevatedCard(cornerRadius: 16, padding: nil)
             }
+            .padding(.top, 10)
+        } label: {
+            Text(CloudSyncL10n.text("cloud_sync_preview_features_title"))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(AppColors.secondaryText)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .meElevatedCard(cornerRadius: 18, padding: nil)
     }
 
     private var enabledBinding: Binding<Bool> {
@@ -852,7 +702,15 @@ enum CalibreServerHelper {
 }
 
 struct KnowledgeSyncSettingsView: View {
+    private enum Destination: String, CaseIterable, Identifiable {
+        case obsidian = "Obsidian"
+        case notion = "Notion"
+        case calibre = "Calibre"
+        var id: String { rawValue }
+    }
+
     @Environment(\.colorScheme) private var colorScheme
+    @State private var selectedDestination: Destination = .obsidian
     @State private var vaultName: String? = ObsidianVaultSyncService.savedFolderName
     @State private var showFolderPicker = false
     @State private var obsidianBusy = false
@@ -873,9 +731,21 @@ struct KnowledgeSyncSettingsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 EditorialSettingsHeader(title: meL10n("knowledge_sync_title"))
 
-                obsidianCard
-                notionCard
-                calibreCard
+                Picker("", selection: $selectedDestination) {
+                    ForEach(Destination.allCases) { item in
+                        Text(item.rawValue).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                switch selectedDestination {
+                case .obsidian:
+                    obsidianCard
+                case .notion:
+                    notionCard
+                case .calibre:
+                    calibreCard
+                }
             }
             .padding(.horizontal, 18)
             .padding(.top, 8)
@@ -900,46 +770,12 @@ struct KnowledgeSyncSettingsView: View {
         }
     }
 
-    private func knowledgeFlowStrip(tint: Color, steps: [(icon: String, label: String)]) -> some View {
-        HStack(spacing: 4) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                HStack(spacing: 5) {
-                    Image(systemName: step.icon)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(tint)
-                    Text(step.label)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(AppColors.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 6.5)
-                .background(
-                    tint.opacity(colorScheme == .dark ? 0.16 : 0.08),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                )
-                if index < steps.count - 1 {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(AppColors.tertiaryText)
-                }
-            }
-        }
-    }
-
     private var obsidianCard: some View {
-        EditorialSettingsGroup(caption: "Obsidian Vault") {
+        EditorialSettingsGroup(
+            caption: "Obsidian Vault",
+            footer: meL10n("knowledge_obsidian_footer")
+        ) {
             VStack(alignment: .leading, spacing: 12) {
-                knowledgeFlowStrip(
-                    tint: .purple,
-                    steps: [
-                        ("folder.fill", meL10n("knowledge_flow_obsidian_1")),
-                        ("doc.text.fill", meL10n("knowledge_flow_obsidian_2")),
-                        ("sparkles", meL10n("knowledge_flow_obsidian_3")),
-                    ]
-                )
                 HStack(spacing: 12) {
                     Image(systemName: vaultName == nil ? "folder.badge.plus" : "checkmark.circle.fill")
                         .font(.system(size: 18, weight: .semibold))
@@ -979,12 +815,12 @@ struct KnowledgeSyncSettingsView: View {
                         Text(meL10n(vaultName == nil ? "knowledge_obsidian_pick_and_sync" : "knowledge_obsidian_sync_now"))
                             .font(.subheadline.weight(.semibold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.primaryButtonForeground)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(AppColors.accentBlue, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(height: 46)
+                    .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PremiumButtonStyle())
                 .disabled(obsidianBusy)
 
                 if let obsidianStatus {
@@ -998,16 +834,11 @@ struct KnowledgeSyncSettingsView: View {
     }
 
     private var notionCard: some View {
-        EditorialSettingsGroup(caption: "Notion API") {
+        EditorialSettingsGroup(
+            caption: "Notion API",
+            footer: meL10n("knowledge_notion_footer")
+        ) {
             VStack(alignment: .leading, spacing: 12) {
-                knowledgeFlowStrip(
-                    tint: AppColors.accentBlue,
-                    steps: [
-                        ("key.fill", meL10n("knowledge_flow_notion_1")),
-                        ("tablecells.fill", meL10n("knowledge_flow_notion_2")),
-                        ("arrow.up.doc.fill", meL10n("knowledge_flow_notion_3")),
-                    ]
-                )
                 HStack(spacing: 10) {
                     Text("Token")
                         .font(.subheadline)
@@ -1093,12 +924,12 @@ struct KnowledgeSyncSettingsView: View {
                         Text(meL10n("knowledge_notion_sync_now"))
                             .font(.subheadline.weight(.semibold))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppColors.primaryButtonForeground)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(AppColors.accentBlue, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(height: 46)
+                    .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PremiumButtonStyle())
                 .disabled(notionBusy)
 
                 if let notionStatus {
@@ -1112,16 +943,11 @@ struct KnowledgeSyncSettingsView: View {
     }
 
     private var calibreCard: some View {
-        EditorialSettingsGroup(caption: "Calibre") {
+        EditorialSettingsGroup(
+            caption: "Calibre",
+            footer: meL10n("knowledge_calibre_footer")
+        ) {
             VStack(alignment: .leading, spacing: 12) {
-                knowledgeFlowStrip(
-                    tint: AppColors.accentTeal,
-                    steps: [
-                        ("desktopcomputer", meL10n("knowledge_flow_calibre_1")),
-                        ("wifi", meL10n("knowledge_flow_calibre_2")),
-                        ("books.vertical.fill", meL10n("knowledge_flow_calibre_3")),
-                    ]
-                )
                 HStack(spacing: 10) {
                     Text(meL10n("knowledge_calibre_name"))
                         .font(.subheadline)
@@ -1164,12 +990,12 @@ struct KnowledgeSyncSettingsView: View {
                 } label: {
                     Label(meL10n("knowledge_calibre_add_button"), systemImage: "books.vertical")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppColors.accentBlue)
+                        .foregroundStyle(AppColors.primaryButtonForeground)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(AppColors.accentBlue.opacity(colorScheme == .dark ? 0.18 : 0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(height: 46)
+                        .background(AppColors.primaryButtonFill, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PremiumButtonStyle())
 
                 if let calibreSavedNotice {
                     Text(calibreSavedNotice)
