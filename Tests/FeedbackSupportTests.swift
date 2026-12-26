@@ -29,7 +29,7 @@ final class FeedbackSupportTests: XCTestCase {
     func testFeedbackRoutesAllRegionsToMailWorker() {
         for region in ["CN", "US", "DE", "HK", "TW", "JP", nil] {
             let service = FeedbackSubmissionService(regionCode: region)
-            XCTAssertEqual(service.endpoint.host, "pagepilot-feedback.panyang20020203.workers.dev")
+            XCTAssertEqual(service.endpoint.host, "pagepilot-feedback.spitnova.com")
             XCTAssertEqual(service.endpoint.path, "/pagepilotFeedback")
         }
     }

@@ -12,6 +12,7 @@ function diagnostic(value) {
 export async function deliver(request, env) {
   const url = new URL(request.url);
   if (url.pathname !== "/pagepilotFeedback" || url.search) return error(404, "NOT_FOUND");
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return error(405, "METHOD_NOT_ALLOWED");
   if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return error(415, "JSON_REQUIRED");

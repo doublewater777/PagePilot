@@ -1,8 +1,12 @@
 name = "pagepilot-feedback"
+account_id = "36a8e6ce05ad088418261efee46652ab"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
+routes = [
+  { pattern = "pagepilot-feedback.spitnova.com", custom_domain = true }
+]
 
 [observability]
 enabled = false

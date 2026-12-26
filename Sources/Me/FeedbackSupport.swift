@@ -40,7 +40,7 @@ enum FeedbackSubmissionError: Error, Equatable {
 
 struct FeedbackSubmissionService {
     var session: URLSession = .shared
-    private static let mailWorker = URL(string: "https://pagepilot-feedback.panyang20020203.workers.dev/pagepilotFeedback")!
+    private static let mailWorker = URL(string: "https://pagepilot-feedback.spitnova.com/pagepilotFeedback")!
     var regionCode: String? = Locale.current.region?.identifier
 
     // All regions deliver directly via the email worker (no Feishu / CloudBase split).
