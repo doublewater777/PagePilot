@@ -29,7 +29,7 @@ const server = http.createServer(async (req, res) => {
   req.on("end", async () => {
     try {
       const event = body.length > 0 ? JSON.parse(body) : {};
-      const result = await main(event, {}, { awaitNotification: false });
+      const result = await main(event, {}, {});
       res.statusCode = 200;
       res.end(JSON.stringify(result));
     } catch (error) {

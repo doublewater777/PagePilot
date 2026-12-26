@@ -40,12 +40,11 @@ enum FeedbackSubmissionError: Error, Equatable {
 
 struct FeedbackSubmissionService {
     var session: URLSession = .shared
-    private static let direct = URL(string: "https://beforeshow-d2g0gv0zz4cc249dc-1312569550.ap-shanghai.app.tcloudbase.com/pagepilotFeedback")!
     private static let mailWorker = URL(string: "https://pagepilot-feedback.panyang20020203.workers.dev/pagepilotFeedback")!
     var regionCode: String? = Locale.current.region?.identifier
 
-    // Never fail over between destinations. Only the mainland service stores feedback in CloudBase.
-    var endpoint: URL { regionCode?.uppercased() == "CN" ? Self.direct : Self.mailWorker }
+    // All regions deliver directly via the email worker (no Feishu / CloudBase split).
+    var endpoint: URL { Self.mailWorker }
 
     /// Silently pre-warms DNS, TLS connection pooling, and serverless cold start while the user types.
     func warmUp() {

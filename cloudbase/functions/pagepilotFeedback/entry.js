@@ -11,7 +11,6 @@ const MAX_GLOBAL_PER_WINDOW = 120;
 
 let cachedDbPromise = null;
 const ensuredCollections = new Set();
-let cachedFeishuToken = { value: null, expiresAt: 0 };
 
 async function getCloudDatabase() {
   if (!cachedDbPromise) {
@@ -78,26 +77,9 @@ export async function main(event = {}, context = {}, options = {}) {
     const writeFeedback = options.writeFeedback ?? writeFeedbackToCloudDatabase;
     await writeFeedback(record);
 
-    let notificationDelivered = false;
-    const notify = options.sendNotification ?? sendFeishuFeedbackNotification;
-    if (options.awaitNotification === false) {
-      Promise.resolve()
-        .then(() => notify({ record }))
-        .catch((notifyError) => {
-          console.error("Feishu notification error:", notifyError);
-        });
-    } else {
-      try {
-        notificationDelivered = await notify({ record }) === true;
-      } catch (notifyError) {
-        console.error("Feishu notification error:", notifyError);
-      }
-    }
-
     return {
       ok: true,
-      feedbackId,
-      notificationDelivered
+      feedbackId
     };
   } catch {
     return errorResponse("STORE_FAILED", "Feedback could not be stored.");
@@ -254,122 +236,4 @@ function authEvent(event, body) {
   }
 
   return event;
-}
-
-async function sendFeishuFeedbackNotification(options = {}) {
-  const appId = options.feishuAppId ?? process.env.FEISHU_APP_ID;
-  const appSecret = options.feishuAppSecret ?? process.env.FEISHU_APP_SECRET;
-  const chatId = options.feishuChatId ?? process.env.FEISHU_CHAT_ID;
-  const webhookUrl = options.feishuWebhookUrl ?? process.env.FEISHU_WEBHOOK_URL;
-  const record = options.record;
-  if (!record) return;
-
-  const card = {
-    header: {
-      title: {
-        tag: "plain_text",
-        content: "收到新的 PagePilot 用户反馈"
-      },
-      template: "blue"
-    },
-    elements: [
-      {
-        tag: "div",
-        text: {
-          tag: "lark_md",
-          content: `**反馈内容：**\n${record.message}`
-        }
-      },
-      {
-        tag: "hr"
-      },
-      {
-        tag: "div",
-        fields: [
-          {
-            is_short: true,
-            text: {
-              tag: "lark_md",
-              content: `**App 版本：**\n${record.appVersion || "未知"}`
-            }
-          },
-          {
-            is_short: true,
-            text: {
-              tag: "lark_md",
-              content: `**系统版本：**\n${record.osVersion || "未知"}`
-            }
-          },
-          {
-            is_short: true,
-            text: {
-              tag: "lark_md",
-              content: `**提交时间：**\n${record.submittedAt}`
-            }
-          },
-          {
-            is_short: true,
-            text: {
-              tag: "lark_md",
-              content: `**反馈 ID：**\n${record.feedbackId}`
-            }
-          }
-        ]
-      }
-    ]
-  };
-
-  if (webhookUrl) {
-    const response = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        msg_type: "interactive",
-        card
-      })
-    });
-    const result = await response.json();
-    if (!response.ok || (result.code ?? result.StatusCode) !== 0) {
-      throw new Error("Feishu webhook notification failed.");
-    }
-    console.info("Feishu feedback delivered:", record.feedbackId);
-    return true;
-  }
-
-  if (appId && appSecret && chatId) {
-    let token = cachedFeishuToken.value;
-    if (!token || Date.now() >= cachedFeishuToken.expiresAt) {
-      const tokenRes = await fetch("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ app_id: appId, app_secret: appSecret })
-      });
-      const tokenData = await tokenRes.json().catch(() => null);
-      if (!tokenRes.ok || !tokenData?.tenant_access_token) {
-        throw new Error("Feishu token request failed.");
-      }
-      token = tokenData.tenant_access_token;
-      const ttlSeconds = Math.max(60, Number(tokenData.expire ?? 7200) - 300);
-      cachedFeishuToken = { value: token, expiresAt: Date.now() + ttlSeconds * 1000 };
-    }
-
-    const messageRes = await fetch("https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=chat_id", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`
-      },
-      body: JSON.stringify({
-        receive_id: chatId,
-        msg_type: "interactive",
-        content: JSON.stringify(card)
-      })
-    });
-    const messageData = await messageRes.json();
-    if (!messageRes.ok || messageData.code !== 0) {
-      throw new Error(`Feishu notification failed (code ${messageData.code}).`);
-    }
-    console.info("Feishu feedback delivered:", record.feedbackId, messageData.data?.message_id);
-    return true;
-  }
 }

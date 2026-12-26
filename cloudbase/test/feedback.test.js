@@ -14,32 +14,19 @@ function options(overrides = {}) {
   return {
     consumeRateLimit: async () => true,
     writeFeedback: async () => {},
-    sendNotification: async () => {},
     ...overrides
   };
 }
 
-test("stores and notifies PagePilot feedback with trimmed content", async () => {
+test("stores PagePilot feedback with trimmed content without Feishu", async () => {
   let stored;
-  let notified;
   const result = await main(event, {}, options({
-    writeFeedback: async record => { stored = record; },
-    sendNotification: async ({ record }) => { notified = record; return true; }
+    writeFeedback: async record => { stored = record; }
   }));
   assert.equal(result.ok, true);
-  assert.equal(result.notificationDelivered, true);
   assert.equal(stored.message, "Reader suggestion");
   assert.equal(stored.appVersion, "1.0.23");
   assert.equal(stored.appInstanceId, undefined);
-  assert.deepEqual(notified, stored);
-});
-
-test("notification failure does not discard stored feedback", async () => {
-  const result = await main(event, {}, options({
-    sendNotification: async () => { throw new Error("Feishu unavailable"); }
-  }));
-  assert.equal(result.ok, true);
-  assert.equal(result.notificationDelivered, false);
 });
 
 test("rejects BeforeShow credentials", async () => {

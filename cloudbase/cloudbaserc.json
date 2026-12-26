@@ -11,12 +11,7 @@
       "timeout": 10,
       "runtime": "Nodejs18.15",
       "memorySize": 256,
-      "installDependency": true,
-      "envVariables": {
-        "FEISHU_APP_ID": "{{env.FEISHU_APP_ID}}",
-        "FEISHU_APP_SECRET": "{{env.FEISHU_APP_SECRET}}",
-        "FEISHU_CHAT_ID": "{{env.PAGEPILOT_FEISHU_CHAT_ID}}"
-      }
+      "installDependency": true
     }
   ]
 }

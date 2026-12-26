@@ -26,13 +26,11 @@ final class FeedbackSupportTests: XCTestCase {
         XCTAssertThrowsError(try builder.build(message: String(repeating: " ", count: 2000) + "a"))
     }
 
-    func testFeedbackRoutesByRegionNotLanguage() {
-        let direct = FeedbackSubmissionService(regionCode: "CN").endpoint
-        XCTAssertEqual(direct.host, "beforeshow-d2g0gv0zz4cc249dc-1312569550.ap-shanghai.app.tcloudbase.com")
-        for region in ["US", "DE", "HK", "TW", "JP", nil] {
+    func testFeedbackRoutesAllRegionsToMailWorker() {
+        for region in ["CN", "US", "DE", "HK", "TW", "JP", nil] {
             let service = FeedbackSubmissionService(regionCode: region)
             XCTAssertEqual(service.endpoint.host, "pagepilot-feedback.panyang20020203.workers.dev")
-            XCTAssertEqual(service.endpoint.path, direct.path)
+            XCTAssertEqual(service.endpoint.path, "/pagepilotFeedback")
         }
     }
 
