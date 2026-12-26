@@ -6,6 +6,12 @@ const PORT = process.env.PORT || 9000;
 const server = http.createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json");
 
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
   if (req.method !== "POST") {
     res.statusCode = 405;
     res.end(JSON.stringify({
@@ -23,7 +29,7 @@ const server = http.createServer(async (req, res) => {
   req.on("end", async () => {
     try {
       const event = body.length > 0 ? JSON.parse(body) : {};
-      const result = await main(event, {}, {});
+      const result = await main(event, {}, { awaitNotification: false });
       res.statusCode = 200;
       res.end(JSON.stringify(result));
     } catch (error) {

@@ -9,6 +9,22 @@ const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const MAX_PER_INSTANCE_PER_WINDOW = 5;
 const MAX_GLOBAL_PER_WINDOW = 120;
 
+let cachedDbPromise = null;
+const ensuredCollections = new Set();
+let cachedFeishuToken = { value: null, expiresAt: 0 };
+
+async function getCloudDatabase() {
+  if (!cachedDbPromise) {
+    cachedDbPromise = import("@cloudbase/node-sdk")
+      .then(({ default: cloudbase }) => cloudbase.init({}).database())
+      .catch((error) => {
+        cachedDbPromise = null;
+        throw error;
+      });
+  }
+  return cachedDbPromise;
+}
+
 export async function main(event = {}, context = {}, options = {}) {
   const body = parseRequestBody(event);
   const auth = assertAppAuthenticated(authEvent(event, body), context);
@@ -63,11 +79,19 @@ export async function main(event = {}, context = {}, options = {}) {
     await writeFeedback(record);
 
     let notificationDelivered = false;
-    try {
-      const notify = options.sendNotification ?? sendFeishuFeedbackNotification;
-      notificationDelivered = await notify({ record }) === true;
-    } catch (notifyError) {
-      console.error("Feishu notification error:", notifyError);
+    const notify = options.sendNotification ?? sendFeishuFeedbackNotification;
+    if (options.awaitNotification === false) {
+      Promise.resolve()
+        .then(() => notify({ record }))
+        .catch((notifyError) => {
+          console.error("Feishu notification error:", notifyError);
+        });
+    } else {
+      try {
+        notificationDelivered = await notify({ record }) === true;
+      } catch (notifyError) {
+        console.error("Feishu notification error:", notifyError);
+      }
     }
 
     return {
@@ -92,9 +116,7 @@ function matchesExpectedSignature(received, expected) {
 }
 
 async function consumeFeedbackRateLimit({ appInstanceId, now }) {
-  const { default: cloudbase } = await import("@cloudbase/node-sdk");
-  const app = cloudbase.init({});
-  const db = app.database();
+  const db = await getCloudDatabase();
   await ensureCollection(db, RATE_LIMIT_COLLECTION);
 
   const windowStart = Math.floor(now.getTime() / RATE_LIMIT_WINDOW_MS) * RATE_LIMIT_WINDOW_MS;
@@ -110,8 +132,10 @@ async function consumeFeedbackRateLimit({ appInstanceId, now }) {
     const globalRef = transaction.collection(RATE_LIMIT_COLLECTION).doc(globalDocumentId);
     const instanceRef = transaction.collection(RATE_LIMIT_COLLECTION).doc(instanceDocumentId);
 
-    const globalResult = await safeGetDoc(globalRef);
-    const instanceResult = await safeGetDoc(instanceRef);
+    const [globalResult, instanceResult] = await Promise.all([
+      safeGetDoc(globalRef),
+      safeGetDoc(instanceRef)
+    ]);
     const globalCount = documentCount(globalResult);
     const instanceCount = documentCount(instanceResult);
 
@@ -121,18 +145,20 @@ async function consumeFeedbackRateLimit({ appInstanceId, now }) {
       return { allowed: false };
     }
 
-    await globalRef.set({
-      scope: "global",
-      count: globalCount + 1,
-      windowStart,
-      expiresAt
-    });
-    await instanceRef.set({
-      scope: "instance",
-      count: instanceCount + 1,
-      windowStart,
-      expiresAt
-    });
+    await Promise.all([
+      globalRef.set({
+        scope: "global",
+        count: globalCount + 1,
+        windowStart,
+        expiresAt
+      }),
+      instanceRef.set({
+        scope: "instance",
+        count: instanceCount + 1,
+        windowStart,
+        expiresAt
+      })
+    ]);
 
     allowed = true;
     return { allowed: true };
@@ -163,17 +189,19 @@ function documentCount(result) {
 }
 
 async function writeFeedbackToCloudDatabase(record) {
-  const { default: cloudbase } = await import("@cloudbase/node-sdk");
-  const app = cloudbase.init({});
-  const db = app.database();
+  const db = await getCloudDatabase();
   const collectionName = "pagepilotUserFeedback";
   await ensureCollection(db, collectionName);
   await db.collection(collectionName).add(record);
 }
 
 async function ensureCollection(db, collectionName) {
+  if (ensuredCollections.has(collectionName)) {
+    return;
+  }
   try {
     await db.collection(collectionName).limit(1).get();
+    ensuredCollections.add(collectionName);
   } catch (error) {
     if (error?.code !== "DATABASE_COLLECTION_NOT_EXIST") {
       throw error;
@@ -181,10 +209,12 @@ async function ensureCollection(db, collectionName) {
 
     try {
       await db.createCollection(collectionName);
+      ensuredCollections.add(collectionName);
     } catch (createError) {
       if (createError?.code !== "DATABASE_COLLECTION_ALREADY_EXIST") {
         throw createError;
       }
+      ensuredCollections.add(collectionName);
     }
   }
 }
@@ -307,21 +337,27 @@ async function sendFeishuFeedbackNotification(options = {}) {
   }
 
   if (appId && appSecret && chatId) {
-    const tokenRes = await fetch("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ app_id: appId, app_secret: appSecret })
-    });
-    const tokenData = await tokenRes.json().catch(() => null);
-    if (!tokenRes.ok || !tokenData?.tenant_access_token) {
-      throw new Error("Feishu token request failed.");
+    let token = cachedFeishuToken.value;
+    if (!token || Date.now() >= cachedFeishuToken.expiresAt) {
+      const tokenRes = await fetch("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ app_id: appId, app_secret: appSecret })
+      });
+      const tokenData = await tokenRes.json().catch(() => null);
+      if (!tokenRes.ok || !tokenData?.tenant_access_token) {
+        throw new Error("Feishu token request failed.");
+      }
+      token = tokenData.tenant_access_token;
+      const ttlSeconds = Math.max(60, Number(tokenData.expire ?? 7200) - 300);
+      cachedFeishuToken = { value: token, expiresAt: Date.now() + ttlSeconds * 1000 };
     }
 
     const messageRes = await fetch("https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=chat_id", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${tokenData.tenant_access_token}`
+        "Authorization": `Bearer ${token}`
       },
       body: JSON.stringify({
         receive_id: chatId,
