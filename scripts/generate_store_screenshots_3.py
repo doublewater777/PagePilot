@@ -58,21 +58,23 @@ DEVICES = {
 }
 
 SLIDES_INTL = [
-    ("01", "study_desk"),
-    ("02", "watch_hero"),
-    ("03", "reader_remote"),
+    ("01", "watch_hero"),
+    ("02", "study_desk"),
+    ("03", "ai_listening"),
     ("04", "free_library"),
-    ("05", "wall_journal"),
-    ("06", "all_ways_turn"),
+    ("05", "reader_remote"),
+    ("06", "wall_journal"),
+    ("07", "all_ways_turn"),
 ]
 
 SLIDES_CN = [
-    ("01", "study_desk"),
-    ("02", "watch_hero"),
-    ("03", "reader_remote"),
+    ("01", "watch_hero"),
+    ("02", "study_desk"),
+    ("03", "ai_listening"),
     ("04", "local_import"),
-    ("05", "wall_journal"),
-    ("06", "all_ways_turn"),
+    ("05", "reader_remote"),
+    ("06", "wall_journal"),
+    ("07", "all_ways_turn"),
 ]
 
 CN_FORBIDDEN = ("公开书库", "公版", "OPDS", "opds")
@@ -89,29 +91,34 @@ def slides_for(locale: str):
 STORE_COPY = {
     "zh-Hans": {
         "watch_hero": (
-            "APPLE WATCH 隔空翻页",
-            "抬腕轻转，隔空翻页",
-            "被窝里转动表冠或轻点手表，iPhone 与 iPad 即刻翻页",
+            "APPLE WATCH 暗房盲操翻页",
+            "抬腕盲按，隔空翻页",
+            "纯黑 OLED 暗房不晃眼，转表冠或轻点手表即翻 iPhone 与 iPad",
         ),
         "study_desk": (
-            "3.0 手绘书房 · 沉浸藏书",
-            "一间画出来的静谧书房",
-            "EPUB、PDF、TXT 摆上暖光书桌，每晚都想回来读",
+            "EPUB · PDF · MOBI · AZW3 · TXT",
+            "全格式暖光书房，本地随心读",
+            "无广告不逼登录，EPUB、PDF、MOBI、AZW3 摆上暖光书桌",
         ),
         "reader_remote": (
-            "手机遥控 iPad · 四套纸感",
+            "暗房盲操遥控 · 四套纸感",
             "手机轻点，大屏即翻",
-            "iPad 放上支架远读，四套护眼纸感昼夜皆宜",
+            "iPad 与 Mac 放上支架远读，纯黑暗房盲操不晃眼",
         ),
         "local_import": (
-            "本地导入 · WI-FI · WEBDAV",
+            "全格式导入 · WI-FI · WEBDAV",
             "全格式好书，轻松上桌",
-            "支持文件导入、网页转书、Wi-Fi 传书与 WebDAV 云盘",
+            "支持 EPUB / PDF / MOBI / AZW3 / TXT、网页转书、Calibre 与 WebDAV",
+        ),
+        "ai_listening": (
+            "AI 歌词级听书 · 10 大语音引擎",
+            "像听音乐一样听整本书",
+            "逐句高亮同步滚动，内置 Azure、豆包、ElevenLabs 等 10 大 AI 朗读",
         ),
         "wall_journal": (
-            "阅读印记 · 书摘明信片",
+            "阅读印记 · OBSIDIAN & NOTION",
             "读过的日子，挂在墙上",
-            "手绘挂历记下每日连读，喜欢的句子一键生成明信片",
+            "手绘挂历记录连读，书摘一键生成明信片或同步至 Obsidian 与 Notion",
         ),
         "all_ways_turn": (
             "全方式翻页 · 朗读与自动翻",
@@ -121,29 +128,34 @@ STORE_COPY = {
     },
     "en-US": {
         "watch_hero": (
-            "APPLE WATCH HANDS-FREE",
-            "Turn Pages from Your Wrist",
-            "Rotate the Crown or tap under blankets to flip iPhone & iPad.",
+            "APPLE WATCH BLIND-TAP REMOTE",
+            "Turn Pages from Apple Watch",
+            "OLED darkroom tap or Digital Crown flips iPhone, iPad & Mac.",
         ),
         "study_desk": (
-            "3.0 PAINTED STUDY",
-            "A Painted Study for Your Books",
-            "EPUB, PDF & TXT on a lamp-lit oak desk you’ll love coming back to.",
+            "EPUB · PDF · MOBI · AZW3 · TXT",
+            "Every Book Format, One Warm Desk",
+            "Zero ads, no sign-in—import EPUB, PDF, MOBI, AZW3 & Calibre.",
         ),
         "reader_remote": (
-            "IPHONE REMOTE · 4 PAPER THEMES",
+            "DARKROOM REMOTE · 4 PAPER THEMES",
             "Prop Up iPad, Tap Your iPhone",
-            "Four calibrated paper themes with wireless iPhone & Mac control.",
+            "OLED blind-tap remote for iPad, Mac & Bluetooth e-readers.",
         ),
         "free_library": (
-            "WORLD CLASSICS · OPDS",
-            "Timeless Classics, Ready to Read",
-            "Thousands of public-domain books and OPDS catalogs, one tap away.",
+            "ALL FORMATS · CALIBRE & OPDS",
+            "Every Book Format, Ready to Read",
+            "EPUB, PDF, MOBI, AZW3, Calibre, WebDAV & world classics.",
+        ),
+        "ai_listening": (
+            "AI LYRICS LISTENING · 10 VOICES",
+            "AI Voice Read-Aloud & Live Lyrics",
+            "Sentence-synced lyrics with Azure, ElevenLabs, OpenAI & 7 more.",
         ),
         "wall_journal": (
-            "WALL CALENDAR · STREAKS",
+            "STREAKS · OBSIDIAN & NOTION",
             "Every Reading Day, on the Wall",
-            "Track daily streaks on a painted calendar and share quote postcards.",
+            "Track streaks, share quote postcards & sync notes to Obsidian or Notion.",
         ),
         "all_ways_turn": (
             "ALL-WAYS TURN · READ ALOUD",
@@ -160,22 +172,27 @@ STORE_COPY = {
         "study_desk": (
             "3.0 GEMALTES LESEZIMMER",
             "Ein gemalter Tisch für Bücher",
-            "EPUB, PDF & TXT im warmen Lampenlicht übersichtlich geordnet.",
+            "EPUB, PDF, MOBI, AZW3 & TXT im warmen Lampenlicht geordnet.",
         ),
         "reader_remote": (
-            "IPHONE-REMOTE · 4 PAPIERSTILE",
+            "OLED-REMOTE · 4 PAPIERSTILE",
             "iPad hinstellen, per iPhone blättern",
-            "Vier augenschonende Papierstile und kabellose Fernbedienung.",
+            "Dunkelkammer-Fernbedienung für iPad, Mac & E-Reader.",
         ),
         "free_library": (
-            "WELTKLASSIKER · OPDS",
-            "Weltklassiker sofort lesen",
-            "Gemeinfreie Weltliteratur und OPDS-Kataloge mit einem Tipp.",
+            "ALLE FORMATE · CALIBRE & OPDS",
+            "Jedes Buchformat sofort lesen",
+            "EPUB, PDF, MOBI, AZW3, Calibre, WebDAV & Weltklassiker.",
+        ),
+        "ai_listening": (
+            "KI-VORLESEN · SYNCHRONE TEXTZEILEN",
+            "Bücher hören wie ein Musikplayer",
+            "Satzgenaues Mitlesen mit Azure, ElevenLabs, OpenAI & 7 weiteren.",
         ),
         "wall_journal": (
-            "LESEKALENDER · POSTKARTEN",
+            "LESEKALENDER · OBSIDIAN & NOTION",
             "Jeder Lesetag an der Wand",
-            "Gemalter Wandkalender für Leseserien, Tagesziele und Zitate.",
+            "Wandkalender, Zitat-Postkarten & Export zu Obsidian oder Notion.",
         ),
         "all_ways_turn": (
             "ALLE BLÄTTERARTEN · VORLESEN",
@@ -192,22 +209,27 @@ STORE_COPY = {
         "study_desk": (
             "BUREAU PEINT 3.0",
             "Un bureau peint pour vos livres",
-            "EPUB, PDF et TXT réunis sous la lumière douce d’une lampe.",
+            "EPUB, PDF, MOBI, AZW3 et TXT sous la lumière douce d’une lampe.",
         ),
         "reader_remote": (
-            "TÉLÉCOMMANDE · 4 PAPIERS",
+            "TÉLÉCOMMANDE OLED · 4 PAPIERS",
             "Posez l’iPad, touchez l’iPhone",
-            "Quatre papiers calibrés jour et nuit et contrôle à distance.",
+            "Télécommande noire anti-éblouissement pour iPad, Mac & liseuses.",
         ),
         "free_library": (
-            "GRANDS CLASSIQUES · OPDS",
-            "Les grands classiques à portée de main",
-            "Grands textes du domaine public et catalogues OPDS en un geste.",
+            "TOUS FORMATS · CALIBRE & OPDS",
+            "Tous vos livres, prêts à lire",
+            "EPUB, PDF, MOBI, AZW3, Calibre, WebDAV et grands classiques.",
+        ),
+        "ai_listening": (
+            "LECTURE VOCALE IA · PAROLES LIVE",
+            "Écoutez vos livres comme en musique",
+            "Surlignage phrase par phrase avec Azure, ElevenLabs, OpenAI & 7 autres.",
         ),
         "wall_journal": (
-            "CALENDRIER · CARTES CITATION",
+            "CALENDRIER · OBSIDIAN & NOTION",
             "Chaque jour de lecture au mur",
-            "Suivez vos séries sur le calendrier peint et partagez vos citations.",
+            "Calendrier peint, cartes citation & synchro Obsidian ou Notion.",
         ),
         "all_ways_turn": (
             "MAINS LIBRES · LECTURE VOCALE",
@@ -224,22 +246,27 @@ STORE_COPY = {
         "study_desk": (
             "ESTUDIO PINTADO 3.0",
             "Un estudio pintado para leer",
-            "EPUB, PDF y TXT sobre un escritorio cálido a la luz de la lámpara.",
+            "EPUB, PDF, MOBI, AZW3 y TXT en un escritorio cálido.",
         ),
         "reader_remote": (
-            "MANDO IPHONE · 4 PAPELES",
+            "MANDO OLED · 4 PAPELES",
             "Apoya el iPad, toca el iPhone",
-            "Cuatro estilos de papel calibrados y mando inalámbrico en mano.",
+            "Mando a ciegas OLED para iPad, Mac y lectores de tinta electrónica.",
         ),
         "free_library": (
-            "GRANDES CLÁSICOS · OPDS",
-            "Grandes clásicos listos para leer",
-            "Libros de dominio público y catálogos OPDS a un solo toque.",
+            "TODOS LOS FORMATOS · CALIBRE",
+            "Todos tus formatos, listos para leer",
+            "EPUB, PDF, MOBI, AZW3, Calibre, WebDAV y grandes clásicos.",
+        ),
+        "ai_listening": (
+            "AUDIOLIBRO IA · LETRA EN VIVO",
+            "Escucha libros como en tu reproductor",
+            "Frase sincronizada al instante con Azure, ElevenLabs, OpenAI y 7 más.",
         ),
         "wall_journal": (
-            "CALENDARIO · POSTALES DE CITA",
+            "CALENDARIO · OBSIDIAN Y NOTION",
             "Cada día de lectura en la pared",
-            "Calendario pintado para tus rachas diarias y postales de citas.",
+            "Calendario pintado, postales de citas y sincronización con Obsidian.",
         ),
         "all_ways_turn": (
             "MANOS LIBRES · VOZ Y AUTO",
@@ -329,6 +356,7 @@ BACKDROP_PORTRAIT = {
     "local_import": ("chatgpt", "bg_study_desk_9x16.png", "warm", "center 54%"),
     "wall_journal": ("chatgpt", "bg_wall_journal_9x16.png", "warm", "center 52%"),
     "all_ways_turn": ("chatgpt", "event_details_9x16.png", "warm", "center 58%"),
+    "ai_listening": ("chatgpt", "bg_bedside_watch_9x16.png", "warm", "center 48%"),
     "stats_desk": ("chatgpt", "event_details_9x16.png", "warm", "center 50%"),
     "quote_postcard": ("chatgpt", "bg_study_desk_9x16.png", "warm", "center 54%"),
     "watch_setup": ("chatgpt", "event_details_9x16.png", "warm", "center 50%"),
@@ -342,6 +370,7 @@ BACKDROP_DESKTOP = {
     "local_import": ("chatgpt", "bg_mac_study_16x9.png", "warm", "center 52%"),
     "wall_journal": ("chatgpt", "bg_mac_study_16x9.png", "warm", "center 50%"),
     "all_ways_turn": ("chatgpt", "bg_mac_study_16x9.png", "warm", "center 50%"),
+    "ai_listening": ("chatgpt", "bg_mac_study_16x9.png", "warm", "center 48%"),
     "stats_desk": ("chatgpt", "bg_mac_study_16x9.png", "warm", "center 50%"),
 }
 
@@ -1352,6 +1381,129 @@ def screen_library(locale, W, H, ipad=False, mac=False):
     """
 
 
+AI_LISTENING_UI = {
+    "zh-Hans": {
+        "badge": "AI 朗读 · Azure 晓晓",
+        "chapter": "第一章 · 月下漫步",
+        "prev_line": "这几天心里颇不宁静。今晚在院子里坐着乘凉，",
+        "active_prefix": "忽然想起日日走过的荷塘，",
+        "active_sentence": "在这满月的光里，总该另有一番样子吧。",
+        "active_suffix": "月亮渐渐地升高了，墙外马路上孩子们的欢笑，已经听不见了。",
+        "next_line": "妻在屋里拍着闰儿，迷迷糊糊地哼着眠歌。我悄悄地披了大衫，带上门出去。",
+        "speed": "1.0×",
+        "sleep": "本章结束",
+        "providers": ["Azure", "豆包", "ElevenLabs", "OpenAI", "MiniMax", "+5"],
+        "progress_left": "12:18",
+        "progress_right": "-08:42",
+    },
+    "en-US": {
+        "badge": "AI Voice · ElevenLabs",
+        "chapter": "Chapter 1 · On the Pond",
+        "prev_line": "I lived alone, in the woods, a mile from any neighbor,",
+        "active_prefix": "in a house which I had built myself, ",
+        "active_sentence": "on the shore of Walden Pond, in Concord, Massachusetts.",
+        "active_suffix": " I earned my living by the labor of my hands only.",
+        "next_line": "I went to the woods because I wished to live deliberately, to front only the essential facts of life.",
+        "speed": "1.0×",
+        "sleep": "End of Ch.",
+        "providers": ["ElevenLabs", "Azure", "OpenAI", "Google", "+6"],
+        "progress_left": "12:18",
+        "progress_right": "-08:42",
+    },
+    "de-DE": {
+        "badge": "KI-Stimme · Azure",
+        "chapter": "Kapitel 1 · Am See",
+        "prev_line": "Ich lebte allein im Wald, eine Meile vom nächsten Nachbarn,",
+        "active_prefix": "in einem Haus, das ich selbst erbaut hatte, ",
+        "active_sentence": "am stillen Ufer des Walden-Sees im Morgenlicht.",
+        "active_suffix": " Die Luft war kühl und klar über dem Wasser.",
+        "next_line": "Ich ging in den Wald, weil ich bewusst leben und das Wesentliche erfahren wollte.",
+        "speed": "1,0×",
+        "sleep": "Kapitelende",
+        "providers": ["ElevenLabs", "Azure", "OpenAI", "Google", "+6"],
+        "progress_left": "12:18",
+        "progress_right": "-08:42",
+    },
+    "fr-FR": {
+        "badge": "Voix IA · ElevenLabs",
+        "chapter": "Chapitre 1 · Au bord du lac",
+        "prev_line": "Je vivais seul dans les bois, loin de tout voisinage,",
+        "active_prefix": "dans une maison bâtie de mes mains, ",
+        "active_sentence": "sur la rive paisible de l’étang de Walden.",
+        "active_suffix": " La brise du soir effleurait la surface claire.",
+        "next_line": "Je suis allé dans les bois pour vivre délibérément, face aux faits essentiels.",
+        "speed": "1,0×",
+        "sleep": "Fin chap.",
+        "providers": ["ElevenLabs", "Azure", "OpenAI", "Google", "+6"],
+        "progress_left": "12:18",
+        "progress_right": "-08:42",
+    },
+    "es-ES": {
+        "badge": "Voz IA · Azure",
+        "chapter": "Capítulo 1 · Junto al lago",
+        "prev_line": "Vivía solo en el bosque, a una milla de cualquier vecino,",
+        "active_prefix": "en una casa que construí con mis manos, ",
+        "active_sentence": "a orillas del estanque Walden bajo la luz cálida.",
+        "active_suffix": " El agua reflejaba el cielo sereno de la tarde.",
+        "next_line": "Fui a los bosques porque quería vivir con calma y afrontar lo esencial.",
+        "speed": "1,0×",
+        "sleep": "Fin cap.",
+        "providers": ["ElevenLabs", "Azure", "OpenAI", "Google", "+6"],
+        "progress_left": "12:18",
+        "progress_right": "-08:42",
+    },
+}
+
+
+def screen_ai_listening(locale, W, H, ipad=False, mac=False):
+    """Apple-Music-style Lyrics AI Listening Player with Warm Cover Aura & 10 AI voices."""
+    ui = AI_LISTENING_UI[locale]
+    book = BOOKS[locale][0]
+    cover_img = uri(OLD_ART / "covers" / book[2]) if book[2] else ""
+    chips = "".join(
+        f'<span class="tts-chip{" on" if i == 0 else ""}">{esc(p)}</span>'
+        for i, p in enumerate(ui["providers"])
+    )
+    pad_cls = " pad" if ipad else (" mac" if mac else "")
+    sb = status_bar(light=False, ipad=ipad, mac=mac)
+    return f"""
+    <div class="tts-scr{pad_cls}">
+      <div class="tts-aura" style="background-image:url({cover_img})"></div>
+      <div class="tts-scrim"></div>
+      {sb}
+      <div class="tts-body">
+        <div class="tts-head">
+          <div class="tts-cov" style="background-image:url({cover_img})"></div>
+          <div class="tts-meta">
+            <div class="tts-title serif">{esc(book[0])}</div>
+            <div class="tts-chap">{esc(ui["chapter"])}</div>
+            <div class="tts-voice-pill"><span class="tts-dot"></span>{esc(ui["badge"])}</div>
+          </div>
+          <div class="tts-close">{I_X}</div>
+        </div>
+        <div class="tts-providers">{chips}</div>
+        <div class="tts-lyrics">
+          <div class="tts-line dim">{esc(ui["prev_line"])}</div>
+          <div class="tts-line active">
+            <span class="tts-dim-in">{esc(ui["active_prefix"])}</span><span class="tts-ink">{esc(ui["active_sentence"])}</span><span class="tts-dim-in">{esc(ui["active_suffix"])}</span>
+          </div>
+          <div class="tts-line dim">{esc(ui["next_line"])}</div>
+        </div>
+        <div class="tts-dock">
+          <div class="tts-prog-bar"><div class="tts-prog-fill" style="width:58%"></div></div>
+          <div class="tts-prog-times"><span>{esc(ui["progress_left"])}</span><span>{esc(ui["progress_right"])}</span></div>
+          <div class="tts-controls">
+            <span class="tts-pill">{esc(ui["speed"])}</span>
+            <span class="tts-skip">‹‹</span>
+            <span class="tts-play">❚❚</span>
+            <span class="tts-skip">››</span>
+            <span class="tts-pill">☾ {esc(ui["sleep"])}</span>
+          </div>
+        </div>
+      </div>
+    </div>"""
+
+
 def screen_import(locale, W, H, ipad=False, mac=False):
     webdav_t = WEBDAV_TITLE[locale]
     webdav_sub = S(locale, "add_content_webdav_subtitle")
@@ -1413,6 +1565,49 @@ SCREEN_CSS = r"""
 .bat{width:26px;height:12px;border:1.6px solid currentColor;border-radius:4px;padding:1.5px;opacity:.95}.bat b{display:block;height:100%;width:82%;background:currentColor;border-radius:1.5px}
 .topbar{position:absolute;left:0;right:0;top:56px;height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 18px 0 22px;z-index:6}
 .topbar.pad{top:84px;padding:0 30px}
+/* AI Lyrics Listening Player */
+.tts-scr{position:absolute;inset:0;background:#F6F0E6;color:#1D1A16;overflow:hidden}
+.tts-aura{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(46px) saturate(1.25);opacity:.26;transform:scale(1.15)}
+.tts-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(247,241,232,.72) 0%,rgba(247,241,232,.88) 42%,rgba(247,241,232,.97) 100%)}
+.tts-body{position:relative;z-index:4;height:100%;display:flex;flex-direction:column;padding:64px 22px 26px;gap:14px}
+.tts-scr.pad .tts-body{padding:72px 72px 44px;gap:22px}
+.tts-scr.mac .tts-body{padding:26px 86px 26px;gap:14px}
+.tts-head{display:flex;align-items:center;gap:13px}
+.tts-cov{width:54px;height:74px;border-radius:10px;background-size:cover;background-position:center;box-shadow:0 8px 20px rgba(20,12,4,.22);flex-shrink:0}
+.tts-scr.pad .tts-cov{width:76px;height:104px;border-radius:14px}
+.tts-meta{flex:1;min-width:0}
+.tts-title{font-size:19px;color:#1A1612;line-height:1.2}
+.tts-scr.pad .tts-title{font-size:28px}
+.tts-chap{font-size:12.5px;color:#6E655A;margin-top:3px;font-weight:500}
+.tts-scr.pad .tts-chap{font-size:16px}
+.tts-voice-pill{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:3px 9px;border-radius:99px;background:rgba(43,92,230,.12);color:#2B5CE6;font-size:11px;font-weight:700}
+.tts-scr.pad .tts-voice-pill{font-size:14px;padding:5px 13px}
+.tts-dot{width:6px;height:6px;border-radius:50%;background:#2B5CE6}
+.tts-close{width:30px;height:30px;border-radius:50%;background:rgba(29,26,22,.08);display:flex;align-items:center;justify-content:center;color:#524A40;flex-shrink:0}
+.tts-providers{display:flex;flex-wrap:wrap;gap:6px}
+.tts-chip{padding:4px 9px;border-radius:99px;background:rgba(29,26,22,.06);color:#5A5147;font-size:11px;font-weight:600}
+.tts-chip.on{background:#1D1A16;color:#FFF6E8}
+.tts-scr.pad .tts-chip{font-size:14px;padding:6px 14px}
+.tts-lyrics{flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:4px 2px}
+.tts-scr.pad .tts-lyrics{gap:28px}
+.tts-line{font-family:"PagePilotSong","Literata",Georgia,serif;font-size:21px;line-height:1.52;font-weight:700}
+.tts-scr.pad .tts-line{font-size:32px;line-height:1.5}
+.tts-scr.mac .tts-line{font-size:24px;line-height:1.45}
+.tts-line.dim{color:rgba(29,26,22,.28);font-size:17.5px}
+.tts-scr.pad .tts-line.dim{font-size:25px}
+.tts-dim-in{color:rgba(29,26,22,.38)}
+.tts-ink{color:#2B5CE6;background:rgba(43,92,230,.11);border-radius:6px;padding:1px 4px}
+.tts-dock{background:rgba(255,252,246,.82);border:1px solid rgba(29,26,22,.08);border-radius:24px;padding:14px 16px;box-shadow:0 10px 28px rgba(24,14,4,.08)}
+.tts-scr.pad .tts-dock{padding:20px 28px;border-radius:28px}
+.tts-prog-bar{height:4px;border-radius:2px;background:rgba(29,26,22,.12);overflow:hidden}
+.tts-prog-fill{height:100%;background:#2B5CE6;border-radius:2px}
+.tts-prog-times{display:flex;justify-content:space-between;font-size:10.5px;color:#7D7367;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+.tts-controls{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.tts-pill{padding:6px 11px;border-radius:99px;background:rgba(29,26,22,.07);color:#2D2721;font-size:12px;font-weight:700}
+.tts-scr.pad .tts-pill{font-size:15px;padding:9px 16px}
+.tts-skip{font-size:22px;color:#3A332C;font-weight:700;padding:0 6px}
+.tts-play{width:52px;height:52px;border-radius:50%;background:#1D1A16;color:#FFF6E8;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;box-shadow:0 8px 20px rgba(20,14,6,.24)}
+.tts-scr.pad .tts-play{width:64px;height:64px;font-size:22px}
 .topbar.mac-tb{top:20px;padding:0 28px}
 .tb-title{font-family:"Literata",Georgia,serif;font-weight:700;font-size:34px;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.42);letter-spacing:.4px}
 :lang(zh-Hans) .tb-title{font-family:"PagePilotSong","Songti SC","Literata",serif}
@@ -1609,7 +1804,7 @@ def tablet(inner_html, W=1024, H=1366, width_css=820, cls=""):
 
 
 def watch_html(locale, target="phone", scale=1.0, show_stats=False):
-    """100% vector Retina watchOS PagePilot 3.0 Remote UI."""
+    """100% vector Retina watchOS PagePilot 3.0.3 OLED Darkroom Blind-Tap Remote UI."""
     wui = WATCH_UI[locale]
     book_title = READER[locale][0]
     link_label = wui["link_mac"] if target == "mac" else (wui["link_pad"] if target == "ipad" else wui["link_phone"])
@@ -1633,9 +1828,11 @@ def watch_html(locale, target="phone", scale=1.0, show_stats=False):
             </div>
             <div class="w-book">{esc(book_title)}</div>
             {stats_bar}
-            <div class="w-prev">‹ {esc(wui["prev"])}</div>
-            <div class="w-next">{esc(wui["next"])} ›</div>
-            <div class="w-foot">⟳ {esc(wui["crown"])}</div>
+            <div class="w-blind-pad">
+              <div class="w-blind-ring">›</div>
+              <div class="w-blind-lbl">{esc(wui["next"])}</div>
+            </div>
+            <div class="w-foot">↓ {esc(wui["prev"])} · ⟳ {esc(wui["crown"])}</div>
           </div>
         </div>
       </div>
@@ -1674,22 +1871,23 @@ html,body{overflow:hidden}
 .watch{position:relative;z-index:8;width:216px;transform-origin:center center}
 .w-case{position:relative;width:216px;height:258px;border-radius:58px;padding:12px;background:linear-gradient(145deg,#7A7E88,#24272F 44%%,#525662);
  box-shadow:0 32px 64px rgba(4,4,8,.62),0 8px 20px rgba(0,0,0,.38),inset 0 0 0 1.8px rgba(255,255,255,.38),inset 0 0 0 4px rgba(0,0,0,.62)}
-.w-glass{width:100%%;height:100%%;border-radius:46px;overflow:hidden;background:#090B10;box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
+.w-glass{width:100%%;height:100%%;border-radius:46px;overflow:hidden;background:#040405;box-shadow:inset 0 0 0 1px rgba(198,156,109,.18)}
 .w-crown{position:absolute;right:-9px;top:62px;width:12px;height:46px;border-radius:5px;background:linear-gradient(180deg,#B4B9C6,#4D525F,#9CA1AE);box-shadow:2px 2px 6px rgba(0,0,0,.4)}
 .w-btn{position:absolute;right:-6px;top:128px;width:7px;height:56px;border-radius:3px;background:linear-gradient(180deg,#8D929F,#3A3E48)}
 .w-band{position:absolute;left:36px;right:36px;height:82px;background:linear-gradient(180deg,#2D5B52,#1C3B35);z-index:-1;box-shadow:0 12px 26px rgba(0,0,0,.38)}
 .w-band.top{top:-62px;border-radius:20px 20px 0 0}.w-band.bot{bottom:-62px;border-radius:0 0 20px 20px}
-.w-ui{width:100%%;height:100%%;padding:15px 13px 12px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;font-family:-apple-system,"SF Pro Text","PingFang SC",sans-serif}
-.w-top{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:600;padding:0 3px}
-.w-link{display:inline-flex;align-items:center;gap:4px;color:#7AE8B4;background:rgba(43,182,115,.18);padding:2px 7px;border-radius:99px}
-.w-link i{width:6px;height:6px;border-radius:50%%;background:#2EE089;display:inline-block}
-.w-time{color:rgba(255,255,255,.78);font-weight:700}
-.w-book{font-size:13.5px;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 4px;color:#F5F7FB}
-.w-prog{height:5px;border-radius:3px;background:rgba(255,255,255,.15);margin:0 6px;overflow:hidden}
-.w-prog-fill{height:100%%;background:#4A82FF;border-radius:3px}
-.w-prev{height:48px;border-radius:24px;background:#2C2F38;color:#E8ECF4;display:flex;align-items:center;justify-content:center;font:600 14.5px -apple-system,"PingFang SC"}
-.w-next{height:68px;border-radius:34px;background:linear-gradient(180deg,#447BFF,#285CE0);color:#fff;display:flex;align-items:center;justify-content:center;font:700 17px -apple-system,"PingFang SC";box-shadow:0 6px 16px rgba(45,99,224,.45)}
-.w-foot{text-align:center;font-size:10px;color:rgba(255,255,255,.52);font-weight:500}
+.w-ui{width:100%%;height:100%%;padding:14px 12px 11px;display:flex;flex-direction:column;justify-content:space-between;color:#E8DFD2;font-family:-apple-system,"SF Pro Text","PingFang SC",sans-serif}
+.w-top{display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:600;padding:0 3px}
+.w-link{display:inline-flex;align-items:center;gap:4px;color:#7AE8B4;background:rgba(43,182,115,.16);padding:2px 7px;border-radius:99px}
+.w-link i{width:5.5px;height:5.5px;border-radius:50%%;background:#2EE089;display:inline-block}
+.w-time{color:rgba(232,223,210,.72);font-weight:700}
+.w-book{font-size:12.5px;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;color:#EFE6D8}
+.w-prog{height:4px;border-radius:2px;background:rgba(198,156,109,.18);margin:0 8px;overflow:hidden}
+.w-prog-fill{height:100%%;background:#C69C6D;border-radius:2px}
+.w-blind-pad{flex:1;margin:5px 4px;border-radius:28px;background:radial-gradient(circle at 50%% 46%%,rgba(198,156,109,.22),rgba(198,156,109,.04) 70%%);border:1.2px solid rgba(198,156,109,.36);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.w-blind-ring{width:52px;height:52px;border-radius:50%%;background:rgba(198,156,109,.18);border:1.5px solid rgba(198,156,109,.65);color:#F3D4A7;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:600;padding-left:3px;line-height:1}
+.w-blind-lbl{font-size:11.5px;font-weight:700;color:#E6C99E;letter-spacing:.3px}
+.w-foot{text-align:center;font-size:9.5px;color:rgba(232,223,210,.48);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Mac Window */
 .mac{position:relative;border-radius:16px;overflow:hidden;contain:paint;background:#F7F2EA;box-shadow:0 42px 96px rgba(8,4,1,.54),0 0 0 1.5px rgba(255,245,230,.32)}
 .mac-bar{height:32px;background:#EAE2D5;display:flex;align-items:center;padding:0 14px;gap:8px;border-bottom:1px solid rgba(0,0,0,.07)}
@@ -1781,6 +1979,10 @@ def build_stage(scene: str, locale: str, fam: str, cw: int, ch: int, variant: di
             inner = screen_turn_all(locale, W, H, ipad=False)
             return f'<div class="stage" style="margin-top:{mt}px">{phone(inner, W, H, pw)}</div>'
 
+        if scene == "ai_listening":
+            inner = screen_ai_listening(locale, W, H, ipad=False)
+            return f'<div class="stage" style="margin-top:{mt}px">{phone(inner, W, H, pw)}</div>'
+
     elif fam == "ipad":
         W, H = 1024, 1366
         tw = 816
@@ -1843,6 +2045,10 @@ def build_stage(scene: str, locale: str, fam: str, cw: int, ch: int, variant: di
             inner = screen_turn_all(locale, W, H, ipad=True)
             return f'<div class="stage" style="margin-top:{mt}px">{tablet(inner, W, H, tw)}</div>'
 
+        if scene == "ai_listening":
+            inner = screen_ai_listening(locale, W, H, ipad=True)
+            return f'<div class="stage" style="margin-top:{mt}px">{tablet(inner, W, H, tw)}</div>'
+
     else:  # mac (1440 x 900 logical @2x = 2880 x 1800)
         W, H = 1100, 620
         mt = 22
@@ -1895,6 +2101,9 @@ def build_stage(scene: str, locale: str, fam: str, cw: int, ch: int, variant: di
 
         if scene == "all_ways_turn":
             return f'<div class="stage" style="margin-top:{mt}px">{mac_win(screen_turn_all(locale, W, H, mac=True))}</div>'
+
+        if scene == "ai_listening":
+            return f'<div class="stage" style="margin-top:{mt}px">{mac_win(screen_ai_listening(locale, W, H, mac=True))}</div>'
 
     raise KeyError(f"Unsupported scene {scene!r} for family {fam!r}")
 
