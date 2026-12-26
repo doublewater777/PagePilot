@@ -126,60 +126,132 @@ struct BluetoothRemoteSettingsView: View {
 
     private var liveTesterCard: some View {
         let detected = lastDetectedKey != nil
-        let badgeTint = detected ? AppColors.accentTeal : AppColors.accentBlue
+        let isNext = lastDetectedDirection == .next
+        let isPrev = detected && !isNext
         return VStack(alignment: .leading, spacing: 8) {
             MeSectionCaption(text: meL10n("hardware_key_tester_section"))
-            HStack(spacing: 12) {
-                Image(systemName: detected ? "checkmark.circle.fill" : "dot.radiowaves.left.and.right")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(badgeTint)
-                    .frame(width: 42, height: 42)
-                    .background(badgeTint.opacity(colorScheme == .dark ? 0.22 : 0.12), in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
+            VStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    keycapTile(
+                        icon: "chevron.left",
+                        label: meL10n("sc_prev_page"),
+                        isLit: isPrev,
+                        tint: AppColors.accentBlue
+                    )
+                    keycapTile(
+                        icon: "chevron.right",
+                        label: meL10n("sc_next_page"),
+                        isLit: isNext,
+                        tint: AppColors.accentTeal
+                    )
+                }
+                .id(testPulseID)
+
+                HStack(spacing: 8) {
+                    Image(systemName: detected ? "checkmark.circle.fill" : "dot.radiowaves.left.and.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(detected ? AppColors.accentTeal : AppColors.accentBlue)
                     if let key = lastDetectedKey, let direction = lastDetectedDirection {
                         let actionName = meL10n(direction == .next ? "sc_next_page" : "sc_prev_page")
                         Text(meL10n("hardware_key_tester_detected_format", key, actionName))
-                            .font(.system(size: 14.5, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(AppColors.primaryText)
-                            .id(testPulseID)
                     } else {
                         Text(meL10n("hardware_key_tester_waiting"))
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(AppColors.secondaryText)
                     }
-                    Text(meL10n("hardware_key_tester_hint"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(AppColors.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
             }
             .meElevatedCard(highlight: detected ? AppColors.accentTeal : nil)
         }
     }
 
+    private func keycapTile(icon: String, label: String, isLit: Bool, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+            Text(label)
+                .font(.system(size: 13, weight: .bold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(isLit ? .white : AppColors.primaryText)
+        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+        .background(
+            isLit ? AnyShapeStyle(tint)
+                : AnyShapeStyle(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.045)),
+            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .stroke(isLit ? tint : Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: isLit ? 1.5 : 0.8)
+        )
+        .scaleEffect(isLit ? 1.02 : 1.0)
+        .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.72), value: isLit)
+    }
+
     private var tipsCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             MeSectionCaption(text: meL10n("hardware_key_tips_section"))
-            VStack(alignment: .leading, spacing: 10) {
-                tipRow(icon: "circle.dashed", text: meL10n("hardware_key_tip_pairing"))
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
+                    MeIconBadge(
+                        icon: "keyboard",
+                        tint: AppColors.accentBlue,
+                        size: 34, iconSize: 16, cornerRadius: 10,
+                        fillOpacity: colorScheme == .dark ? 0.20 : 0.11
+                    )
+                    Text(meL10n("hardware_card_hid_title"))
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundStyle(AppColors.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Text(meL10n("hardware_card_hid_step"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(13)
+                .meElevatedCard(cornerRadius: 16, padding: nil)
+
                 if UIDevice.current.userInterfaceIdiom == .phone {
-                    tipRow(icon: "speaker.wave.2.fill", text: meL10n("hardware_key_tip_volume_ring"))
                     NavigationLink { VolumeKeySettingsView() } label: {
-                        Label(meL10n("settings_volume_key_turn_page"), systemImage: "slider.horizontal.3")
-                            .font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                MeIconBadge(
+                                    icon: "speaker.wave.2.fill",
+                                    tint: .orange,
+                                    size: 34, iconSize: 16, cornerRadius: 10,
+                                    fillOpacity: colorScheme == .dark ? 0.20 : 0.11
+                                )
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(AppColors.tertiaryText)
+                            }
+                            Text(meL10n("hardware_card_vol_title"))
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(AppColors.primaryText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                            Text(meL10n("hardware_card_vol_step"))
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(AppColors.accentBlue)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(13)
+                        .meElevatedCard(cornerRadius: 16, padding: nil)
                     }
+                    .buttonStyle(.plain)
                 }
             }
-            .meElevatedCard()
-        }
-    }
-
-    private func tipRow(icon: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(AppColors.accentBlue).frame(width: 20, height: 20)
-            Text(text).font(.system(size: 13)).foregroundStyle(AppColors.secondaryText).fixedSize(horizontal: false, vertical: true)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

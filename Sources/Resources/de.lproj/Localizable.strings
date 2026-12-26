@@ -1987,3 +1987,37 @@
 "external_reader_prev_page" = "Vorherige Seite";
 "external_reader_turn_count_format" = "%d Seiten geblättert";
 "external_reader_pairing_footer" = "Öffne die Bluetooth-Einstellungen deines E-Readers und verbinde PagePilot Remote.";
+
+/* Visual-first Settings & Guides */
+"vol_pill_reading" = "Blättern";
+"vol_pill_tts" = "TTS-Lautstärke";
+"vol_pill_headphone_on" = "Kopfhörer An";
+"vol_pill_headphone_off" = "Kopfhörer Opt.";
+"vol_edu_short_reading" = "Tasten blättern Seiten";
+"vol_edu_short_tts" = "Lautstärke bei Vorlesen";
+"vol_edu_short_hud_title" = "Lautstärke-HUD";
+"vol_edu_short_hud" = "Kurzes Aufblitzen normal";
+"cloud_sync_card_first_sync" = "Regal zuerst, Bücher bei Bedarf laden";
+"cloud_sync_card_conflicts" = "Neuester Fortschritt gewinnt automatisch";
+"cloud_sync_card_deletions" = "Download nur lokal; Löschen überall";
+"cloud_sync_card_privacy" = "Privater iCloud-Speicher, offline lesbar";
+"knowledge_flow_obsidian_1" = "Vault wählen";
+"knowledge_flow_obsidian_2" = ".md schreiben";
+"knowledge_flow_obsidian_3" = "Notizen Sync";
+"knowledge_flow_notion_1" = "Token erstellen";
+"knowledge_flow_notion_2" = "DB freigeben";
+"knowledge_flow_notion_3" = "Notizen senden";
+"knowledge_flow_calibre_1" = "Server starten";
+"knowledge_flow_calibre_2" = "LAN-IP eingeben";
+"knowledge_flow_calibre_3" = "Bücher laden";
+"hardware_card_hid_title" = "Ring / Tastatur";
+"hardware_card_hid_step" = "Einstellungen → Bluetooth";
+"hardware_card_vol_title" = "Auslöser-Ring";
+"hardware_card_vol_step" = "Lautstärketasten öffnen";
+"shortcuts_siri_bubble" = "„Hey Siri, in PagePilot weiterlesen“";
+"shortcuts_flow_siri_trigger" = "Siri / Aktionstaste";
+"shortcuts_flow_siri_result" = "Buch fortsetzen";
+"shortcuts_flow_bedtime_trigger" = "Schlafen-Fokus";
+"shortcuts_flow_bedtime_result" = "Mitternachtstinte";
+"shortcuts_flow_quotes_trigger" = "Jeden Morgen";
+"shortcuts_flow_quotes_result" = "Zitat / Export";

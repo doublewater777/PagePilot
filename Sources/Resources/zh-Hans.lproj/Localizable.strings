@@ -1987,3 +1987,37 @@
 "external_reader_prev_page" = "上一页";
 "external_reader_turn_count_format" = "本次已翻 %d 页";
 "external_reader_pairing_footer" = "在外部阅读器的「设置 → 蓝牙」中搜索并连接 PagePilot Remote 即可翻页（免费开放，实验性兼容不同固件）。";
+
+/* Visual-first Settings & Guides */
+"vol_pill_reading" = "阅读翻页";
+"vol_pill_tts" = "听书调音量";
+"vol_pill_headphone_on" = "耳机翻页开";
+"vol_pill_headphone_off" = "耳机可单独开";
+"vol_edu_short_reading" = "上下键直接翻页";
+"vol_edu_short_tts" = "朗读时正常调音量";
+"vol_edu_short_hud_title" = "音量条闪现";
+"vol_edu_short_hud" = "偶发属正常，可忽略";
+"cloud_sync_card_first_sync" = "先同步书架，点开按需下载";
+"cloud_sync_card_conflicts" = "多端修改自动保留最新进度";
+"cloud_sync_card_deletions" = "移除下载只清本机，删书同步各端";
+"cloud_sync_card_privacy" = "私人 iCloud 空间，离线仍可读";
+"knowledge_flow_obsidian_1" = "选 Vault";
+"knowledge_flow_obsidian_2" = "生成 .md";
+"knowledge_flow_obsidian_3" = "同步高亮";
+"knowledge_flow_notion_1" = "建集成";
+"knowledge_flow_notion_2" = "授权库";
+"knowledge_flow_notion_3" = "推送书摘";
+"knowledge_flow_calibre_1" = "开服务";
+"knowledge_flow_calibre_2" = "填局域网 IP";
+"knowledge_flow_calibre_3" = "无线下书";
+"hardware_card_hid_title" = "翻页戒 / 键盘";
+"hardware_card_hid_step" = "系统设置 → 蓝牙配对即用";
+"hardware_card_vol_title" = "音量键拍照戒";
+"hardware_card_vol_step" = "前往开启音量键翻页";
+"shortcuts_siri_bubble" = "“嘿 Siri，用 PagePilot 继续阅读”";
+"shortcuts_flow_siri_trigger" = "Siri / 操作按钮";
+"shortcuts_flow_siri_result" = "秒开上次书页";
+"shortcuts_flow_bedtime_trigger" = "睡眠专注模式";
+"shortcuts_flow_bedtime_result" = "切深夜墨色开读";
+"shortcuts_flow_quotes_trigger" = "每日清晨定时";
+"shortcuts_flow_quotes_result" = "推送 / 导出书摘";

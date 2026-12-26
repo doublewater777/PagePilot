@@ -1987,3 +1987,37 @@
 "external_reader_prev_page" = "Página anterior";
 "external_reader_turn_count_format" = "%d pasos en esta sesión";
 "external_reader_pairing_footer" = "Abre los ajustes Bluetooth de tu lector y enlaza PagePilot Remote.";
+
+/* Visual-first Settings & Guides */
+"vol_pill_reading" = "Pasa páginas";
+"vol_pill_tts" = "Volumen TTS";
+"vol_pill_headphone_on" = "Auriculares Sí";
+"vol_pill_headphone_off" = "Auriculares Opc.";
+"vol_edu_short_reading" = "Botones pasan página";
+"vol_edu_short_tts" = "Ajusta volumen en TTS";
+"vol_edu_short_hud_title" = "Barra volumen";
+"vol_edu_short_hud" = "Destello breve es normal";
+"cloud_sync_card_first_sync" = "Sincroniza biblioteca; descarga bajo demanda";
+"cloud_sync_card_conflicts" = "Conserva siempre el progreso más reciente";
+"cloud_sync_card_deletions" = "Quitar descarga es local; borrar sincroniza";
+"cloud_sync_card_privacy" = "Espacio iCloud privado; lectura sin conexión";
+"knowledge_flow_obsidian_1" = "Elegir Vault";
+"knowledge_flow_obsidian_2" = "Crear .md";
+"knowledge_flow_obsidian_3" = "Sincronizar";
+"knowledge_flow_notion_1" = "Crear Token";
+"knowledge_flow_notion_2" = "Compartir DB";
+"knowledge_flow_notion_3" = "Enviar citas";
+"knowledge_flow_calibre_1" = "Abrir servidor";
+"knowledge_flow_calibre_2" = "IP local";
+"knowledge_flow_calibre_3" = "Bajar libros";
+"hardware_card_hid_title" = "Anillo / Teclado";
+"hardware_card_hid_step" = "Ajustes → Bluetooth";
+"hardware_card_vol_title" = "Anillo volumen";
+"hardware_card_vol_step" = "Activar teclas de volumen";
+"shortcuts_siri_bubble" = "«Oye Siri, sigue leyendo en PagePilot»";
+"shortcuts_flow_siri_trigger" = "Siri / Botón Acción";
+"shortcuts_flow_siri_result" = "Abrir libro";
+"shortcuts_flow_bedtime_trigger" = "Modo Descanso";
+"shortcuts_flow_bedtime_result" = "Tinta Medianoche";
+"shortcuts_flow_quotes_trigger" = "Cada mañana";
+"shortcuts_flow_quotes_result" = "Cita / Exportar";

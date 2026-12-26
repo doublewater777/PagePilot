@@ -88,18 +88,31 @@ struct IPadWatchConnectionView: View {
             return isPhoneLinked ? "ipad_page_turn_pro_upgrade_detail" : "ipad_page_turn_phone_waiting"
         }()
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                MeIconBadge(icon: statusIcon, tint: tint, size: 46, iconSize: 22, cornerRadius: 14,
-                            fillOpacity: colorScheme == .dark ? 0.20 : 0.11)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(meL10n(cardTitleKey))
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(AppColors.primaryText)
-                    Text(meL10n(cardDetailKey)).font(.system(size: 13)).foregroundStyle(AppColors.secondaryText)
+            HStack(alignment: .top, spacing: 0) {
+                if titleKey == "watch_settings_title" {
+                    PageTurnChainNode(
+                        systemImage: "applewatch",
+                        pillText: isPhoneLinked ? "settings_watch_connected" : "turn_device_watch_relay",
+                        pillTint: isPhoneLinked ? AppColors.accentTeal : AppColors.secondaryText,
+                        iconActive: isPhoneLinked
+                    )
+                    PageTurnChainConnector(isReady: isPhoneLinked)
                 }
-                Spacer(minLength: 0)
+                PageTurnChainNode(
+                    systemImage: "iphone",
+                    pillText: isPhoneLinked ? "ipad_page_turn_phone_linked" : "ipad_page_turn_phone_waiting",
+                    pillTint: isPhoneLinked ? AppColors.accentTeal : AppColors.accentBlue,
+                    iconActive: isPhoneLinked
+                )
+                PageTurnChainConnector(isReady: isPhoneLinked && canReceive)
+                PageTurnChainNode(
+                    systemImage: PagePilotReaderHost.isMac ? "laptopcomputer" : "ipad.landscape",
+                    pillText: "page_turn_chain_this_device",
+                    pillTint: canReceive ? AppColors.accentBlue : AppColors.secondaryText,
+                    iconActive: canReceive
+                )
             }
-            .accessibilityElement(children: .combine)
+            .padding(.top, 2)
 
             if !canReceive {
                 Divider().opacity(colorScheme == .dark ? 0.35 : 0.6)
@@ -120,17 +133,33 @@ struct IPadWatchConnectionView: View {
                     }
                     .buttonStyle(PremiumButtonStyle())
                 }
-            } else if titleKey == "watch_settings_title" && !PagePilotReaderHost.isMac {
-                Divider()
-                Text(meL10n("tour_tablet_watch")).font(.subheadline).fixedSize(horizontal: false, vertical: true)
             } else if !isPhoneLinked {
                 Divider().opacity(colorScheme == .dark ? 0.35 : 0.6)
-                Text(meL10n("ipad_page_turn_hint"))
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppColors.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Image(systemName: statusIcon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppColors.accentBlue)
+                    Text(meL10n(titleKey == "watch_settings_title" && !PagePilotReaderHost.isMac ? "tour_tablet_watch" : "ipad_page_turn_hint"))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(AppColors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Divider().opacity(colorScheme == .dark ? 0.35 : 0.6)
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppColors.accentTeal)
+                    Text(meL10n(cardTitleKey))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                    Spacer()
+                    Text(meL10n(cardDetailKey))
+                        .font(.system(size: 12))
+                        .foregroundStyle(AppColors.accentTeal)
+                }
             }
         }
-        .meElevatedCard(highlight: isPhoneLinked ? AppColors.accentTeal : nil)
+        .meElevatedCard(cornerRadius: 22, highlight: isPhoneLinked ? AppColors.accentTeal : nil)
     }
 }

@@ -662,7 +662,7 @@ struct WatchStayAwakeGuideSheet: View {
 
 // MARK: - Device Chain Parts
 
-private struct PageTurnChainNode: View {
+struct PageTurnChainNode: View {
     @Environment(\.colorScheme) private var colorScheme
     let systemImage: String
     let pillText: LocalizedStringKey
@@ -691,7 +691,7 @@ private struct PageTurnChainNode: View {
     }
 }
 
-private struct PageTurnChainConnector: View {
+struct PageTurnChainConnector: View {
     let isReady: Bool
 
     var body: some View {

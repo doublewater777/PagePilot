@@ -1987,3 +1987,37 @@
 "external_reader_prev_page" = "Previous Page";
 "external_reader_turn_count_format" = "%d turns this session";
 "external_reader_pairing_footer" = "Open Bluetooth settings on your e-reader and pair with PagePilot Remote. Free to use; compatibility depends on e-reader firmware.";
+
+/* Visual-first Settings & Guides */
+"vol_pill_reading" = "Turns Pages";
+"vol_pill_tts" = "TTS Volume";
+"vol_pill_headphone_on" = "Headphone On";
+"vol_pill_headphone_off" = "Headphone Opt-in";
+"vol_edu_short_reading" = "Volume keys turn pages";
+"vol_edu_short_tts" = "Adjusts volume in TTS";
+"vol_edu_short_hud_title" = "Volume HUD";
+"vol_edu_short_hud" = "Brief flash is normal";
+"cloud_sync_card_first_sync" = "Library syncs first; books download on demand";
+"cloud_sync_card_conflicts" = "Latest reading progress wins automatically";
+"cloud_sync_card_deletions" = "Remove download locally; delete syncs all";
+"cloud_sync_card_privacy" = "Private iCloud space; downloaded stays offline";
+"knowledge_flow_obsidian_1" = "Pick Vault";
+"knowledge_flow_obsidian_2" = "Write .md";
+"knowledge_flow_obsidian_3" = "Sync Notes";
+"knowledge_flow_notion_1" = "Create Key";
+"knowledge_flow_notion_2" = "Share DB";
+"knowledge_flow_notion_3" = "Push Notes";
+"knowledge_flow_calibre_1" = "Start Server";
+"knowledge_flow_calibre_2" = "Enter LAN IP";
+"knowledge_flow_calibre_3" = "Fetch Books";
+"hardware_card_hid_title" = "Ring / Keyboard";
+"hardware_card_hid_step" = "Settings → Bluetooth to pair";
+"hardware_card_vol_title" = "Shutter Ring";
+"hardware_card_vol_step" = "Enable Volume Key Turn";
+"shortcuts_siri_bubble" = "“Hey Siri, keep reading in PagePilot”";
+"shortcuts_flow_siri_trigger" = "Siri / Action Btn";
+"shortcuts_flow_siri_result" = "Resume Book";
+"shortcuts_flow_bedtime_trigger" = "Sleep Focus";
+"shortcuts_flow_bedtime_result" = "Midnight Ink Mode";
+"shortcuts_flow_quotes_trigger" = "Every Morning";
+"shortcuts_flow_quotes_result" = "Daily Quote / Export";

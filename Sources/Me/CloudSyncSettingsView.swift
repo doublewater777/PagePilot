@@ -31,7 +31,6 @@ struct CloudSyncSettingsView: View {
         ("highlighter", .orange, "annotations"),
         ("lock.shield.fill", .green, "private"),
     ]
-    private let previewDetailKeys = ["first_sync", "conflicts", "deletions", "privacy"]
 
     var body: some View {
         ScrollView {
@@ -43,15 +42,15 @@ struct CloudSyncSettingsView: View {
                 )
 
                 if proPurchase.hasProAccess {
+                    iCloudDeviceChainCard(isActive: isEnabled, tint: status.display.color)
                     syncControlsCard
                     if shouldOfferRetry {
                         syncNowButton
                     }
                 } else {
-                    previewHeroCard
-                    previewFeaturesCard
+                    iCloudDeviceChainCard(isActive: true, tint: AppColors.accentBlue)
                     upgradeCard
-                    previewDetailsCard
+                    previewDetailsGrid
                 }
             }
             .padding(.horizontal, 18)
@@ -214,59 +213,80 @@ struct CloudSyncSettingsView: View {
         }
     }
 
-    private var previewHeroCard: some View {
-        VStack(spacing: 12) {
-            if UIImage(named: "PaywallHeroArt") != nil {
-                Color.clear
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 142)
-                    .overlay { Image("PaywallHeroArt").resizable().scaledToFill() }
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            } else {
-                Image(systemName: "icloud.fill")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(AppColors.accentBlue)
-                    .frame(width: 68, height: 68)
-                    .background(AppColors.accentBlue.opacity(0.12), in: Circle())
+    private func iCloudDeviceChainCard(isActive: Bool, tint: Color) -> some View {
+        let activeTint = isActive ? tint : AppColors.secondaryText
+        return VStack(spacing: 14) {
+            HStack(spacing: 0) {
+                chainDeviceNode(icon: "iphone", label: "iPhone", tint: activeTint, active: isActive)
+                chainFlowArrow(tint: activeTint, active: isActive)
+                VStack(spacing: 6) {
+                    ZStack {
+                        Circle()
+                            .fill(activeTint.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                            .frame(width: 48, height: 48)
+                        Image(systemName: isActive ? "icloud.fill" : "icloud.slash")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(activeTint)
+                    }
+                    Text("iCloud")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(activeTint)
+                }
+                .frame(maxWidth: .infinity)
+                chainFlowArrow(tint: activeTint, active: isActive)
+                chainDeviceNode(icon: "ipad.landscape", label: "iPad / Mac", tint: activeTint, active: isActive)
             }
-            Text(CloudSyncL10n.text("cloud_sync_preview_title"))
-                .font(.system(size: 20, weight: .bold, design: .serif))
-                .foregroundStyle(AppColors.primaryText)
-                .multilineTextAlignment(.center)
-            Text(CloudSyncL10n.text("cloud_sync_preview_subtitle"))
-                .font(.subheadline)
-                .foregroundStyle(AppColors.secondaryText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 2)
+
+            HStack(spacing: 6) {
+                ForEach(Array(previewFeatures.enumerated()), id: \.offset) { _, feature in
+                    HStack(spacing: 4) {
+                        Image(systemName: feature.icon)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(feature.color)
+                        Text(CloudSyncL10n.text("cloud_sync_feature_\(feature.key)_title"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AppColors.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 6)
+                    .background(
+                        feature.color.opacity(colorScheme == .dark ? 0.15 : 0.08),
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    )
+                }
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(16)
-        .meElevatedCard(cornerRadius: 20, padding: nil)
+        .meElevatedCard(cornerRadius: 20, highlight: isActive ? activeTint.opacity(0.6) : nil)
     }
 
-    private var previewFeaturesCard: some View {
-        EditorialSettingsGroup(caption: CloudSyncL10n.text("cloud_sync_preview_features_title")) {
-            ForEach(Array(previewFeatures.enumerated()), id: \.offset) { index, feature in
-                HStack(alignment: .top, spacing: 12) {
-                    MeIconBadge(icon: feature.icon, tint: feature.color, size: 32, iconSize: 15, cornerRadius: 9, fillOpacity: 0.13)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(CloudSyncL10n.text("cloud_sync_feature_\(feature.key)_title"))
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppColors.primaryText)
-                        Text(CloudSyncL10n.text("cloud_sync_feature_\(feature.key)_subtitle"))
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(AppColors.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(15)
-                if index < previewFeatures.count - 1 {
-                    Divider().padding(.leading, 58).opacity(colorScheme == .dark ? 0.35 : 0.6)
-                }
-            }
+    private func chainDeviceNode(icon: String, label: String, tint: Color, active: Bool) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 26, weight: .regular))
+                .foregroundStyle(active ? AppColors.primaryText : AppColors.tertiaryText)
+                .frame(height: 36)
+            Text(label)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(AppColors.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func chainFlowArrow(tint: Color, active: Bool) -> some View {
+        HStack(spacing: 3) {
+            Circle().fill(tint.opacity(active ? 0.55 : 0.25)).frame(width: 3, height: 3)
+            Image(systemName: "arrow.left.arrow.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(tint.opacity(active ? 0.85 : 0.35))
+            Circle().fill(tint.opacity(active ? 0.55 : 0.25)).frame(width: 3, height: 3)
+        }
+        .padding(.bottom, 16)
     }
 
     private var upgradeCard: some View {
@@ -296,23 +316,36 @@ struct CloudSyncSettingsView: View {
         .buttonStyle(.plain)
     }
 
-    private var previewDetailsCard: some View {
-        EditorialSettingsGroup {
-            ForEach(Array(previewDetailKeys.enumerated()), id: \.offset) { index, key in
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(CloudSyncL10n.text("cloud_sync_\(key)_title"))
-                        .font(.system(size: 14, weight: .semibold))
+    private var previewDetailsGrid: some View {
+        let items: [(icon: String, tint: Color, key: String, shortKey: String)] = [
+            ("bolt.horizontal.circle.fill", .cyan, "first_sync", "cloud_sync_card_first_sync"),
+            ("arrow.triangle.merge", AppColors.accentBlue, "conflicts", "cloud_sync_card_conflicts"),
+            ("internaldrive.fill", .orange, "deletions", "cloud_sync_card_deletions"),
+            ("lock.shield.fill", .green, "privacy", "cloud_sync_card_privacy"),
+        ]
+        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            ForEach(items, id: \.key) { item in
+                VStack(alignment: .leading, spacing: 8) {
+                    MeIconBadge(
+                        icon: item.icon,
+                        tint: item.tint,
+                        size: 32, iconSize: 15, cornerRadius: 9,
+                        fillOpacity: colorScheme == .dark ? 0.20 : 0.11
+                    )
+                    Text(CloudSyncL10n.text("cloud_sync_\(item.key)_title"))
+                        .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(AppColors.primaryText)
-                    Text(CloudSyncL10n.text("cloud_sync_\(key)_body"))
-                        .font(.system(size: 13))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Text(meL10n(item.shortKey))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(AppColors.secondaryText)
+                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(15)
-                if index < previewDetailKeys.count - 1 {
-                    Divider().padding(.leading, 15).opacity(colorScheme == .dark ? 0.35 : 0.6)
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(13)
+                .meElevatedCard(cornerRadius: 16, padding: nil)
             }
         }
     }
@@ -867,12 +900,46 @@ struct KnowledgeSyncSettingsView: View {
         }
     }
 
+    private func knowledgeFlowStrip(tint: Color, steps: [(icon: String, label: String)]) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(spacing: 5) {
+                    Image(systemName: step.icon)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(tint)
+                    Text(step.label)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(AppColors.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 6.5)
+                .background(
+                    tint.opacity(colorScheme == .dark ? 0.16 : 0.08),
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                )
+                if index < steps.count - 1 {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(AppColors.tertiaryText)
+                }
+            }
+        }
+    }
+
     private var obsidianCard: some View {
-        EditorialSettingsGroup(
-            caption: "Obsidian Vault",
-            footer: meL10n("knowledge_obsidian_footer")
-        ) {
+        EditorialSettingsGroup(caption: "Obsidian Vault") {
             VStack(alignment: .leading, spacing: 12) {
+                knowledgeFlowStrip(
+                    tint: .purple,
+                    steps: [
+                        ("folder.fill", meL10n("knowledge_flow_obsidian_1")),
+                        ("doc.text.fill", meL10n("knowledge_flow_obsidian_2")),
+                        ("sparkles", meL10n("knowledge_flow_obsidian_3")),
+                    ]
+                )
                 HStack(spacing: 12) {
                     Image(systemName: vaultName == nil ? "folder.badge.plus" : "checkmark.circle.fill")
                         .font(.system(size: 18, weight: .semibold))
@@ -931,11 +998,16 @@ struct KnowledgeSyncSettingsView: View {
     }
 
     private var notionCard: some View {
-        EditorialSettingsGroup(
-            caption: "Notion API",
-            footer: meL10n("knowledge_notion_footer")
-        ) {
+        EditorialSettingsGroup(caption: "Notion API") {
             VStack(alignment: .leading, spacing: 12) {
+                knowledgeFlowStrip(
+                    tint: AppColors.accentBlue,
+                    steps: [
+                        ("key.fill", meL10n("knowledge_flow_notion_1")),
+                        ("tablecells.fill", meL10n("knowledge_flow_notion_2")),
+                        ("arrow.up.doc.fill", meL10n("knowledge_flow_notion_3")),
+                    ]
+                )
                 HStack(spacing: 10) {
                     Text("Token")
                         .font(.subheadline)
@@ -1040,11 +1112,16 @@ struct KnowledgeSyncSettingsView: View {
     }
 
     private var calibreCard: some View {
-        EditorialSettingsGroup(
-            caption: "Calibre",
-            footer: meL10n("knowledge_calibre_footer")
-        ) {
+        EditorialSettingsGroup(caption: "Calibre") {
             VStack(alignment: .leading, spacing: 12) {
+                knowledgeFlowStrip(
+                    tint: AppColors.accentTeal,
+                    steps: [
+                        ("desktopcomputer", meL10n("knowledge_flow_calibre_1")),
+                        ("wifi", meL10n("knowledge_flow_calibre_2")),
+                        ("books.vertical.fill", meL10n("knowledge_flow_calibre_3")),
+                    ]
+                )
                 HStack(spacing: 10) {
                     Text(meL10n("knowledge_calibre_name"))
                         .font(.subheadline)
