@@ -83,11 +83,31 @@ final class RevenueCatEntitlementSource: NSObject, ProEntitlementSource, Purchas
         try requireConfiguration()
         let offerings = try await Purchases.shared.offerings()
         let variant = await resolveVariant(offerings.current?.metadata ?? [:])
+        let baseProducts = proProducts(from: offerings.current)
         let targetID = PaywallExperimentPolicy.resolvedOfferingIdentifier(
             baseOfferingID: offerings.current?.identifier, variant: variant, availableOfferingIDs: Set(offerings.all.keys)
         )
         let targetProducts = proProducts(from: targetID.flatMap { offerings.offering(identifier: $0) } ?? offerings.current)
-        return targetProducts.isEmpty ? proProducts(from: offerings.current) : targetProducts
+        guard !targetProducts.isEmpty else { return baseProducts }
+        if variant.prefersNoTrialPaywall, targetID != offerings.current?.identifier, !baseProducts.isEmpty {
+            let standardCandidates = targetProducts.map { ProOfferBuilder.candidate(from: ProPurchasableProduct(proStoreProduct: $0)) }
+            let offeringCandidates = Self.offerCandidates(from: offerings)
+            if !PaywallExperimentPolicy.hasViableWelcomeSpecialOffer(for: standardCandidates, among: offeringCandidates) {
+                let allCandidates = await loadOfferProducts().map(ProOfferBuilder.candidate(from:))
+                if !PaywallExperimentPolicy.hasViableWelcomeSpecialOffer(for: standardCandidates, among: allCandidates) {
+                    return baseProducts
+                }
+            }
+        }
+        return targetProducts
+    }
+
+    private static func offerCandidates(from offerings: Offerings) -> [ProOfferCandidate] {
+        offerings.all.values.flatMap { offering in
+            offering.availablePackages
+                .filter { ProPurchaseManager.isProProductID($0.storeProduct.productIdentifier) }
+                .map { ProOfferBuilder.candidate(from: ProPurchasableProduct(package: $0)) }
+        }
     }
 
     func syncExperimentAttributes(variant: PaywallExperimentVariant, offerState: WelcomeSpecialOfferState) {

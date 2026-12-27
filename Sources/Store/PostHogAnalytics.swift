@@ -241,7 +241,10 @@ public final class PostHogAnalytics {
         let override = userDefaults.string(forKey: keys.overrideMode).flatMap(PaywallExperimentOverride.init(rawValue:)) ?? .automatic
         let remote = userDefaults.string(forKey: keys.remoteVariant).flatMap(PaywallExperimentVariant.init(rawValue:))
         let persisted = userDefaults.string(forKey: keys.assignedVariant).flatMap(PaywallExperimentVariant.init(rawValue:))
-        if let variant = override.forcedVariant ?? remote ?? persisted {
+        let resolvedVariant: PaywallExperimentVariant? = override.forcedVariant
+            ?? remote
+            ?? (PaywallExperimentPolicy.isLocalSplitEnabled ? persisted : (persisted != nil ? .traditional : nil))
+        if let variant = resolvedVariant {
             let storedDuration = userDefaults.double(forKey: keys.remoteDurationSeconds)
             let offerState = PaywallExperimentPolicy.evaluateOfferState(
                 variant: variant,

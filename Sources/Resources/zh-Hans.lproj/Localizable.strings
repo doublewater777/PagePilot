@@ -1295,8 +1295,8 @@
 "paywall_plan_year_line" = "每月 %@";
 "paywall_plan_month" = "一个月";
 "paywall_plan_month_line" = "按月续";
-"paywall_plan_once" = "买断";
-"paywall_plan_once_line" = "只付一次";
+"paywall_plan_once" = "终身买断";
+"paywall_plan_once_line" = "永不续费";
 "paywall_tag_trial" = "%d 天免费";
 "paywall_days_title" = "这是你读书的第 %d 天";
 "paywall_finished_title" = "读完了一本";

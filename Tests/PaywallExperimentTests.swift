@@ -71,10 +71,20 @@ final class PaywallExperimentTests: XCTestCase {
             PaywallExperimentPolicy.resolveVariant(
                 override: .automatic,
                 remoteVariant: nil,
-                persistedVariant: .traditional,
+                persistedVariant: .welcomeSpecialOffer,
                 seed: "any"
             ),
             .traditional
+        )
+        XCTAssertEqual(
+            PaywallExperimentPolicy.resolveVariant(
+                override: .automatic,
+                remoteVariant: nil,
+                persistedVariant: .welcomeSpecialOffer,
+                seed: "any",
+                localSplitEnabled: true
+            ),
+            .welcomeSpecialOffer
         )
     }
 
@@ -395,6 +405,49 @@ final class PaywallExperimentTests: XCTestCase {
         XCTAssertEqual(decision?.productID, ProPurchaseManager.yearlyTier2NoTrialProductID)
         XCTAssertEqual(decision?.offeringIdentifier, "welcome_offer")
         XCTAssertEqual(decision?.offerDisplayPrice, "$8.99")
+    }
+
+    func testNoTrialSafetyGuardProtectsBaseTierWithoutCheaperWelcomeOffer() {
+        let baseTierNoTrial = ProOfferCandidate(
+            productID: ProPurchaseManager.yearlyNoTrialProductID,
+            planKind: .yearly,
+            price: Decimal(string: "28")!,
+            displayPrice: "¥28",
+            offeringIdentifier: "default_notrial",
+            hasFreeTrial: false
+        )
+        let tier2NoTrial = ProOfferCandidate(
+            productID: ProPurchaseManager.yearlyTier2NoTrialProductID,
+            planKind: .yearly,
+            price: Decimal(string: "68")!,
+            displayPrice: "¥68",
+            offeringIdentifier: "welcome_offer",
+            hasFreeTrial: false
+        )
+        let tier3NoTrial = ProOfferCandidate(
+            productID: ProPurchaseManager.yearlyTier3NoTrialProductID,
+            planKind: .yearly,
+            price: Decimal(string: "88")!,
+            displayPrice: "¥88",
+            offeringIdentifier: "west_tier3_notrial",
+            hasFreeTrial: false
+        )
+        let allCandidates = [baseTierNoTrial, tier2NoTrial, tier3NoTrial]
+
+        // China Tier 1 has no strictly cheaper welcome offer -> must NOT strip the 7-day free trial.
+        XCTAssertFalse(
+            PaywallExperimentPolicy.hasViableWelcomeSpecialOffer(
+                for: [baseTierNoTrial],
+                among: allCandidates
+            )
+        )
+        // West Tier 3 has a cheaper Tier 2 no-trial welcome offer -> Group B no-trial + 24h offer stays active.
+        XCTAssertTrue(
+            PaywallExperimentPolicy.hasViableWelcomeSpecialOffer(
+                for: [tier3NoTrial],
+                among: allCandidates
+            )
+        )
     }
 
     func testPostHogAttachesExperimentVariantAndWelcomeOfferStateProperties() {

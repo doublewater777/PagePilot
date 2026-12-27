@@ -123,6 +123,9 @@ enum PaywallExperimentPolicy {
     static let endingSoonThreshold: TimeInterval = 2 * 60 * 60
     static let noTrialOfferingSuffix = "_notrial"
     static let defaultNoTrialOfferingID = "default_notrial"
+    /// Local 50/50 no-trial bucketing is paused by default so 100% of users keep the 7-day
+    /// free trial until traffic volume justifies a targeted remote RevenueCat experiment.
+    static let isLocalSplitEnabled = false
 
     /// Stable FNV-1a 64-bit 50/50 split from an anonymous sticky seed.
     static func stableBucketVariant(seed: String, experimentID: String = experimentID) -> PaywallExperimentVariant {
@@ -135,9 +138,13 @@ enum PaywallExperimentPolicy {
         override: PaywallExperimentOverride,
         remoteVariant: PaywallExperimentVariant?,
         persistedVariant: PaywallExperimentVariant?,
-        seed: String
+        seed: String,
+        localSplitEnabled: Bool = isLocalSplitEnabled
     ) -> PaywallExperimentVariant {
-        override.forcedVariant ?? remoteVariant ?? persistedVariant ?? stableBucketVariant(seed: seed)
+        if let forced = override.forcedVariant { return forced }
+        if let remoteVariant { return remoteVariant }
+        guard localSplitEnabled else { return .traditional }
+        return persistedVariant ?? stableBucketVariant(seed: seed)
     }
 
     static func resolvedOfferingIdentifier(
@@ -161,6 +168,23 @@ enum PaywallExperimentPolicy {
             }
             return availableOfferingIDs.contains(defaultNoTrialOfferingID) ? defaultNoTrialOfferingID : base
         }
+    }
+
+    /// Group B trades the upfront free trial for a 24-hour discounted Welcome Special Offer.
+    /// Never strip the trial on a price tier (such as China Tier 1) when no strictly cheaper
+    /// non-trial offer exists to fulfill that second step.
+    static func hasViableWelcomeSpecialOffer(
+        for standardProducts: [ProOfferCandidate],
+        among allCandidates: [ProOfferCandidate]
+    ) -> Bool {
+        guard let anchor = standardProducts.first(where: { $0.planKind == .yearly }) ?? standardProducts.first else {
+            return false
+        }
+        return ProOfferSelectionPolicy.selectAbandonedCheckoutRescue(
+            abandoned: anchor,
+            candidates: allCandidates,
+            excludeTrialProducts: true
+        ) != nil
     }
 
     static func evaluateOfferState(
