@@ -309,6 +309,80 @@ struct PDFThemeOverlayStyle: Equatable {
     }
 }
 
+// MARK: - PDF Chrome Inset Stabilizer
+
+/// Keeps `PDFNavigatorViewController`'s effective safe-area insets and `PDFDocumentView`'s
+/// content inset constant while the reader navigation bar and status bar toggle on/off,
+/// preventing `PDFView` / `UIPageViewController` from shifting the page when opening the menu.
+struct PDFChromeInsetStabilizer: Equatable {
+    private(set) var baselineSize: CGSize = .zero
+    private(set) var baselineInsets: UIEdgeInsets = .zero
+    private(set) var hasBaseline = false
+
+    mutating func recordHiddenBaseline(size: CGSize, safeAreaInsets: UIEdgeInsets) {
+        guard size.width > 0, size.height > 0 else { return }
+        baselineSize = size
+        baselineInsets = safeAreaInsets
+        hasBaseline = true
+    }
+
+    func additionalSafeAreaInsets(
+        navigationBarHidden: Bool,
+        viewSize: CGSize,
+        currentSafeAreaInsets: UIEdgeInsets,
+        windowSafeAreaInsets: UIEdgeInsets,
+        isPhone: Bool
+    ) -> UIEdgeInsets {
+        guard !navigationBarHidden else { return .zero }
+        let target = stableInsets(
+            viewSize: viewSize,
+            windowSafeAreaInsets: windowSafeAreaInsets,
+            isPhone: isPhone
+        )
+        return UIEdgeInsets(
+            top: min(0, target.top - currentSafeAreaInsets.top),
+            left: 0,
+            bottom: min(0, target.bottom - currentSafeAreaInsets.bottom),
+            right: 0
+        )
+    }
+
+    func stableContentInset(
+        viewSize: CGSize,
+        windowSafeAreaInsets: UIEdgeInsets,
+        isPhone: Bool
+    ) -> UIEdgeInsets {
+        guard isPhone else { return .zero }
+        return stableInsets(
+            viewSize: viewSize,
+            windowSafeAreaInsets: windowSafeAreaInsets,
+            isPhone: true
+        )
+    }
+
+    private func stableInsets(
+        viewSize: CGSize,
+        windowSafeAreaInsets: UIEdgeInsets,
+        isPhone: Bool
+    ) -> UIEdgeInsets {
+        if hasBaseline,
+           abs(baselineSize.width - viewSize.width) < 1,
+           abs(baselineSize.height - viewSize.height) < 1 {
+            return baselineInsets
+        }
+        guard isPhone else {
+            return UIEdgeInsets(top: 0, left: 0, bottom: windowSafeAreaInsets.bottom, right: 0)
+        }
+        let isLandscape = viewSize.width > viewSize.height
+        return UIEdgeInsets(
+            top: isLandscape ? 0 : windowSafeAreaInsets.top,
+            left: windowSafeAreaInsets.left,
+            bottom: windowSafeAreaInsets.bottom,
+            right: windowSafeAreaInsets.right
+        )
+    }
+}
+
 // MARK: - PDFViewController
 
 final class PDFViewController: VisualReaderViewController<PDFNavigatorViewController> {
@@ -328,6 +402,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     private var pdfThemeOverlayView: UIView?
     private var pdfObserverTokens: [NSObjectProtocol] = []
     private var currentPaperPreset: ReaderPaperPreset = PDFPaperThemeStore.current
+    private var chromeInsetStabilizer = PDFChromeInsetStabilizer()
 
     override var positionsArePages: Bool { true }
     override var supportsQuickThemeCycle: Bool { true }
@@ -370,6 +445,69 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
                 self?.applyPDFPaperTheme(PDFPaperThemeStore.current)
             }
             .store(in: &subscriptions)
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        stabilizePDFChromeInsets()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        stabilizePDFChromeInsets()
+    }
+
+    override func updateNavigationBar(animated: Bool = true) {
+        #if !targetEnvironment(macCatalyst)
+        if !isNavigationBarHidden, navigationController?.isNavigationBarHidden ?? true {
+            // Capture the exact hidden safe-area baseline right before the navigation bar & status bar appear.
+            chromeInsetStabilizer.recordHiddenBaseline(size: view.bounds.size, safeAreaInsets: view.safeAreaInsets)
+        }
+        if let pdfView = navigator.pdfView {
+            disableAutomaticContentInsetAdjustment(in: pdfView)
+        }
+        #endif
+        super.updateNavigationBar(animated: animated)
+        #if !targetEnvironment(macCatalyst)
+        UIView.performWithoutAnimation {
+            stabilizePDFChromeInsets()
+            if let pdfView = navigator.pdfView {
+                disableAutomaticContentInsetAdjustment(in: pdfView)
+            }
+            view.layoutIfNeeded()
+        }
+        #endif
+    }
+
+    private func stabilizePDFChromeInsets() {
+        #if !targetEnvironment(macCatalyst)
+        guard isViewLoaded else { return }
+        if isNavigationBarHidden, navigationController?.isNavigationBarHidden ?? true {
+            chromeInsetStabilizer.recordHiddenBaseline(size: view.bounds.size, safeAreaInsets: view.safeAreaInsets)
+        }
+        let targetAdditional = chromeInsetStabilizer.additionalSafeAreaInsets(
+            navigationBarHidden: isNavigationBarHidden,
+            viewSize: view.bounds.size,
+            currentSafeAreaInsets: view.safeAreaInsets,
+            windowSafeAreaInsets: view.window?.safeAreaInsets ?? .zero,
+            isPhone: UIDevice.current.userInterfaceIdiom == .phone
+        )
+        if navigator.additionalSafeAreaInsets != targetAdditional {
+            UIView.performWithoutAnimation {
+                navigator.additionalSafeAreaInsets = targetAdditional
+            }
+        }
+        #endif
+    }
+
+    private func disableAutomaticContentInsetAdjustment(in root: UIView) {
+        if let scrollView = root as? UIScrollView,
+           scrollView.contentInsetAdjustmentBehavior != .never {
+            scrollView.contentInsetAdjustmentBehavior = .never
+        }
+        for subview in root.subviews {
+            disableAutomaticContentInsetAdjustment(in: subview)
+        }
     }
 
     /// Returns when there is a page on the screen.
@@ -854,17 +992,38 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
 
         applyPDFPaperTheme(currentPaperPreset)
         updateAreaHighlightInteractionState()
+        disableAutomaticContentInsetAdjustment(in: pdfView)
+        stabilizePDFChromeInsets()
 
         let docToken = NotificationCenter.default.addObserver(
             forName: .PDFViewDocumentChanged,
             object: pdfView,
             queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
+        ) { [weak self, weak pdfView] _ in
+            Task { @MainActor [weak self, weak pdfView] in
                 guard let self else { return }
+                if let pdfView { self.disableAutomaticContentInsetAdjustment(in: pdfView) }
                 self.renderPDFHighlights()
                 self.renderPDFTransientHighlight(locator: self.activeSearchLocator, tag: PDFHighlightGeometry.searchAnnotationTag, color: HighlightColor.yellow.uiColor.withAlphaComponent(0.45))
                 self.renderPDFTransientHighlight(locator: self.activeTTSLocator, tag: PDFHighlightGeometry.ttsAnnotationTag, color: AppColors.uiAccentBlue.withAlphaComponent(0.28))
+            }
+        }
+        let pageToken = NotificationCenter.default.addObserver(
+            forName: .PDFViewPageChanged,
+            object: pdfView,
+            queue: .main
+        ) { [weak self, weak pdfView] _ in
+            Task { @MainActor [weak self, weak pdfView] in
+                if let pdfView { self?.disableAutomaticContentInsetAdjustment(in: pdfView) }
+            }
+        }
+        let visiblePagesToken = NotificationCenter.default.addObserver(
+            forName: .PDFViewVisiblePagesChanged,
+            object: pdfView,
+            queue: .main
+        ) { [weak self, weak pdfView] _ in
+            Task { @MainActor [weak self, weak pdfView] in
+                if let pdfView { self?.disableAutomaticContentInsetAdjustment(in: pdfView) }
             }
         }
         let selToken = NotificationCenter.default.addObserver(
@@ -878,7 +1037,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
                 }
             }
         }
-        pdfObserverTokens = [docToken, selToken]
+        pdfObserverTokens = [docToken, pageToken, visiblePagesToken, selToken]
 
         if pdfView.document != nil {
             renderPDFHighlights()
@@ -893,6 +1052,18 @@ extension PDFViewController: ReaderTextSelectionMenuHandler {
 }
 
 extension PDFViewController: PDFNavigatorDelegate {
+    func navigatorContentInset(_ navigator: VisualNavigator) -> UIEdgeInsets? {
+        #if targetEnvironment(macCatalyst)
+        return .zero
+        #else
+        return chromeInsetStabilizer.stableContentInset(
+            viewSize: view.bounds.size,
+            windowSafeAreaInsets: view.window?.safeAreaInsets ?? .zero,
+            isPhone: UIDevice.current.userInterfaceIdiom == .phone
+        )
+        #endif
+    }
+
     func navigator(_ navigator: PDFNavigatorViewController, setupPDFView view: PDFDocumentView) {
         attachPDFObservers(to: view)
     }

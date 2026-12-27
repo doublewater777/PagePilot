@@ -1380,6 +1380,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         }
     }
 
+    var isNavigationBarHidden: Bool { navigationBarHidden }
+
     override func makeNavigationBarButtons() -> [UIBarButtonItem] {
         var buttons = super.makeNavigationBarButtons()
 

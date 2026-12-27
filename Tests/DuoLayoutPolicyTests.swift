@@ -5,7 +5,9 @@
 //
 
 import CoreGraphics
+import PDFKit
 import SwiftUI
+import UIKit
 import XCTest
 @testable import PagePilot
 
@@ -90,5 +92,173 @@ final class DuoLayoutPolicyTests: XCTestCase {
             trailingHalfPlacement.centerX - trailingHalfPlacement.maxWidth / 2,
             verticalDivision.maxX
         )
+    }
+
+    func testPDFChromeInsetStabilizerCancelsNavBarDeltaOnPhoneAndIPad() {
+        var phoneStabilizer = PDFChromeInsetStabilizer()
+        let phoneSize = CGSize(width: 393, height: 852)
+        let phoneHiddenSafe = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
+        let phoneMenuSafe = UIEdgeInsets(top: 113, left: 0, bottom: 34, right: 0)
+        phoneStabilizer.recordHiddenBaseline(size: phoneSize, safeAreaInsets: phoneHiddenSafe)
+
+        XCTAssertEqual(
+            phoneStabilizer.additionalSafeAreaInsets(
+                navigationBarHidden: true,
+                viewSize: phoneSize,
+                currentSafeAreaInsets: phoneHiddenSafe,
+                windowSafeAreaInsets: phoneHiddenSafe,
+                isPhone: true
+            ),
+            .zero
+        )
+        let phoneOffset = phoneStabilizer.additionalSafeAreaInsets(
+            navigationBarHidden: false,
+            viewSize: phoneSize,
+            currentSafeAreaInsets: phoneMenuSafe,
+            windowSafeAreaInsets: phoneHiddenSafe,
+            isPhone: true
+        )
+        XCTAssertEqual(phoneOffset, UIEdgeInsets(top: -54, left: 0, bottom: 0, right: 0))
+        XCTAssertEqual(phoneMenuSafe.top + phoneOffset.top, phoneHiddenSafe.top)
+        XCTAssertEqual(
+            phoneStabilizer.stableContentInset(viewSize: phoneSize, windowSafeAreaInsets: UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0), isPhone: true),
+            phoneHiddenSafe
+        )
+
+        var padStabilizer = PDFChromeInsetStabilizer()
+        let padSize = CGSize(width: 1024, height: 1366)
+        let padHiddenSafe = UIEdgeInsets(top: 0, left: 0, bottom: 20, right: 0)
+        let padMenuSafe = UIEdgeInsets(top: 74, left: 0, bottom: 20, right: 0)
+        padStabilizer.recordHiddenBaseline(size: padSize, safeAreaInsets: padHiddenSafe)
+
+        let padOffset = padStabilizer.additionalSafeAreaInsets(
+            navigationBarHidden: false,
+            viewSize: padSize,
+            currentSafeAreaInsets: padMenuSafe,
+            windowSafeAreaInsets: UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0),
+            isPhone: false
+        )
+        XCTAssertEqual(padOffset, UIEdgeInsets(top: -74, left: 0, bottom: 0, right: 0))
+        XCTAssertEqual(padMenuSafe.top + padOffset.top, 0)
+        XCTAssertEqual(
+            padStabilizer.stableContentInset(viewSize: padSize, windowSafeAreaInsets: UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0), isPhone: false),
+            .zero
+        )
+    }
+
+    @MainActor
+    func testRealPDFViewPageFrameDoesNotJumpWhenTogglingNavigationBar() throws {
+        // Generate a real 2-page PDF in memory
+        let pageBounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let pdfData = UIGraphicsPDFRenderer(bounds: pageBounds).pdfData { ctx in
+            for i in 1...2 {
+                ctx.beginPage()
+                UIColor.white.setFill()
+                ctx.fill(pageBounds)
+                NSAttributedString(string: "Page \(i)", attributes: [.font: UIFont.systemFont(ofSize: 36)])
+                    .draw(at: CGPoint(x: 72, y: 72))
+            }
+        }
+        let document = try XCTUnwrap(PDFDocument(data: pdfData))
+
+        final class TestPDFHostVC: UIViewController {
+            let child = UIViewController()
+            let pdfView = PDFView()
+            var stabilizer = PDFChromeInsetStabilizer()
+            var navHidden = true
+
+            override func viewDidLoad() {
+                super.viewDidLoad()
+                addChild(child)
+                child.view.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(child.view)
+                NSLayoutConstraint.activate([
+                    child.view.topAnchor.constraint(equalTo: view.topAnchor),
+                    child.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                    child.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                    child.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                ])
+                child.didMove(toParent: self)
+
+                pdfView.frame = child.view.bounds
+                pdfView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                child.view.addSubview(pdfView)
+                pdfView.usePageViewController(true)
+                pdfView.displayDirection = .horizontal
+                pdfView.autoScales = false
+            }
+
+            func disableInsets(_ root: UIView) {
+                if let sv = root as? UIScrollView { sv.contentInsetAdjustmentBehavior = .never }
+                for s in root.subviews { disableInsets(s) }
+            }
+
+            func stabilize() {
+                if navHidden {
+                    stabilizer.recordHiddenBaseline(size: view.bounds.size, safeAreaInsets: view.safeAreaInsets)
+                }
+                let target = stabilizer.additionalSafeAreaInsets(
+                    navigationBarHidden: navHidden,
+                    viewSize: view.bounds.size,
+                    currentSafeAreaInsets: view.safeAreaInsets,
+                    windowSafeAreaInsets: view.window?.safeAreaInsets ?? .zero,
+                    isPhone: UIDevice.current.userInterfaceIdiom == .phone
+                )
+                if child.additionalSafeAreaInsets != target {
+                    child.additionalSafeAreaInsets = target
+                }
+            }
+
+            override func viewSafeAreaInsetsDidChange() {
+                super.viewSafeAreaInsetsDidChange()
+                stabilize()
+            }
+
+            func toggleNav(hidden: Bool) {
+                navHidden = hidden
+                if !hidden, navigationController?.isNavigationBarHidden ?? true {
+                    stabilizer.recordHiddenBaseline(size: view.bounds.size, safeAreaInsets: view.safeAreaInsets)
+                }
+                disableInsets(pdfView)
+                UIView.performWithoutAnimation {
+                    navigationController?.setNavigationBarHidden(hidden, animated: false)
+                    view.layoutIfNeeded()
+                }
+                stabilize()
+                disableInsets(pdfView)
+                view.layoutIfNeeded()
+            }
+        }
+
+        let host = TestPDFHostVC()
+        let nav = UINavigationController(rootViewController: host)
+        nav.setNavigationBarHidden(true, animated: false)
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.rootViewController = nav
+        window.makeKeyAndVisible()
+        host.loadViewIfNeeded()
+        nav.view.layoutIfNeeded()
+        host.pdfView.document = document
+        host.pdfView.scaleFactor = host.pdfView.scaleFactorForSizeToFit
+        host.disableInsets(host.pdfView)
+        host.stabilize()
+        nav.view.layoutIfNeeded()
+
+        let page = try XCTUnwrap(host.pdfView.currentPage)
+        let beforeRect = host.pdfView.convert(page.bounds(for: .mediaBox), from: page)
+        let beforeSafe = host.child.view.safeAreaInsets
+
+        host.toggleNav(hidden: false)
+        let shownRect = host.pdfView.convert(page.bounds(for: .mediaBox), from: page)
+        let shownSafe = host.child.view.safeAreaInsets
+
+        host.toggleNav(hidden: true)
+        let hiddenAgainRect = host.pdfView.convert(page.bounds(for: .mediaBox), from: page)
+
+        XCTAssertEqual(shownSafe.top, beforeSafe.top, accuracy: 0.5, "Child safeAreaInsets.top shifted from \(beforeSafe.top) to \(shownSafe.top)")
+        XCTAssertEqual(shownRect.minY, beforeRect.minY, accuracy: 0.5, "PDF page jumped vertically when showing nav bar: \(beforeRect) -> \(shownRect)")
+        XCTAssertEqual(shownRect.height, beforeRect.height, accuracy: 0.5, "PDF page resized when showing nav bar: \(beforeRect) -> \(shownRect)")
+        XCTAssertEqual(hiddenAgainRect.minY, beforeRect.minY, accuracy: 0.5, "PDF page jumped vertically when hiding nav bar: \(beforeRect) -> \(hiddenAgainRect)")
     }
 }
