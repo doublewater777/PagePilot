@@ -287,6 +287,8 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         view = PageTouchView(frame: DuoLayoutPolicy.activeDisplayScreen()?.bounds ?? .zero)
     }
 
+    func navigatorContentInset(_ navigator: VisualNavigator) -> UIEdgeInsets? { nil }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         #if DEBUG
