@@ -854,7 +854,7 @@ struct NearbyIPadList: View {
 
     private var line: String {
         !targets.isEmpty ? (couldNotConnect ? "nearby_ipad_connect_failed" : "remote_found_line")
-            : (isBlocked ? "nearby_ipad_search_failed" : "remote_find_line")
+            : (isBlocked ? "nearby_ipad_search_failed" : (hasSearched ? "remote_none_line" : "remote_find_line"))
     }
 
     var body: some View {
@@ -873,6 +873,19 @@ struct NearbyIPadList: View {
                 }
                 .frame(minHeight: 56)
                 .padding(.top, 26)
+                if hasSearched && !isBlocked {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: {
+                        Text(meL10n("settings_reminder_open_settings"))
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(AppColors.accentBlue)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
+                }
             } else {
                 list.padding(.top, 20)
                 Button(meL10n("nearby_ipad_refresh")) { searches += 1 }

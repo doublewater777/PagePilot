@@ -1448,11 +1448,12 @@
 "remote_found_title" = "Dein iPad ist ganz nah";
 "remote_found_line" = "Tippe zum Verbinden. Dann blättern Watch und iPhone dort um.";
 "remote_none_title" = "Noch kein iPad gefunden";
+"remote_none_line" = "Prüfe WLAN und lokales Netzwerk auf beiden Geräten und deaktiviere kurz ein aktives VPN.";
 "remote_reading_format" = "Liest „%@“";
 "remote_no_book" = "Noch kein Buch offen";
 "remote_connecting_title" = "iPad wird verbunden";
 "remote_lost_title" = "iPad nicht verbunden";
-"remote_lost_line" = "Lass PagePilot darauf offen und das iPad in der Nähe.";
+"remote_lost_line" = "Lass PagePilot und WLAN darauf offen, erlaube das lokale Netzwerk und pausiere ein VPN.";
 "remote_book_title" = "Öffne ein Buch auf dem iPad";
 "remote_book_line" = "Danach blätterst du von hier aus um.";
 "remote_restore_title" = "Auf dem iPad fehlt Pro";

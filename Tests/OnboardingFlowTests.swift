@@ -258,7 +258,7 @@ final class OnboardingFlowTests: XCTestCase {
             "onboarding_tour_page2_title", "onboarding_tour_page3_title", "onboarding_tour_page3_desc",
             "tour_start", "tour_read_sample", "tour_watch_pro_note", "remote_receive_read",
             "onboarding_activation_title", "onboarding_activation_subtitle",
-            "remote_find_line", "remote_found_line", "remote_lost_line", "remote_book_line", "remote_restore_line",
+            "remote_find_line", "remote_found_line", "remote_none_line", "remote_lost_line", "remote_book_line", "remote_restore_line",
             "onboarding_watch_intro_title",
             "onboarding_watch_intro_subtitle",
             "onboarding_watch_intro_point1_title",

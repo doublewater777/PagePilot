@@ -1448,11 +1448,12 @@
 "remote_found_title" = "Tu iPad está aquí al lado";
 "remote_found_line" = "Toca para conectarlo. El reloj y el iPhone pasarán sus páginas.";
 "remote_none_title" = "Aún no aparece ningún iPad";
+"remote_none_line" = "Comprueba el wifi y la red local en ambos dispositivos, y desactiva temporalmente cualquier VPN.";
 "remote_reading_format" = "Leyendo «%@»";
 "remote_no_book" = "Ningún libro abierto";
 "remote_connecting_title" = "Conectando con el iPad";
 "remote_lost_title" = "El iPad no está conectado";
-"remote_lost_line" = "Deja PagePilot abierto en él y tenlo cerca.";
+"remote_lost_line" = "Mantén PagePilot y el wifi activos en él, permite la red local y pausa cualquier VPN.";
 "remote_book_title" = "Abre un libro en el iPad";
 "remote_book_line" = "Luego pasarás sus páginas desde aquí.";
 "remote_restore_title" = "El iPad aún no tiene Pro";

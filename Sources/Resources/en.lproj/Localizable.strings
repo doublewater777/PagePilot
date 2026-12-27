@@ -1448,11 +1448,12 @@
 "remote_found_title" = "Your iPad is right here";
 "remote_found_line" = "Tap to connect. Then your watch and iPhone turn its pages.";
 "remote_none_title" = "No iPad found yet";
+"remote_none_line" = "Make sure Wi-Fi and Local Network are enabled on both devices, and briefly turn off any VPN.";
 "remote_reading_format" = "Reading “%@”";
 "remote_no_book" = "No book open yet";
 "remote_connecting_title" = "Connecting to your iPad";
 "remote_lost_title" = "The iPad isn’t connected";
-"remote_lost_line" = "Keep PagePilot open on it, and keep it nearby.";
+"remote_lost_line" = "Keep PagePilot and Wi-Fi open on it, allow Local Network, and pause any VPN.";
 "remote_book_title" = "Open a book on the iPad";
 "remote_book_line" = "Then you can turn its pages from here.";
 "remote_restore_title" = "The iPad has no Pro yet";

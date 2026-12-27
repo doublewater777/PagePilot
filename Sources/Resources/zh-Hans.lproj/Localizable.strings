@@ -1448,11 +1448,12 @@
 "remote_found_title" = "iPad 就在旁边";
 "remote_found_line" = "点一下连上，手表和 iPhone 都能替它翻页。";
 "remote_none_title" = "还没找到 iPad";
+"remote_none_line" = "请确认两台设备都开着 Wi-Fi 与本地网络权限，如开了 VPN 请先暂时关闭。";
 "remote_reading_format" = "正在读《%@》";
 "remote_no_book" = "还没翻开书";
 "remote_connecting_title" = "正在连上 iPad";
 "remote_lost_title" = "iPad 没连上";
-"remote_lost_line" = "让它开着 PagePilot，放在旁边。";
+"remote_lost_line" = "保持该设备开着 PagePilot 与 Wi-Fi，确认已允许本地网络，并暂时关闭 VPN。";
 "remote_book_title" = "在 iPad 上翻开一本书";
 "remote_book_line" = "翻开之后，这里就能替它翻页。";
 "remote_restore_title" = "iPad 上还没有 Pro";

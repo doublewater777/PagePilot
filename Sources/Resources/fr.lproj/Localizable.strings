@@ -1448,11 +1448,12 @@
 "remote_found_title" = "Votre iPad est tout près";
 "remote_found_line" = "Touchez pour le connecter. La montre et l’iPhone tourneront ses pages.";
 "remote_none_title" = "Aucun iPad pour l’instant";
+"remote_none_line" = "Vérifiez le Wi-Fi et le réseau local sur les deux appareils, et coupez brièvement tout VPN.";
 "remote_reading_format" = "En lecture : %@";
 "remote_no_book" = "Aucun livre ouvert";
 "remote_connecting_title" = "Connexion à l’iPad";
 "remote_lost_title" = "L’iPad n’est pas connecté";
-"remote_lost_line" = "Laissez PagePilot ouvert dessus et gardez-le à proximité.";
+"remote_lost_line" = "Laissez PagePilot et le Wi-Fi ouverts dessus, autorisez le réseau local et coupez tout VPN.";
 "remote_book_title" = "Ouvrez un livre sur l’iPad";
 "remote_book_line" = "Vous tournerez ensuite ses pages d’ici.";
 "remote_restore_title" = "L’iPad n’a pas encore Pro";
