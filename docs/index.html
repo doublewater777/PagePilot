@@ -78,8 +78,8 @@ section{display:grid;grid-template-columns:46% 54%;align-items:center;padding:60
 .books a:nth-child(2){background-color:#833b2e}.books a:nth-child(3){background-color:#304056}.books a:hover,.books a:focus{transform:translateY(-10px)}.books span{font:italic .66em Georgia}.books a:before{content:'✦';font-size:18px}
 #library p:last-child,.links{font:14px/1.6 Arial;color:#6c513b}.links{display:flex;flex-wrap:wrap;gap:12px 22px;padding-bottom:28px}.links a:hover,#library p a{text-decoration:underline}
 @media(max-width:850px){.books{order:2;padding:5% 1% 0;gap:2%}.books a{min-height:204px;padding:22px 10%;font-size:clamp(14px,4vw,23px);overflow-wrap:anywhere;outline-offset:-5px}.books span{font-size:12px}}
-</style></head><body>
-<header><a class=brand href="#"><svg viewBox="0 0 40 36" width="39" fill="none" stroke="#814822" stroke-width="1.7" stroke-linejoin="round"><path d="M20 31Q13 25 2 27V6L6 7M20 31Q27 25 38 27V6L34 7M20 31V8Q14 3 6 3V23Q15 23 20 31Q25 23 34 23V3Q26 3 20 8"/><path d="M26 6v11l3-3 2 2V4" fill="#814822"/></svg>PagePilot</a><nav><a href="#remote">Page turning</a><a href="#desk">Reading desk</a><a href="#journal">Calendar & quotes</a><a href="#library">Free classics</a></nav><a class=cta href="https://apps.apple.com/us/app/pagepilot-epub-ebook-reader/id6760964443"><svg class=apple viewBox="0 0 24 26"><path d="M17 0q0 6-6 6 0-5 6-6M21 9c-5-6-8-1-10-2C1 3-3 15 6 25c2 2 4-1 6-1s4 3 6 1q3-3 4-7c-5-2-6-6-1-9"/></svg>App Store</a></header>
+header{gap:12px}header .brand{margin-right:auto}nav{margin-right:auto;gap:20px}select{background:#fffaf0;border:1px solid #cbb99e;color:#452c1e;padding:9px;border-radius:20px;font:14px Georgia}#mac,#pro{display:block}.split-showcase,.editions-grid{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center}.showcase-img{width:100%;border-radius:14px}.eyebrow{letter-spacing:2px;color:#935126;font:bold 12px Arial}.editions-grid{align-items:stretch}.edition-card{background:#fffaf0;padding:24px;border:1px solid #cebaa0;border-radius:14px}.edition-list{padding:0}.edition-list li{display:flex;gap:10px;line-height:1.55;margin:12px 0}.check-mark{color:#97532c}h3{font:28px Georgia;margin:0}.section-head p{max-width:700px}.badge-pro,.pro-badge{font:12px Arial;margin-left:12px}#mac a{display:inline-flex;align-items:center;gap:8px}#mac svg{width:20px;height:22px;fill:currentColor}h1,h2{overflow-wrap:break-word;text-wrap:balance}.leaf b{letter-spacing:.8px}html[lang=zh-CN] h1,html[lang=zh-CN] h2{line-height:1.25;font-family:Georgia,"Songti SC",serif}html[lang=zh-CN] .leaf{line-height:1.85}html:not([lang=en]) h1{font-size:clamp(34px,4.35vw,66px)}@media(max-width:1100px){nav{display:none}}@media(max-width:850px){.split-showcase,.editions-grid{grid-template-columns:1fr}header{gap:6px}header .cta{font-size:12px;padding:10px}header select{font-size:13px;padding:7px 2px;max-width:86px}header .brand{font-size:21px}header .brand svg{width:23px}html:not([lang=en]) h1{font-size:clamp(30px,8.5vw,46px)}.face{font-size:14px}}@media(max-width:380px){header .cta svg{display:none}header .brand{font-size:19px}header select{max-width:72px}}</style></head><body>
+<header><a class=brand href="#"><svg viewBox="0 0 40 36" width="39" fill="none" stroke="#814822" stroke-width="1.7" stroke-linejoin="round"><path d="M20 31Q13 25 2 27V6L6 7M20 31Q27 25 38 27V6L34 7M20 31V8Q14 3 6 3V23Q15 23 20 31Q25 23 34 23V3Q26 3 20 8"/><path d="M26 6v11l3-3 2 2V4" fill="#814822"/></svg>PagePilot</a><nav><a href="#remote">Page turning</a><a href="#desk">Reading desk</a><a href="#journal">Calendar & quotes</a><a href="#library">Free classics</a></nav><select aria-label="Language" onchange="location.href=this.value+location.hash"><option value="/en/" selected>English</option><option value="/zh-Hans/" >简体中文</option><option value="/de/" >Deutsch</option><option value="/fr/" >Français</option><option value="/es/" >Español</option></select><a class=cta href="https://apps.apple.com/us/app/pagepilot-epub-ebook-reader/id6760964443"><svg class=apple viewBox="0 0 24 26"><path d="M17 0q0 6-6 6 0-5 6-6M21 9c-5-6-8-1-10-2C1 3-3 15 6 25c2 2 4-1 6-1s4 3 6 1q3-3 4-7c-5-2-6-6-1-9"/></svg>App Store</a></header>
 <main><div class=hero><div class=painting><img src="/spread/8.webp" alt="An open book turning in lamplight beside a reader’s watch"></div><div class=paper><small>PagePilot 3.0</small><h1>Turn the page<br><i>from your wrist.</i></h1><p>Set your iPhone or iPad on a stand, settle in, and tap your Apple Watch to turn the page.</p><div class=actions><a class=try href="#remote">Try the remote ↓</a></div><div class=folio>— i —</div></div></div>
 <section id=remote><div class=copy><small>Chapter I · Hands-free reading</small><h2>One tap, <i>one page.</i></h2><p id=hint></p><div id=methods></div></div>
 <div class=stage><div class=phone><div class=screen aria-live=polite></div></div><div class="device watch"><button class=face aria-label="Turn to next page"><em>PagePilot</em><strong>→</strong>Tap next</button><label></label><div class=bar><button aria-label="Previous page">←</button><button aria-label="Next page">→</button></div></div></div></section>
@@ -90,8 +90,52 @@ section{display:grid;grid-template-columns:46% 54%;align-items:center;padding:60
 <a href="https://www.gutenberg.org/ebooks/1661">The Adventures of Sherlock Holmes<span>Arthur Conan Doyle</span></a></div>
 <div class=copy><small>Chapter IV · Free classics</small><h2>A library <i>open to you.</i></h2><p>Choose a book to open its Project Gutenberg page. Download the EPUB, then open it in Files and choose Share → Import to PagePilot.</p>
 <p><a href="https://www.gutenberg.org/ebooks/">Browse Project Gutenberg ↗</a></p>
-<p>These books are in the public domain in the US. Check local copyright rules elsewhere. PagePilot’s built-in library is unavailable on the mainland China App Store.</p></div></section></main>
-<footer><a class=brand href="#">PagePilot ↑</a></footer><div class=links><a href="/en/">All features</a><a href="/en/#mac">Mac</a><a href="/en/#pro">Free & Pro</a><a href="/zh-Hans/">简体中文</a><a href="/de/">Deutsch</a><a href="/fr/">Français</a><a href="/es/">Español</a><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Use</a><a href="mailto:return_panyang@163.com">Support</a><a href="https://github.com/doublewater777/PagePilot">GitHub</a><a href="https://doublewaterapps.com/products/pagepilot">doublewater</a><a href="https://beian.miit.gov.cn/">浙ICP备2026041359号-1A</a></div>
+<p>These books are in the public domain in the US. Check local copyright rules elsewhere. PagePilot’s built-in library is unavailable on the mainland China App Store.</p></div></section><section class="section-block" id="mac">
+            <div class="container split-showcase reverse">
+                <div>
+                    <img src="/assets/mac-study-en.jpg" alt="PagePilot 3.0 on Mac" class="showcase-img" loading="lazy">
+                </div>
+                <div>
+                    <div class="eyebrow">NATIVE MAC STUDY</div>
+                    <h2 class="serif" style="font-size:clamp(1.8rem,3vw,2.45rem);line-height:1.18;margin-bottom:14px;">Open Books Side by Side on Mac, Turn Pages from Your Wrist</h2>
+                    <p style="color:var(--muted);font-size:1.02rem;margin-bottom:24px;">PagePilot 3.0 on Mac pairs the lamp-lit desk painting with a roomy two-column bookshelf. Open multiple books in independent windows, use keyboard &amp; trackpad shortcuts, or turn pages remotely from your iPhone and Apple Watch over Wi‑Fi.</p>
+                    <a href="https://apps.apple.com/app/pagepilot/id6760964443" class="store-cta btn-download" target="_blank" rel="noopener noreferrer">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.48C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.11 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.1 16.67C20.08 16.74 19.67 18.11 18.71 19.5M15.97 4.17C16.63 3.37 17.07 2.28 16.95 1C15.85 1.04 14.51 1.73 13.73 2.64C13.07 3.41 12.49 4.52 12.64 5.78C13.87 5.87 15.12 5.17 15.97 4.17Z"/></svg>
+                        <span>Download on the App Store</span>
+                    </a>
+                </div>
+            </div>
+        </section><section class="section-block" id="pro">
+            <div class="container">
+                <div class="section-head">
+                    <div class="eyebrow">SIMPLE, HONEST EDITIONS</div>
+                    <h2 class="serif">Generous for Free. Limitless with Pro.</h2>
+                    <p>No ads, no account wall. Choose Monthly, Annual (with free trial), or a one-time Lifetime unlock in the App Store.</p>
+                </div>
+                <div class="editions-grid">
+                    <div class="edition-card">
+                        <h3 class="serif">Free Forever</h3>
+                        <ul class="edition-list">
+                            <li><span class="check-mark">✓</span><span>Apple Watch page turning on iPhone—free forever</span></li>
+<li><span class="check-mark">✓</span><span>Up to 5 personal books on your shelf (sample book excluded) &amp; 10 highlights</span></li>
+<li><span class="check-mark">✓</span><span>Free Classics Library, Files, Web-to-EPUB, Wi‑Fi Transfer, WebDAV &amp; OPDS</span></li>
+<li><span class="check-mark">✓</span><span>Volume button turns, Bluetooth clicker mapping, Auto-Turn &amp; System TTS</span></li>
+<li><span class="check-mark">✓</span><span>Complimentary trial remote turns on iPad &amp; Mac plus daily reading timer</span></li>
+                        </ul>
+                    </div>
+                    <div class="edition-card pro">
+                        <h3 class="serif"><span>PagePilot Pro</span><span class="pro-tag">PRO</span></h3>
+                        <ul class="edition-list">
+                            <li><span class="check-mark">✦</span><span>Unlimited books, highlights, and reading notes</span></li>
+<li><span class="check-mark">✦</span><span>Private iCloud Sync for books, reading position &amp; highlights across iPhone, iPad, and Mac</span></li>
+<li><span class="check-mark">✦</span><span>Unlimited Apple Watch &amp; iPhone Remote page turning for iPad and Mac</span></li>
+<li><span class="check-mark">✦</span><span>Full weekly, monthly &amp; yearly reading rhythm, session history, and finish-time pace estimates</span></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section></main>
+<footer><a class=brand href="#">PagePilot ↑</a></footer><div class=links><a href="#mac">Mac</a><a href="#pro">Free & Pro</a><a href="/en/" hreflang="en">English</a><a href="/zh-Hans/" hreflang="zh-Hans">简体中文</a><a href="/de/" hreflang="de">Deutsch</a><a href="/fr/" hreflang="fr">Français</a><a href="/es/" hreflang="es">Español</a><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Use</a><a href="mailto:return_panyang@163.com">Support</a><a href="https://github.com/doublewater777/PagePilot">GitHub</a><a href="https://doublewaterapps.com/products/pagepilot">doublewater</a><a href="https://beian.miit.gov.cn/">浙ICP备2026041359号-1A</a></div>
 <script>
 const $=s=>document.querySelector(s),cta=$('.cta'),screenEl=$('.screen'),device=$('.device')
 $('.actions').prepend(cta.cloneNode(true));$('.actions .cta').lastChild.data='View on App Store';$('footer').append(cta.cloneNode(true))
