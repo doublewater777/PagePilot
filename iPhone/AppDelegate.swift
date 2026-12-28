@@ -240,10 +240,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
 
     private func configureTabBarAppearance(for tabBarController: UITabBarController) {
         let tabBarAppearance = UITabBarAppearance()
-        tabBarAppearance.configureWithDefaultBackground()
+        if #available(iOS 26.0, *) {
+            tabBarAppearance.configureWithDefaultBackground()
+            tabBarController.tabBar.standardAppearance = tabBarAppearance
+            tabBarController.tabBar.scrollEdgeAppearance = nil
+        } else {
+            tabBarAppearance.configureWithTransparentBackground()
+            tabBarAppearance.backgroundColor = .clear
+            tabBarAppearance.shadowColor = .clear
+            tabBarController.tabBar.standardAppearance = tabBarAppearance
+            tabBarController.tabBar.scrollEdgeAppearance = tabBarAppearance
+        }
         tabBarController.tabBar.tintColor = AppColors.uiAccentBlue
-        tabBarController.tabBar.standardAppearance = tabBarAppearance
-        tabBarController.tabBar.scrollEdgeAppearance = nil
 
         let navBarAppearance = UINavigationBarAppearance()
         navBarAppearance.configureWithDefaultBackground()

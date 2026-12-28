@@ -356,6 +356,7 @@ struct PaintedTab<Art: View, Actions: View, Page: View>: View {
                         ScrollView(showsIndicators: false) { sheet.padding(.top, 10) }
                             .scrollDismissesKeyboard(.interactively)
                             .clearTopEdge()
+                            .overlay(alignment: .bottom) { bottomTabFeather }
                     }
                     .padding(.trailing, layout.insets.trailing)
                 }
@@ -400,10 +401,28 @@ struct PaintedTab<Art: View, Actions: View, Page: View>: View {
                         .animation(.easeOut(duration: 0.15), value: isPaperUnderClock)
                         .allowsHitTesting(false)
                 }
+                .overlay(alignment: .bottom) { bottomTabFeather }
                 .onChange(of: isPaperUnderClock, initial: true) { paintingUnderClock(!isPaperUnderClock) }
             }
         }
         .buttonStyle(PremiumButtonStyle())
+    }
+
+    @ViewBuilder
+    private var bottomTabFeather: some View {
+        if #unavailable(iOS 26), layout.insets.bottom >= 44 {
+            LinearGradient(
+                stops: [
+                    .init(color: AppColors.paper.opacity(0), location: 0),
+                    .init(color: AppColors.paper.opacity(0.92), location: 0.42),
+                    .init(color: AppColors.paper, location: 0.72),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: layout.insets.bottom + 18)
+            .allowsHitTesting(false)
+        }
     }
 
     private var sheet: some View {

@@ -473,7 +473,7 @@ struct OnboardingView: View {
                 didChoosePublication(bookID: publication.bookID, source: source)
             } catch {
                 guard !Task.isCancelled, !hasFinished else { return }
-                Analytics.shared.log(.onboardingImportFailed(source: entryPoint.rawValue, error: String(describing: type(of: error))))
+                Analytics.shared.log(.onboardingImportFailed(source: entryPoint.rawValue, error: LibraryError.analyticsCode(for: error)))
                 errorMessage = error.localizedDescription
             }
             isWorking = false

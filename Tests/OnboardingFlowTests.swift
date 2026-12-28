@@ -674,4 +674,50 @@ final class OnboardingFlowTests: XCTestCase {
         let finishAfterAutoDismiss = source.range(of: "finish()", range: autoDismissRange.upperBound..<source.endIndex)
         XCTAssertNotNil(finishAfterAutoDismiss, "-AutoDismissOnboarding must keep calling finish() to suppress reader hints in UI tests")
     }
+
+    func testLibraryErrorProvidesLocalizedDescriptionInsteadOfRawFoundationFallback() {
+        let errors: [LibraryError] = [
+            .publicationIsNotValid,
+            .bookNotFound,
+            .bookDeletionFailed(nil),
+            .importFailed(URLError(.cannotOpenFile)),
+            .importsFailed(["Sample.epub"]),
+            .publicationIsRestricted(URLError(.noPermissionsToReadFile)),
+            .openFailed(URLError(.cannotDecodeRawData)),
+            .downloadFailed(URLError(.timedOut)),
+            .bookLimitReached,
+        ]
+
+        for error in errors {
+            let description = (error as Error).localizedDescription
+            XCTAssertEqual(description, error.userError().message)
+            XCTAssertFalse(description.isEmpty)
+            XCTAssertFalse(
+                description.contains("PagePilot.LibraryError"),
+                "LibraryError.localizedDescription fell back to raw NSError bridging: \(description)"
+            )
+        }
+    }
+
+    func testLibraryErrorAnalyticsCodePreservesSpecificFailureWithoutPaths() {
+        let permissionError = NSError(
+            domain: NSCocoaErrorDomain,
+            code: NSFileReadNoPermissionError,
+            userInfo: [NSFilePathErrorKey: "/private/var/mobile/SecretBook.epub"]
+        )
+        let importCode = LibraryError.analyticsCode(for: LibraryError.importFailed(permissionError))
+        XCTAssertEqual(importCode, "import_failed:\(NSCocoaErrorDomain).\(NSFileReadNoPermissionError)")
+        XCTAssertFalse(importCode.contains("SecretBook"))
+
+        XCTAssertEqual(LibraryError.analyticsCode(for: LibraryError.bookLimitReached), "book_limit_reached")
+        XCTAssertEqual(LibraryError.analyticsCode(for: LibraryError.publicationIsNotValid), "publication_not_valid")
+        XCTAssertEqual(
+            LibraryError.analyticsCode(for: LibraryError.downloadFailed(URLError(.timedOut))),
+            "download_failed:\(NSURLErrorDomain).\(URLError.timedOut.rawValue)"
+        )
+        XCTAssertEqual(
+            LibraryError.analyticsCode(for: TXTToEPUBConverter.ConversionError.invalidOutputURL),
+            "ConversionError"
+        )
+    }
 }
