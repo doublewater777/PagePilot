@@ -140,6 +140,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
     }
 
     override func applyPaperPreset(_ preset: ReaderPaperPreset) {
+        PDFPaperThemeStore.current = preset
         Task {
             do {
                 var prefs = try await preferencesStore.preferences(for: bookId)

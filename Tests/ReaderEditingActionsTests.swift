@@ -185,6 +185,39 @@ final class ReaderEditingActionsTests: XCTestCase {
         XCTAssertEqual(PDFPaperThemeStore.resolved(for: .light), .morningPaper)
     }
 
+    func testPDFAndEPUBFourPresetThemeSyncBidirectionallyAndPreserveTypography() async throws {
+        let savedKey = PDFPaperThemeStore.userDefaultsKey
+        let previousPDF = UserDefaults.standard.string(forKey: savedKey)
+        let epubStore = UserDefaultsUserPreferencesStore<EPUBPreferences>()
+        let sentinel = Book.Id(rawValue: 0)
+        let previousEPUB = try await epubStore.preferences(for: sentinel)
+        defer {
+            if let previousPDF { UserDefaults.standard.set(previousPDF, forKey: savedKey) }
+            else { UserDefaults.standard.removeObject(forKey: savedKey) }
+            Task { try? await epubStore.savePreferences(previousEPUB, of: sentinel) }
+        }
+
+        // Seed custom EPUB typography alongside an initial theme
+        var seed = EPUBPreferences.empty
+        seed.fontSize = 1.25
+        ReaderPaperPreset.morningPaper.apply(to: &seed)
+        try await epubStore.savePreferences(seed, of: sentinel)
+
+        // Switching PDF to Sepia syncs to shared EPUB without clobbering fontSize
+        await PDFPaperThemeStore.syncPresetToSharedEPUB(.sepia)
+        let syncedEPUB = try await epubStore.preferences(for: sentinel)
+        XCTAssertEqual(syncedEPUB.fontSize, 1.25)
+        XCTAssertEqual(ReaderPaperPreset.matching(preferences: syncedEPUB, systemStyle: .light), .sepia)
+
+        // Resetting clears both PDF and shared EPUB theme back to system-following while keeping fontSize
+        await PDFPaperThemeStore.clearSharedEPUBTheme()
+        let resetEPUB = try await epubStore.preferences(for: sentinel)
+        XCTAssertEqual(resetEPUB.fontSize, 1.25)
+        XCTAssertNil(resetEPUB.theme)
+        XCTAssertNil(resetEPUB.backgroundColor)
+        XCTAssertEqual(ReaderPaperPreset.matching(preferences: resetEPUB, systemStyle: .dark), .midnightInk)
+    }
+
     func testOutlineActiveTOCIndexMatchesPDFPageRangeInsteadOfLastItem() {
         let pdfItems: [(level: Int, link: ReadiumShared.Link)] = [
             (0, Link(href: "manual.pdf#page=1", title: "Chapter 1")),

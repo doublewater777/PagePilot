@@ -211,6 +211,11 @@ struct UserPreferences<
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         editor.clear()
                         commit()
+                        if model.editor is EPUBPreferencesEditor {
+                            PDFPaperThemeStore.resetToSystem(syncToEPUB: false)
+                        } else if model.editor is PDFPreferencesEditor {
+                            PDFPaperThemeStore.resetToSystem(syncToEPUB: true)
+                        }
                     }
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(AppColors.secondaryText)
@@ -268,6 +273,7 @@ struct UserPreferences<
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         preset.apply(theme: theme, backgroundColor: backgroundColor, textColor: textColor)
+                        PDFPaperThemeStore.current = preset
                         commit()
                     } label: {
                         VStack(spacing: 6) {
@@ -867,6 +873,41 @@ enum PDFPaperThemeStore {
             NotificationCenter.default.post(name: didChangeNotification, object: newValue)
         }
     }
+
+    static func selectAndSyncToEPUB(_ preset: ReaderPaperPreset) {
+        current = preset
+        Task {
+            await syncPresetToSharedEPUB(preset)
+        }
+    }
+
+    static func resetToSystem(syncToEPUB: Bool = false) {
+        UserDefaults.standard.removeObject(forKey: userDefaultsKey)
+        NotificationCenter.default.post(name: didChangeNotification, object: nil)
+        if syncToEPUB {
+            Task {
+                await clearSharedEPUBTheme()
+            }
+        }
+    }
+
+    static func syncPresetToSharedEPUB(_ preset: ReaderPaperPreset) async {
+        let store = UserDefaultsUserPreferencesStore<EPUBPreferences>()
+        let sentinel = Book.Id(rawValue: 0)
+        var prefs = (try? await store.preferences(for: sentinel)) ?? .empty
+        preset.apply(to: &prefs)
+        try? await store.savePreferences(prefs, of: sentinel)
+    }
+
+    static func clearSharedEPUBTheme() async {
+        let store = UserDefaultsUserPreferencesStore<EPUBPreferences>()
+        let sentinel = Book.Id(rawValue: 0)
+        var prefs = (try? await store.preferences(for: sentinel)) ?? .empty
+        prefs.theme = nil
+        prefs.backgroundColor = nil
+        prefs.textColor = nil
+        try? await store.savePreferences(prefs, of: sentinel)
+    }
 }
 
 private struct PDFPaperThemePickerCard: View {
@@ -889,7 +930,7 @@ private struct PDFPaperThemePickerCard: View {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         selectedRaw = preset.rawValue
-                        PDFPaperThemeStore.current = preset
+                        PDFPaperThemeStore.selectAndSyncToEPUB(preset)
                     } label: {
                         VStack(spacing: 6) {
                             ZStack {

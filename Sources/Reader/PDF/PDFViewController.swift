@@ -579,7 +579,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     }
 
     override func applyPaperPreset(_ preset: ReaderPaperPreset) {
-        PDFPaperThemeStore.current = preset
+        PDFPaperThemeStore.selectAndSyncToEPUB(preset)
         applyPDFPaperTheme(preset)
     }
 
