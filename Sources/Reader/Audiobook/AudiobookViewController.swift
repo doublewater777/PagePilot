@@ -16,6 +16,7 @@ import UIKit
 class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNavigatorDelegate {
     private let model: AudiobookViewModel
     private let preferencesStore: AnyUserPreferencesStore<AudioPreferences>
+    private var commandTargets: [(MPRemoteCommand, Any)] = []
 
     override var isContinuousReadingActive: Bool { model.playback.state == .playing }
 
@@ -34,16 +35,33 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
             initialLocation: locator,
             config: AudioNavigator.Configuration(preferences: initialPreferences)
         )
-        model = AudiobookViewModel(navigator: navigator)
+        let title = publication.metadata.title ?? ""
+        let author = publication.metadata.authors.map(\.name).joined(separator: ", ")
+        let chapterTitles = publication.readingOrder.map { $0.title }
+        model = AudiobookViewModel(
+            navigator: navigator,
+            title: title,
+            author: author,
+            chapterTitles: chapterTitles,
+            initialSpeed: initialPreferences.speed ?? 1.0
+        )
         super.init(navigator: navigator, publication: publication, bookId: bookId, books: books, bookmarks: bookmarks)
         navigator.delegate = self
+        model.onSpeedChanged = { [weak self] newSpeed in
+            self?.updatePlaybackSpeed(newSpeed)
+        }
+    }
+
+    deinit {
+        tearDownCommandCenterControls()
     }
 
     private lazy var readerController = UIHostingController(rootView: AudiobookReader(model: model))
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = AppColors.uiBackground
+        readerController.view.backgroundColor = .clear
 
         addChild(readerController)
         view.addSubview(readerController.view)
@@ -54,13 +72,29 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
         AVAudioSession.activateSpokenAudio()
         navigator.play()
         setupNowPlaying()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
         setupCommandCenterControls()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         navigator.pause()
+        tearDownCommandCenterControls()
         NowPlayingInfo.shared.clear()
+    }
+
+    private func updatePlaybackSpeed(_ speed: Double) {
+        Task {
+            var prefs = (try? await preferencesStore.preferences(for: bookId)) ?? AudioPreferences()
+            prefs.speed = speed
+            try? await preferencesStore.savePreferences(prefs, of: bookId)
+            await MainActor.run {
+                self.navigator.submitPreferences(prefs)
+            }
+        }
     }
 
     override func presentUserPreferences() {
@@ -83,7 +117,7 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
     // MARK: - AudioNavigatorDelegate
 
     func navigator(_ navigator: AudioNavigator, playbackDidChange info: MediaPlaybackInfo) {
-        model.onPlaybackChanged(info: info)
+        model.onPlaybackChanged(info: info, speed: navigator.settings.speed)
         NowPlayingInfo.shared.playback = .init(duration: info.duration, elapsedTime: info.time, rate: navigator.settings.speed)
         NowPlayingInfo.shared.media?.chapterNumber = info.resourceIndex
         let rcc = MPRemoteCommandCenter.shared()
@@ -93,7 +127,15 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
 
     // MARK: - Command Center & Now Playing
 
+    private func tearDownCommandCenterControls() {
+        for (command, token) in commandTargets {
+            command.removeTarget(token)
+        }
+        commandTargets.removeAll()
+    }
+
     private func setupCommandCenterControls() {
+        tearDownCommandCenterControls()
         Task {
             NowPlayingInfo.shared.media = await .init(
                 title: publication.metadata.title ?? "",
@@ -104,11 +146,12 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
 
         let rcc = MPRemoteCommandCenter.shared()
         func on(_ command: MPRemoteCommand, _ block: @escaping (AudioNavigator, MPRemoteCommandEvent) -> Void) {
-            command.addTarget { [weak self] event in
+            let token = command.addTarget { [weak self] event in
                 guard let self else { return .noActionableNowPlayingItem }
                 block(self.navigator, event)
                 return .success
             }
+            commandTargets.append((command, token))
         }
 
         on(rcc.playCommand) { nav, _ in nav.play() }
@@ -139,29 +182,120 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
 
 @MainActor
 class AudiobookViewModel: ObservableObject {
+    static let speedSteps: [Double] = [0.8, 1.0, 1.25, 1.5, 1.75, 2.0]
+
     let navigator: AudioNavigator
+    let title: String
+    let author: String
+    private let chapterTitles: [String?]
+    var onSpeedChanged: ((Double) -> Void)?
+
     @Published var cover: UIImage?
     @Published var playback: MediaPlaybackInfo = .init()
+    @Published var speed: Double
 
-    init(navigator: AudioNavigator) {
+    var currentChapterTitle: String? {
+        let idx = playback.resourceIndex
+        guard chapterTitles.indices.contains(idx) else { return nil }
+        return chapterTitles[idx]?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
+    init(
+        navigator: AudioNavigator,
+        title: String,
+        author: String,
+        chapterTitles: [String?],
+        initialSpeed: Double = 1.0
+    ) {
         self.navigator = navigator
+        self.title = title
+        self.author = author
+        self.chapterTitles = chapterTitles
+        self.speed = initialSpeed
         Task { cover = try? await navigator.publication.cover().get() }
     }
 
-    func onPlaybackChanged(info: MediaPlaybackInfo) { playback = info }
+    func onPlaybackChanged(info: MediaPlaybackInfo, speed: Double) {
+        playback = info
+        if abs(self.speed - speed) > 0.01 {
+            self.speed = speed
+        }
+    }
+
+    func cycleSpeed() {
+        let nextIndex = Self.speedSteps.firstIndex(where: { $0 > speed + 0.01 }) ?? 0
+        let nextSpeed = Self.speedSteps[nextIndex]
+        speed = nextSpeed
+        onSpeedChanged?(nextSpeed)
+    }
+
+    var formattedSpeed: String {
+        if abs(speed.rounded() - speed) < 0.01 {
+            return "\(Int(speed.rounded()))×"
+        }
+        return String(format: "%.2g×", speed)
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 struct AudiobookReader: View {
     @ObservedObject var model: AudiobookViewModel
 
     var body: some View {
-        VStack {
-            Spacer()
-            if let cover = model.cover {
-                Image(uiImage: cover).resizable().aspectRatio(contentMode: .fit).padding(.bottom)
+        VStack(spacing: 22) {
+            Spacer(minLength: 16)
+
+            Group {
+                if let cover = model.cover {
+                    Image(uiImage: cover)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                } else {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(AppColors.cardBackground)
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay {
+                            Image(systemName: "headphones")
+                                .font(.system(size: 48, weight: .light))
+                                .foregroundStyle(AppColors.secondaryText)
+                        }
+                }
             }
+            .frame(maxWidth: 260, maxHeight: 260)
+            .shadow(color: Color.black.opacity(0.14), radius: 18, y: 10)
+
+            VStack(spacing: 6) {
+                if !model.title.isEmpty {
+                    Text(model.title)
+                        .font(.system(.title3, design: .serif, weight: .bold))
+                        .foregroundStyle(AppColors.primaryText)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+                if !model.author.isEmpty {
+                    Text(model.author)
+                        .font(.subheadline)
+                        .foregroundStyle(AppColors.secondaryText)
+                        .lineLimit(1)
+                }
+                if let chapter = model.currentChapterTitle {
+                    Text(chapter)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppColors.accentBlue)
+                        .lineLimit(1)
+                        .padding(.top, 2)
+                }
+            }
+            .padding(.horizontal, 12)
+
             if model.playback.state == .loading {
-                ProgressView().progressViewStyle(.circular)
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .padding(.vertical, 24)
             } else {
                 if let duration = model.playback.duration, duration > 0 {
                     TimeSlider(
@@ -169,20 +303,51 @@ struct AudiobookReader: View {
                         duration: duration
                     )
                 }
-                HStack(spacing: 16) {
-                    Spacer()
+
+                HStack(spacing: 20) {
                     IconButton(systemName: "gobackward.10") { Task { await model.navigator.seek(by: -10) } }
                     IconButton(systemName: "backward.fill") { Task { await model.navigator.goBackward() } }
                         .disabled(!model.navigator.canGoBackward)
-                    IconButton(systemName: model.playback.state != .paused ? "pause.fill" : "play.fill") { model.navigator.playPause() }
+
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        model.navigator.playPause()
+                    } label: {
+                        Image(systemName: model.playback.state != .paused ? "pause.fill" : "play.fill")
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(AppColors.primaryButtonForeground)
+                            .frame(width: 64, height: 64)
+                            .background(AppColors.primaryButtonFill, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+
                     IconButton(systemName: "forward.fill") { Task { await model.navigator.goForward() } }
                         .disabled(!model.navigator.canGoForward)
                     IconButton(systemName: "goforward.30") { Task { await model.navigator.seek(by: 30) } }
-                    Spacer()
                 }
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    model.cycleSpeed()
+                } label: {
+                    Text(model.formattedSpeed)
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(AppColors.primaryText)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(AppColors.cardBackground, in: Capsule())
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.75))
+                }
+                .buttonStyle(.plain)
             }
+
+            Spacer(minLength: 16)
         }
-        .padding(40)
+        .padding(.horizontal, 28)
+        .frame(maxWidth: 460)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AppColors.paper.ignoresSafeArea())
     }
 }
 
@@ -190,21 +355,43 @@ struct TimeSlider: View {
     @Binding var time: Double
     let duration: Double
     @State private var isEditing = false
-    @State private var progress: Double = 0
+    @State private var progress: Double
+
+    init(time: Binding<Double>, duration: Double) {
+        _time = time
+        self.duration = duration
+        let initial = duration > 0 ? min(max(time.wrappedValue / duration, 0), 1) : 0
+        _progress = State(initialValue: initial)
+    }
 
     var body: some View {
-        Slider(
-            value: $progress,
-            label: { EmptyView() },
-            minimumValueLabel: { Text(formatTime(time)) },
-            maximumValueLabel: { Text(formatTime(duration)) },
-            onEditingChanged: { editing in
-                isEditing = editing
-                if !editing { time = progress * duration }
+        VStack(spacing: 4) {
+            Slider(
+                value: $progress,
+                onEditingChanged: { editing in
+                    isEditing = editing
+                    if !editing { time = progress * duration }
+                }
+            )
+            .tint(AppColors.accentBlue)
+
+            HStack {
+                Text(formatTime(isEditing ? progress * duration : time))
+                Spacer()
+                Text(formatTime(duration))
             }
-        )
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(AppColors.secondaryText)
+        }
+        .onAppear {
+            if duration > 0, !isEditing {
+                progress = min(max(time / duration, 0), 1)
+            }
+        }
         .onChange(of: time) { _, newValue in
-            if !isEditing { progress = newValue / duration }
+            if duration > 0, !isEditing {
+                progress = min(max(newValue / duration, 0), 1)
+            }
         }
     }
 
