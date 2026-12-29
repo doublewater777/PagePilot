@@ -454,11 +454,13 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         preferencesStore: AnyUserPreferencesStore<PDFPreferences>
     ) throws {
         self.preferencesStore = preferencesStore
+        var effectivePreferences = initialPreferences
+        effectivePreferences.backgroundColor = ReadiumNavigator.Color(color: .white)
         let navigator = try PDFNavigatorViewController(
             publication: publication,
             initialLocation: locator,
             config: PDFNavigatorViewController.Configuration(
-                preferences: initialPreferences,
+                preferences: effectivePreferences,
                 editingActions: ReaderEditingActions.pdfConfiguration
             )
         )
@@ -603,7 +605,16 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
             popoverHeight: 520,
             previewId: "pdfPreview",
             previewMaxHeight: 420,
-            previewFraction: 0.52
+            previewFraction: 0.52,
+            shown: { [weak self] prefs in
+                var adjusted = prefs
+                adjusted.backgroundColor = ReadiumNavigator.Color(color: .white)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.applyPDFPaperTheme(self.currentPaperPreset)
+                }
+                return adjusted
+            }
         )
     }
 
@@ -661,6 +672,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         navigator.view.backgroundColor = style.chromeAppearance.backgroundColor
         areaHighlightBannerView?.overrideUserInterfaceStyle = style.chromeAppearance.isDarkSurface ? .dark : .light
         if let pdfView = navigator.pdfView {
+            pdfView.overrideUserInterfaceStyle = .light
             pdfView.backgroundColor = style.canvasBackgroundColor
             applyOverlay(style, to: pdfView)
             renderPDFHighlights()
@@ -1182,7 +1194,18 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
                 }
             }
         }
-        pdfObserverTokens = [docToken, pageToken, visiblePagesToken, selToken]
+        let displayModeToken = NotificationCenter.default.addObserver(
+            forName: .PDFViewDisplayModeChanged,
+            object: pdfView,
+            queue: .main
+        ) { [weak self, weak pdfView] _ in
+            Task { @MainActor [weak self, weak pdfView] in
+                guard let self else { return }
+                if let pdfView { self.disableAutomaticContentInsetAdjustment(in: pdfView) }
+                self.applyPDFPaperTheme(self.currentPaperPreset)
+            }
+        }
+        pdfObserverTokens = [docToken, pageToken, visiblePagesToken, selToken, displayModeToken]
 
         if pdfView.document != nil {
             renderPDFHighlights()
