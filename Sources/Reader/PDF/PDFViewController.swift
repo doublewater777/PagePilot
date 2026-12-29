@@ -659,6 +659,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         updateQuickThemeIndicator(iconName: preset.iconName, label: preset.localizedTitle)
 
         navigator.view.backgroundColor = style.chromeAppearance.backgroundColor
+        areaHighlightBannerView?.overrideUserInterfaceStyle = style.chromeAppearance.isDarkSurface ? .dark : .light
         if let pdfView = navigator.pdfView {
             pdfView.backgroundColor = style.canvasBackgroundColor
             applyOverlay(style, to: pdfView)
@@ -734,6 +735,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         }
 
         let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+        blur.overrideUserInterfaceStyle = currentPaperPreset.isDark ? .dark : .light
         blur.translatesAutoresizingMaskIntoConstraints = false
         blur.layer.cornerRadius = 18
         blur.clipsToBounds = true
