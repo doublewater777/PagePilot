@@ -851,11 +851,17 @@ enum PDFPaperThemeStore {
     static let userDefaultsKey = "pagepilot_pdf_paper_preset"
     static let didChangeNotification = Notification.Name("PagePilot.pdfPaperPresetDidChange")
 
+    static var storedPreset: ReaderPaperPreset? {
+        UserDefaults.standard.string(forKey: userDefaultsKey)
+            .flatMap(ReaderPaperPreset.init(rawValue:))
+    }
+
+    static func resolved(for systemStyle: UIUserInterfaceStyle) -> ReaderPaperPreset {
+        storedPreset ?? (systemStyle == .dark ? .midnightInk : .morningPaper)
+    }
+
     static var current: ReaderPaperPreset {
-        get {
-            UserDefaults.standard.string(forKey: userDefaultsKey)
-                .flatMap(ReaderPaperPreset.init(rawValue:)) ?? .morningPaper
-        }
+        get { storedPreset ?? .morningPaper }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: userDefaultsKey)
             NotificationCenter.default.post(name: didChangeNotification, object: newValue)
@@ -865,10 +871,10 @@ enum PDFPaperThemeStore {
 
 private struct PDFPaperThemePickerCard: View {
     let colorScheme: ColorScheme
-    @AppStorage(PDFPaperThemeStore.userDefaultsKey) private var selectedRaw = ReaderPaperPreset.morningPaper.rawValue
+    @AppStorage(PDFPaperThemeStore.userDefaultsKey) private var selectedRaw = ""
 
     private var selected: ReaderPaperPreset {
-        ReaderPaperPreset(rawValue: selectedRaw) ?? .morningPaper
+        ReaderPaperPreset(rawValue: selectedRaw) ?? (colorScheme == .dark ? .midnightInk : .morningPaper)
     }
 
     var body: some View {

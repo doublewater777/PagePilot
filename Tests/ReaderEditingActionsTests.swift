@@ -173,6 +173,16 @@ final class ReaderEditingActionsTests: XCTestCase {
         let dark = PDFThemeOverlayStyle.resolve(for: .midnightInk)
         XCTAssertEqual(dark.compositingFilter, "differenceBlendMode")
         XCTAssertTrue(dark.chromeAppearance.isDarkSurface)
+
+        let savedKey = PDFPaperThemeStore.userDefaultsKey
+        let previous = UserDefaults.standard.string(forKey: savedKey)
+        defer {
+            if let previous { UserDefaults.standard.set(previous, forKey: savedKey) }
+            else { UserDefaults.standard.removeObject(forKey: savedKey) }
+        }
+        UserDefaults.standard.removeObject(forKey: savedKey)
+        XCTAssertEqual(PDFPaperThemeStore.resolved(for: .dark), .midnightInk)
+        XCTAssertEqual(PDFPaperThemeStore.resolved(for: .light), .morningPaper)
     }
 
     func testOutlineActiveTOCIndexMatchesPDFPageRangeInsteadOfLastItem() {

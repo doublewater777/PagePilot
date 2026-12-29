@@ -477,12 +477,19 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        applyPDFPaperTheme(currentPaperPreset)
+        applyPDFPaperTheme(PDFPaperThemeStore.resolved(for: traitCollection.userInterfaceStyle))
+
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            if PDFPaperThemeStore.storedPreset == nil {
+                self.applyPDFPaperTheme(PDFPaperThemeStore.resolved(for: self.traitCollection.userInterfaceStyle))
+            }
+        }
 
         NotificationCenter.default.publisher(for: PDFPaperThemeStore.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.applyPDFPaperTheme(PDFPaperThemeStore.current)
+                guard let self else { return }
+                self.applyPDFPaperTheme(PDFPaperThemeStore.resolved(for: self.traitCollection.userInterfaceStyle))
             }
             .store(in: &subscriptions)
     }
