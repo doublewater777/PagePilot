@@ -329,7 +329,7 @@ struct PhoneControlView: View {
         .onChange(of: isReady) { wasReady, ready in
             if ready {
                 wakeFromSlumber(haptic: false)
-                if !wasReady {
+                if !wasReady, !isExternalMode {
                     watchService.sendRemoteNoticeToSelectedIPad("remote_ready")
                 }
             }
@@ -382,7 +382,7 @@ struct PhoneControlView: View {
             wakeFromSlumber(haptic: false)
             syncVolumeBridge()
             VolumeKeyService.shared.refresh(for: volumeBridge)
-            if !isChoosing && !showPaywall && !isSending { refreshSelectedDeviceAndStatus() }
+            if !isExternalMode && !isChoosing && !showPaywall && !isSending { refreshSelectedDeviceAndStatus() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             inForeground = false
@@ -390,6 +390,7 @@ struct PhoneControlView: View {
             invalidateRemoteRequests()
         }
         .onChange(of: watchService.isIPadLinkConnected) { _, connected in
+            guard !isExternalMode else { return }
             if !connected {
                 invalidateRemoteRequests()
                 readerSnapshot = .error(WatchPageTurnErrorCode.iPadNotFound)
@@ -628,7 +629,9 @@ struct PhoneControlView: View {
             PhoneControlBlindTouchSurface(
                 isBookmarkArmored: isArmored,
                 onTouchDown: {
-                    watchService.prewarmIPadLink()
+                    if !isExternalMode {
+                        watchService.prewarmIPadLink()
+                    }
                 },
                 onArmedPreviousChanged: { armed in
                     isSwipeBackArmed = armed
@@ -691,22 +694,26 @@ struct PhoneControlView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 8)
-                    Text(turnFeedback ?? formattedProgress(clampedProgress))
+                    Text(isExternalMode
+                         ? (turns > 0 ? meL10n("external_reader_turn_count_format", turns) : externalBLE.statusBadgeText)
+                         : (turnFeedback ?? formattedProgress(clampedProgress)))
                         .font(.system(.footnote, design: .rounded).weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(turnFeedback != nil ? DarkroomRemotePalette.alertAmber : DarkroomRemotePalette.mutedInk)
                 }
 
-                GeometryReader { bar in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(Color.white.opacity(0.08))
-                        Capsule()
-                            .fill(DarkroomRemotePalette.amber.opacity(isDimmed ? 0.45 : 0.72))
-                            .frame(width: max(4, bar.size.width * clampedProgress))
+                if !isExternalMode {
+                    GeometryReader { bar in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.08))
+                            Capsule()
+                                .fill(DarkroomRemotePalette.amber.opacity(isDimmed ? 0.45 : 0.72))
+                                .frame(width: max(4, bar.size.width * clampedProgress))
+                        }
                     }
+                    .frame(height: 2.5)
                 }
-                .frame(height: 2.5)
             }
             .padding(.horizontal, 6)
             .padding(.top, 2)
@@ -926,12 +933,12 @@ struct PhoneControlView: View {
                 Text(meL10n("external_reader_title"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppColors.secondaryText)
-                Text("Beta")
+                Text(meL10n("external_reader_free_badge"))
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(AppColors.secondaryText)
+                    .foregroundStyle(AppColors.accentBlue)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
+                    .background(AppColors.accentBlue.opacity(0.12), in: Capsule())
             }
             .padding(.horizontal, 4)
 
@@ -976,40 +983,79 @@ struct PhoneControlView: View {
             default: return .orange
             }
         }()
-        return HStack(spacing: 8) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 7, height: 7)
-            Text(externalBLE.statusBadgeText)
-                .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                .foregroundStyle(DarkroomRemotePalette.mutedInk)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            Menu {
-                ForEach(ExternalReaderDevicePreset.allCases) { preset in
+        let isConnected: Bool = {
+            if case .connected = externalBLE.state { return true }
+            return false
+        }()
+        let needsBluetoothSettings: Bool = {
+            switch externalBLE.state {
+            case .unauthorized, .poweredOff: return true
+            default: return false
+            }
+        }()
+        return VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 7, height: 7)
+                Text(externalBLE.statusBadgeText)
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(DarkroomRemotePalette.mutedInk)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if needsBluetoothSettings, let url = URL(string: UIApplication.openSettingsURLString) {
                     Button {
-                        externalPreset = preset
+                        UIApplication.shared.open(url)
                     } label: {
-                        HStack {
-                            Text(preset.displayName)
-                            if externalPreset == preset {
-                                Image(systemName: "checkmark")
+                        Text(meL10n("settings_title"))
+                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(DarkroomRemotePalette.amber, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Menu {
+                    ForEach(ExternalReaderDevicePreset.allCases) { preset in
+                        Button {
+                            externalPreset = preset
+                        } label: {
+                            HStack {
+                                Text(preset.displayName)
+                                if externalPreset == preset {
+                                    Image(systemName: "checkmark")
+                                }
                             }
                         }
                     }
+                } label: {
+                    Text(externalPreset?.displayName ?? "Kindle")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(DarkroomRemotePalette.amber)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.08), in: Capsule())
                 }
-            } label: {
-                Text(externalPreset?.displayName ?? "Kindle")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(DarkroomRemotePalette.amber)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.08), in: Capsule())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Color.white.opacity(0.05), in: Capsule())
+
+            if !isConnected {
+                Text(meL10n("external_reader_pairing_footer"))
+                    .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                    .foregroundStyle(DarkroomRemotePalette.mutedInk.opacity(0.82))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+            } else if externalBLE.isActiveForWatchRelay, watchService.watchAvailability.hasKnownInstallation {
+                Text(meL10n("external_reader_watch_relay_on"))
+                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(DarkroomRemotePalette.amber.opacity(0.82))
+                    .lineLimit(1)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Color.white.opacity(0.05), in: Capsule())
     }
 
     private func trigger(_ command: PageCommand, inputMethod: PhoneControlInputMethod = .tap) {

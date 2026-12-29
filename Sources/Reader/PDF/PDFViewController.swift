@@ -500,6 +500,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
             }
         }
         pdfView.removeFromSuperview()
+        pdfView.translatesAutoresizingMaskIntoConstraints = true
         pdfView.frame = pdfSafeAreaContainer.bounds
         pdfView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         pdfSafeAreaContainer.addSubview(pdfView)

@@ -1044,6 +1044,17 @@ extension WatchPageTurnService: WCSessionDelegate {
                 replyHandler?(["status": "ignored", "reason": "invalid page command"])
                 return
             }
+            if let commandID = message["commandId"] as? String, !shouldProcessCommand(id: commandID) {
+                var dupPayload = readyPayload
+                dupPayload["didTurnPage"] = false
+                if isUnified {
+                    let skipped = Self.errorPayload(route: WatchPageTurnRoute.iPhoneRelay, code: WatchPageTurnErrorCode.iPadNotSelected, message: WatchPageTurnErrorCode.iPadNotSelected)
+                    replyHandler?(["unified": true, "iphone": dupPayload, "ipad": skipped])
+                } else {
+                    replyHandler?(dupPayload)
+                }
+                return
+            }
             ble.sendPageTurn(command == .next ? .next : .previous)
             var turnedPayload = readyPayload
             turnedPayload["didTurnPage"] = true

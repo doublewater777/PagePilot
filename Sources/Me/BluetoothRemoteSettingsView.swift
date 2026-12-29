@@ -383,7 +383,7 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
 
     /// Only intercept Apple Watch turns when an external e-reader is actually connected.
     var isActiveForWatchRelay: Bool {
-        guard watchRelayEnabled else { return false }
+        guard wantsAdvertising, watchRelayEnabled else { return false }
         if case .connected(let count) = state, count > 0 {
             return true
         }
@@ -429,7 +429,6 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
         wantsAdvertising = false
         keyUpTask?.cancel()
         keyUpTask = nil
-        subscribedCentralIDs.removeAll()
         pendingReports.removeAll()
         if let pm = peripheralManager, pm.isAdvertising {
             pm.stopAdvertising()
@@ -462,7 +461,14 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
             guard wantsAdvertising else { return }
             publishServicesAndAdvertise(pm)
         case .poweredOff:
+            subscribedCentralIDs.removeAll()
+            pendingReports.removeAll()
             state = .poweredOff
+        case .resetting:
+            subscribedCentralIDs.removeAll()
+            pendingReports.removeAll()
+            isServicePublished = false
+            state = wantsAdvertising ? .starting : .idle
         case .unauthorized:
             state = .unauthorized
         case .unsupported:
@@ -641,6 +647,7 @@ extension ExternalReaderBLEHIDService: CBPeripheralManagerDelegate {
     nonisolated func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
         MainActor.assumeIsolated {
             self.subscribedCentralIDs.insert(central.identifier)
+            guard self.wantsAdvertising else { return }
             self.state = .connected(self.subscribedCentralIDs.count)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
