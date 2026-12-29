@@ -153,14 +153,20 @@ final class ReaderEditingActionsTests: XCTestCase {
 
     func testPDFThemeOverlayStylesMatchEyeCarePresets() {
         let morning = PDFThemeOverlayStyle.resolve(for: .morningPaper)
-        XCTAssertNil(morning.compositingFilter)
+        XCTAssertEqual(morning.compositingFilter, "multiplyBlendMode")
+        XCTAssertEqual(morning.tintColor, ReaderPaperPreset.morningPaper.uiBackgroundColor)
         XCTAssertFalse(morning.chromeAppearance.isDarkSurface)
         let darkTraits = UITraitCollection(userInterfaceStyle: .dark)
         let morningCanvasInDark = morning.canvasBackgroundColor.resolvedColor(with: darkTraits)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         XCTAssertTrue(morningCanvasInDark.getRed(&r, green: &g, blue: &b, alpha: &a))
-        XCTAssertGreaterThan((r + g + b) / 3, 0.85, "Paper PDF canvas must stay light even when system Dark Mode is enabled")
-        XCTAssertEqual(morningCanvasInDark, ReaderPaperPreset.morningPaper.uiBackgroundColor.resolvedColor(with: darkTraits))
+        XCTAssertGreaterThan((r + g + b) / 3, 0.95, "Paper PDF canvas base must stay bright white so multiplyBlendMode renders uniform warm paper in Light & Dark Mode")
+
+        // Verify Midnight highlight color pre-compensation keeps yellow warm instead of inverting to blue/purple
+        let midnightYellow = PDFThemeOverlayStyle.annotationColor(for: HighlightColor.yellow.uiColor, alpha: 0.38, preset: .midnightInk)
+        var mr: CGFloat = 0, mg: CGFloat = 0, mb: CGFloat = 0, ma: CGFloat = 0
+        XCTAssertTrue(midnightYellow.getRed(&mr, green: &mg, blue: &mb, alpha: &ma))
+        XCTAssertGreaterThan(mb, mr, "Pre-compensated yellow under differenceBlendMode must have higher blue channel so post-difference output stays warm amber")
 
         let sepia = PDFThemeOverlayStyle.resolve(for: .sepia)
         XCTAssertEqual(sepia.compositingFilter, "multiplyBlendMode")

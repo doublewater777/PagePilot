@@ -247,18 +247,39 @@ enum PDFRegionOCR {
 // MARK: - PDF Eye-Care Theme Filter Config
 
 struct PDFThemeOverlayStyle: Equatable {
+    static let midnightInvertMask = UIColor(red: 235 / 255, green: 234 / 255, blue: 229 / 255, alpha: 1)
+
     let tintColor: UIColor?
     let compositingFilter: String?
     let canvasBackgroundColor: UIColor
     let chromeAppearance: ReaderThemeAppearance
 
+    /// Computes the PDF annotation tint color so highlights stay true-to-hue even under
+    /// Midnight's `differenceBlendMode` inversion layer (instead of turning yellow into blue/purple).
+    static func annotationColor(for baseColor: UIColor, alpha: CGFloat = 0.38, preset: ReaderPaperPreset) -> UIColor {
+        guard preset == .midnightInk else {
+            return baseColor.withAlphaComponent(alpha)
+        }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard baseColor.getRed(&r, green: &g, blue: &b, alpha: &a) else {
+            return baseColor.withAlphaComponent(alpha)
+        }
+        // Under differenceBlendMode with invertMask M (~0.92), white paper (1.0) becomes dark charcoal (1 - M).
+        // Multiplying white paper by (1 - r, 1 - g, 1 - b) at `alpha` pushes the post-difference output
+        // directly toward the original hue `(r, g, b)` on the dark surface.
+        let invR = max(0, min(1, 1 - r))
+        let invG = max(0, min(1, 1 - g))
+        let invB = max(0, min(1, 1 - b))
+        return UIColor(red: invR, green: invG, blue: invB, alpha: min(alpha * 1.15, 0.52))
+    }
+
     static func resolve(for preset: ReaderPaperPreset) -> PDFThemeOverlayStyle {
         switch preset {
         case .morningPaper:
             return PDFThemeOverlayStyle(
-                tintColor: nil,
-                compositingFilter: nil,
-                canvasBackgroundColor: preset.uiBackgroundColor,
+                tintColor: preset.uiBackgroundColor,
+                compositingFilter: "multiplyBlendMode",
+                canvasBackgroundColor: .white,
                 chromeAppearance: ReaderThemeAppearance(
                     backgroundColor: preset.uiBackgroundColor,
                     primaryTextColor: preset.uiTextColor,
@@ -293,9 +314,8 @@ struct PDFThemeOverlayStyle: Equatable {
             )
         case .midnightInk:
             // Soft difference blend turns pure white PDF paper & canvas gutter into #14141A charcoal and black ink into warm #EBEAE5.
-            let invertMask = UIColor(red: 235 / 255, green: 234 / 255, blue: 229 / 255, alpha: 1)
             return PDFThemeOverlayStyle(
-                tintColor: invertMask,
+                tintColor: midnightInvertMask,
                 compositingFilter: "differenceBlendMode",
                 canvasBackgroundColor: .white,
                 chromeAppearance: ReaderThemeAppearance(
@@ -402,6 +422,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
     private var highlightTapRecognizer: UITapGestureRecognizer?
     private var areaHighlightPanRecognizer: UIPanGestureRecognizer?
     private var areaHighlightPreviewView: UIView?
+    private var areaHighlightBannerView: UIView?
     private var areaHighlightStartPoint: CGPoint?
     private var isAreaHighlightMode = false
     private var pdfThemeOverlayView: UIView?
@@ -412,7 +433,15 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
 
     override var positionsArePages: Bool { true }
     override var supportsQuickThemeCycle: Bool { true }
-    override var allowsPageTurnPanGesture: Bool { !isAreaHighlightMode }
+    override var allowsPageTurnPanGesture: Bool {
+        guard !isAreaHighlightMode else { return false }
+        if let pdfView = navigator.pdfView,
+           pdfView.scaleFactorForSizeToFit > 0,
+           pdfView.scaleFactor > pdfView.scaleFactorForSizeToFit * 1.02 {
+            return false
+        }
+        return true
+    }
 
     init(
         publication: Publication,
@@ -610,12 +639,14 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
 
     override func applySearchResultHighlight(locator: Locator?) {
         activeSearchLocator = locator
-        renderPDFTransientHighlight(locator: locator, tag: PDFHighlightGeometry.searchAnnotationTag, color: HighlightColor.yellow.uiColor.withAlphaComponent(0.45))
+        let color = PDFThemeOverlayStyle.annotationColor(for: HighlightColor.yellow.uiColor, alpha: 0.45, preset: currentPaperPreset)
+        renderPDFTransientHighlight(locator: locator, tag: PDFHighlightGeometry.searchAnnotationTag, color: color)
     }
 
     override func applyTTSUtteranceHighlight(locator: Locator?) {
         activeTTSLocator = locator
-        renderPDFTransientHighlight(locator: locator, tag: PDFHighlightGeometry.ttsAnnotationTag, color: AppColors.uiAccentBlue.withAlphaComponent(0.28))
+        let color = PDFThemeOverlayStyle.annotationColor(for: AppColors.uiAccentBlue, alpha: 0.28, preset: currentPaperPreset)
+        renderPDFTransientHighlight(locator: locator, tag: PDFHighlightGeometry.ttsAnnotationTag, color: color)
     }
 
     // MARK: - PDF Eye-Care Theme Rendering
@@ -631,6 +662,9 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         if let pdfView = navigator.pdfView {
             pdfView.backgroundColor = style.canvasBackgroundColor
             applyOverlay(style, to: pdfView)
+            renderPDFHighlights()
+            applySearchResultHighlight(locator: activeSearchLocator)
+            applyTTSUtteranceHighlight(locator: activeTTSLocator)
         }
     }
 
@@ -685,6 +719,64 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
             areaHighlightPreviewView?.isHidden = true
             areaHighlightStartPoint = nil
         }
+        updateAreaHighlightBanner()
+    }
+
+    private func updateAreaHighlightBanner() {
+        guard isAreaHighlightMode else {
+            areaHighlightBannerView?.removeFromSuperview()
+            areaHighlightBannerView = nil
+            return
+        }
+        if areaHighlightBannerView?.superview === view {
+            view.bringSubviewToFront(areaHighlightBannerView!)
+            return
+        }
+
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+        blur.translatesAutoresizingMaskIntoConstraints = false
+        blur.layer.cornerRadius = 18
+        blur.clipsToBounds = true
+        blur.layer.borderWidth = 0.75
+        blur.layer.borderColor = UIColor.separator.withAlphaComponent(0.35).cgColor
+
+        let icon = UIImageView(image: UIImage(systemName: "highlighter"))
+        icon.tintColor = AppColors.uiAccentBlue
+        icon.contentMode = .scaleAspectFit
+        icon.translatesAutoresizingMaskIntoConstraints = false
+
+        let titleLabel = UILabel()
+        titleLabel.text = NSLocalizedString("pdf_area_highlight_toggle", comment: "")
+        titleLabel.font = .systemFont(ofSize: 13.5, weight: .semibold)
+        titleLabel.textColor = .label
+
+        let exitButton = UIButton(type: .system)
+        exitButton.setTitle(NSLocalizedString("done_button", comment: ""), for: .normal)
+        exitButton.titleLabel?.font = .systemFont(ofSize: 13.5, weight: .bold)
+        exitButton.setTitleColor(AppColors.uiAccentBlue, for: .normal)
+        exitButton.addTarget(self, action: #selector(toggleAreaHighlightMode), for: .touchUpInside)
+
+        let stack = UIStackView(arrangedSubviews: [icon, titleLabel, exitButton])
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        blur.contentView.addSubview(stack)
+        view.addSubview(blur)
+
+        NSLayoutConstraint.activate([
+            icon.widthAnchor.constraint(equalToConstant: 16),
+            icon.heightAnchor.constraint(equalToConstant: 16),
+            stack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 14),
+            stack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -14),
+            stack.topAnchor.constraint(equalTo: blur.contentView.topAnchor, constant: 8),
+            stack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor, constant: -8),
+            blur.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            blur.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
+        ])
+
+        areaHighlightBannerView = blur
     }
 
     private func setPDFScrollingEnabled(_ enabled: Bool, in view: UIView) {
@@ -823,7 +915,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
                 rects = PDFHighlightGeometry.fallbackRects(for: highlight.locator, in: document)
             }
             let tag = PDFHighlightGeometry.annotationTag(for: id)
-            let tint = highlight.color.uiColor.withAlphaComponent(0.38)
+            let tint = PDFThemeOverlayStyle.annotationColor(for: highlight.color.uiColor, alpha: 0.38, preset: currentPaperPreset)
             for rect in rects {
                 guard rect.page > 0, rect.page <= document.pageCount,
                       let page = document.page(at: rect.page - 1) else { continue }
@@ -1055,8 +1147,8 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
                 guard let self else { return }
                 if let pdfView { self.disableAutomaticContentInsetAdjustment(in: pdfView) }
                 self.renderPDFHighlights()
-                self.renderPDFTransientHighlight(locator: self.activeSearchLocator, tag: PDFHighlightGeometry.searchAnnotationTag, color: HighlightColor.yellow.uiColor.withAlphaComponent(0.45))
-                self.renderPDFTransientHighlight(locator: self.activeTTSLocator, tag: PDFHighlightGeometry.ttsAnnotationTag, color: AppColors.uiAccentBlue.withAlphaComponent(0.28))
+                self.applySearchResultHighlight(locator: self.activeSearchLocator)
+                self.applyTTSUtteranceHighlight(locator: self.activeTTSLocator)
             }
         }
         let pageToken = NotificationCenter.default.addObserver(
@@ -1092,8 +1184,8 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
 
         if pdfView.document != nil {
             renderPDFHighlights()
-            renderPDFTransientHighlight(locator: activeSearchLocator, tag: PDFHighlightGeometry.searchAnnotationTag, color: HighlightColor.yellow.uiColor.withAlphaComponent(0.45))
-            renderPDFTransientHighlight(locator: activeTTSLocator, tag: PDFHighlightGeometry.ttsAnnotationTag, color: AppColors.uiAccentBlue.withAlphaComponent(0.28))
+            applySearchResultHighlight(locator: activeSearchLocator)
+            applyTTSUtteranceHighlight(locator: activeTTSLocator)
         }
     }
 }
