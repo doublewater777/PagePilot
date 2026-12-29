@@ -1440,6 +1440,9 @@
 "turn_volume_on" = "Lautstärketasten einschalten";
 "turn_volume_settings" = "Lautstärketasten anpassen";
 "turn_clicker_try" = "Taste ausprobieren";
+"turn_clicker_ereader_title" = "Dein iPhone als E-Reader-Clicker";
+"turn_clicker_ereader_line" = "Bluetooth-Fernbedienung für Kindle, Kobo & Boox – inkl. Apple Watch Relay. Kostenlos.";
+"turn_clicker_ereader_start" = "E-Reader-Clicker öffnen";
 "turn_screens_title" = "Auch auf dem großen Bildschirm";
 "turn_nearby_line" = "Watch und iPhone blättern dort um";
 "turn_linked_format" = "%@ · Verbunden";

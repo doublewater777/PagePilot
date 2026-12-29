@@ -1440,6 +1440,9 @@
 "turn_volume_on" = "Activer les boutons de volume";
 "turn_volume_settings" = "Régler les boutons de volume";
 "turn_clicker_try" = "Essayer une touche";
+"turn_clicker_ereader_title" = "Votre iPhone en télécommande liseuse";
+"turn_clicker_ereader_line" = "Contrôle Bluetooth pour Kindle, Kobo et Boox, avec relais Apple Watch. Gratuit.";
+"turn_clicker_ereader_start" = "Ouvrir la télécommande";
 "turn_screens_title" = "Aussi sur un grand écran";
 "turn_nearby_line" = "La montre et l’iPhone tournent ses pages";
 "turn_linked_format" = "%@ · Connecté";

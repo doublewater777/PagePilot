@@ -1440,6 +1440,9 @@
 "turn_volume_on" = "Turn on the volume buttons";
 "turn_volume_settings" = "Adjust the volume buttons";
 "turn_clicker_try" = "Press a key";
+"turn_clicker_ereader_title" = "Turn your iPhone into an e-reader clicker";
+"turn_clicker_ereader_line" = "Bluetooth remote for Kindle, Kobo & Boox—Apple Watch relay included. Free.";
+"turn_clicker_ereader_start" = "Open E-Reader Clicker";
 "turn_screens_title" = "Also on a bigger screen";
 "turn_nearby_line" = "Your watch and iPhone turn its pages";
 "turn_linked_format" = "%@ · Connected";

@@ -1440,6 +1440,9 @@
 "turn_volume_on" = "打开音量键翻页";
 "turn_volume_settings" = "调整音量键";
 "turn_clicker_try" = "试按一下";
+"turn_clicker_ereader_title" = "手机变身墨水屏翻页器";
+"turn_clicker_ereader_line" = "蓝牙直连 Kindle / Kobo / 文石等墨水屏，支持 Apple Watch 联动翻页，免费使用。";
+"turn_clicker_ereader_start" = "打开墨水屏翻页器";
 "turn_screens_title" = "换个屏幕，也能翻";
 "turn_nearby_line" = "手表和 iPhone 都能替它翻页";
 "turn_linked_format" = "%@ · 已连上";

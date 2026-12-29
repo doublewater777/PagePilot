@@ -1440,6 +1440,9 @@
 "turn_volume_on" = "Activar los botones de volumen";
 "turn_volume_settings" = "Ajustar los botones de volumen";
 "turn_clicker_try" = "Probar una tecla";
+"turn_clicker_ereader_title" = "Tu iPhone, mando para tu e-reader";
+"turn_clicker_ereader_line" = "Mando Bluetooth para Kindle, Kobo y Boox con relevo en Apple Watch. Gratis.";
+"turn_clicker_ereader_start" = "Abrir mando e-reader";
 "turn_screens_title" = "También en una pantalla grande";
 "turn_nearby_line" = "El reloj y el iPhone pasan sus páginas";
 "turn_linked_format" = "%@ · Conectado";
