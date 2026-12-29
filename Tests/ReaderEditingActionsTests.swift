@@ -155,6 +155,12 @@ final class ReaderEditingActionsTests: XCTestCase {
         let morning = PDFThemeOverlayStyle.resolve(for: .morningPaper)
         XCTAssertNil(morning.compositingFilter)
         XCTAssertFalse(morning.chromeAppearance.isDarkSurface)
+        let darkTraits = UITraitCollection(userInterfaceStyle: .dark)
+        let morningCanvasInDark = morning.canvasBackgroundColor.resolvedColor(with: darkTraits)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        XCTAssertTrue(morningCanvasInDark.getRed(&r, green: &g, blue: &b, alpha: &a))
+        XCTAssertGreaterThan((r + g + b) / 3, 0.85, "Paper PDF canvas must stay light even when system Dark Mode is enabled")
+        XCTAssertEqual(morningCanvasInDark, ReaderPaperPreset.morningPaper.uiBackgroundColor.resolvedColor(with: darkTraits))
 
         let sepia = PDFThemeOverlayStyle.resolve(for: .sepia)
         XCTAssertEqual(sepia.compositingFilter, "multiplyBlendMode")

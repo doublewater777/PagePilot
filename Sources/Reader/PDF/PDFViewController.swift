@@ -258,7 +258,7 @@ struct PDFThemeOverlayStyle: Equatable {
             return PDFThemeOverlayStyle(
                 tintColor: nil,
                 compositingFilter: nil,
-                canvasBackgroundColor: AppColors.uiBackground,
+                canvasBackgroundColor: preset.uiBackgroundColor,
                 chromeAppearance: ReaderThemeAppearance(
                     backgroundColor: preset.uiBackgroundColor,
                     primaryTextColor: preset.uiTextColor,
@@ -620,6 +620,7 @@ final class PDFViewController: VisualReaderViewController<PDFNavigatorViewContro
         updateActivePaperPreset(preset)
         updateQuickThemeIndicator(iconName: preset.iconName, label: preset.localizedTitle)
 
+        navigator.view.backgroundColor = style.chromeAppearance.backgroundColor
         if let pdfView = navigator.pdfView {
             pdfView.backgroundColor = style.canvasBackgroundColor
             applyOverlay(style, to: pdfView)
