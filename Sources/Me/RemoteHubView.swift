@@ -216,10 +216,14 @@ struct RemoteHubView: View {
     @AppStorage(VolumeKeyService.volumeKeyEnabledKey) private var volumeKeyEnabled = false
     @AppStorage(VolumeKeySettingsView.educationSeenKey) private var volumeEducationSeen = false
 
+    private struct RemotePresentation: Identifiable {
+        let id = UUID()
+        let externalPreset: ExternalReaderDevicePreset?
+    }
+
     @State private var localizationRefreshID = AppAppearancePreferences.language.rawValue
     @State private var selectedNearbyTarget: PagePilotNearbyTarget? = PagePilotNearbySelectionStore.selectedTarget()
-    @State private var showRemote = false
-    @State private var remoteInitialExternalPreset: ExternalReaderDevicePreset? = nil
+    @State private var remotePresentation: RemotePresentation? = nil
     @State private var activeSheet: HubSheet?
     @State private var pendingGuideAction: (() -> Void)?
 
@@ -276,10 +280,9 @@ struct RemoteHubView: View {
         .sheet(isPresented: $presentation.receiver) {
             IPadReceiverView(control: control == .phone ? .phone : .watch, chooseBook: chooseBook)
         }
-        .fullScreenCover(isPresented: $showRemote, onDismiss: {
-            remoteInitialExternalPreset = nil
-            refreshTarget()
-        }) { PhoneControlView(initialExternalPreset: remoteInitialExternalPreset) }
+        .fullScreenCover(item: $remotePresentation, onDismiss: refreshTarget) { item in
+            PhoneControlView(initialExternalPreset: item.externalPreset)
+        }
         .sheet(item: $activeSheet, onDismiss: {
             refreshTarget()
             let action = pendingGuideAction
@@ -311,7 +314,7 @@ struct RemoteHubView: View {
                 onOpenWatchSettings: {
                     pendingGuideAction = { if isPhone { activeSheet = .watchSettings } else { presentation.receiver = true } }
                 },
-                onOpenPhoneRemote: isPhone ? { pendingGuideAction = { showRemote = true } } : nil
+                onOpenPhoneRemote: isPhone ? { pendingGuideAction = { remotePresentation = RemotePresentation(externalPreset: nil) } } : nil
             )
             .appSheetStyle(.content)
         }
@@ -394,7 +397,7 @@ struct RemoteHubView: View {
             action = { presentation.receiver = true }
         case .phone:
             labelKey = selectedNearbyTarget == nil ? "remote_hub_connect_ipad" : "turn_phone_start"
-            action = { showRemote = true }
+            action = { remotePresentation = RemotePresentation(externalPreset: nil) }
         case .volume:
             labelKey = volumeKeyEnabled ? "turn_volume_settings" : "turn_volume_on"
             action = {
@@ -405,8 +408,7 @@ struct RemoteHubView: View {
         case .clicker where isPhone:
             labelKey = "turn_clicker_ereader_start"
             action = {
-                remoteInitialExternalPreset = ExternalReaderBLEHIDService.shared.selectedPreset
-                showRemote = true
+                remotePresentation = RemotePresentation(externalPreset: ExternalReaderBLEHIDService.shared.selectedPreset)
             }
         case .clicker:
             labelKey = "turn_clicker_try"
@@ -443,8 +445,7 @@ struct RemoteHubView: View {
                             detail: meL10n("external_reader_row_subtitle"),
                             label: "external_reader_open"
                         ) {
-                            remoteInitialExternalPreset = ExternalReaderBLEHIDService.shared.selectedPreset
-                            showRemote = true
+                            remotePresentation = RemotePresentation(externalPreset: ExternalReaderBLEHIDService.shared.selectedPreset)
                         }
                     }
                     Divider().padding(.leading, 56)
