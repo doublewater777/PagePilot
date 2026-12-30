@@ -1990,7 +1990,17 @@
 "external_reader_next_page" = "下一页";
 "external_reader_prev_page" = "上一页";
 "external_reader_turn_count_format" = "本次已翻 %d 页";
-"external_reader_pairing_footer" = "在外部阅读器的「设置 → 蓝牙」中搜索并连接 PagePilot Remote 即可翻页（免费开放，实验性兼容不同固件）。";
+"external_reader_pairing_footer" = "在外部阅读器的「设置 → 蓝牙」中搜索并连接 PagePilot Remote 即可翻页（免费开放）。";
+"external_reader_key_page" = "翻页键";
+"external_reader_key_arrows" = "方向键";
+"external_reader_key_volume" = "音量键";
+"external_reader_pair_title" = "配对墨水屏";
+"external_reader_pair_step_1" = "在 Kindle、Kobo、文石或电脑上打开「蓝牙设置」。";
+"external_reader_pair_step_2" = "点击配对「PagePilot Remote」，连上后自动进入暗房翻页板。";
+"external_reader_key_signal_label" = "按键信号";
+"external_reader_open_pad_anyway" = "先打开翻页板试试";
+"external_reader_compat_note" = "适用于支持蓝牙翻页的墨水屏（Kobo、文石及新款蓝牙 Kindle）。如果连上翻不动，可切换上方按键信号。";
+"external_reader_watch_keep_open" = "Apple Watch 联动已就绪 · 保持此页开启即可抬腕隔空翻页";
 
 /* Visual-first Settings & Guides */
 "vol_pill_reading" = "阅读翻页";

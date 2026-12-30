@@ -182,6 +182,7 @@ struct PhoneControlView: View {
     @State private var inForeground = true
     @State private var selectedTarget: PagePilotNearbyTarget?
     @State private var externalPreset: ExternalReaderDevicePreset?
+    @State private var forceExternalPad = false
     @State private var readerSnapshot: PhoneControlSnapshot?
 
     init(initialExternalPreset: ExternalReaderDevicePreset? = nil) {
@@ -240,7 +241,17 @@ struct PhoneControlView: View {
         return readerSnapshot
     }
     private var isSending: Bool { inFlightTurns > 0 }
-    private var isReady: Bool { (isExternalMode || readerState == .ready) && !isChoosing }
+    private var isExternalConnected: Bool {
+        if case .connected = externalBLE.state { return true }
+        return false
+    }
+    private var isReady: Bool {
+        guard !isChoosing else { return false }
+        if isExternalMode {
+            return isExternalConnected || forceExternalPad
+        }
+        return readerState == .ready
+    }
     private var controlStyle: RemoteTurnControlStyle { RemoteTurnControlStyle(rawValue: controlStyleRaw) ?? .blindTap }
     private var effectiveScheme: ColorScheme { isReady || isDimmed ? .dark : colorScheme }
     private var canControlRemote: Bool { isExternalMode || proPurchase.hasProAccess }
@@ -315,7 +326,7 @@ struct PhoneControlView: View {
                     let enteredArmor = (slumberStage == .active && resolved != .active)
                     slumberStage = resolved
                     syncIdleTimerForSlumberStage()
-                    if enteredArmor {
+                    if enteredArmor && !isExternalMode {
                         watchService.sendRemoteNoticeToSelectedIPad("slumber_armed")
                     }
                 }
@@ -363,6 +374,7 @@ struct PhoneControlView: View {
                 externalBLE.selectedPreset = preset
                 externalBLE.startAdvertising()
             } else {
+                forceExternalPad = false
                 externalBLE.stopAdvertising()
             }
             syncVolumeBridge()
@@ -409,11 +421,14 @@ struct PhoneControlView: View {
                     VStack(spacing: 18) {
                         NearbyIPadList(layout: layout) {
                             externalPreset = nil
+                            forceExternalPad = false
                             isChoosing = false
                             refreshSelectedDeviceAndStatus()
                         }
                         externalReaderChooserSection
                     }
+                } else if isExternalMode {
+                    externalPairingStage(layout)
                 } else {
                     RemoteNotice { notice(layout) }
                 }
@@ -975,6 +990,132 @@ struct PhoneControlView: View {
         .padding(.top, 4)
     }
 
+    private func externalPairingStage(_ layout: PaintedLayout) -> some View {
+        let needsBluetoothSettings: Bool = {
+            switch externalBLE.state {
+            case .unauthorized, .poweredOff: return true
+            default: return false
+            }
+        }()
+        return VStack(spacing: 16) {
+            PaintedWords(title: meL10n("external_reader_pair_title"), layout: layout) {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(needsBluetoothSettings ? Color.orange : AppColors.accentBlue)
+                        .frame(width: 8, height: 8)
+                    Text(externalBLE.statusBadgeText)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppColors.secondaryText)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                externalPairingStepRow(number: "1", text: meL10n("external_reader_pair_step_1"))
+                Divider().padding(.leading, 34)
+                externalPairingStepRow(number: "2", text: meL10n("external_reader_pair_step_2"))
+            }
+            .padding(16)
+            .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+
+            // Compact preset + key signal controls
+            VStack(alignment: .leading, spacing: 10) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(ExternalReaderDevicePreset.allCases) { preset in
+                            let active = externalPreset == preset
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                externalPreset = preset
+                            } label: {
+                                Text(preset.displayName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(active ? .white : AppColors.primaryText)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(active ? AppColors.accentBlue : AppColors.cardBackground, in: Capsule())
+                                    .overlay(Capsule().stroke(active ? Color.clear : Color.primary.opacity(0.09), lineWidth: 0.75))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                HStack {
+                    Text(meL10n("external_reader_key_signal_label"))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(AppColors.secondaryText)
+                    Spacer()
+                    Picker("", selection: $externalBLE.selectedKeyProfile) {
+                        ForEach(ExternalReaderKeyProfile.allCases) { profile in
+                            Text(profile.displayName).tag(profile)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 230)
+                }
+                .padding(.top, 2)
+            }
+
+            if needsBluetoothSettings, let url = URL(string: UIApplication.openSettingsURLString) {
+                Button {
+                    UIApplication.shared.open(url)
+                } label: {
+                    Text(meL10n("settings_title"))
+                }
+                .buttonStyle(PaintedButtonStyle())
+            } else {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    forceExternalPad = true
+                } label: {
+                    Text(meL10n("external_reader_open_pad_anyway"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppColors.accentBlue)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text(meL10n("external_reader_compat_note"))
+                .font(.caption)
+                .foregroundStyle(AppColors.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8)
+
+            Button { isChoosing = true } label: {
+                Text(meL10n("remote_change"))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(AppColors.secondaryText)
+                    .frame(minHeight: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: 460)
+    }
+
+    private func externalPairingStepRow(number: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(number)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(AppColors.accentBlue, in: Circle())
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(AppColors.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+
     private var darkroomExternalStatusBar: some View {
         let dotColor: Color = {
             switch externalBLE.state {
@@ -982,10 +1123,6 @@ struct PhoneControlView: View {
             case .advertising, .starting: return DarkroomRemotePalette.amber
             default: return .orange
             }
-        }()
-        let isConnected: Bool = {
-            if case .connected = externalBLE.state { return true }
-            return false
         }()
         let needsBluetoothSettings: Bool = {
             switch externalBLE.state {
@@ -1017,43 +1154,49 @@ struct PhoneControlView: View {
                     .buttonStyle(.plain)
                 }
                 Menu {
-                    ForEach(ExternalReaderDevicePreset.allCases) { preset in
+                    ForEach(ExternalReaderKeyProfile.allCases) { profile in
                         Button {
-                            externalPreset = preset
+                            externalBLE.selectedKeyProfile = profile
                         } label: {
                             HStack {
-                                Text(preset.displayName)
-                                if externalPreset == preset {
+                                Text(profile.displayName)
+                                if externalBLE.selectedKeyProfile == profile {
                                     Image(systemName: "checkmark")
                                 }
                             }
                         }
                     }
                 } label: {
-                    Text(externalPreset?.displayName ?? "Kindle")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(DarkroomRemotePalette.amber)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.08), in: Capsule())
+                    HStack(spacing: 4) {
+                        Text(externalBLE.selectedKeyProfile.displayName)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(DarkroomRemotePalette.amber)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.08), in: Capsule())
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(Color.white.opacity(0.05), in: Capsule())
 
-            if !isConnected {
+            if isExternalConnected, externalBLE.isActiveForWatchRelay, watchService.watchAvailability.hasKnownInstallation {
+                Text(meL10n("external_reader_watch_keep_open"))
+                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(DarkroomRemotePalette.amber.opacity(0.82))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+            } else if !isExternalConnected {
                 Text(meL10n("external_reader_pairing_footer"))
                     .font(.system(size: 11.5, weight: .regular, design: .rounded))
                     .foregroundStyle(DarkroomRemotePalette.mutedInk.opacity(0.82))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
-            } else if externalBLE.isActiveForWatchRelay, watchService.watchAvailability.hasKnownInstallation {
-                Text(meL10n("external_reader_watch_relay_on"))
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(DarkroomRemotePalette.amber.opacity(0.82))
-                    .lineLimit(1)
             }
         }
     }

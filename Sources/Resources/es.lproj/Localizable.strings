@@ -1991,6 +1991,16 @@
 "external_reader_prev_page" = "Página anterior";
 "external_reader_turn_count_format" = "%d pasos en esta sesión";
 "external_reader_pairing_footer" = "Abre los ajustes Bluetooth de tu lector y enlaza PagePilot Remote.";
+"external_reader_key_page" = "Página";
+"external_reader_key_arrows" = "Flechas";
+"external_reader_key_volume" = "Volumen";
+"external_reader_pair_title" = "Enlaza tu e-reader";
+"external_reader_pair_step_1" = "Abre los ajustes de Bluetooth en tu Kindle, Kobo, Boox o PC.";
+"external_reader_pair_step_2" = "Toca «PagePilot Remote» — el mando se abrirá automáticamente al conectar.";
+"external_reader_key_signal_label" = "Señal";
+"external_reader_open_pad_anyway" = "Abrir el mando de todos modos";
+"external_reader_compat_note" = "Funciona con lectores compatibles con mandos Bluetooth (Kobo, Boox y Kindle recientes). Si no pasa página, cambia la señal.";
+"external_reader_watch_keep_open" = "Apple Watch listo — mantén esta pantalla abierta para pasar página desde tu muñeca.";
 
 /* Visual-first Settings & Guides */
 "vol_pill_reading" = "Pasa páginas";

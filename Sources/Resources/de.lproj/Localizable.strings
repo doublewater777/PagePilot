@@ -1991,6 +1991,16 @@
 "external_reader_prev_page" = "Vorherige Seite";
 "external_reader_turn_count_format" = "%d Seiten geblättert";
 "external_reader_pairing_footer" = "Öffne die Bluetooth-Einstellungen deines E-Readers und verbinde PagePilot Remote.";
+"external_reader_key_page" = "Seite";
+"external_reader_key_arrows" = "Pfeile";
+"external_reader_key_volume" = "Lautstärke";
+"external_reader_pair_title" = "E-Reader koppeln";
+"external_reader_pair_step_1" = "Öffne die Bluetooth-Einstellungen auf deinem Kindle, Kobo, Boox oder Computer.";
+"external_reader_pair_step_2" = "Tippe auf „PagePilot Remote“ — die Fernbedienung öffnet sich automatisch.";
+"external_reader_key_signal_label" = "Tastensignal";
+"external_reader_open_pad_anyway" = "Fernbedienung trotzdem öffnen";
+"external_reader_compat_note" = "Für E-Reader mit Bluetooth-Fernbedienungs-Unterstützung (Kobo, Boox, neuere Kindle). Bei Bedarf Tastensignal wechseln.";
+"external_reader_watch_keep_open" = "Apple Watch bereit — lasse diesen Bildschirm offen, um vom Handgelenk zu blättern.";
 
 /* Visual-first Settings & Guides */
 "vol_pill_reading" = "Blättern";

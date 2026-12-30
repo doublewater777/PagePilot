@@ -1991,6 +1991,16 @@
 "external_reader_prev_page" = "Previous Page";
 "external_reader_turn_count_format" = "%d turns this session";
 "external_reader_pairing_footer" = "Open Bluetooth settings on your e-reader and pair with PagePilot Remote. Free to use; compatibility depends on e-reader firmware.";
+"external_reader_key_page" = "PageDown";
+"external_reader_key_arrows" = "Arrows";
+"external_reader_key_volume" = "Volume";
+"external_reader_pair_title" = "Pair your e-reader";
+"external_reader_pair_step_1" = "Open Bluetooth settings on your Kindle, Kobo, Boox, or computer.";
+"external_reader_pair_step_2" = "Tap \"PagePilot Remote\" to pair — the darkroom remote opens automatically.";
+"external_reader_key_signal_label" = "Key Signal";
+"external_reader_open_pad_anyway" = "Open Remote Pad Anyway";
+"external_reader_compat_note" = "Works with e-readers that support Bluetooth page-turn remotes (Kobo, Boox & newer Kindle firmware). If pages don't turn, try switching Key Signal.";
+"external_reader_watch_keep_open" = "Apple Watch ready — keep this screen open to turn pages from your wrist.";
 
 /* Visual-first Settings & Guides */
 "vol_pill_reading" = "Turns Pages";

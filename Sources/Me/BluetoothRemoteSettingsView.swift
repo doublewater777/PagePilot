@@ -246,6 +246,22 @@ enum ExternalReaderTurnDirection: String, Equatable {
     case previous
 }
 
+enum ExternalReaderKeyProfile: String, CaseIterable, Identifiable {
+    case pageKeys
+    case arrowKeys
+    case volumeKeys
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .pageKeys: return meL10n("external_reader_key_page")
+        case .arrowKeys: return meL10n("external_reader_key_arrows")
+        case .volumeKeys: return meL10n("external_reader_key_volume")
+        }
+    }
+}
+
 enum ExternalReaderDevicePreset: String, CaseIterable, Identifiable {
     case kindle
     case kobo
@@ -258,17 +274,24 @@ enum ExternalReaderDevicePreset: String, CaseIterable, Identifiable {
         switch self {
         case .kindle: return "Kindle"
         case .kobo: return "Kobo"
-        case .boox: return NSLocalizedString("external_reader_preset_boox", comment: "")
-        case .presentation: return NSLocalizedString("external_reader_preset_presentation", comment: "")
+        case .boox: return meL10n("external_reader_preset_boox")
+        case .presentation: return meL10n("external_reader_preset_presentation")
         }
     }
 
     var shortHint: String {
         switch self {
-        case .kindle: return NSLocalizedString("external_reader_hint_kindle", comment: "")
-        case .kobo: return NSLocalizedString("external_reader_hint_kobo", comment: "")
-        case .boox: return NSLocalizedString("external_reader_hint_boox", comment: "")
-        case .presentation: return NSLocalizedString("external_reader_hint_presentation", comment: "")
+        case .kindle: return meL10n("external_reader_hint_kindle")
+        case .kobo: return meL10n("external_reader_hint_kobo")
+        case .boox: return meL10n("external_reader_hint_boox")
+        case .presentation: return meL10n("external_reader_hint_presentation")
+        }
+    }
+
+    var defaultKeyProfile: ExternalReaderKeyProfile {
+        switch self {
+        case .kindle, .kobo: return .pageKeys
+        case .boox, .presentation: return .arrowKeys
         }
     }
 
@@ -294,12 +317,20 @@ enum ExternalReaderDevicePreset: String, CaseIterable, Identifiable {
     }
 
     static let emptyKeyboardReport = Data(repeating: 0x00, count: 8)
+    /// 1-byte Consumer Control bitfield: bit 0 = Volume Increment (0xE9), bit 1 = Volume Decrement (0xEA).
+    static let consumerVolumeUpReport = Data([0x01])
+    static let consumerVolumeDownReport = Data([0x02])
+    static let emptyConsumerReport = Data([0x00])
 
-    /// Standard USB HID Report Descriptor for a Boot Keyboard (Report ID not prefixed so 8-byte reports work natively).
+    /// Composite BLE HID Report Map:
+    /// - Report ID 1: Standard 8-byte Keyboard (PageDown/PageUp/Right/Left)
+    /// - Report ID 2: 1-byte Consumer Control (Volume Up / Volume Down for BOOX, WeRead & Android e-readers)
     static let hidKeyboardReportMap = Data([
+        // Report ID 1: Keyboard
         0x05, 0x01,       // Usage Page (Generic Desktop)
         0x09, 0x06,       // Usage (Keyboard)
         0xA1, 0x01,       // Collection (Application)
+        0x85, 0x01,       //   Report ID (1)
         0x05, 0x07,       //   Usage Page (Key Codes)
         0x19, 0xE0,       //   Usage Minimum (224)
         0x29, 0xE7,       //   Usage Maximum (231)
@@ -319,6 +350,22 @@ enum ExternalReaderDevicePreset: String, CaseIterable, Identifiable {
         0x19, 0x00,       //   Usage Minimum (0)
         0x29, 0x65,       //   Usage Maximum (101)
         0x81, 0x00,       //   Input (Data, Array) - Keycodes
+        0xC0,             // End Collection
+        // Report ID 2: Consumer Control (Volume Up / Down)
+        0x05, 0x0C,       // Usage Page (Consumer)
+        0x09, 0x01,       // Usage (Consumer Control)
+        0xA1, 0x01,       // Collection (Application)
+        0x85, 0x02,       //   Report ID (2)
+        0x15, 0x00,       //   Logical Minimum (0)
+        0x25, 0x01,       //   Logical Maximum (1)
+        0x75, 0x01,       //   Report Size (1)
+        0x95, 0x02,       //   Report Count (2)
+        0x09, 0xE9,       //   Usage (Volume Increment)
+        0x09, 0xEA,       //   Usage (Volume Decrement)
+        0x81, 0x02,       //   Input (Data, Variable, Absolute)
+        0x75, 0x06,       //   Report Size (6)
+        0x95, 0x01,       //   Report Count (1)
+        0x81, 0x01,       //   Input (Constant) - Padding
         0xC0,             // End Collection
     ])
 }
@@ -340,9 +387,22 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
         case failed(String)
     }
 
+    private struct QueuedReport {
+        let isConsumer: Bool
+        let data: Data
+    }
+
     @Published private(set) var state: ConnectionState = .idle
     @Published var selectedPreset: ExternalReaderDevicePreset {
-        didSet { UserDefaults.standard.set(selectedPreset.rawValue, forKey: "external_reader_preset") }
+        didSet {
+            UserDefaults.standard.set(selectedPreset.rawValue, forKey: "external_reader_preset")
+            if oldValue != selectedPreset {
+                selectedKeyProfile = selectedPreset.defaultKeyProfile
+            }
+        }
+    }
+    @Published var selectedKeyProfile: ExternalReaderKeyProfile {
+        didSet { UserDefaults.standard.set(selectedKeyProfile.rawValue, forKey: "external_reader_key_profile") }
     }
     @Published private(set) var lastTurnDirection: ExternalReaderTurnDirection?
     @Published private(set) var turnCount: Int = 0
@@ -350,14 +410,16 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
 
     private var peripheralManager: CBPeripheralManager?
     private var hidReportCharacteristic: CBMutableCharacteristic?
+    private var hidConsumerReportCharacteristic: CBMutableCharacteristic?
     private var hidProtocolModeCharacteristic: CBMutableCharacteristic?
     private var hidControlPointCharacteristic: CBMutableCharacteristic?
     private var protocolModeValue: UInt8 = 0x01
     private var lastReportData: Data = ExternalReaderDevicePreset.emptyKeyboardReport
+    private var lastConsumerReportData: Data = ExternalReaderDevicePreset.emptyConsumerReport
     private var isServicePublished = false
     private var wantsAdvertising = false
     private var subscribedCentralIDs: Set<UUID> = []
-    private var pendingReports: [Data] = []
+    private var pendingReports: [QueuedReport] = []
     private var keyUpTask: Task<Void, Never>?
 
     // Standard Bluetooth SIG GATT UUIDs for HID over GATT Profile (HOGP)
@@ -377,7 +439,10 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
     private override init() {
         let saved = UserDefaults.standard.string(forKey: "external_reader_preset")
             .flatMap(ExternalReaderDevicePreset.init(rawValue:)) ?? .kindle
+        let savedProfile = UserDefaults.standard.string(forKey: "external_reader_key_profile")
+            .flatMap(ExternalReaderKeyProfile.init(rawValue:)) ?? saved.defaultKeyProfile
         self.selectedPreset = saved
+        self.selectedKeyProfile = savedProfile
         super.init()
     }
 
@@ -401,13 +466,13 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
 
     var statusBadgeText: String {
         switch state {
-        case .idle: return NSLocalizedString("external_reader_status_idle", comment: "")
-        case .starting: return NSLocalizedString("external_reader_status_starting", comment: "")
-        case .advertising: return NSLocalizedString("external_reader_status_advertising", comment: "")
-        case .connected: return NSLocalizedString("external_reader_status_connected", comment: "")
-        case .poweredOff: return NSLocalizedString("external_reader_status_bt_off", comment: "")
-        case .unauthorized: return NSLocalizedString("external_reader_status_unauthorized", comment: "")
-        case .unsupported: return NSLocalizedString("external_reader_status_unsupported", comment: "")
+        case .idle: return meL10n("external_reader_status_idle")
+        case .starting: return meL10n("external_reader_status_starting")
+        case .advertising: return meL10n("external_reader_status_advertising")
+        case .connected: return meL10n("external_reader_status_connected")
+        case .poweredOff: return meL10n("external_reader_status_bt_off")
+        case .unauthorized: return meL10n("external_reader_status_unauthorized")
+        case .unsupported: return meL10n("external_reader_status_unsupported")
         case .failed(let msg): return msg
         }
     }
@@ -437,19 +502,35 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
     }
 
     func sendPageTurn(_ direction: ExternalReaderTurnDirection) {
-        let usage = direction == .next ? selectedPreset.nextKeyUsage : selectedPreset.previousKeyUsage
-        let down = ExternalReaderDevicePreset.keyboardReport(usage: usage)
-        let up = ExternalReaderDevicePreset.emptyKeyboardReport
-
         lastTurnDirection = direction
         turnCount += 1
         keyUpTask?.cancel()
 
-        enqueueReport(down)
+        let isConsumer: Bool
+        let down: Data
+        let up: Data
+        switch selectedKeyProfile {
+        case .pageKeys:
+            isConsumer = false
+            down = ExternalReaderDevicePreset.keyboardReport(usage: direction == .next ? 0x4E : 0x4B)
+            up = ExternalReaderDevicePreset.emptyKeyboardReport
+        case .arrowKeys:
+            isConsumer = false
+            down = ExternalReaderDevicePreset.keyboardReport(usage: direction == .next ? 0x4F : 0x50)
+            up = ExternalReaderDevicePreset.emptyKeyboardReport
+        case .volumeKeys:
+            isConsumer = true
+            down = direction == .next
+                ? ExternalReaderDevicePreset.consumerVolumeDownReport
+                : ExternalReaderDevicePreset.consumerVolumeUpReport
+            up = ExternalReaderDevicePreset.emptyConsumerReport
+        }
+
+        enqueueReport(QueuedReport(isConsumer: isConsumer, data: down))
         keyUpTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 45_000_000)
             guard !Task.isCancelled else { return }
-            self?.enqueueReport(up)
+            self?.enqueueReport(QueuedReport(isConsumer: isConsumer, data: up))
         }
     }
 
@@ -514,12 +595,22 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
                 permissions: [.readable]
             )
             reportChar.descriptors = [
-                CBMutableDescriptor(type: Self.hidReportReferenceDescUUID, value: Data([0x00, 0x01]))
+                CBMutableDescriptor(type: Self.hidReportReferenceDescUUID, value: Data([0x01, 0x01]))
+            ]
+            let consumerReportChar = CBMutableCharacteristic(
+                type: Self.hidReportCharUUID,
+                properties: [.read, .notify],
+                value: nil,
+                permissions: [.readable]
+            )
+            consumerReportChar.descriptors = [
+                CBMutableDescriptor(type: Self.hidReportReferenceDescUUID, value: Data([0x02, 0x01]))
             ]
             hidReportCharacteristic = reportChar
+            hidConsumerReportCharacteristic = consumerReportChar
             hidProtocolModeCharacteristic = protocolMode
             hidControlPointCharacteristic = controlPoint
-            hidService.characteristics = [hidInfo, reportMap, controlPoint, protocolMode, reportChar]
+            hidService.characteristics = [hidInfo, reportMap, controlPoint, protocolMode, reportChar, consumerReportChar]
 
             let batteryService = CBMutableService(type: Self.batteryServiceUUID, primary: true)
             let batteryChar = CBMutableCharacteristic(
@@ -565,17 +656,25 @@ final class ExternalReaderBLEHIDService: NSObject, ObservableObject {
         state = subscribedCentralIDs.isEmpty ? .advertising : .connected(subscribedCentralIDs.count)
     }
 
-    private func enqueueReport(_ report: Data) {
-        lastReportData = report
-        guard let pm = peripheralManager, let char = hidReportCharacteristic else { return }
+    private func enqueueReport(_ report: QueuedReport) {
+        if report.isConsumer {
+            lastConsumerReportData = report.data
+        } else {
+            lastReportData = report.data
+        }
+        guard let pm = peripheralManager else { return }
         pendingReports.append(report)
-        drainPendingReports(pm: pm, characteristic: char)
+        drainPendingReports(pm: pm)
     }
 
-    private func drainPendingReports(pm: CBPeripheralManager, characteristic: CBMutableCharacteristic) {
+    private func drainPendingReports(pm: CBPeripheralManager) {
         while !pendingReports.isEmpty {
             let next = pendingReports[0]
-            let sent = pm.updateValue(next, for: characteristic, onSubscribedCentrals: nil)
+            guard let char = next.isConsumer ? hidConsumerReportCharacteristic : hidReportCharacteristic else {
+                pendingReports.removeFirst()
+                continue
+            }
+            let sent = pm.updateValue(next.data, for: char, onSubscribedCentrals: nil)
             if sent {
                 pendingReports.removeFirst()
             } else {
@@ -621,7 +720,10 @@ extension ExternalReaderBLEHIDService: CBPeripheralManagerDelegate {
             if request.characteristic.uuid == Self.hidProtocolModeCharUUID {
                 request.value = Data([self.protocolModeValue])
                 peripheral.respond(to: request, withResult: .success)
-            } else if request.characteristic.uuid == Self.hidReportCharUUID {
+            } else if request.characteristic === self.hidConsumerReportCharacteristic {
+                request.value = self.lastConsumerReportData
+                peripheral.respond(to: request, withResult: .success)
+            } else if request.characteristic === self.hidReportCharacteristic || request.characteristic.uuid == Self.hidReportCharUUID {
                 request.value = self.lastReportData
                 peripheral.respond(to: request, withResult: .success)
             } else {
@@ -666,8 +768,7 @@ extension ExternalReaderBLEHIDService: CBPeripheralManagerDelegate {
 
     nonisolated func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) {
         MainActor.assumeIsolated {
-            guard let char = self.hidReportCharacteristic else { return }
-            self.drainPendingReports(pm: peripheral, characteristic: char)
+            self.drainPendingReports(pm: peripheral)
         }
     }
 }
