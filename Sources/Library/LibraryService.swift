@@ -384,7 +384,7 @@ final class LibraryService: Loggable {
         } catch { return nil }
     }
 
-    private func ensureCanImport(additionalBookCount: Int) async throws {
+    func ensureCanImport(additionalBookCount: Int = 1) async throws {
         guard additionalBookCount > 0, !ProPurchaseManager.shared.hasProAccess else { return }
         if try await books.userBookCount() + additionalBookCount > ProPurchaseManager.freeBookLimit {
             throw LibraryError.bookLimitReached

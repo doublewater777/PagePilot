@@ -272,6 +272,7 @@ struct WebArticleImportSheet: View {
         Task { @MainActor in
             defer { isImporting = false }
             do {
+                try await library.ensureCanImport(additionalBookCount: 1)
                 let conversion: WebArticleConversionResult
                 switch currentMode {
                 case .url:

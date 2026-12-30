@@ -219,6 +219,14 @@ final class AppModule {
     }
 
     @MainActor
+    private func waitForDismissalIfNeeded(of viewController: UIViewController) async {
+        for _ in 0..<20 {
+            guard viewController.presentedViewController?.isBeingDismissed == true else { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    @MainActor
     func importFiles(_ urls: [URL]) {
         let vc = home.rootViewController
         Task {
@@ -228,8 +236,10 @@ final class AppModule {
                 try await library.service.importPublications(from: urls, sender: vc)
                 PostHogAnalytics.shared.capture("book_imported", properties: ["count": urls.count, "source": "file_picker"])
             } catch LibraryError.bookLimitReached {
+                await waitForDismissalIfNeeded(of: vc)
                 presentFormSheet(PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"), from: vc)
             } catch {
+                await waitForDismissalIfNeeded(of: vc)
                 presentError(UserError(error), from: vc)
             }
         }
@@ -330,7 +340,16 @@ extension AppModule: HomeModuleDelegate {
     func homeDidSelectGoToLibrary() { homeDidRequestImportLocalFiles() }
 
     func homeDidRequestImportLocalFiles() {
-        DispatchQueue.main.async {
+        Task { @MainActor in
+            do {
+                try await library.service.ensureCanImport(additionalBookCount: 1)
+            } catch LibraryError.bookLimitReached {
+                await waitForDismissalIfNeeded(of: home.rootViewController)
+                presentFormSheet(PaywallView(context: .bookLimit, analyticsSource: "library_book_limit"), from: home.rootViewController)
+                return
+            } catch {
+                // Fall back to opening the picker and letting import enforce the limit.
+            }
             let extraTypes: [UTType] = ["mobi", "azw", "azw3", "prc"].compactMap { UTType(filenameExtension: $0) }
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: DocumentTypes.main.supportedUTTypes + [UTType.text] + extraTypes)
             picker.allowsMultipleSelection = true

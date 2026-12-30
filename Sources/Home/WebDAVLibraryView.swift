@@ -431,6 +431,7 @@ struct WebDAVDirectoryView: View {
         Task { @MainActor in
             defer { downloadingIDs.remove(item.id) }
             do {
+                try await library.ensureCanImport(additionalBookCount: 1)
                 let localURL = try await WebDAVClient.downloadFile(item, username: account.username, password: password)
                 defer { try? FileManager.default.removeItem(at: localURL.deletingLastPathComponent()) }
                 guard let absolute = localURL.anyURL.absoluteURL else { throw WebDAVError.downloadFailed("Invalid temporary file URL") }

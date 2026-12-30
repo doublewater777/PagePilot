@@ -233,6 +233,7 @@ extension OPDSBrowseViewController: UITableViewDataSource, UITableViewDelegate {
                     self?.tableView.cellForRow(at: indexPath)?.accessoryView = nil
                 }
                 do {
+                    try await self?.library.ensureCanImport(additionalBookCount: 1)
                     guard let book = try await self?.library.importPublication(from: absolute, sender: self, progress: { _ in }) else { return }
                     if let onPublicationImported = self?.onPublicationImported { onPublicationImported(book) }
                     else { self?.presentOPDSAlert("opds_download_done".localized) }

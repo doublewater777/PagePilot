@@ -104,6 +104,7 @@ final class PublicLibraryViewModel: ObservableObject {
 
     func downloadAndImport(_ catalogBook: PublicCatalogBook, libraryService: LibraryService) async throws -> Book {
         if let existing = existingLocalBook(for: catalogBook) { return existing }
+        try await libraryService.ensureCanImport(additionalBookCount: 1)
         downloadingIDs.insert(catalogBook.id)
         defer { downloadingIDs.remove(catalogBook.id) }
 
