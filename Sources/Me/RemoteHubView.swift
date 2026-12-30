@@ -359,10 +359,7 @@ struct RemoteHubView: View {
     }
 
     private func title(of option: TourControl) -> String {
-        if option == .clicker && isPhone {
-            return "turn_clicker_ereader_title"
-        }
-        return "turn_\(option.rawValue)_title" + (option == .phone && PagePilotReaderHost.isMac ? "_mac" : "")
+        "turn_\(option.rawValue)_title" + (option == .phone && PagePilotReaderHost.isMac ? "_mac" : "")
     }
 
     private func line(for option: TourControl) -> String {
@@ -378,7 +375,7 @@ struct RemoteHubView: View {
             }
         case .phone: return "turn_phone_line"
         case .volume: return "turn_volume_line"
-        case .clicker: return isPhone ? "turn_clicker_ereader_line" : "turn_clicker_line"
+        case .clicker: return "turn_clicker_line"
         }
     }
 
@@ -405,11 +402,6 @@ struct RemoteHubView: View {
                 else if volumeEducationSeen { volumeKeyEnabled = true }
                 else { activeSheet = .volumeEducation }
             }
-        case .clicker where isPhone:
-            labelKey = "turn_clicker_ereader_start"
-            action = {
-                remotePresentation = RemotePresentation(externalPreset: ExternalReaderBLEHIDService.shared.selectedPreset)
-            }
         case .clicker:
             labelKey = "turn_clicker_try"
             action = { activeSheet = .bluetoothKeys }
@@ -428,26 +420,6 @@ struct RemoteHubView: View {
             VStack(spacing: 0) {
                 if isPhone {
                     screenRow
-                    Divider().padding(.leading, 56)
-                    if control == .clicker {
-                        TurnRow(
-                            icon: "keyboard",
-                            title: meL10n("turn_device_keys"),
-                            detail: meL10n("turn_clicker_line"),
-                            label: "turn_clicker_try"
-                        ) {
-                            activeSheet = .bluetoothKeys
-                        }
-                    } else {
-                        TurnRow(
-                            icon: "wave.3.right.circle",
-                            title: meL10n("external_reader_title"),
-                            detail: meL10n("external_reader_row_subtitle"),
-                            label: "external_reader_open"
-                        ) {
-                            remotePresentation = RemotePresentation(externalPreset: ExternalReaderBLEHIDService.shared.selectedPreset)
-                        }
-                    }
                     Divider().padding(.leading, 56)
                 }
                 if !PagePilotReaderHost.isMac {

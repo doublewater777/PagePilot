@@ -418,14 +418,11 @@ struct PhoneControlView: View {
         PaintedReader { layout in
             RemoteStage(layout: layout.wholeWidth, turns: turns) {
                 if isChoosing || (!isExternalMode && readerState == .unselected) {
-                    VStack(spacing: 18) {
-                        NearbyIPadList(layout: layout) {
-                            externalPreset = nil
-                            forceExternalPad = false
-                            isChoosing = false
-                            refreshSelectedDeviceAndStatus()
-                        }
-                        externalReaderChooserSection
+                    NearbyIPadList(layout: layout) {
+                        externalPreset = nil
+                        forceExternalPad = false
+                        isChoosing = false
+                        refreshSelectedDeviceAndStatus()
                     }
                 } else if isExternalMode {
                     externalPairingStage(layout)
