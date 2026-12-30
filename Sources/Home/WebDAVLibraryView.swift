@@ -327,7 +327,12 @@ struct WebDAVDirectoryView: View {
                 .accessibilityLabel(homeL10n("webdav_filter_books_only"))
             }
         }
-        .sheet(isPresented: $showBookLimitPaywall) { PaywallView(context: .bookLimit, analyticsSource: "webdav_book_limit") }
+        .sheet(isPresented: $showBookLimitPaywall) {
+            PaywallView(
+                context: ProPurchaseManager.shared.hasProAccess ? .bookLimit : .webDAV,
+                analyticsSource: ProPurchaseManager.shared.hasProAccess ? "webdav_book_limit" : "webdav_pro_gate"
+            )
+        }
         .task { if items.isEmpty { await loadDirectory() } }
     }
 
@@ -430,6 +435,10 @@ struct WebDAVDirectoryView: View {
 
         Task { @MainActor in
             defer { downloadingIDs.remove(item.id) }
+            guard ProPurchaseManager.shared.hasProAccess else {
+                showBookLimitPaywall = true
+                return
+            }
             do {
                 try await library.ensureCanImport(additionalBookCount: 1)
                 let localURL = try await WebDAVClient.downloadFile(item, username: account.username, password: password)

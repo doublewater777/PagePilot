@@ -8,7 +8,7 @@ import SafariServices
 import SwiftUI
 
 enum PaywallContext: Equatable {
-    case general, iPadWatchRelay, cloudSync, bookLimit, notesLimit, readingStats, aiBookPicker
+    case general, iPadWatchRelay, cloudSync, bookLimit, notesLimit, readingStats, aiBookPicker, knowledgeSync, webDAV, autoPageTurn
     case postReadingOffer(PostReadingTrialOfferPolicy.Moment)
     case ended
 }
@@ -67,6 +67,9 @@ struct PaywallView: View {
         case .notesLimit: return (homeL10n("paywall_notes_limit_title"), homeL10n("paywall_notes_limit_subtitle", ProPurchaseManager.freeHighlightLimit))
         case .readingStats: return (homeL10n("stats_locked_title"), homeL10n("stats_locked_line"))
         case .aiBookPicker: return (homeL10n("paywall_ai_picker_title"), homeL10n("paywall_ai_picker_subtitle"))
+        case .knowledgeSync: return (homeL10n("paywall_knowledge_sync_title"), homeL10n("paywall_knowledge_sync_subtitle"))
+        case .webDAV: return (homeL10n("paywall_webdav_title"), homeL10n("paywall_webdav_subtitle"))
+        case .autoPageTurn: return (homeL10n("paywall_auto_turn_title"), homeL10n("paywall_auto_turn_subtitle"))
         case .postReadingOffer(.firstReading):
             let anchor = PostReadingTrialOfferPolicy.valueAnchor(isWatchActivated: OnboardingProgressStore().load(platform: .iPhone).isWatchSetupComplete)
             return (homeL10n("paywall_post_reading_title"), homeL10n(anchor.subtitleKey))
@@ -83,14 +86,19 @@ struct PaywallView: View {
     private var points: [(icon: String, key: String)] {
         let books = ("books.vertical", "paywall_point_books"), sync = ("icloud", "paywall_cloud_sync_title")
         let remote = ("ipad.and.iphone", "paywall_point_watch"), notes = ("highlighter", "paywall_point_notes")
+        let knowledge = ("arrow.triangle.2.circlepath.doc.on.clipboard", "paywall_point_knowledge_sync")
+        let webDAV = ("externaldrive.connected.to.line.below", "paywall_point_webdav")
+        let autoTurn = ("play.circle", "paywall_point_auto_turn")
         let aiPicker = ("sparkle", "paywall_point_ai_picker")
-        let includeLibraryAI = publicLibraryAvailability.isAvailable
         switch context {
-        case .aiBookPicker: return [aiPicker, books, sync]
-        case .iPadWatchRelay: return includeLibraryAI ? [books, sync, notes, aiPicker] : [books, sync, notes]
-        case .cloudSync: return includeLibraryAI ? [books, notes, remote, aiPicker] : [books, notes, remote]
-        case .notesLimit: return includeLibraryAI ? [notes, books, sync, aiPicker] : [notes, books, sync]
-        default: return includeLibraryAI ? [books, remote, sync, aiPicker] : [books, remote, sync]
+        case .knowledgeSync: return [knowledge, notes, books, sync]
+        case .webDAV: return [webDAV, books, sync, knowledge]
+        case .autoPageTurn: return [autoTurn, remote, books, sync]
+        case .aiBookPicker: return [aiPicker, books, knowledge, sync]
+        case .iPadWatchRelay: return [remote, autoTurn, books, sync]
+        case .cloudSync: return [sync, webDAV, knowledge, books]
+        case .notesLimit: return [notes, knowledge, books, sync]
+        default: return [books, remote, autoTurn, sync, knowledge]
         }
     }
 
@@ -104,6 +112,8 @@ struct PaywallView: View {
             PostReadingTrialOfferPolicy.markShown("paywall")
             if analyticsSource == ReadingMilestonePaywallPolicy.analyticsSource {
                 ReadingMilestonePaywallPolicy.markShown()
+            } else if analyticsSource == DayZeroOnboardingPaywallPolicy.analyticsSource {
+                DayZeroOnboardingPaywallPolicy.markShown()
             }
             Task {
                 await loadProductsIfNeeded()

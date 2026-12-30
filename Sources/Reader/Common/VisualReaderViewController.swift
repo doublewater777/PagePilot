@@ -929,6 +929,12 @@ class VisualReaderViewController<N: UIViewController & Navigator>: ReaderViewCon
         if autoTurnController.isActive {
             autoTurnController.stop()
         } else {
+            guard ProPurchaseManager.shared.hasProAccess else {
+                let paywall = UIHostingController(rootView: PaywallView(context: .autoPageTurn, analyticsSource: "reader_auto_turn"))
+                paywall.modalPresentationStyle = .formSheet
+                present(paywall, animated: true)
+                return
+            }
             installAutoTurnOverlayIfNeeded()
             navigationBarHidden = true
             autoTurnController.start()

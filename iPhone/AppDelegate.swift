@@ -87,9 +87,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
         UNUserNotificationCenter.current().delegate = self
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-ResetOnboarding") {
-            for key in [hasSeenOnboardingKey, "pagepilot.reader.pageTurnHintShown", OnboardingSamplePublication.initialSeedDoneKey] {
+            for key in [hasSeenOnboardingKey, "pagepilot.reader.pageTurnHintShown", OnboardingSamplePublication.initialSeedDoneKey, PostReadingTrialOfferPolicy.defaultsKey] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
+            DayZeroOnboardingPaywallPolicy.reset()
             OnboardingProgressStore().reset()
         }
         #endif
@@ -490,6 +491,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
             onFlowChange: { progressStore.save($0) },
             onOpenPublication: { [weak self, weak window] rawBookID, _ in
                 guard let self, let window else { return }
+                DayZeroOnboardingPaywallPolicy.markEligibleOnOnboardingComplete()
                 window.rootViewController = main
                 Task {
                     guard let book = try? await self.app.books.get(Book.Id(rawValue: rawBookID)) else { return }
@@ -499,6 +501,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UITabBarControllerDelegat
             onFinish: { [weak self, weak window] in
                 guard let self, let window else { return }
                 self.hasSeenOnboarding = true
+                DayZeroOnboardingPaywallPolicy.markEligibleOnOnboardingComplete()
                 UIView.transition(with: window, duration: 0.45, options: .transitionCrossDissolve) {
                     UIView.performWithoutAnimation { window.rootViewController = main }
                 }

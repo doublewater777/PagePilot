@@ -264,6 +264,51 @@ struct ReadingMilestonePaywallPolicy {
     }
 }
 
+// MARK: - Day-0 Post-Onboarding Paywall Policy
+
+struct DayZeroOnboardingPaywallPolicy {
+    static let eligibleKey = "pagepilot_day0_onboarding_paywall_eligible_v1"
+    static let shownKey = "pagepilot_day0_onboarding_paywall_shown_v1"
+    static let analyticsSource = "day0_onboarding"
+
+    static func markEligibleOnOnboardingComplete(defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: shownKey) else { return }
+        defaults.set(true, forKey: eligibleKey)
+    }
+
+    static func markShown(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: shownKey)
+        defaults.removeObject(forKey: eligibleKey)
+    }
+
+    static func reset(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: eligibleKey)
+        defaults.removeObject(forKey: shownKey)
+    }
+
+    static func shouldPresent(
+        hasProAccess: Bool,
+        isEligible: Bool,
+        hasShown: Bool,
+        isWelcomeOfferActive: Bool
+    ) -> Bool {
+        !hasProAccess && isEligible && !hasShown && !isWelcomeOfferActive
+    }
+
+    static func shouldPresentNow(
+        hasProAccess: Bool,
+        isWelcomeOfferActive: Bool,
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        shouldPresent(
+            hasProAccess: hasProAccess,
+            isEligible: defaults.bool(forKey: eligibleKey),
+            hasShown: defaults.bool(forKey: shownKey),
+            isWelcomeOfferActive: isWelcomeOfferActive
+        )
+    }
+}
+
 // MARK: - Keychain Sync Bridge
 
 private struct PaywallExperimentKeychainRecord: Codable, Equatable {

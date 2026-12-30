@@ -2035,3 +2035,14 @@
 "shortcuts_flow_bedtime_result" = "切深夜墨色开读";
 "shortcuts_flow_quotes_trigger" = "每日清晨定时";
 "shortcuts_flow_quotes_result" = "推送 / 导出书摘";
+
+/* Pro Entitlements: Obsidian/Notion, WebDAV & Auto Page Turn */
+"paywall_knowledge_sync_title" = "书摘直通 Obsidian 与 Notion";
+"paywall_knowledge_sync_subtitle" = "一键把整库书摘和批注同步到你的知识库。";
+"paywall_webdav_title" = "直连你的 WebDAV 与 NAS 书库";
+"paywall_webdav_subtitle" = "直接浏览并导入坚果云、Alist、Nextcloud 和群晖上的书。";
+"paywall_auto_turn_title" = "自动翻页，双手彻底松开";
+"paywall_auto_turn_subtitle" = "按你的阅读节奏自动翻页，还带定时暂停。";
+"paywall_point_knowledge_sync" = "Obsidian、Notion 书摘一键同步";
+"paywall_point_webdav" = "WebDAV / NAS 私有云书库直连";
+"paywall_point_auto_turn" = "解放双手自动翻页与定时暂停";

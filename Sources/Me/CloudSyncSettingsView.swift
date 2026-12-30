@@ -710,9 +710,11 @@ struct KnowledgeSyncSettingsView: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @State private var selectedDestination: Destination = .obsidian
     @State private var vaultName: String? = ObsidianVaultSyncService.savedFolderName
     @State private var showFolderPicker = false
+    @State private var paywallSource: String?
     @State private var obsidianBusy = false
     @State private var obsidianStatus: String?
 
@@ -768,6 +770,18 @@ struct KnowledgeSyncSettingsView: View {
                 }
             }
         }
+        .sheet(isPresented: Binding(get: { paywallSource != nil }, set: { if !$0 { paywallSource = nil } })) {
+            PaywallView(context: .knowledgeSync, analyticsSource: paywallSource ?? "knowledge_sync")
+        }
+    }
+
+    private var proCapsuleBadge: some View {
+        Text("PRO")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(AppColors.horizontalGradient, in: Capsule())
     }
 
     private var obsidianCard: some View {
@@ -790,7 +804,9 @@ struct KnowledgeSyncSettingsView: View {
                             .foregroundStyle(vaultName == nil ? AppColors.secondaryText : AppColors.accentBlue)
                     }
                     Spacer()
-                    if vaultName != nil {
+                    if !proPurchase.hasProAccess {
+                        proCapsuleBadge
+                    } else if vaultName != nil {
                         Button(meL10n("knowledge_obsidian_change_folder")) {
                             showFolderPicker = true
                         }
@@ -800,6 +816,10 @@ struct KnowledgeSyncSettingsView: View {
                 }
 
                 Button {
+                    guard proPurchase.hasProAccess else {
+                        paywallSource = "knowledge_sync_obsidian"
+                        return
+                    }
                     if vaultName == nil {
                         showFolderPicker = true
                     } else {
@@ -809,6 +829,8 @@ struct KnowledgeSyncSettingsView: View {
                     HStack(spacing: 8) {
                         if obsidianBusy {
                             ProgressView().controlSize(.small).tint(.white)
+                        } else if !proPurchase.hasProAccess {
+                            Image(systemName: "lock.fill")
                         } else {
                             Image(systemName: vaultName == nil ? "folder.badge.plus" : "arrow.triangle.2.circlepath")
                         }
@@ -910,14 +932,23 @@ struct KnowledgeSyncSettingsView: View {
                             .foregroundStyle(AppColors.accentBlue)
                     }
                     Spacer()
+                    if !proPurchase.hasProAccess {
+                        proCapsuleBadge
+                    }
                 }
 
                 Button {
+                    guard proPurchase.hasProAccess else {
+                        paywallSource = "knowledge_sync_notion"
+                        return
+                    }
                     syncNotion()
                 } label: {
                     HStack(spacing: 8) {
                         if notionBusy {
                             ProgressView().controlSize(.small).tint(.white)
+                        } else if !proPurchase.hasProAccess {
+                            Image(systemName: "lock.fill")
                         } else {
                             Image(systemName: "arrow.up.doc")
                         }
@@ -1008,6 +1039,10 @@ struct KnowledgeSyncSettingsView: View {
     }
 
     private func syncObsidian() {
+        guard proPurchase.hasProAccess else {
+            paywallSource = "knowledge_sync_obsidian"
+            return
+        }
         obsidianBusy = true
         obsidianStatus = nil
         Task {
@@ -1035,6 +1070,10 @@ struct KnowledgeSyncSettingsView: View {
     }
 
     private func syncNotion() {
+        guard proPurchase.hasProAccess else {
+            paywallSource = "knowledge_sync_notion"
+            return
+        }
         notionBusy = true
         notionStatus = nil
         NotionNotesSyncService.saveToken(notionToken)

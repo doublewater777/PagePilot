@@ -220,7 +220,7 @@ enum PostReadingTrialOfferPolicy {
         }
     }
 
-    private static let defaultsKey = "pagepilot_pro_offers_shown"
+    static let defaultsKey = "pagepilot_pro_offers_shown"
 
     static func shown(defaults: UserDefaults = .standard) -> [String: Date] {
         var shown = defaults.dictionary(forKey: defaultsKey) as? [String: Date] ?? [:]

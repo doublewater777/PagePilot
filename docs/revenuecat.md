@@ -53,9 +53,14 @@ Implemented in `Sources/Store/PaywallExperiment.swift` and `Sources/Store/ProPur
   - Free bookshelf limit: **2 Books** (`freeBookLimit = 2`, tightened from 5; excludes the built-in sample book). Legacy free users who already have 3–5 books retain full access to open and read their existing library; only importing additional books beyond the 2-book free limit is gated.
   - Free highlight/note limit: **10 Highlights** (`freeHighlightLimit = 10`)
   - iCloud Sync (`PaywallContext.cloudSync`)
+  - Obsidian Vault & Notion API Knowledge Sync (`PaywallContext.knowledgeSync`; Calibre OPDS remains free)
+  - WebDAV / NAS Cloud Libraries (`PaywallContext.webDAV`)
+  - Hands-free Auto Page Turn (`PaywallContext.autoPageTurn`)
   - Nearby iPad / Mac Watch & iPhone Remote relay (`PaywallContext.iPadWatchRelay`)
   - Historical reading stats (`PaywallContext.readingStats`)
-  - Public Library **For You** AI book picker (`PaywallContext.aiBookPicker`), whose Pro benefit bullet (`paywall_point_ai_picker`) is shown on `PaywallView` **only** when `PublicLibraryAvailabilityService.shared.isAvailable == true`.
+  - Public Library **For You** AI book picker (`PaywallContext.aiBookPicker`)
+- **Day-0 Post-Onboarding Paywall (`DayZeroOnboardingPaywallPolicy` in `Sources/Store/PaywallExperiment.swift`)**:
+  - One-time dismissible paywall (`PaywallContext.general`, `analyticsSource: "day0_onboarding"`) armed when a fresh user completes or skips `OnboardingView` and presented smoothly in `HomeView.suggest()` (never triggered for upgrading existing users or Pro users).
 - **Long-Tail Reading Milestone Paywall (`ReadingMilestonePaywallPolicy` in `Sources/Store/PaywallExperiment.swift`)**:
   - One-time non-intrusive paywall (`PaywallContext.general`, `analyticsSource: "reading_milestone"`, persisted under `UserDefaults` key `pagepilot_milestone_paywall_shown_v1`) presented in `HomeView.suggest()` only when returning to `HomeView` (never interrupting active reading).
   - Eligible when a user is non-Pro, has not previously seen the milestone paywall, is not in an active 24h Welcome Special Offer countdown, and has reached **≥ 3 distinct reading days OR ≥ 3,600 seconds (60 min) cumulative reading time**.

@@ -2035,3 +2035,14 @@
 "shortcuts_flow_bedtime_result" = "Encre de minuit";
 "shortcuts_flow_quotes_trigger" = "Chaque matin";
 "shortcuts_flow_quotes_result" = "Citation / Export";
+
+/* Pro Entitlements: Obsidian/Notion, WebDAV & Auto Page Turn */
+"paywall_knowledge_sync_title" = "Vos notes vers Obsidian et Notion";
+"paywall_knowledge_sync_subtitle" = "Synchronisez vos surlignages et notes dans votre base en un seul geste.";
+"paywall_webdav_title" = "Connectez votre bibliothèque WebDAV et NAS";
+"paywall_webdav_subtitle" = "Parcourez et importez vos livres depuis Nextcloud, Alist ou votre NAS.";
+"paywall_auto_turn_title" = "Défilement automatique à votre rythme";
+"paywall_auto_turn_subtitle" = "Tournez les pages sans les mains, avec minuteur de veille intégré.";
+"paywall_point_knowledge_sync" = "Sync Obsidian et Notion en un geste";
+"paywall_point_webdav" = "Bibliothèques cloud WebDAV et NAS";
+"paywall_point_auto_turn" = "Défilement automatique sans les mains";

@@ -903,6 +903,12 @@ struct HomeView: View {
             } else if case let .endsSoon(end) = notice {
                 guard isFree else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proEnd = end }
+            } else if isFree, !hasOfferedPro,
+                      DayZeroOnboardingPaywallPolicy.shouldPresentNow(
+                          hasProAccess: proPurchase.hasProAccess,
+                          isWelcomeOfferActive: proPurchase.isWelcomeOfferActive
+                      ) {
+                offerPro(.general, source: DayZeroOnboardingPaywallPolicy.analyticsSource)
             } else if isFree, let moment = offerMoment {
                 let key = PostReadingTrialOfferPolicy.key(moment)
                 PostReadingTrialOfferPolicy.markShown(key)

@@ -201,11 +201,12 @@ final class RemoteHubPresentation: ObservableObject {
 
 struct RemoteHubView: View {
     private enum HubSheet: String, Identifiable {
-        case autoTurn, watchSettings, volumeSettings, volumeEducation, bluetoothKeys, paywall, settings, guide
+        case autoTurn, autoTurnPaywall, watchSettings, volumeSettings, volumeEducation, bluetoothKeys, paywall, settings, guide
         var id: String { rawValue }
     }
 
     @ObservedObject var presentation: RemoteHubPresentation
+    @ObservedObject private var proPurchase = ProPurchaseManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -295,6 +296,8 @@ struct RemoteHubView: View {
     private func sheetContent(for sheet: HubSheet) -> some View {
         switch sheet {
         case .autoTurn: AutoTurnSettingsSheet()
+        case .autoTurnPaywall:
+            PaywallView(context: .autoPageTurn, analyticsSource: "remote_hub_auto_turn")
         case .watchSettings: DoneSheet { WatchSettingsView() }
         case .volumeSettings: DoneSheet { VolumeKeySettingsView() }
         case .bluetoothKeys: DoneSheet { BluetoothRemoteSettingsView() }
@@ -424,7 +427,9 @@ struct RemoteHubView: View {
                 }
                 if !PagePilotReaderHost.isMac {
                     TurnRow(icon: "play.circle", title: meL10n("reader_bar_auto_turn"),
-                            detail: meL10n("turn_auto_line")) { activeSheet = .autoTurn }
+                            detail: meL10n("turn_auto_line"), showsProBadge: !proPurchase.hasProAccess) {
+                        activeSheet = proPurchase.hasProAccess ? .autoTurn : .autoTurnPaywall
+                    }
                 }
             }
             .background(AppColors.cardBackground, in: RoundedRectangle(cornerRadius: 18))
@@ -481,6 +486,7 @@ struct TurnRow: View {
     let detail: String
     var label: String?
     var isBusy = false
+    var showsProBadge = false
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -510,7 +516,17 @@ struct TurnRow: View {
                         .frame(minHeight: 34)
                         .background(AppColors.progressTrack, in: Capsule())
                 } else {
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AppColors.tertiaryText)
+                    HStack(spacing: 8) {
+                        if showsProBadge {
+                            Text("PRO")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(AppColors.horizontalGradient, in: Capsule())
+                        }
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(AppColors.tertiaryText)
+                    }
                 }
             }
             .padding(.horizontal, 16)

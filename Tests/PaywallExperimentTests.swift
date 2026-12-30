@@ -644,6 +644,72 @@ final class PaywallExperimentTests: XCTestCase {
         )
     }
 
+    func testDayZeroOnboardingPaywallPolicyGuardsAndOneTimePersistence() {
+        // Existing/upgrading users who never triggered fresh onboarding completion are NOT eligible.
+        XCTAssertFalse(
+            DayZeroOnboardingPaywallPolicy.shouldPresentNow(
+                hasProAccess: false,
+                isWelcomeOfferActive: false,
+                defaults: defaults
+            )
+        )
+
+        // Fresh user finishes onboarding -> becomes eligible once.
+        DayZeroOnboardingPaywallPolicy.markEligibleOnOnboardingComplete(defaults: defaults)
+        XCTAssertTrue(
+            DayZeroOnboardingPaywallPolicy.shouldPresentNow(
+                hasProAccess: false,
+                isWelcomeOfferActive: false,
+                defaults: defaults
+            )
+        )
+
+        // Pro users and active welcome-offer users are suppressed.
+        XCTAssertFalse(
+            DayZeroOnboardingPaywallPolicy.shouldPresentNow(
+                hasProAccess: true,
+                isWelcomeOfferActive: false,
+                defaults: defaults
+            )
+        )
+        XCTAssertFalse(
+            DayZeroOnboardingPaywallPolicy.shouldPresentNow(
+                hasProAccess: false,
+                isWelcomeOfferActive: true,
+                defaults: defaults
+            )
+        )
+
+        // Once shown, persists permanently and re-arming is a no-op until explicit reset.
+        DayZeroOnboardingPaywallPolicy.markShown(defaults: defaults)
+        XCTAssertFalse(
+            DayZeroOnboardingPaywallPolicy.shouldPresentNow(
+                hasProAccess: false,
+                isWelcomeOfferActive: false,
+                defaults: defaults
+            )
+        )
+        DayZeroOnboardingPaywallPolicy.markEligibleOnOnboardingComplete(defaults: defaults)
+        XCTAssertFalse(
+            DayZeroOnboardingPaywallPolicy.shouldPresentNow(
+                hasProAccess: false,
+                isWelcomeOfferActive: false,
+                defaults: defaults
+            )
+        )
+
+        // Reset clears both keys cleanly.
+        DayZeroOnboardingPaywallPolicy.reset(defaults: defaults)
+        DayZeroOnboardingPaywallPolicy.markEligibleOnOnboardingComplete(defaults: defaults)
+        XCTAssertTrue(
+            DayZeroOnboardingPaywallPolicy.shouldPresentNow(
+                hasProAccess: false,
+                isWelcomeOfferActive: false,
+                defaults: defaults
+            )
+        )
+    }
+
     // MARK: - Helpers
 
     private func localizedBundle(_ code: String) throws -> Bundle {

@@ -443,14 +443,32 @@ struct MeView: View {
 
             rowDivider
 
-            navRow(
-                icon: "arrow.triangle.2.circlepath.doc.on.clipboard",
-                color: AppColors.accentBlue,
-                titleKey: "knowledge_sync_title",
-                trailing: "Obsidian · Notion"
-            ) {
-                KnowledgeSyncSettingsView()
+            NavigationLink {
+                LazyView(KnowledgeSyncSettingsView()).navigationBarTitleDisplayMode(.inline)
+            } label: {
+                HStack(spacing: 10) {
+                    MeRow(
+                        icon: "arrow.triangle.2.circlepath.doc.on.clipboard",
+                        iconColor: AppColors.accentBlue,
+                        title: meL10n("knowledge_sync_title"),
+                        trailingText: "Obsidian · Notion"
+                    )
+                    if !proPurchase.hasProAccess {
+                        Text("PRO")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(AppColors.horizontalGradient, in: Capsule())
+                    }
+                    MeChevron()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
             rowDivider
 

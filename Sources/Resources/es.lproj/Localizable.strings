@@ -2035,3 +2035,14 @@
 "shortcuts_flow_bedtime_result" = "Tinta Medianoche";
 "shortcuts_flow_quotes_trigger" = "Cada mañana";
 "shortcuts_flow_quotes_result" = "Cita / Exportar";
+
+/* Pro Entitlements: Obsidian/Notion, WebDAV & Auto Page Turn */
+"paywall_knowledge_sync_title" = "Tus citas directo a Obsidian y Notion";
+"paywall_knowledge_sync_subtitle" = "Sincroniza todos tus subrayados y notas con tu bóveda en un toque.";
+"paywall_webdav_title" = "Conecta tu biblioteca WebDAV y NAS";
+"paywall_webdav_subtitle" = "Explora e importa libros directo desde Nextcloud, Alist o tu NAS.";
+"paywall_auto_turn_title" = "Paso automático a tu propio ritmo";
+"paywall_auto_turn_subtitle" = "Pasa páginas sin manos al ritmo de tu lectura, con temporizador de sueño.";
+"paywall_point_knowledge_sync" = "Sincronización con Obsidian y Notion";
+"paywall_point_webdav" = "Bibliotecas en la nube WebDAV y NAS";
+"paywall_point_auto_turn" = "Paso automático de páginas sin manos";

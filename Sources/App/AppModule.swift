@@ -374,6 +374,14 @@ extension AppModule: HomeModuleDelegate {
 
     func homeDidRequestWebDAV() {
         Task { @MainActor in
+            guard ProPurchaseManager.shared.hasProAccess else {
+                await waitForDismissalIfNeeded(of: home.rootViewController)
+                presentFormSheet(
+                    PaywallView(context: .webDAV, analyticsSource: "add_content_webdav"),
+                    usePresentedHost: true
+                )
+                return
+            }
             presentFormSheet(
                 WebDAVLibraryView(library: library.service, onOpenBook: { [weak self] in self?.scheduleOpenImportedBook($0) }),
                 usePresentedHost: true
