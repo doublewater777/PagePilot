@@ -343,7 +343,7 @@
 /* Paywall */
 "paywall_title" = "Vom Schreibtisch zur Bücherwand";
 "paywall_pro_badge" = "Jährlich empfohlen";
-"paywall_feature_unlimited_books" = "Unbegrenzt viele Bücher (kostenlose Version speichert bis zu 5)";
+"paywall_feature_unlimited_books" = "Unbegrenzt viele Bücher (kostenlose Version speichert bis zu 2)";
 "paywall_feature_ipad_page_turn" = "Mit der Apple Watch auf dem iPad / Mac umblättern";
 "paywall_feature_streak_title" = "Leseserien";
 "paywall_feature_streak_subtitle" = "Ihren Rhythmus verfolgen";

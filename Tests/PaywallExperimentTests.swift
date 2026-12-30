@@ -542,6 +542,108 @@ final class PaywallExperimentTests: XCTestCase {
         XCTAssertTrue(manager.offerProducts.isEmpty)
     }
 
+    // MARK: - Long-Tail Reading Milestone Paywall Policy
+
+    func testReadingMilestonePaywallTriggersAtThreeDistinctDaysOrSixtyCumulativeMinutes() {
+        XCTAssertEqual(ReadingMilestonePaywallPolicy.shownKey, "pagepilot_milestone_paywall_shown_v1")
+        XCTAssertEqual(ReadingMilestonePaywallPolicy.analyticsSource, "reading_milestone")
+        XCTAssertEqual(ReadingMilestonePaywallPolicy.minimumDistinctReadingDays, 3)
+        XCTAssertEqual(ReadingMilestonePaywallPolicy.minimumCumulativeReadingSeconds, 3_600)
+
+        // Below both thresholds -> does not trigger.
+        XCTAssertFalse(
+            ReadingMilestonePaywallPolicy.shouldPresent(
+                hasProAccess: false,
+                distinctReadingDays: 2,
+                cumulativeReadingSeconds: 3_599,
+                isWelcomeOfferActive: false,
+                hasShownMilestonePaywall: false
+            )
+        )
+
+        // Reaches >= 3 distinct reading days -> triggers even under 60 min cumulative.
+        XCTAssertTrue(
+            ReadingMilestonePaywallPolicy.shouldPresent(
+                hasProAccess: false,
+                distinctReadingDays: 3,
+                cumulativeReadingSeconds: 300,
+                isWelcomeOfferActive: false,
+                hasShownMilestonePaywall: false
+            )
+        )
+
+        // Reaches >= 3600s cumulative reading time -> triggers even under 3 distinct days.
+        XCTAssertTrue(
+            ReadingMilestonePaywallPolicy.shouldPresent(
+                hasProAccess: false,
+                distinctReadingDays: 1,
+                cumulativeReadingSeconds: 3_600,
+                isWelcomeOfferActive: false,
+                hasShownMilestonePaywall: false
+            )
+        )
+    }
+
+    func testReadingMilestonePaywallRespectsProActiveWelcomeOfferAndOneTimeDefaults() {
+        // Pro user -> never triggers.
+        XCTAssertFalse(
+            ReadingMilestonePaywallPolicy.shouldPresent(
+                hasProAccess: true,
+                distinctReadingDays: 10,
+                cumulativeReadingSeconds: 10_000,
+                isWelcomeOfferActive: false,
+                hasShownMilestonePaywall: false
+            )
+        )
+
+        // Active 24h welcome offer countdown -> suppressed.
+        XCTAssertFalse(
+            ReadingMilestonePaywallPolicy.shouldPresent(
+                hasProAccess: false,
+                distinctReadingDays: 5,
+                cumulativeReadingSeconds: 7_200,
+                isWelcomeOfferActive: true,
+                hasShownMilestonePaywall: false
+            )
+        )
+
+        // Already shown -> suppressed.
+        XCTAssertFalse(
+            ReadingMilestonePaywallPolicy.shouldPresent(
+                hasProAccess: false,
+                distinctReadingDays: 5,
+                cumulativeReadingSeconds: 7_200,
+                isWelcomeOfferActive: false,
+                hasShownMilestonePaywall: true
+            )
+        )
+
+        // Stateful UserDefaults persistence (one-time per install).
+        XCTAssertFalse(ReadingMilestonePaywallPolicy.hasShown(defaults: defaults))
+        XCTAssertTrue(
+            ReadingMilestonePaywallPolicy.shouldPresentNow(
+                hasProAccess: false,
+                distinctReadingDays: 3,
+                cumulativeReadingSeconds: 600,
+                isWelcomeOfferActive: false,
+                defaults: defaults
+            )
+        )
+
+        ReadingMilestonePaywallPolicy.markShown(defaults: defaults)
+        XCTAssertTrue(ReadingMilestonePaywallPolicy.hasShown(defaults: defaults))
+        XCTAssertTrue(defaults.bool(forKey: "pagepilot_milestone_paywall_shown_v1"))
+        XCTAssertFalse(
+            ReadingMilestonePaywallPolicy.shouldPresentNow(
+                hasProAccess: false,
+                distinctReadingDays: 5,
+                cumulativeReadingSeconds: 7_200,
+                isWelcomeOfferActive: false,
+                defaults: defaults
+            )
+        )
+    }
+
     // MARK: - Helpers
 
     private func localizedBundle(_ code: String) throws -> Bundle {

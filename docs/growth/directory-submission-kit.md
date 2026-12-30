@@ -60,7 +60,7 @@ PagePilot turns reading into a quiet, hand-painted study.
 - Highlights and quote postcards in Journal
 - Widgets and Live Activity for continue reading
 
-Free: core Watch→iPhone page turning, up to 5 books and 10 highlights.  
+Free: core Watch→iPhone page turning, up to 2 books and 10 highlights.  
 Pro: unlimited library & notes, iCloud sync, full stats, iPhone/Watch remote to iPad & Mac.
 
 Website: https://pagepilot.doublewaterapps.com/  

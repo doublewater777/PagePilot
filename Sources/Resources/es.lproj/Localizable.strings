@@ -343,7 +343,7 @@
 /* Paywall */
 "paywall_title" = "De un escritorio a una pared de libros";
 "paywall_pro_badge" = "Recomendado anualmente";
-"paywall_feature_unlimited_books" = "Libros ilimitados (la versión gratuita mantiene hasta 5)";
+"paywall_feature_unlimited_books" = "Libros ilimitados (la versión gratuita mantiene hasta 2)";
 "paywall_feature_ipad_page_turn" = "Utilice Apple Watch para pasar páginas en iPad / Mac";
 "paywall_feature_streak_title" = "Manchas";
 "paywall_feature_streak_subtitle" = "Sigue tu ritmo";

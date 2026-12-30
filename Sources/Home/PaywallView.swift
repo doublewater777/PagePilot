@@ -102,6 +102,9 @@ struct PaywallView: View {
         .onAppear {
             Analytics.shared.log(.paywallViewed(source: analyticsSource))
             PostReadingTrialOfferPolicy.markShown("paywall")
+            if analyticsSource == ReadingMilestonePaywallPolicy.analyticsSource {
+                ReadingMilestonePaywallPolicy.markShown()
+            }
             Task {
                 await loadProductsIfNeeded()
                 await ProPurchaseManager.shared.loadOfferProducts()

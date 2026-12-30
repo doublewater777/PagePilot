@@ -343,7 +343,7 @@
 /* Paywall */
 "paywall_title" = "从一张书桌，到一面书墙";
 "paywall_pro_badge" = "年会员主推";
-"paywall_feature_unlimited_books" = "无限添加书籍（普通版最多 5 本）";
+"paywall_feature_unlimited_books" = "无限添加书籍（普通版最多 2 本）";
 "paywall_feature_ipad_page_turn" = "Apple Watch 可控制 iPad / Mac 翻页";
 "paywall_feature_streak_title" = "连续天数";
 "paywall_feature_streak_subtitle" = "看见坚持节奏";

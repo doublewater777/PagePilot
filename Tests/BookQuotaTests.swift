@@ -96,15 +96,16 @@ final class BookQuotaTests: XCTestCase {
         XCTAssertEqual(count, limit, "Exactly \(limit) books should be inserted, no more")
     }
 
-    func testSampleBookExcludedFromUserBookCountAndFiveBookFreeQuota() async throws {
+    func testSampleBookExcludedFromUserBookCountAndTwoBookFreeQuota() async throws {
         let limit = ProPurchaseManager.freeBookLimit
+        XCTAssertEqual(limit, 2)
         let sample = makeBook(title: "PagePilot 样书", identifier: OnboardingSamplePublication.identifier)
         _ = try await repo.addIfWithinLimit(sample, limit: limit, hasProAccess: false)
 
         let countAfterSample = try await repo.userBookCount()
         XCTAssertEqual(countAfterSample, 0)
 
-        // Add 5 real user books (including one with nil identifier to verify SQL NULL handling).
+        // Add 2 real user books (including one with nil identifier to verify SQL NULL handling).
         _ = try await repo.addIfWithinLimit(makeBook(title: "NoIdentifierBook", identifier: nil), limit: limit, hasProAccess: false)
         for index in 1..<limit {
             _ = try await repo.addIfWithinLimit(makeBook(title: "UserBook\(index)"), limit: limit, hasProAccess: false)
@@ -116,8 +117,30 @@ final class BookQuotaTests: XCTestCase {
         XCTAssertEqual(totalCount, limit + 1)
 
         do {
-            _ = try await repo.addIfWithinLimit(makeBook(title: "SixthRealBook"), limit: limit, hasProAccess: false)
-            XCTFail("6th real user book should throw bookLimitReached")
+            _ = try await repo.addIfWithinLimit(makeBook(title: "ThirdRealBook"), limit: limit, hasProAccess: false)
+            XCTFail("3rd real user book should throw bookLimitReached")
+        } catch LibraryError.bookLimitReached {
+            // expected
+        }
+    }
+
+    func testLegacyFreeUserOverQuotaRetainsExistingBooksButCannotImportMore() async throws {
+        var insertedIDs: [Book.Id] = []
+        for index in 0..<5 {
+            let id = try await repo.add(makeBook(title: "LegacyBook\(index)"))
+            insertedIDs.append(id)
+        }
+
+        let allBooks = try await repo.allOnce()
+        XCTAssertEqual(allBooks.count, 5)
+        for id in insertedIDs {
+            let loaded = try await repo.get(id)
+            XCTAssertNotNil(loaded, "Existing books above the free quota must remain accessible")
+        }
+
+        do {
+            _ = try await repo.addIfWithinLimit(makeBook(title: "NewBook"), limit: ProPurchaseManager.freeBookLimit, hasProAccess: false)
+            XCTFail("Importing a new book beyond the 2-book free limit should throw bookLimitReached")
         } catch LibraryError.bookLimitReached {
             // expected
         }

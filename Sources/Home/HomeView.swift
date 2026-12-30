@@ -117,6 +117,7 @@ final class HomeViewModel: ObservableObject {
 
     var dailyReadingGoalMinutes: Int { ReadingPreferences.dailyGoalMinutes }
     var todayReadingSeconds: Int { statsStore.todayReadingSeconds() }
+    var readingSummary: ReadingStatsSnapshot { statsStore.snapshot(for: .summary) }
     var daysRead: Int { statsStore.snapshot(for: .summary).activeDays }
     var hasReadBefore: Bool { statsStore.snapshot(for: .summary).totalSeconds > 0 }
 
@@ -845,9 +846,18 @@ struct HomeView: View {
 
     // MARK: - Proactive Suggestions
 
+    private var hasActiveModalPresentation: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive }
+            .flatMap(\.windows)
+            .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
+    }
+
     private var isFree: Bool {
         isInSight && openingBookID == nil && paywallPresentation == nil && proOffer == nil && viewModel.proStatusSource == nil
             && !showSettingsSheet && !showAddContentSheet && !showWhatsNewSheet
+            && !showDeleteAlert && !isEditingShelf && !hasActiveModalPresentation
     }
 
     private func suggest() {
@@ -891,12 +901,15 @@ struct HomeView: View {
                 InactivitySpecialOfferPolicy.markPresented()
                 showOffer(offer)
             } else if case let .endsSoon(end) = notice {
+                guard isFree else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proEnd = end }
-            } else if let moment = offerMoment {
+            } else if isFree, let moment = offerMoment {
                 let key = PostReadingTrialOfferPolicy.key(moment)
                 PostReadingTrialOfferPolicy.markShown(key)
                 offerPro(.postReadingOffer(moment), source: moment == .firstReading ? "post_first_reading_offer" : "desk_" + key)
-            } else if !hasOfferedPro, await ReadingReminderScheduler.shared.shouldAskNow(todayReadingSeconds: viewModel.todayReadingSeconds), isInSight {
+            } else if shouldPresentReadingMilestonePaywall {
+                offerPro(.general, source: ReadingMilestonePaywallPolicy.analyticsSource)
+            } else if isFree, !hasOfferedPro, await ReadingReminderScheduler.shared.shouldAskNow(todayReadingSeconds: viewModel.todayReadingSeconds), isInSight {
                 let isChosen = UserDefaults.standard.object(forKey: ReadingPreferences.Keys.reminderHour) != nil
                 withAnimation(.easeOut(duration: 0.2)) {
                     suggestedTime = isChosen ? (ReadingPreferences.reminderHour, ReadingPreferences.reminderMinute) : ReadingReminderPolicy.suggestedTime(Date())
@@ -926,6 +939,22 @@ struct HomeView: View {
             hasProAccess: proPurchase.hasProAccess, todayReadingSeconds: viewModel.todayReadingSeconds, daysRead: viewModel.daysRead,
             hasFinishedBook: viewModel.lastReadBook?.isFinished == true, hasActivatedCoreValue: hasActivatedCoreValue,
             shown: PostReadingTrialOfferPolicy.shown()
+        )
+    }
+
+    private var shouldPresentReadingMilestonePaywall: Bool {
+        guard isFree, !hasOfferedPro,
+              UserDefaults.standard.bool(forKey: "hasSeenOnboarding") else { return false }
+        if let lastPaywall = PostReadingTrialOfferPolicy.shown()["paywall"],
+           Date().timeIntervalSince(lastPaywall) < 2 * 86_400 {
+            return false
+        }
+        let summary = viewModel.readingSummary
+        return ReadingMilestonePaywallPolicy.shouldPresentNow(
+            hasProAccess: proPurchase.hasProAccess,
+            distinctReadingDays: summary.activeDays,
+            cumulativeReadingSeconds: summary.totalSeconds,
+            isWelcomeOfferActive: proPurchase.isWelcomeOfferActive
         )
     }
 

@@ -717,7 +717,7 @@ final class ProPurchaseManager: ObservableObject {
 }
 
 extension ProPurchaseManager {
-    static let freeBookLimit = 5
+    static let freeBookLimit = 2
     static let freeHighlightLimit = 10
     static let proProductIDPrefix = "com.panyang.PagePilot.pro."
 

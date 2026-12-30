@@ -219,6 +219,51 @@ enum PaywallExperimentPolicy {
     }
 }
 
+// MARK: - Long-Tail Reading Milestone Paywall Policy
+
+struct ReadingMilestonePaywallPolicy {
+    static let shownKey = "pagepilot_milestone_paywall_shown_v1"
+    static let analyticsSource = "reading_milestone"
+    static let minimumDistinctReadingDays = 3
+    static let minimumCumulativeReadingSeconds = 3_600
+
+    static func shouldPresent(
+        hasProAccess: Bool,
+        distinctReadingDays: Int,
+        cumulativeReadingSeconds: Int,
+        isWelcomeOfferActive: Bool,
+        hasShownMilestonePaywall: Bool
+    ) -> Bool {
+        guard !hasProAccess, !isWelcomeOfferActive, !hasShownMilestonePaywall else { return false }
+        return distinctReadingDays >= minimumDistinctReadingDays
+            || cumulativeReadingSeconds >= minimumCumulativeReadingSeconds
+    }
+
+    static func hasShown(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: shownKey)
+    }
+
+    static func markShown(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: shownKey)
+    }
+
+    static func shouldPresentNow(
+        hasProAccess: Bool,
+        distinctReadingDays: Int,
+        cumulativeReadingSeconds: Int,
+        isWelcomeOfferActive: Bool,
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        shouldPresent(
+            hasProAccess: hasProAccess,
+            distinctReadingDays: distinctReadingDays,
+            cumulativeReadingSeconds: cumulativeReadingSeconds,
+            isWelcomeOfferActive: isWelcomeOfferActive,
+            hasShownMilestonePaywall: hasShown(defaults: defaults)
+        )
+    }
+}
+
 // MARK: - Keychain Sync Bridge
 
 private struct PaywallExperimentKeychainRecord: Codable, Equatable {

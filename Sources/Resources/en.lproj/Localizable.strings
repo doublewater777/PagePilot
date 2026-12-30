@@ -343,7 +343,7 @@
 /* Paywall */
 "paywall_title" = "From one desk to a wall of books";
 "paywall_pro_badge" = "Yearly Recommended";
-"paywall_feature_unlimited_books" = "Unlimited books (free version keeps up to 5)";
+"paywall_feature_unlimited_books" = "Unlimited books (free version keeps up to 2)";
 "paywall_feature_ipad_page_turn" = "Use Apple Watch to turn pages on iPad / Mac";
 "paywall_feature_streak_title" = "Streaks";
 "paywall_feature_streak_subtitle" = "Track your rhythm";

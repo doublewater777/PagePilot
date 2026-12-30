@@ -343,7 +343,7 @@
 /* Paywall */
 "paywall_title" = "D’un bureau à un mur de livres";
 "paywall_pro_badge" = "Recommandé à l’année";
-"paywall_feature_unlimited_books" = "Livres illimités (la version gratuite en conserve jusqu’à 5)";
+"paywall_feature_unlimited_books" = "Livres illimités (la version gratuite en conserve jusqu’à 2)";
 "paywall_feature_ipad_page_turn" = "Utilisez l’Apple Watch pour tourner les pages sur iPad / Mac";
 "paywall_feature_streak_title" = "Séries";
 "paywall_feature_streak_subtitle" = "Suivez votre rythme";
