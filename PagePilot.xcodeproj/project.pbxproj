@@ -2060,7 +2060,7 @@
 				MARKETING_VERSION = 3.0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.panyang.PagePilot;
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "AppStore 3.0.2 com.panyang.PagePilot";
-				"PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]" = "PagePilot Mac Catalyst App Store";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]" = "AppStore 3.0.4 Mac com.panyang.PagePilot";
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
